@@ -62,6 +62,7 @@ const {
   draft,
   draftKeys,
   sending,
+  reload,
   network,
   chat,
   choose,
@@ -340,11 +341,7 @@ function mention(nick: string) {
       />
     </div>
     <div class="stage" :inert="!!drawer">
-      <UpdateNotice
-        v-if="chat"
-        :has-drafts="draftKeys.size > 0"
-        :busy="sending || saving || !!preferenceProblem"
-      />
+      <UpdateNotice v-if="chat" @reload="reload" :busy="sending || saving || !!preferenceProblem" />
       <div
         v-if="preferenceProblem && panel?.type !== 'settings'"
         role="alert"

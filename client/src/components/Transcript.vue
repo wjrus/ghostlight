@@ -84,6 +84,7 @@ let request: AbortController | undefined
 let readTimer: number | undefined
 let readThrough = props.chat.readThrough
 let observer: ResizeObserver | undefined
+let adjustedTop: number | undefined
 let anchor: { row: Element; offset: number } | undefined
 let batch: Message[] = []
 let batchTimer: number | undefined
@@ -124,6 +125,14 @@ function markRead() {
   }, 240)
 }
 
+// A scroll event can arrive after another preview has changed the layout,
+// before ResizeObserver runs again. Remember the actual (clamped) position
+// so our own adjustments never look like a user scrolling into history.
+function adjustScroll(node: HTMLElement, top: number) {
+  node.scrollTop = top
+  adjustedTop = node.scrollTop
+}
+
 function newest() {
   if (deferred) {
     void fetchPage()
@@ -131,7 +140,7 @@ function newest() {
   }
   const node = viewport.value
   if (!node) return
-  node.scrollTop = node.scrollHeight
+  adjustScroll(node, node.scrollHeight)
   anchor = undefined
   below.value = 0
   atBottom.value = true
@@ -156,10 +165,13 @@ function rememberPosition(node: HTMLElement) {
   if (row) anchor = { row, offset: row.getBoundingClientRect().top - top }
 }
 
-function onScroll() {
+function onScroll(event?: Event) {
   const node = viewport.value
   if (!node) return
-  atBottom.value = node.scrollHeight - node.clientHeight - node.scrollTop <= 20
+  const atEnd = node.scrollHeight - node.clientHeight - node.scrollTop <= 20
+  if (event && !atEnd && node.scrollTop === adjustedTop) return
+  adjustedTop = undefined
+  atBottom.value = atEnd
   rememberPosition(node)
   if (atBottom.value) {
     if (deferred) {
@@ -272,8 +284,12 @@ function resize() {
     const node = viewport.value
     const offset = anchor.row.getBoundingClientRect().top - node.getBoundingClientRect().top
     const change = offset - anchor.offset
-    if (Math.abs(change) > 0.5) node.scrollTop += change
+    if (Math.abs(change) > 0.5) adjustScroll(node, node.scrollTop + change)
   }
+}
+
+function resume() {
+  if (!document.hidden && atBottom.value) newest()
 }
 
 watch(
@@ -293,8 +309,8 @@ onMounted(() => {
   observer = new ResizeObserver(resize)
   if (viewport.value) observer.observe(viewport.value)
   if (rows.value) observer.observe(rows.value)
-  window.addEventListener('focus', markRead)
-  document.addEventListener('visibilitychange', markRead)
+  window.addEventListener('focus', resume)
+  document.addEventListener('visibilitychange', resume)
   void fetchPage()
 })
 onBeforeUnmount(() => {
@@ -302,8 +318,8 @@ onBeforeUnmount(() => {
   request?.abort()
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
-  window.removeEventListener('focus', markRead)
-  document.removeEventListener('visibilitychange', markRead)
+  window.removeEventListener('focus', resume)
+  document.removeEventListener('visibilitychange', resume)
 })
 defineExpose({ append, newest })
 </script>

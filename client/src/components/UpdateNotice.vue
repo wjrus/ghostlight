@@ -2,26 +2,21 @@
 import { RefreshCw, X } from '@lucide/vue'
 import { useAppUpdate } from '../useAppUpdate.ts'
 
-const props = defineProps<{ hasDrafts: boolean; busy: boolean }>()
+defineProps<{ busy: boolean }>()
+const emit = defineEmits<{ reload: [] }>()
 const { available, dismiss } = useAppUpdate()
-
-function reload() {
-  if (props.busy) return
-  if (
-    props.hasDrafts &&
-    !window.confirm(
-      'Reloading will discard unsent messages and images in all chats in this tab. Reload anyway?',
-    )
-  )
-    return
-  window.location.reload()
-}
 </script>
 
 <template>
   <div v-if="available" class="update row">
     <p class="grow" role="status"><strong>EPIC Web updated.</strong> Reload to apply changes.</p>
-    <button type="button" class="quiet" :disabled="busy" @pointerdown.prevent @click="reload">
+    <button
+      type="button"
+      class="quiet"
+      :disabled="busy"
+      @pointerdown.prevent
+      @click="emit('reload')"
+    >
       <RefreshCw aria-hidden="true" /> Reload
     </button>
     <button

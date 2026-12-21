@@ -6,7 +6,8 @@
 
 ### Added
 
-- **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Reload asks before discarding unsent drafts or images. Refresh existing tabs once to enable these notices.
+- **Draft recovery.** Refreshing in the same tab restores unsent messages and prepared images in open chats without sending anything. The update button warns about excluded commands, sensitive conversations and storage failures. Finish existing drafts before the first refresh to enable recovery.
+- **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Refresh existing tabs once to enable these notices.
 - **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
 - **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
 - **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.
@@ -14,6 +15,7 @@
 
 ### Fixed
 
+- **Follow the latest message.** Image-heavy chats stay at the bottom as previews load after a refresh or a tab switch. Scrolling up to read older messages still holds your place.
 - **Resume typing after a tab switch.** On desktop, returning from another tab restores the message box when the page or transcript had focus. Search, dialogs, other controls and selected text keep their focus.
 - **Keep your nickname on reconnect.** Once the server accepts `/nick NewNick`, EPIC Web saves it for that network without interrupting the session. Rejected changes, forced renames and temporary login nicknames leave your preference intact. Saving an unrelated edit from an older settings tab also preserves the new nickname. [`0f77105`][0f77105]
 

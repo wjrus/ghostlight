@@ -39,7 +39,11 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
-When a new version of the web client is available, a notice appears above chat. Choose **Reload** to apply it or dismiss the notice for that build. Reloading keeps your IRC connections and returns to the same chat. Drafts and unsent images live only in the tab, so the button asks before discarding them, including drafts in other chats.
+When a new version of the web client is available, a notice appears above chat. Choose **Reload** to apply it or dismiss the notice for that build. Reloading keeps your IRC connections and returns to the same chat. The transcript follows the newest message as previews load. Scroll up to read older messages and use **Jump to latest** to resume following.
+
+A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. EPIC Web clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.
+
+The update button warns if anything cannot be saved. This includes slash commands other than `/me`, recognized service conversations and credential commands, existing upload links, and images still being prepared. Recovery supports up to eight images and depends on available browser storage. Finish sensitive messages before refreshing. Closing the tab, signing out or a browser crash can lose drafts.
 
 ## Organize a network
 
@@ -163,7 +167,7 @@ The helper writes the private link to a new mode-0600 file and pipes only its di
 - `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
 - [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
-- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. The browser keeps pending drafts in memory and desktop notifications require an open tab.
+- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab and desktop notifications require an open tab.
 - [Production deployments](deploy/README.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating that frontend leaves the IRC sockets and EPIC interpreters running.
 
 ## Limits

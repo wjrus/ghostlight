@@ -5,13 +5,8 @@ import type { Chat } from '../../../contract.ts'
 import { errorText, uploadImage } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
 import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
-import {
-  acceptedImages,
-  expectedImageUrl,
-  ImageError,
-  imageMessage,
-  prepareImage,
-} from '../uploads.ts'
+import { prepareDraftImage } from '../draftImages.ts'
+import { acceptedImages, expectedImageUrl, ImageError, imageMessage } from '../uploads.ts'
 import ComposerImage from './ComposerImage.vue'
 
 const props = defineProps<{
@@ -222,7 +217,7 @@ async function attach(files: FileList) {
   const pending = draft.image
   focus()
   try {
-    const image = await prepareImage(file)
+    const image = await prepareDraftImage(file)
     if (draft.image === pending) draft.image = image
   } catch (error) {
     if (draft.image !== pending) return

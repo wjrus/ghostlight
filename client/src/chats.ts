@@ -3,6 +3,12 @@ import { validChannel, validNick, type State } from '../../contract.ts'
 import { ApiError, post } from './api.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
 import { emptyDraft, type Draft } from './composer.ts'
+import {
+  clearReloadDrafts,
+  prepareReloadDrafts,
+  restoreReloadDrafts,
+  saveReloadDrafts,
+} from './draftReload.ts'
 
 export function useChats(state: ShallowRef<State | undefined>) {
   const active = shallowRef<Address>()
@@ -27,6 +33,55 @@ export function useChats(state: ShallowRef<State | undefined>) {
   )
   let timer: number | undefined
   const selection = 'epic-active-chat'
+  let confirmed = false
+  let prepared: string | undefined
+
+  function reload() {
+    if (sending.value) return
+    const snapshot = prepareReloadDrafts(drafts)
+    if (
+      !snapshot.complete &&
+      !window.confirm(
+        'Some messages or images can’t be restored. Sensitive commands are excluded. Reload and discard anything that can’t be saved?',
+      )
+    ) {
+      clearReloadDrafts()
+      return
+    }
+    prepared = snapshot.data
+    confirmed = true
+    window.location.reload()
+  }
+
+  function protect(event: BeforeUnloadEvent) {
+    if (confirmed) return
+    const snapshot = prepareReloadDrafts(drafts)
+    prepared = snapshot.data
+    if (!snapshot.complete) event.preventDefault()
+  }
+
+  function save() {
+    saveReloadDrafts(prepared ?? prepareReloadDrafts(drafts).data)
+    prepared = undefined
+  }
+
+  function stopProtecting() {
+    window.removeEventListener('beforeunload', protect)
+    window.removeEventListener('pagehide', save)
+    window.removeEventListener('pageshow', clearReloadDrafts)
+    prepared = undefined
+    clearReloadDrafts()
+  }
+
+  watch(
+    () => draftKeys.value.size > 0 || sending.value,
+    (pending) => {
+      if (!pending) return stopProtecting()
+      window.addEventListener('beforeunload', protect)
+      window.addEventListener('pagehide', save)
+      window.addEventListener('pageshow', clearReloadDrafts)
+    },
+  )
 
   function remember(key?: string) {
     try {
@@ -91,10 +146,16 @@ export function useChats(state: ShallowRef<State | undefined>) {
     state,
     (next, previous) => {
       if (!next) return
-      if (!previous && !active.value) restore(next)
-      for (const key of drafts.keys()) {
-        if (!next.networks.some((item) => key.startsWith(item.id + '/'))) drafts.delete(key)
+      const rooms = new Map(
+        next.networks.flatMap(({ id, chats }) =>
+          chats.map((chat) => [chatKey({ networkId: id, target: chat.target }), chat] as const),
+        ),
+      )
+      if (!previous) {
+        restoreReloadDrafts(rooms, drafts)
+        if (!active.value) restore(next)
       }
+      for (const key of drafts.keys()) if (!rooms.has(key)) drafts.delete(key)
       if (pending.value) {
         const owner = next.networks.find((item) => item.id === pending.value?.networkId)
         if (found(pending.value)) cancel()
@@ -152,6 +213,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
   }
 
   onBeforeUnmount(() => {
+    stopProtecting()
     cancel()
     remember()
   })
@@ -162,6 +224,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
     draft,
     draftKeys,
     sending,
+    reload,
     network,
     chat,
     choose,

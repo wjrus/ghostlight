@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { Session } from '../../contract.ts'
 import { get, errorText } from './api.ts'
+import { clearReloadDrafts } from './draftReload.ts'
 import SignIn from './components/SignIn.vue'
 import Wordmark from './components/Wordmark.vue'
 import Workspace from './components/Workspace.vue'
@@ -16,11 +17,16 @@ function takeSetupCode() {
 const setupCode = ref(takeSetupCode())
 const session = ref<Session>()
 const failure = ref('')
+const navigation = performance.getEntriesByType('navigation')[0]
+if (!navigation || !('type' in navigation) || navigation.type !== 'reload') clearReloadDrafts()
 
 function accept(next: Session) {
   session.value = next
   if (!next.needsSetup) setupCode.value = ''
-  if (!next.authenticated) document.title = 'EPIC · IRC'
+  if (!next.authenticated) {
+    clearReloadDrafts()
+    document.title = 'EPIC · IRC'
+  }
 }
 
 async function check() {
