@@ -12,12 +12,16 @@ const props = defineProps<{
   options?: RoomOptions
   epic?: EpicRuntime
   canSplit: boolean
+  sensitive?: boolean
+  previews?: boolean
 }>()
 const emit = defineEmits<{
   save: [options: RoomOptions]
   close: []
   insert: [value: string]
   split: []
+  privacy: []
+  previews: []
 }>()
 const pinned = ref(props.options?.pinned ?? false)
 const group = ref(props.options?.group ?? '')
@@ -52,14 +56,14 @@ function submit() {
           v-model="group"
           maxlength="32"
       /></label>
-      <label class="field"
+      <label v-if="!sensitive" class="field"
         >Notifications<select v-model="notifications" class="control">
           <option value="default">Mentions, highlights and direct messages</option>
           <option value="all">All messages</option>
           <option value="none">Off</option>
         </select></label
       >
-      <label class="field"
+      <label v-if="!sensitive" class="field"
         >Highlight phrases<input
           class="control"
           v-model="words"
@@ -69,6 +73,10 @@ function submit() {
           >Up to 12 phrases. Matches new messages in this chat, ignoring case.</span
         ></label
       >
+      <button v-if="previews && !sensitive" type="button" class="button" @click="emit('previews')">
+        Link previews
+      </button>
+      <button type="button" class="button" @click="emit('privacy')">History &amp; privacy</button>
       <p v-if="problem" role="alert" class="alert">{{ problem }}</p>
       <div class="actions">
         <button type="button" v-if="canSplit" class="quiet" @click="emit('split')">
@@ -77,8 +85,11 @@ function submit() {
         <button class="button primary" type="submit">Save options</button>
       </div>
     </form>
-    <SnoozeChat :address="address" />
-    <PrivateNote :item="{ networkId: address.networkId, target: address.target, kind: 'chat' }" />
+    <SnoozeChat v-if="!sensitive" :address="address" />
+    <PrivateNote
+      v-if="!sensitive"
+      :item="{ networkId: address.networkId, target: address.target, kind: 'chat' }"
+    />
     <EpicTools v-if="epic" :epic="epic" @insert="emit('insert', $event)" />
   </Modal>
 </template>

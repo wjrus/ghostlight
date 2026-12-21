@@ -8,6 +8,7 @@ import type { SystemHealth } from '../contract.ts'
 import { systemHealth } from '../server/health.ts'
 import { SessionClient } from '../server/session-client.ts'
 import { Store } from '../server/store.ts'
+import { Pastes } from '../server/pastes.ts'
 import { Uploads } from '../server/uploads.ts'
 import { fixture, network } from './fixture.ts'
 
@@ -100,4 +101,27 @@ test('media statistics follow scheduled cleanup, errors, and recovery without st
   await uploads.prune()
   assert.equal(uploads.stats().usage?.count, 0)
   assert.equal(uploads.stats().usage?.removed, 1)
+})
+
+test('storage cleanup removes only expired files and reports upcoming paste expiry without private names', async (t) => {
+  const dir = temporary(t)
+  const uploads = new Uploads(join(dir, 'media')),
+    pastes = new Pastes(join(dir, 'text'))
+  const { http, login, stop } = await fixture({ uploads, pastes })
+  t.after(stop)
+  assert.equal((await http('prune-files', {})).status, 401)
+  const cookie = await login()
+  const expired = await uploads.save(image, 'image/webp')
+  const name = await pastes.save(Buffer.from('fixture text'), 1, () => true)
+  utimesSync(join(dir, 'media', expired), new Date(0), new Date(0))
+  assert.equal((await http('prune-files', {}, cookie)).status, 200)
+  const response = await http('health', undefined, cookie)
+  assert.equal(response.raw.includes(name), false)
+  const data = response.json as SystemHealth
+  assert.equal(data.uploads?.usage?.removed, 1)
+  assert.equal(data.pastes?.usage?.count, 1)
+  assert.equal(data.pastes?.usage?.expiring, 1)
+  assert.ok(data.pastes?.usage?.nextExpiry! > Date.now())
+  await pastes.expire(name, () => true)
+  assert.equal(pastes.stats().usage?.nextExpiry, undefined)
 })

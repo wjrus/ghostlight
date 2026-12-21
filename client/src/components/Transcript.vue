@@ -69,6 +69,7 @@ const emit = defineEmits<{
   quote: [message: Message]
   bookmark: [message: Message]
   remind: [message: Message]
+  erase: [message: Message]
 }>()
 
 // The parent keys this component by network and chat.
@@ -481,14 +482,15 @@ function applySearch() {
   void fetchPage('refresh', value ? undefined : beforeSearch)
 }
 
-function action(name: 'quote' | 'bookmark' | 'remind') {
+function action(name: 'quote' | 'bookmark' | 'remind' | 'erase') {
   const message = selected.value
   if (!message) return
   selected.value = undefined
   if (name === 'quote') {
     search.value = false
     emit('quote', message)
-  } else if (name === 'bookmark') emit('bookmark', message)
+  } else if (name === 'erase') emit('erase', message)
+  else if (name === 'bookmark') emit('bookmark', message)
   else emit('remind', message)
 }
 
@@ -863,6 +865,9 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
         />
         <button type="button" class="button" @click="action('remind')">
           <Bell /> {{ reminders?.has(selected.id) ? 'Edit reminder' : 'Remind me' }}
+        </button>
+        <button type="button" class="quiet danger" @click="action('erase')">
+          Delete local copy…
         </button>
       </div>
     </Modal>

@@ -50,7 +50,7 @@ export function draftItems(networks: Network[], drafts: ReadonlyMap<string, Draf
       const address = { networkId: network.id, target: chat.target }
       const key = chatKey(address)
       const draft = drafts.get(key)
-      if (!draft || !hasDraft(draft)) continue
+      if (!draft || draft.private || chat.history?.sensitive || !hasDraft(draft)) continue
       const images = pictures(draft)
       const messages = images.length ? images.map(({ text }) => text) : [draft.text]
       rows.push({

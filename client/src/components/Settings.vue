@@ -3,6 +3,8 @@ import { sendDelay } from '../useDelivery.ts'
 import PushSettings from './PushSettings.vue'
 import {
   Activity,
+  ShieldCheck,
+  Archive,
   Bell,
   ClipboardList,
   Images,
@@ -38,6 +40,8 @@ const emit = defineEmits<{
   uploads: []
   pastes: []
   health: []
+  security: []
+  backup: []
   session: [session: Session]
   retry: []
   discard: []
@@ -104,6 +108,12 @@ async function submit(logout: boolean) {
       </button>
       <button type="button" class="button row" @click="emit('pastes')">
         <ClipboardList /> Shared pastes <span class="grow"></span>
+      </button>
+      <button type="button" class="button row" @click="emit('backup')">
+        <Archive /> Backup and restore <span class="grow"></span>
+      </button>
+      <button type="button" class="button row" @click="emit('security')">
+        <ShieldCheck /> Account security <span class="grow"></span>
       </button>
       <button type="button" class="button row" @click="emit('health')">
         <Activity /> System health <span class="grow"></span>

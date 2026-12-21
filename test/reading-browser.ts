@@ -114,6 +114,9 @@ export async function exerciseReading(page: Page) {
     if (pathname === '/api/read') reads.push(request.postDataJSON().through)
     const data: Record<string, unknown> = {
       '/api/session': { authenticated: true, needsSetup: false },
+      '/api/activity': { authenticated: true, needsSetup: false },
+      '/api/watches': { watches: [], alerts: [], searches: [] },
+      '/api/personal': { notes: [], snoozes: [] },
       '/api/themes': defaultLibrary,
       '/api/reading': { bookmarks: [], reminders: [], handled: [] },
       '/api/preferences': state.preferences,

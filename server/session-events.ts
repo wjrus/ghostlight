@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import type { Member, RosterSplice, State, SyncState } from '../contract.ts'
+import { fold } from './irc.ts'
 import type { Updates } from './network.ts'
 import { check } from './validation.ts'
 
@@ -72,11 +73,44 @@ function write(response: ServerResponse, data: string) {
 export class SessionEvents implements Updates {
   // Clients without sync support continue to receive complete snapshots.
   readonly #listeners = new Map<ServerResponse, State | undefined>()
+  readonly #private = new Map<ServerResponse, { network: string; key: string }>()
   readonly #state: () => State
   #pending?: NodeJS.Timeout
 
   constructor(state: () => State) {
     this.#state = state
+  }
+
+  // Separate, foreground-only subscriptions carry no state, roster,
+  // replay or ordinary messages, including to another tab of this session.
+  openPrivate(response: ServerResponse, network: string, target: string) {
+    check(this.#private.size < 16, 'Too many private views.', 429)
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' })
+    this.#private.set(response, { network, key: fold(target, 'ascii') })
+    response.on('close', () => this.#private.delete(response))
+    response.flushHeaders()
+  }
+
+  reset() {
+    clearTimeout(this.#pending)
+    this.#pending = undefined
+    const state = this.#state()
+    const snapshot = frame('state', state)
+    for (const [response, prior] of this.#listeners) {
+      write(response, snapshot)
+      if (prior) this.#listeners.set(response, state)
+    }
+    for (const [response, scope] of this.#private) {
+      const network = state.networks.find((item) => item.id === scope.network)
+      if (
+        network?.chats.some(
+          (chat) => chat.history?.sensitive && fold(chat.target, 'ascii') === scope.key,
+        )
+      )
+        continue
+      this.#private.delete(response)
+      response.end()
+    }
   }
 
   open(response: ServerResponse, sync = false) {
@@ -122,6 +156,13 @@ export class SessionEvents implements Updates {
   }
 
   message: Updates['message'] = (message) => {
+    if (message.ephemeral) {
+      for (const [response, scope] of this.#private) {
+        if (scope.network === message.networkId && scope.key === fold(message.target, 'ascii'))
+          write(response, frame('message', message))
+      }
+      return
+    }
     if (this.#listeners.size) this.#broadcast(frame('message', message))
   }
 
@@ -134,5 +175,7 @@ export class SessionEvents implements Updates {
     this.#pending = undefined
     for (const response of this.#listeners.keys()) response.end()
     this.#listeners.clear()
+    for (const response of this.#private.keys()) response.end()
+    this.#private.clear()
   }
 }

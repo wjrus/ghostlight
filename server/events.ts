@@ -47,6 +47,7 @@ export function sessionFrames(
 
 interface Feed {
   session: string
+  private: boolean
   upstream: IncomingMessage
   response?: ServerResponse
   identifier?: string
@@ -73,13 +74,17 @@ function trim(feed: Feed) {
 }
 
 function optedIn(params: URLSearchParams) {
-  return params.get('sync') === '1' && params.has('cursor')
+  return !params.has('private') && params.get('sync') === '1' && params.has('cursor')
 }
 
 // One feed per browser connection. A disconnected browser can reattach to
 // its own feed while the web process is alive. Nothing is written to disk.
 export class Events {
   readonly #feeds = new Set<Feed>()
+  readonly #tickets = new Map<
+    string,
+    { session: string; networkId: string; target: string; expires: number }
+  >()
   readonly #auth: Auth
   readonly #heartbeat: NodeJS.Timeout
   readonly #secret = randomBytes(32)
@@ -105,6 +110,22 @@ export class Events {
   // Rotates on web restart, password change and every new session.
   key(session: string) {
     return createHmac('sha256', this.#secret).update(session).digest('hex')
+  }
+
+  // Browser event URLs may be logged by proxies. Only an opaque,
+  // single-use reference crosses the public GET boundary.
+  issue(session: string, networkId: string, target: string) {
+    if (this.#tickets.size >= 128) this.#tickets.delete(this.#tickets.keys().next().value!)
+    const ticket = randomBytes(24).toString('base64url')
+    this.#tickets.set(ticket, { session, networkId, target, expires: Date.now() + 15_000 })
+    return { ticket }
+  }
+
+  consume(session: string, ticket: string) {
+    const item = this.#tickets.get(ticket)
+    if (!item || item.session !== session || item.expires <= Date.now()) return
+    this.#tickets.delete(ticket)
+    return new URLSearchParams({ private: '1', networkId: item.networkId, target: item.target })
   }
 
   stats() {
@@ -153,6 +174,7 @@ export class Events {
     params = new URLSearchParams(),
   ) {
     const feed: Feed = {
+      private: params.has('private'),
       session,
       upstream,
       identifier: optedIn(params) ? randomBytes(16).toString('hex') : undefined,
@@ -189,6 +211,7 @@ export class Events {
       'Cache-Control': 'no-cache, no-store, no-transform',
       'X-Accel-Buffering': 'no',
     })
+    if (feed.private) response.flushHeaders()
     response.on('close', () => {
       if (feed.response !== response || !this.#feeds.has(feed)) return
       feed.response = undefined
@@ -213,6 +236,8 @@ export class Events {
   }
 
   expire(rotated?: string) {
+    for (const [ticket, entry] of this.#tickets)
+      if (entry.expires <= Date.now() || entry.session === rotated) this.#tickets.delete(ticket)
     for (const feed of this.#feeds) {
       try {
         // A password change refreshes the initiating browser's cookie.
@@ -230,6 +255,13 @@ export class Events {
   }
 
   #publish(feed: Feed, name: string, payload: string) {
+    if (feed.private && name !== 'message') return
+    if (name === 'state') {
+      // A privacy change resets every snapshot. Drop the old frames so a
+      // disconnected browser cannot replay content removed in the meantime.
+      feed.replay.length = 0
+      feed.bytes = 0
+    }
     let data = 'event: ' + name + '\ndata: ' + payload + '\n\n'
     if (feed.identifier && (feed.sequence || name === 'state')) {
       data = 'id: ' + feed.identifier + '.' + ++feed.sequence + '\n' + data
@@ -248,6 +280,10 @@ export class Events {
     for (const feed of this.#feeds) this.#publish(feed, name, data)
   }
 
+  securityChanged() {
+    this.#broadcast('security', '{}')
+  }
+
   watchesChanged() {
     this.#broadcast('watches', '{}')
   }
@@ -260,6 +296,7 @@ export class Events {
   }
 
   stop() {
+    this.#tickets.clear()
     clearInterval(this.#heartbeat)
     for (const feed of this.#feeds) this.#drop(feed)
   }

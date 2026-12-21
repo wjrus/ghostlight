@@ -2,7 +2,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
 import { displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
+import { backups } from './backup.ts'
 import { Auth } from './auth.ts'
+import { deviceName } from './access.ts'
 import type { Database } from './database.ts'
 import { Events } from './events.ts'
 import { systemHealth } from './health.ts'
@@ -18,7 +20,8 @@ import { WatchService } from './watch-service.ts'
 import { SessionClient } from './session-client.ts'
 import type { Pastes } from './pastes.ts'
 import type { Uploads } from './uploads.ts'
-import { check, HttpError, object } from './validation.ts'
+import { fold } from './irc.ts'
+import { check, HttpError, object, string, targetName } from './validation.ts'
 
 export interface Options extends WebOptions {
   pushKeyFile?: string
@@ -30,7 +33,7 @@ export interface Options extends WebOptions {
 export function createWeb(database: Database, options: Options) {
   const origin = publicOrigin(options.origin)
   const secure = origin.protocol === 'https:'
-  const auth = new Auth(database, secure)
+  const auth = new Auth(database, origin)
   const events = new Events(auth)
   const history = new HistoryReader(database)
   const personal = new PersonalStore(database, webKey(options.pushKeyFile, 'personal'))
@@ -38,11 +41,22 @@ export function createWeb(database: Database, options: Options) {
     secure && options.pushKeyFile
       ? new PushService(database, origin.origin, options.pushKeyFile, undefined, personal.blocked)
       : undefined
+  function security(session: string) {
+    return auth.access.info(session, auth.passkeys.enabled, (id) =>
+      Boolean(push?.status(id).enabled),
+    )
+  }
   const sessions = new SessionClient(options.sessionSocket)
   const watches = new Watches(database, webKey(options.pushKeyFile, 'watches'), personal.blocked)
   const monitor = new WatchService(database, sessions, watches, () => events.watchesChanged())
+  const backup = backups({ database, personal, watches }, sessions, () => {
+    monitor.refresh()
+    events.watchesChanged()
+    events.readingChanged()
+  })
   const { uploads, pastes } = options
   let uploading = false
+  let pruning = false
   let closing = false
 
   async function forward(
@@ -51,6 +65,7 @@ export function createWeb(database: Database, options: Options) {
     path: string,
     body?: Record<string, unknown>,
   ) {
+    check(path.startsWith('/api/'), 'Not found.', 404)
     const reply = await sessions.request(path, session, body)
     if (response.destroyed) {
       reply.destroy()
@@ -75,6 +90,15 @@ export function createWeb(database: Database, options: Options) {
       throw new HttpError(401, 'Sign in to continue.')
     }
     if (stream) return events.open(response, session, reply, new URL(path, origin).searchParams)
+    if (body && reply.statusCode === 200) {
+      try {
+        auth.access.admin(path, session)
+      } catch {
+        // The session service already accepted the action. Never imply that
+        // it should be submitted a second time if the audit write failed.
+        console.error('Could not record an administrative action.')
+      }
+    }
     if (path === '/api/remove' && reply.statusCode === 200 && body) {
       monitor.refresh()
       events.watchesChanged()
@@ -115,11 +139,39 @@ export function createWeb(database: Database, options: Options) {
     }
     const session = auth.sessionHash(request)
     if (get && path === '/api/session') return json(response, auth.status(session))
-    const login = path === '/api/login' || path === '/api/setup'
+    const login = ['/api/login', '/api/setup', '/api/passkey-options', '/api/passkey'].includes(
+      path,
+    )
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
+    // The TLS reverse proxy overwrites X-Real-IP and the published Docker
+    // port is loopback-only. Ignore forwarded headers during local use.
+    const ip = request.headers['x-real-ip']
+    const address =
+      secure && typeof ip === 'string' && isIP(ip) ? ip : (request.socket.remoteAddress ?? 'local')
+    const device = deviceName(request.headers['user-agent'])
+    if (path === '/api/backup' || path === '/api/restore') {
+      const restoring = path === '/api/restore'
+      await backup(
+        request,
+        response,
+        session,
+        restoring,
+        (password) => auth.reauthenticate(session, password, address),
+        () => !closing && auth.active(session),
+      )
+      if (!get) {
+        try {
+          auth.access.record(restoring ? 'Backup imported' : 'Backup created', device)
+        } catch {
+          console.error('Could not record a backup operation.')
+        }
+      }
+      return
+    }
     if (get) {
+      if (path === '/api/security') return json(response, security(session))
       if (path === '/api/health') {
-        const result = await systemHealth(database, sessions, uploads, events.stats())
+        const result = await systemHealth(database, sessions, uploads, events.stats(), pastes)
         check(auth.active(session), 'Sign in to continue.', 401)
         return json(response, result)
       }
@@ -147,6 +199,12 @@ export function createWeb(database: Database, options: Options) {
         return json(response, { uploads: list })
       }
       check(path !== '/api/events' || request.method === 'GET', 'Not found.', 404)
+      if (path === '/api/events' && url.searchParams.has('private')) {
+        check(url.searchParams.size === 1, 'Invalid private stream.', 400)
+        const params = events.consume(session, url.searchParams.get('private')!)
+        check(params, 'Private stream expired.', 403)
+        return forward(response, session, path + '?' + params)
+      }
       if (path === '/api/events' && events.resume(response, session, url.searchParams)) return
       return forward(response, session, path + url.search)
     }
@@ -185,6 +243,53 @@ export function createWeb(database: Database, options: Options) {
     const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/activity') {
+      auth.access.touch(session)
+      return json(response, auth.status(session))
+    }
+    if (path === '/api/passkey-options')
+      return json(response, await auth.passkeyOptions(response, address))
+    if (path === '/api/passkey') {
+      const next = await auth.passkeyLogin(
+        request,
+        response,
+        session,
+        address,
+        device,
+        body.response,
+      )
+      json(response, next)
+      events.expire(session)
+      monitor.refresh()
+      return
+    }
+    if (path === '/api/add-passkey-options') {
+      await auth.reauthenticate(session, body.password, address)
+      return json(response, await auth.passkeys.start(response, session))
+    }
+    if (path === '/api/add-passkey' || path === '/api/security') {
+      if (path === '/api/add-passkey') {
+        await auth.passkeys.register(request, session, body.response, device)
+      } else {
+        await auth.reauthenticate(session, body.password, address)
+        auth.access.change(session, device, body)
+      }
+      events.securityChanged()
+      monitor.refresh()
+      return json(response, security(session))
+    }
+    if (path === '/api/private-stream') {
+      const networkId = string(body.networkId, 'network id', 100)
+      const target = targetName(body.target)
+      const key = fold(target, 'ascii')
+      check(
+        database.sql.get`SELECT 1 FROM history_policy p JOIN chats c USING(network,key)
+         WHERE p.network=${networkId} AND p.key=${key} AND p.sensitive=1 AND c.hidden=0`,
+        'Sensitive chat unavailable.',
+        409,
+      )
+      return json(response, events.issue(session, networkId, target))
+    }
     if (path === '/api/preferences' && body.display !== undefined) {
       const entries = Object.entries(object(body.display))
       check(entries.length > 0, 'Choose a display setting.')
@@ -214,6 +319,23 @@ export function createWeb(database: Database, options: Options) {
       check(push, 'Push is unavailable.', 503)
       return json(response, push.configure(session, body))
     }
+    if (path === '/api/prune-files') {
+      check(uploads || pastes, 'File storage is unavailable.', 503)
+      check(!pruning, 'Cleanup already running.', 429)
+      pruning = true
+      try {
+        const results = await Promise.allSettled([uploads?.prune(), pastes?.prune()])
+        check(auth.active(session), 'Sign in to continue.', 401)
+        check(
+          results.every((r) => r.status === 'fulfilled'),
+          'Some files could not be cleaned up. Check storage.',
+          503,
+        )
+        return json(response, { ok: true })
+      } finally {
+        pruning = false
+      }
+    }
     if (path === '/api/expire-paste') {
       check(pastes, 'Text pastes are unavailable.', 503)
       check(typeof body.name === 'string', 'Paste not found.', 404)
@@ -228,22 +350,15 @@ export function createWeb(database: Database, options: Options) {
       return json(response, { ok: true })
     }
     if (login || path === '/api/password') {
-      // The TLS reverse proxy overwrites X-Real-IP and the published Docker
-      // port is loopback-only. Ignore forwarded headers during local use.
-      const ip = request.headers['x-real-ip']
-      const address =
-        secure && typeof ip === 'string' && isIP(ip)
-          ? ip
-          : (request.socket.remoteAddress ?? 'local')
       const action = path === '/api/setup' ? 'setup' : path === '/api/login' ? 'login' : 'password'
-      const next = await auth.authenticate(action, body, session, address, response)
+      const next = await auth.authenticate(action, body, session, address, response, device)
       json(response, next)
-      events.expire(action === 'password' ? session : undefined)
+      events.expire(session || undefined)
       monitor.refresh()
       return
     }
     if (path === '/api/logout') {
-      json(response, auth.logout(session, response))
+      json(response, auth.logout(session, response, device))
       events.expire()
       monitor.refresh()
       return

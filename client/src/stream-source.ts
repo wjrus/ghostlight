@@ -43,6 +43,7 @@ export function eventStream(emit: Observer, key?: string) {
     'upload-expired',
     'reading',
     'watches',
+    'security',
     'pulse',
     'logout',
   ]) {

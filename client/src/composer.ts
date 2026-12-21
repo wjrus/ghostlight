@@ -10,6 +10,7 @@ export interface CaptionedImage {
 }
 
 export interface Draft {
+  private?: boolean // Never include this draft in a reload snapshot or overview.
   text: string
   previous: string[]
   pastedCommand?: boolean

@@ -213,7 +213,7 @@ export class HistoryQuery {
     check(global || path === '/api/history', 'Not found.', 404)
     const tables = db
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list')",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list','history_policy')",
       )
       .all()
       .map((row) => row.name)
@@ -226,6 +226,10 @@ export class HistoryQuery {
     const fields = `SELECT m.*,c.target,${muted} AS muted${lookup ? ',l.type,l.lookup_id' : ''}`
     const joins = lookup ? 'LEFT JOIN message_lookups l ON l.id=m.id' : ''
     const filters = new Filter()
+    if (tables.includes('history_policy'))
+      filters.add(
+        'NOT EXISTS(SELECT 1 FROM history_policy p WHERE p.network=m.network AND p.key=m.key AND p.sensitive=1)',
+      )
     if (!global || params.has('networkId')) {
       const network = string(params.get('networkId'), 'network', 100)
       check(db.prepare('SELECT 1 FROM networks WHERE id=?').get(network), 'Network not found.', 404)

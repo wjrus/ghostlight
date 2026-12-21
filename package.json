@@ -26,6 +26,7 @@
     "typescript": "7.1.2"
   },
   "dependencies": {
+    "@simplewebauthn/server": "14.2.1",
     "parse5-sax-parser": "8.0.1",
     "web-push": "4.0.0"
   }

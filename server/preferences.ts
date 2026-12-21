@@ -59,7 +59,7 @@ export function updatePreferences(
       const target = targetName(item.target)
       const mode = previewModes.find((value) => value === item.mode)
       check(
-        validChannel(target) &&
+        (validChannel(target) || (validNick(target) && mode !== undefined && !importOnly)) &&
           (item.mode === undefined
             ? typeof item.imagesOnly === 'boolean'
             : mode !== undefined && item.imagesOnly === undefined),

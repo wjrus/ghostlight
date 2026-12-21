@@ -24,13 +24,16 @@ export class Database {
   }
 
   transaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE')
+    // A portable restore reuses the ordinary mutators inside one outer
+    // transaction. Roll back a failing nested operation as a unit.
+    const nested = this.db.isTransaction
+    this.db.exec(nested ? 'SAVEPOINT nested' : 'BEGIN IMMEDIATE')
     try {
       const result = work()
-      this.db.exec('COMMIT')
+      this.db.exec(nested ? 'RELEASE nested' : 'COMMIT')
       return result
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      this.db.exec(nested ? 'ROLLBACK TO nested; RELEASE nested' : 'ROLLBACK')
       throw error
     }
   }

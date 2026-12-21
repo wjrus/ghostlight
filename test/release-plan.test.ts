@@ -21,6 +21,8 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
   for (const path of [
     'server/app.ts',
     'server/auth.ts',
+    'server/access.ts',
+    'server/passkeys.ts',
     'server/events.ts',
     'server/main.ts',
     'server/session-client.ts',
@@ -34,6 +36,9 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'server/watches.ts',
     'server/watch-service.ts',
     'server/push.ts',
+    'server/backup.ts',
+    'server/backup-data.ts',
+    'server/backup-file.ts',
     'server/owner.ts',
     'server/setup.ts',
   ])
@@ -63,11 +68,13 @@ test('native, supervisor and shared runtime inputs select the affected services'
     assert.deepEqual(affected(path), ['engine'], path)
   for (const path of [
     'server/session-main.ts',
+    'server/portable.ts',
     'server/session-server.ts',
     'server/session-events.ts',
     'server/network.ts',
     'server/bridge.ts',
     'server/pending-history.ts',
+    'server/history-policy.ts',
     'server/epic-runtime.ts',
     'server/certificates.ts',
     'server/store.ts',

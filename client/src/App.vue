@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import type { Session } from '../../contract.ts'
 import { get, errorText } from './api.ts'
 import { clearReloadDrafts } from './draftReload.ts'
+import { useActivity } from './session-activity.ts'
 import SignIn from './components/SignIn.vue'
 import Wordmark from './components/Wordmark.vue'
 import Workspace from './components/Workspace.vue'
@@ -41,6 +42,8 @@ async function check() {
 function expired() {
   accept({ authenticated: false, needsSetup: false })
 }
+
+useActivity(session, expired)
 
 function handleFragment() {
   const code = takeSetupCode()

@@ -12,6 +12,7 @@ import { chromium, type Page } from 'playwright-core'
 import { exerciseActivity } from './activity-browser.ts'
 import { exercisePersonal } from './personal-browser.ts'
 import { exerciseWatches } from './watches-browser.ts'
+import { exerciseBackup } from './backup-browser.ts'
 import { exerciseDrafts } from './drafts-browser.ts'
 import { exerciseGallery } from './gallery-browser.ts'
 import { exerciseComposeTools } from './compose-tools-browser.ts'
@@ -19,6 +20,7 @@ import { exerciseMessagePlan } from './message-plan-browser.ts'
 import { exercisePaste } from './paste-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
 import { exerciseChatHistory } from './chat-history-browser.ts'
+import { exercisePrivacy } from './privacy-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
 import { exerciseNotifications } from './notifications-browser.ts'
@@ -298,6 +300,9 @@ test(
     await button('System health').click()
     const health = page.getByRole('dialog', { name: 'System health' })
     await health.getByText('IRC session service', { exact: true }).waitFor()
+    await health.getByText('Shared pastes', { exact: true }).waitFor()
+    await button('Clean up expired files').click()
+    await health.getByText('Cleanup complete.').waitFor()
     await health.getByText('Stream diagnostics').click()
     await health.getByText('Replay buffer', { exact: true }).waitFor()
     await capture('health')
@@ -306,10 +311,12 @@ test(
     assert.ok(await health.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await button('Close dialog').click()
     await page.setViewportSize({ width: 1366, height: 840 })
+    await exercisePrivacy(page, capture, (line) => fixture.stdin.write(line + '\n'), password)
     await exerciseWorkspace(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseComposer(page, capture)
     await exerciseComposeTools(page, capture)
     await exerciseDrafts(page, capture)
+    await exerciseBackup(page, capture, password)
     await exercisePersonal(page, capture)
     await exerciseWatches(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exercisePaste(page, capture)

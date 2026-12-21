@@ -5,7 +5,9 @@ import { check, integer } from './validation.ts'
 export function readingList({ sql }: Database): ReadingList {
   const result: ReadingList = { bookmarks: [], reminders: [], handled: [] }
   if (!sql.get`SELECT 1 FROM sqlite_schema WHERE name='reading_list'`) return result
-  for (const row of sql.all`SELECT * FROM reading_list ORDER BY id DESC`) {
+  for (const row of sql.all`SELECT r.* FROM reading_list r JOIN messages m ON m.id=r.id
+    WHERE NOT EXISTS(SELECT 1 FROM history_policy p WHERE p.network=m.network AND p.key=m.key AND p.sensitive=1)
+    ORDER BY r.id DESC`) {
     const id = Number(row.id)
     if (row.bookmark) result.bookmarks.push(id)
     if (row.due) result.reminders.push({ id, due: Number(row.due) })
@@ -21,7 +23,12 @@ export function changeReading(database: Database, body: Record<string, unknown>)
   check(Object.keys(body).length === 2, 'Choose one action.')
   const { db, sql } = database
   return database.transaction(() => {
-    check(sql.get`SELECT 1 FROM messages WHERE id=${id}`, 'Message is no longer available.', 404)
+    check(
+      sql.get`SELECT 1 FROM messages m WHERE id=${id}
+      AND NOT EXISTS(SELECT 1 FROM history_policy p WHERE p.network=m.network AND p.key=m.key AND p.sensitive=1)`,
+      'Message is no longer available.',
+      404,
+    )
     db.exec(`CREATE TABLE IF NOT EXISTS reading_list(
       id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
       bookmark INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, handled INTEGER NOT NULL DEFAULT 0

@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, reactive, shallowRef, watch, type ShallowRef
 import { validChannel, validNick, type State } from '../../contract.ts'
 import { ApiError, get, post } from './api.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
+import { clearReading } from './reading.ts'
 import { restoredChat } from './navigation.ts'
 import { discardContents, draftItems, hasDraft } from './drafts.ts'
 import { emptyDraft, type Draft } from './composer.ts'
@@ -19,7 +20,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
   const sending = computed(() => [...drafts.values()].some((draft) => draft.busy))
   const draftKeys = computed<Set<string>>((previous) => {
     const keys = new Set<string>()
-    for (const [key, item] of drafts) if (hasDraft(item)) keys.add(key)
+    for (const [key, item] of drafts) if (!item.private && hasDraft(item)) keys.add(key)
     // Typing another character in an existing draft should not redraw every room.
     return previous && previous.size === keys.size && [...keys].every((key) => previous.has(key))
       ? previous
@@ -84,7 +85,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
   }
 
   watch(
-    () => draftKeys.value.size > 0 || sending.value,
+    () => [...drafts.values()].some(hasDraft) || sending.value,
     (pending) => {
       if (!pending) return stopProtecting()
       window.addEventListener('beforeunload', protect)
@@ -110,7 +111,11 @@ export function useChats(state: ShallowRef<State | undefined>) {
       return
     }
     const address = restoredChat(next.networks, key)
-    if (address) activate(address)
+    if (address) {
+      const owner = next.networks.find((item) => item.id === address.networkId)
+      if (owner && !chatAt(owner, address.target)?.history?.sensitive) activate(address)
+      else remember()
+    }
   }
 
   function cancel() {
@@ -120,9 +125,11 @@ export function useChats(state: ShallowRef<State | undefined>) {
 
   function activate(address: Address) {
     const key = chatKey(address)
-    if (!drafts.has(key)) drafts.set(key, emptyDraft())
+    const owner = state.value?.networks.find((item) => item.id === address.networkId)
+    const sensitive = owner && chatAt(owner, address.target)?.history?.sensitive
+    if (!drafts.has(key)) drafts.set(key, { ...emptyDraft(), private: sensitive })
     active.value = address
-    remember(key)
+    remember(sensitive ? undefined : key)
   }
 
   function found(address: Address) {
@@ -157,6 +164,29 @@ export function useChats(state: ShallowRef<State | undefined>) {
           chats.map((chat) => [chatKey({ networkId: id, target: chat.target }), chat] as const),
         ),
       )
+      const changed = next.networks.filter((network) => {
+        const prior = previous?.networks.find((item) => item.id === network.id)
+        return prior && (prior.history?.revision ?? 0) !== (network.history?.revision ?? 0)
+      })
+      if (changed.length) {
+        // Drop cached transcript pages before old components unmount. They
+        // cannot repopulate the cache after its generation has changed.
+        clearReading()
+        prepared = undefined
+        clearReloadDrafts()
+        for (const [key, draft] of drafts) {
+          if (!changed.some((network) => key.startsWith(network.id + '/'))) continue
+          draft.previous = []
+          if (rooms.get(key)?.history?.sensitive) {
+            draft.private = true
+            draft.image = undefined
+            draft.gallery = undefined
+            draft.preparingImages = undefined
+            draft.editingImage = undefined
+            if (draftsKey.value === key) remember()
+          } else if (!hasDraft(draft)) draft.private = false
+        }
+      }
       if (!previous) {
         restoreReloadDrafts(rooms, drafts)
         if (!active.value) restore(next)
@@ -177,7 +207,8 @@ export function useChats(state: ShallowRef<State | undefined>) {
         remember()
         return
       }
-      const room = owner.chats.find((item) => item.joined) ?? owner.chats[0]
+      const room =
+        owner.chats.find((item) => item.joined && !item.history?.sensitive) ?? owner.chats[0]
       activate({ networkId: owner.id, target: room?.target ?? '*' })
     },
     { flush: 'sync' },
@@ -204,7 +235,12 @@ export function useChats(state: ShallowRef<State | undefined>) {
     }
     const sendId = crypto.randomUUID()
     try {
-      await post('input', { ...address, text, sendId })
+      await post('input', {
+        ...address,
+        text,
+        sendId,
+        ...(chat.value?.history?.sensitive && { private: true }),
+      })
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) throw error
       const receipt = await get('input-status', { networkId: address.networkId, sendId }).catch(

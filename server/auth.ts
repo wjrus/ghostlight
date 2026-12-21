@@ -1,10 +1,11 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Session } from '../contract.ts'
+import { Access, sessionLifetime } from './access.ts'
+import { Passkeys } from './passkeys.ts'
 import type { Database } from './database.ts'
 import { check, string } from './validation.ts'
 
-const sessionLifetime = 30 * 24 * 3600
 const attemptsWindow = 5 * 60 * 1000
 
 function hash(value: string): string {
@@ -46,8 +47,14 @@ export class Auth {
   #busy = false
   #attempts = new Map<string, number[]>()
 
-  constructor(store: Database, secure: boolean) {
+  readonly access: Access
+  readonly passkeys: Passkeys
+
+  constructor(store: Database, origin: URL) {
     this.#store = store
+    this.access = new Access(store)
+    this.passkeys = new Passkeys(store, origin, this.access)
+    const secure = origin.protocol === 'https:'
     this.#cookie = secure ? '__Host-epic' : 'epic'
     this.#attributes = 'Path=/; SameSite=Strict; HttpOnly' + (secure ? '; Secure' : '')
   }
@@ -85,27 +92,81 @@ export class Auth {
   }
 
   status(session: string): Session {
-    return { authenticated: this.active(session), needsSetup: !this.#owner().password }
+    const authenticated = this.active(session)
+    const idle = authenticated && this.access.remaining(session)
+    return { authenticated, needsSetup: !this.#owner().password, ...(idle && { idle }) }
   }
 
-  #issue(response: ServerResponse): Session {
+  #issue(
+    response: ServerResponse,
+    previous: string,
+    device: string,
+    event: 'Account created' | 'Signed in' | 'Password changed' | 'Passkey sign-in',
+    passkey?: number,
+  ): Session {
     const token = randomBytes(32).toString('hex')
     const digest = hash(token)
-    const now = Date.now()
-    const sql = this.#store.sql
-    sql.run`DELETE FROM sessions WHERE expires<=${now}`
-    sql.run`INSERT INTO sessions(hash, expires) VALUES (${digest}, ${now + sessionLifetime * 1000})`
+    this.#store.transaction(() => {
+      if (previous) this.#store.sql.run`DELETE FROM sessions WHERE hash=${previous}`
+      this.access.issue(digest, device, event, passkey)
+    })
     response.setHeader(
       'Set-Cookie',
       `${this.#cookie}=${token}; ${this.#attributes}; Max-Age=${sessionLifetime}`,
     )
-    return { authenticated: true, needsSetup: false }
+    return this.status(digest)
   }
 
-  logout(session: string, response: ServerResponse): Session {
+  logout(session: string, response: ServerResponse, device: string): Session {
+    this.access.record('Signed out', device)
     this.#store.sql.run`DELETE FROM sessions WHERE hash=${session}`
     response.setHeader('Set-Cookie', `${this.#cookie}=; ${this.#attributes}; Max-Age=0`)
     return this.status('')
+  }
+
+  async reauthenticate(session: string, password: unknown, address: string) {
+    this.#rateLimit(address)
+    check(!this.#busy, 'A sign-in is in progress. Try again in a moment.', 429)
+    check(this.active(session), 'Sign in again.', 401)
+    this.#busy = true
+    try {
+      const owner = this.#owner()
+      if (typeof owner.password !== 'string' || !(await verify(password, owner.password))) {
+        const device = this.#store.sql.get`SELECT device FROM devices WHERE session=${session}`
+          ?.device
+        this.access.record('Password check failed', String(device ?? 'Browser'))
+        check(false, 'Incorrect password.', 403)
+      }
+      check(this.active(session), 'Sign in again.', 401)
+      this.#attempts.delete(address)
+    } finally {
+      this.#busy = false
+    }
+  }
+
+  async passkeyLogin(
+    request: IncomingMessage,
+    response: ServerResponse,
+    session: string,
+    address: string,
+    device: string,
+    value: unknown,
+  ) {
+    this.#rateLimit(address)
+    try {
+      const key = await this.passkeys.authenticate(request, value)
+      this.#attempts.delete(address)
+      return this.#issue(response, session, device, 'Passkey sign-in', key)
+    } catch (error) {
+      this.access.record('Sign-in failed', device)
+      throw error
+    }
+  }
+
+  passkeyOptions(response: ServerResponse, address: string) {
+    this.#rateLimit(address)
+    check(this.#owner().password, 'Set up your account first.', 409)
+    return this.passkeys.start(response)
   }
 
   async authenticate(
@@ -114,6 +175,7 @@ export class Auth {
     session: string,
     address: string,
     response: ServerResponse,
+    device: string,
   ): Promise<Session> {
     this.#rateLimit(address)
     // Bound memory used by concurrent password checks. There is one owner.
@@ -159,7 +221,20 @@ export class Auth {
         }
       }
       this.#attempts.delete(address)
-      return this.#issue(response)
+      if (action === 'password') this.passkeys.reset()
+      return this.#issue(
+        response,
+        session,
+        device,
+        action === 'password'
+          ? 'Password changed'
+          : action === 'setup'
+            ? 'Account created'
+            : 'Signed in',
+      )
+    } catch (error) {
+      this.access.record(action === 'password' ? 'Password check failed' : 'Sign-in failed', device)
+      throw error
     } finally {
       this.#busy = false
     }

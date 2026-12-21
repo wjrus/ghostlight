@@ -227,3 +227,25 @@ test('malformed image groups cannot detach or duplicate captions', (t) => {
     assert.equal(drafts.size, 0)
   }
 })
+
+test('sensitive drafts and attached images cannot cross a reload or be restored from an older snapshot', (t) => {
+  const values = tab(t)
+  const before = new Map([
+    [
+      'a/#radio',
+      { ...emptyDraft(), private: true, text: 'Never recover this', image: { state: 'ready' } },
+    ],
+    ['b/#radio', { ...emptyDraft(), text: 'Ordinary draft' }],
+  ])
+  const prepared = prepareReloadDrafts(before)
+  assert.equal(prepared.complete, false)
+  saveReloadDrafts(prepared.data)
+  assert.ok(values.get(storageKey).includes('Ordinary draft'))
+  assert.ok(!values.get(storageKey).includes('Never recover this'))
+  const current = new Map(rooms)
+  current.set('b/#radio', { ...rooms.get('b/#radio'), history: { sensitive: true } })
+  const restored = new Map()
+  restoreReloadDrafts(current, restored)
+  assert.equal(restored.size, 0)
+  assert.equal(values.has(storageKey), false)
+})

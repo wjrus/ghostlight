@@ -55,7 +55,7 @@ export function switchChoices(options: SwitchOptions) {
     for (const chat of network.chats) {
       const address = { networkId: network.id, target: chat.target }
       const key = chatKey(address)
-      if (split && key === current) continue
+      if (split && (key === current || chat.history?.sensitive)) continue
       const server = chat.kind === 'server'
       if (chat.unread) unread++
       chats.push({

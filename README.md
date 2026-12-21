@@ -74,6 +74,20 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 
 Use **Chat options** to pin a chat, assign a sidebar group, set its alerts or highlight up to 12 phrases. Phrase matches ignore case and apply to new messages. On wide desktops **Open split view** lets you watch another chat alongside the active one. Swap the panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
 
+## Control sign-in and storage
+
+**Settings → Account security** lists devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running. You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity. Signing out discards unsent drafts.
+
+On HTTPS or localhost, choose **Add passkey** and confirm your password. Follow your device’s prompt, then try **Sign in with a passkey**. Keep your password for recovery, security settings and backups. Changing the password ends existing sessions and keeps registered passkeys. Remove any passkey you no longer control. The recent security log records sign-ins and administrative actions with a coarse device label. It leaves out chat text, server names, credentials and addresses.
+
+Open **Chat options → History & privacy** to limit retention for a network or for one chat. The shorter age limit applies together with the existing row limit. Shortening a limit can immediately delete history. You can also remove a single line from **Message actions**, clear one side of a date or clear a conversation. This deletes local history and associated bookmarks, reminders and message notes. It has no effect on copies already delivered to others or saved in backups.
+
+**Sensitive chat** displays new lines only while the chat is open in a focused tab. Messages received while you are away cannot be recovered. EPIC Web skips saved history, draft recovery, automatic previews and alerts for that chat. Earlier history stays hidden while the setting is on unless you select the option to delete it. The IRC server, other users and scripts running inside EPIC can still see traffic. Use only trusted scripts.
+
+**Settings → Backup and restore** creates an encrypted file containing settings and optional retained history. Choose a separate passphrase and keep it somewhere safe. Only a newly set up, empty installation can restore a file. Re-enter network credentials and review scripts and network settings before enabling them. File uploads, paste files, browser sessions, passkeys and push subscriptions stay outside the archive. Keep a separate [operator backup](deploy/README.md) for disaster recovery.
+
+**System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
+
 ## Install and choose alerts
 
 Use your browser’s install or home screen command to open EPIC as a standalone app. It still needs a connection to the server. **Settings** offers desktop alerts for open tabs and optional **Background notifications** for supported HTTPS browsers using Apple, Google or Mozilla push services. Turn them on separately per device. Open tabs share desktop alerts and suppress them while you’re following the conversation in a focused tab. Without browser support for Web Locks, duplicate alerts are still possible. Push takes precedence over desktop alerts. The encrypted payload contains an activity type and message ID. Notifications leave out names, channels and text. Opening one goes to the message after sign-in. Signing out, changing the password or letting the session expire ends that subscription. Enable it again after signing back in.

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { HardDrive, Images, Monitor, RefreshCw, Server } from '@lucide/vue'
+import { ClipboardList, HardDrive, Images, Monitor, RefreshCw, Server } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Network, SystemHealth } from '../../../contract.ts'
-import { errorText, get } from '../api.ts'
+import { errorText, get, post } from '../api.ts'
 import { streamStats } from '../live.ts'
 import { performanceReport } from '../performance.ts'
 import Modal from './Modal.vue'
 
 const props = defineProps<{ networks: Network[]; connected: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; manage: [view: 'uploads' | 'pastes' | 'backup'] }>()
 const summary = computed(() => {
   if (!props.connected) return 'Reconnecting to the web service'
   const total = props.networks.length
@@ -18,7 +18,30 @@ const summary = computed(() => {
   return online + ' of ' + total + ' networks online'
 })
 const report = shallowRef<SystemHealth>()
-const usage = computed(() => report.value?.uploads?.usage)
+const stores = computed(() =>
+  (
+    [
+      { name: 'Uploaded media', kind: 'uploads' },
+      { name: 'Shared pastes', kind: 'pastes' },
+    ] as const
+  ).map((store) => ({ ...store, stats: report.value?.[store.kind] })),
+)
+const cleaning = ref(false)
+const status = ref('')
+async function clean() {
+  if (cleaning.value || loading.value) return
+  cleaning.value = true
+  status.value = ''
+  try {
+    await post('prune-files')
+    status.value = 'Cleanup complete.'
+  } catch (e) {
+    status.value = errorText(e)
+  } finally {
+    await refresh()
+    cleaning.value = false
+  }
+}
 const timing = shallowRef(performanceReport())
 const elapsed = ref(0)
 const rows = ref(0)
@@ -86,7 +109,7 @@ function duration(value: number) {
             Checked {{ clock.format(report.checkedAt) }} · {{ elapsed }} ms round trip
           </p>
         </div>
-        <button type="button" class="quiet" :disabled="loading" @click="refresh">
+        <button type="button" class="quiet" :disabled="loading || cleaning" @click="refresh">
           <RefreshCw /> Refresh
         </button>
       </div>
@@ -173,36 +196,76 @@ function duration(value: number) {
             </template>
           </dl>
           <p v-else class="small danger">SQLite read failed.</p>
-          <p class="small note">Check external backups separately.</p>
-        </section>
-        <section>
-          <h3 class="row"><Images /> Uploaded media</h3>
-          <p v-if="!report.uploads" class="small">Uploads unavailable.</p>
-          <p v-else-if="report.uploads.cleanupFailed" class="small danger">
-            The last cleanup failed. Check image storage.
-          </p>
-          <dl v-else-if="usage">
-            <dt>Space used</dt>
-            <dd>{{ bytes(usage.bytes) }} / {{ bytes(report.uploads.maxBytes) }}</dd>
-            <dt>Files</dt>
-            <dd>{{ usage.count }} / {{ report.uploads.maxCount }}</dd>
-            <dt>Last cleanup</dt>
-            <dd>{{ date.format(usage.checkedAt) }}</dd>
-            <dt>Removed at cleanup</dt>
-            <dd>{{ usage.removed }}</dd>
+          <dl>
+            <dt>Last backup export</dt>
+            <dd>
+              {{
+                report.backup?.exportedAt
+                  ? date.format(report.backup.exportedAt)
+                  : 'No export recorded'
+              }}
+            </dd>
+            <template v-if="report.backup?.restoredAt"
+              ><dt>Last restore</dt>
+              <dd>{{ date.format(report.backup.restoredAt) }}</dd></template
+            >
           </dl>
-          <p v-else class="small">Waiting for the first cleanup.</p>
-          <p
-            v-if="
-              usage &&
-              report.uploads &&
-              (usage.count >= report.uploads.maxCount || usage.bytes >= report.uploads.maxBytes)
-            "
-            class="small danger"
-          >
-            Storage full. Expire links in Uploaded media to make room.
+          <p class="small note">
+            An export records when the file was created. Check your saved copy separately.
           </p>
+          <button type="button" class="quiet" @click="emit('manage', 'backup')">
+            Encrypted backup
+          </button>
         </section>
+        <section v-for="store in stores" :key="store.kind">
+          <h3 class="row">
+            <Images v-if="store.kind === 'uploads'" /><ClipboardList v-else /> {{ store.name }}
+          </h3>
+          <p v-if="!store.stats" class="small">Storage unavailable.</p>
+          <p v-else-if="store.stats?.cleanupFailed" class="small danger">
+            The last cleanup failed. Check storage.
+          </p>
+          <template v-else-if="store.stats?.usage">
+            <dl>
+              <dt>Space used</dt>
+              <dd>
+                {{ bytes(store.stats.usage.bytes) }} /
+                {{ bytes(store.stats.maxBytes) }}
+              </dd>
+              <dt>Files</dt>
+              <dd>{{ store.stats.usage.count }} / {{ store.stats.maxCount }}</dd>
+              <dt>Due within 24 hours</dt>
+              <dd>{{ store.stats.usage.expiring }}</dd>
+              <template v-if="store.stats.usage.nextExpiry"
+                ><dt>Next expiration</dt>
+                <dd>{{ date.format(store.stats.usage.nextExpiry) }}</dd></template
+              >
+              <dt>Last cleanup</dt>
+              <dd>{{ date.format(store.stats.usage.checkedAt) }}</dd>
+              <dt>Removed at cleanup</dt>
+              <dd>{{ store.stats.usage.removed }}</dd>
+            </dl>
+            <p
+              v-if="
+                store.stats.usage.count >= store.stats.maxCount ||
+                store.stats.usage.bytes >= store.stats.maxBytes
+              "
+              class="small danger"
+            >
+              Storage full. Expire links to make room.
+            </p>
+          </template>
+          <p v-else class="small">Waiting for the first cleanup.</p>
+          <button class="quiet" type="button" @click="emit('manage', store.kind)">
+            Manage {{ store.name.toLowerCase() }}
+          </button>
+        </section>
+      </div>
+      <div class="row" v-if="report?.uploads || report?.pastes">
+        <button class="button" type="button" :disabled="cleaning || loading" @click="clean">
+          Clean up expired files
+        </button>
+        <span class="small" role="status">{{ status }}</span>
       </div>
       <details v-if="report">
         <summary>Stream diagnostics</summary>

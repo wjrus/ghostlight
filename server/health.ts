@@ -1,7 +1,9 @@
 import { lstat, statfs } from 'node:fs/promises'
 import type { SystemHealth } from '../contract.ts'
+import { backupStatus } from './backup-data.ts'
 import type { Database } from './database.ts'
 import type { SessionClient } from './session-client.ts'
+import type { Pastes } from './pastes.ts'
 import type { Uploads } from './uploads.ts'
 
 // SQLite provides these figures from its page headers. Avoid counting chat
@@ -35,6 +37,7 @@ export async function systemHealth(
   sessions: Pick<SessionClient, 'health'>,
   uploads?: Uploads,
   streams?: SystemHealth['streams'],
+  pastes?: Pastes,
 ): Promise<SystemHealth> {
   const [sessionService, data] = await Promise.all([
     sessions.health().then(
@@ -48,8 +51,10 @@ export async function systemHealth(
     uptimeSeconds: Math.floor(process.uptime()),
     memoryBytes: process.memoryUsage.rss(),
     sessionService,
+    backup: backupStatus(database),
     database: data,
     uploads: uploads?.stats(),
+    pastes: pastes?.stats(),
     streams,
   }
 }

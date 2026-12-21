@@ -69,6 +69,10 @@ export function prepareReloadDrafts(drafts: Map<string, Draft>) {
   for (const [key, draft] of drafts) {
     if (draft.busy || draft.editingImage || draft.preparingImages) complete = false
     if (!draft.text && !draft.unsent && !draft.image) continue
+    if (draft.private) {
+      complete = false
+      continue
+    }
     const target = key.slice(key.indexOf('/') + 1)
     const multiline = !draft.image && (draft.text.includes('\n') || draft.unsent.includes('\n'))
     const text = eligible(draft.text, target, multiline) ? draft.text : ''
@@ -220,7 +224,7 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
   let decoding = Promise.resolve()
   for (const record of snapshot.records) {
     const chat = rooms.get(record?.key)
-    if (!chat || drafts.has(record.key)) continue
+    if (!chat || chat.history?.sensitive || drafts.has(record.key)) continue
     const { key, text, unsent, image, gallery } = record
     const multiline = !image && record.multiline === true
     if (!eligible(text, chat.target, multiline) || !eligible(unsent, chat.target, multiline))

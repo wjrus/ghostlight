@@ -30,6 +30,8 @@ export function useAttachments(
   const uploading = computed(() => !!attached.value && props.draft.busy)
   const canAttach = computed(
     () =>
+      !props.chat.history?.sensitive &&
+      !props.draft.private &&
       props.chat.kind !== 'server' &&
       !props.draft.busy &&
       !props.draft.unsent &&
@@ -42,6 +44,10 @@ export function useAttachments(
   async function attach(files: FileList) {
     const draft = props.draft
     if (!files.length || draft.busy || draft.unsent || draft.editingImage || preparing.value) return
+    if (props.chat.history?.sensitive || draft.private) {
+      draft.failure = 'Uploads are disabled for sensitive chats.'
+      return
+    }
     if (props.chat.kind === 'server') {
       draft.failure = 'Choose a channel or conversation to share an image.'
       return
@@ -89,6 +95,8 @@ export function useAttachments(
   function stillHere() {
     return (
       mounted &&
+      !props.chat.history?.sensitive &&
+      !props.draft.private &&
       props.online &&
       (props.chat.kind === 'query' || (props.chat.kind === 'channel' && props.chat.joined))
     )

@@ -1,9 +1,14 @@
 import { MAX_VIDEO_BYTES, videoTypes, type LinkCard } from '../../previews.ts'
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser'
 import type { ThemeLibrary } from '../../themes.ts'
 import { MAX_PASTE_BYTES, pasteName } from '../../contract.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
   AccountPreferences,
+  BackupTimes,
   CertificateInfo,
   History,
   Network,
@@ -13,6 +18,7 @@ import type {
   ScriptFile,
   ScriptInfo,
   Session,
+  SecurityInfo,
   State,
   SystemHealth,
   UploadInfo,
@@ -20,7 +26,9 @@ import type {
 
 type Get = {
   session: Session
+  security: SecurityInfo
   health: SystemHealth
+  backup: BackupTimes & { canRestore: boolean }
   state: State
   themes: ThemeLibrary
   history: History
@@ -36,7 +44,13 @@ type Get = {
   pastes: { pastes: UploadInfo[] }
 }
 
-type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
+type Post = Record<'setup' | 'login' | 'logout' | 'password' | 'activity' | 'passkey', Session> & {
+  privacy: { removed: number }
+  'private-stream': { ticket: string }
+  security: SecurityInfo
+  'add-passkey': SecurityInfo
+  'passkey-options': PublicKeyCredentialRequestOptionsJSON
+  'add-passkey-options': PublicKeyCredentialCreationOptionsJSON
   watches: WatchList
   personal: Personal
   reading: ReadingList
@@ -60,6 +74,7 @@ type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
     | 'close'
     | 'load'
     | 'expire-upload'
+    | 'prune-files'
     | 'expire-paste'
     | 'delete-script',
     { ok: true }
@@ -83,7 +98,7 @@ let checkingSession: Promise<Session | undefined> | undefined
 
 async function sessionExpired(path: string): Promise<boolean> {
   if (['session', 'login', 'setup', 'password'].includes(path)) return false
-  if (!['preview', 'link-preview', 'link-thumbnail'].includes(path)) return true
+  if (!['activity', 'preview', 'link-preview', 'link-thumbnail'].includes(path)) return true
   // A preview may have left with the old cookie before a password change.
   // Never reuse its response. Only a fresh session check can sign this tab out.
   checkingSession ??= get('session')
@@ -138,6 +153,27 @@ export function post<K extends keyof Post>(path: K, payload: object = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
+  })
+}
+
+export async function exportBackup(password: string, passphrase: string, history: boolean) {
+  const response = await fetchApi('backup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password, passphrase, history }),
+    signal: AbortSignal.timeout(90000),
+  })
+  if (response.headers.get('Content-Type') !== 'application/octet-stream')
+    throw new ApiError(502, 'Backup unavailable.')
+  return response.blob()
+}
+
+export function importBackup(password: string, passphrase: string, confirm: string, file: File) {
+  return request<{ ok: boolean; loaded: boolean }>('restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: new Blob([JSON.stringify({ password, passphrase, confirm }) + '\n', file]),
+    signal: AbortSignal.timeout(90000),
   })
 }
 

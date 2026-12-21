@@ -95,15 +95,16 @@ export class NetworkSession {
       const channel = this.#irc.channels.get(this.#irc.fold(chat.target))
       return {
         ...chat,
-        topic: channel?.topic ?? '',
+        topic: chat.history?.sensitive ? '' : (channel?.topic ?? ''),
         joined: Boolean(channel),
-        members: this.#irc.members(chat.target),
+        members: chat.history?.sensitive ? [] : this.#irc.members(chat.target),
       }
     })
     return {
       ...settings,
       id: this.id,
       connectionRevision: this.#connectionRevision,
+      history: this.#store.historyPolicy.get(this.id),
       historyPaused: this.#history.paused,
       individualEngine: this.#bridge?.individualEngine || undefined,
       connectedAt: this.#connectedAt || undefined,
@@ -543,6 +544,18 @@ export class Networks {
     this.#sessions.set(id, session)
     session.start()
     return session
+  }
+
+  adoptRestored() {
+    if (this.#sessions.size) return
+    const imported = this.#store.networks()
+    check(
+      imported.every(({ config }) => !config.autoConnect),
+      'Restored networks must be offline.',
+    )
+    this.#store.reloadPolicies()
+    for (const { id, config } of imported) this.#add(id, config)
+    this.#updates.changed()
   }
 
   get(value: unknown): NetworkSession {

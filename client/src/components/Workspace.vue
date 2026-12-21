@@ -27,6 +27,7 @@ import { providePersonal } from '../usePersonal.ts'
 import PrivateNote from './PrivateNote.vue'
 import PrivateNotes from './PrivateNotes.vue'
 import AwaySummary from './AwaySummary.vue'
+import HistoryPrivacy from './HistoryPrivacy.vue'
 import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
@@ -48,6 +49,8 @@ import QuickSwitch from './QuickSwitch.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import Drafts from './Drafts.vue'
 import PastesManager from './PastesManager.vue'
+import BackupDialog from './BackupDialog.vue'
+import AccountSecurity from './AccountSecurity.vue'
 import SystemHealth from './SystemHealth.vue'
 import Settings from './Settings.vue'
 import Sidebar from './Sidebar.vue'
@@ -57,9 +60,11 @@ import UploadedMedia from './UploadedMedia.vue'
 import Wordmark from './Wordmark.vue'
 
 type Panel =
+  | { type: 'backup'; restore?: boolean }
   | { type: 'watches'; view?: WatchView }
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
+  | { type: 'privacy'; message?: Message }
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' }
   | {
@@ -71,6 +76,7 @@ type Panel =
         | 'previews'
         | 'uploads'
         | 'health'
+        | 'security'
         | 'pastes'
         | 'drafts'
     }
@@ -190,9 +196,17 @@ const watchChat = computed(
 )
 const canSplit = computed(
   () =>
-    !overlayMembers.value && networks.value.reduce((count, net) => count + net.chats.length, 0) > 1,
+    !chat.value?.history?.sensitive &&
+    !overlayMembers.value &&
+    networks.value.reduce((count, net) => count + net.chats.length, 0) > 1,
 )
-const split = computed(() => canSplit.value && !!watchChat.value)
+const split = computed(
+  () =>
+    canSplit.value &&
+    !!watchChat.value &&
+    !watchChat.value.history?.sensitive &&
+    !chat.value?.history?.sensitive,
+)
 const watchPreferences = computed(() => {
   const key = watchAddress.value && chatKey(watchAddress.value)
   const choices = state.value?.preferences
@@ -220,6 +234,10 @@ function swap() {
 }
 watch(active, (address, previous) => {
   if (!address) return
+  if (chat.value?.history?.sensitive) {
+    watchAddress.value = undefined
+    return
+  }
   const key = chatKey(address)
   recent.value = [key, ...recent.value.filter((k) => k !== key)].slice(0, 8)
   if (watchAddress.value && chatKey(watchAddress.value) === key) {
@@ -227,13 +245,48 @@ watch(active, (address, previous) => {
   }
 })
 watch(watchChat, (value) => {
-  if (!value) watchAddress.value = undefined
+  if (!value || value.history?.sensitive) watchAddress.value = undefined
 })
 function saveRoom(options: RoomOptions) {
   if (active.value) change({ room: { ...active.value, options } })
   close()
 }
 const reminder = shallowRef<Message>()
+// Drop open previews, searches, note editors and watch contexts immediately.
+// Even if the network fails, no old private excerpt remains in those views.
+watch(
+  state,
+  (next, prior) => {
+    if (!next || !prior) return
+    const changed = next.networks.some((network) => {
+      const previous = prior.networks.find((item) => item.id === network.id)
+      return previous && (network.history?.revision ?? 0) !== (previous.history?.revision ?? 0)
+    })
+    if (!changed) return
+    reminder.value = undefined
+    personal.items.value = { notes: [], snoozes: [] }
+    void personal.refresh()
+    watches.data.alerts = []
+    watches.pending = undefined
+    if (
+      panel.value &&
+      [
+        'notes',
+        'summary',
+        'catchup',
+        'search',
+        'watches',
+        'member',
+        'previews',
+        'room',
+        'privacy',
+        'drafts',
+      ].includes(panel.value.type)
+    )
+      close()
+  },
+  { flush: 'sync' },
+)
 watch(
   [() => watches.pending, () => !!state.value, panel, reminder],
   ([id, ready]) => {
@@ -321,7 +374,7 @@ const memberMuted = computed(() => {
   const member = panel.value
   return member?.type === 'member' && nickMuted(mutedNicks.value[member.id], member.nick)
 })
-const hasMembers = computed(() => chat.value?.kind === 'channel')
+const hasMembers = computed(() => chat.value?.kind === 'channel' && !chat.value.history?.sensitive)
 const membersOpen = computed(
   () =>
     hasMembers.value &&
@@ -710,11 +763,12 @@ function mention(nick: string) {
       </div>
       <ChatView
         v-if="active && network && chat && draft"
-        :key="chatKey(active)"
+        :key="chatKey(active) + ':' + (network.history?.revision ?? 0)"
         ref="view"
         :bookmarks="bookmarks"
         :reminders="reminders"
         @room="show({ type: 'room' })"
+        @erase="show({ type: 'privacy', message: $event })"
         @bookmark="bookmark"
         @remind="remind"
         :network="network"
@@ -776,6 +830,9 @@ function mention(nick: string) {
               <h1>Connect to IRC</h1>
               <p class="note">EPIC stays connected when you close this tab.</p>
               <NetworkForm initial @saved="saved" />
+              <button class="quiet" type="button" @click="show({ type: 'backup', restore: true })">
+                Restore backup
+              </button>
             </div>
           </div>
         </div>
@@ -806,7 +863,8 @@ function mention(nick: string) {
         </button>
       </div>
       <Transcript
-        :key="chatKey(watchAddress)"
+        :key="chatKey(watchAddress) + ':' + (watchNetwork.history?.revision ?? 0)"
+        @erase="inOther(() => show({ type: 'privacy', message: $event }))"
         ref="watchView"
         v-model:search="watchSearch"
         :chat="watchChat"
@@ -895,20 +953,37 @@ function mention(nick: string) {
       @handle="(message, handled) => updateList(message.id, { handled })"
       @close="close"
     />
+    <HistoryPrivacy
+      v-else-if="panel?.type === 'privacy' && network && chat"
+      :network="network"
+      :chat="chat"
+      :message="panel.message"
+      @close="close"
+    />
     <RoomSettings
       v-else-if="panel?.type === 'room' && active && network"
       :address="active"
       :name="active.target === '*' ? network.name : active.target"
       :options="rooms[chatKey(active)]"
       :epic="network.epic"
-      :can-split="canSplit"
+      :can-split="canSplit && !chat?.history?.sensitive"
+      :sensitive="chat?.history?.sensitive"
+      :previews="chat?.kind === 'query'"
+      @privacy="show({ type: 'privacy' })"
+      @previews="show({ type: 'previews' })"
       @save="saveRoom"
       @close="close"
       @insert="insert"
       @split="show({ type: 'split' })"
     />
     <Modal
-      v-else-if="panel?.type === 'previews' && network && chat?.kind === 'channel'"
+      v-else-if="
+        panel?.type === 'previews' &&
+        network &&
+        chat &&
+        chat.kind !== 'server' &&
+        !chat.history?.sensitive
+      "
       title="Link previews"
       @close="close"
     >
@@ -943,7 +1018,10 @@ function mention(nick: string) {
       @close="close"
     />
     <PastesManager v-else-if="panel?.type === 'pastes'" @close="close" />
+    <BackupDialog v-else-if="panel?.type === 'backup'" :restore="panel.restore" @close="close" />
+    <AccountSecurity v-else-if="panel?.type === 'security'" @close="close" />
     <SystemHealth
+      @manage="$event === 'backup' ? show({ type: 'backup' }) : show({ type: $event })"
       v-else-if="panel?.type === 'health'"
       :networks="networks"
       :connected="connected"
@@ -966,6 +1044,8 @@ function mention(nick: string) {
       @themes="show({ type: 'themes' })"
       @uploads="show({ type: 'uploads' })"
       @health="show({ type: 'health' })"
+      @security="show({ type: 'security' })"
+      @backup="show({ type: 'backup' })"
       @pastes="show({ type: 'pastes' })"
       :model-value="preferences"
       @close="close"

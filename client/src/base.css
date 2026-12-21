@@ -523,3 +523,9 @@ input[type='checkbox'] {
 .nick.color-32 {
   color: var(--nick-16, #8edfd9);
 }
+
+/* Hide top-layer dialogs too during an expired-session check. */
+html.epic-idle #app,
+html.epic-idle dialog {
+  visibility: hidden !important;
+}

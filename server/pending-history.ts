@@ -83,6 +83,12 @@ export class PendingHistory {
 
   record(entry: Entry, onlyOpen = false) {
     const time = Date.now()
+    // Check before the retry buffer. A line received while sensitive
+    // must never be committed after a policy change or disk recovery.
+    if (this.#store.historyPolicy.get(this.#id, entry.target)?.sensitive) {
+      this.#updates.message(this.#store.append({ ...entry, networkId: this.#id }, time).message)
+      return
+    }
     if (!this.paused && this.#append(entry, time, onlyOpen)) return
     const bytes =
       Buffer.byteLength(entry.text) +
@@ -108,6 +114,7 @@ export class PendingHistory {
 
     // A failed counter read after a committed write must not replay it.
     this.#updates.message(result.message)
+    if (result.message.ephemeral) return true
     if (!result.changed) {
       try {
         this.#updates.counts(this.#store.counts(this.#id, result.message.target))

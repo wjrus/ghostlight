@@ -70,6 +70,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
         if (revision.value) {
           window.dispatchEvent(new Event('epic-reading'))
           window.dispatchEvent(new Event('epic-watches'))
+          window.dispatchEvent(new Event('epic-security'))
         }
         revision.value++
       }
@@ -102,6 +103,13 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
         case 'state':
           counts.clear()
           state.value = JSON.parse(data)
+          if (connected.value) {
+            // A server-side privacy change invalidates old reading lists,
+            // watch alerts and pages even without a transport reconnect.
+            revision.value++
+            window.dispatchEvent(new Event('epic-reading'))
+            window.dispatchEvent(new Event('epic-watches'))
+          }
           ready(false)
           return
         case 'sync':
@@ -120,6 +128,9 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
           return onMessage(JSON.parse(data))
         case 'upload-expired':
           expirePreview(JSON.parse(data).name)
+          return
+        case 'security':
+          window.dispatchEvent(new Event('epic-security'))
           return
         case 'watches':
           window.dispatchEvent(new Event('epic-watches'))

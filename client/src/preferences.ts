@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, toRefs, watch, type Ref } from 'vue'
 import {
   displayDefaults as defaults,
-  validChannel,
   validNick,
   type AccountPreferences,
   type ChannelPreviewMode,
@@ -202,7 +201,7 @@ export function usePreferences(
   })
   const channelMode = computed<ChannelPreviewMode>({
     get: () => {
-      if (!active.value || !validChannel(active.value.target)) return 'default'
+      if (!active.value || active.value.target === '*') return 'default'
       const key = chatKey(active.value)
       const pending = queue.value
         .flatMap((patch) => patch.channels ?? [])
@@ -213,7 +212,7 @@ export function usePreferences(
       )
     },
     set(mode) {
-      if (active.value && validChannel(active.value.target))
+      if (active.value && active.value.target !== '*')
         change({ channels: [{ ...active.value, mode }] })
     },
   })

@@ -56,6 +56,12 @@ function ruleInput(database: Database, data: Record<string, unknown>): Omit<Watc
   if (target) {
     check(scope.networkId && target !== '*', 'Select a network and conversation.')
     check(
+      !database.sql
+        .get`SELECT 1 FROM history_policy WHERE network=${scope.networkId} AND key=${ascii(target)} AND sensitive=1`,
+      'Watches are disabled for sensitive chats.',
+      409,
+    )
+    check(
       database.sql
         .get`SELECT 1 FROM chats WHERE network=${scope.networkId} AND key=${ascii(target)} AND hidden=0`,
       'Chat not found.',
@@ -264,6 +270,8 @@ export class Watches {
     return (
       prefs.rooms?.[networkId + '/' + ascii(target)]?.notifications === 'none' ||
       (nick && prefs.mutedNicks?.[networkId]?.some((item) => ascii(item) === ascii(nick))) ||
+      !!this.#database.sql
+        .get`SELECT 1 FROM history_policy WHERE network=${networkId} AND key=${ascii(target)} AND sensitive=1` ||
       this.#blocked(networkId, target, time)
     )
   }

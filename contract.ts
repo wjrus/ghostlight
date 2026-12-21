@@ -16,11 +16,43 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 export interface Session {
   authenticated: boolean
   needsSetup: boolean
+  idle?: { minutes: number; remainingMs: number }
+}
+
+// GET /api/security, POST /api/security {password, revoke | revokeOthers |
+// removePasskey | lockMinutes} and /api/add-passkey {response} -> SecurityInfo.
+// Session and credential identifiers shown here cannot authorize requests.
+// POST /api/activity {} -> Session, only for foreground user input.
+// POST /api/add-passkey-options {password} or /api/passkey-options {} ->
+// WebAuthn registration or authentication options. POST /api/passkey
+// {response} -> Session. Challenges are browser-bound, single use and temporary.
+export interface SecurityInfo {
+  lockMinutes: number
+  passkeysEnabled: boolean
+  passkeys: {
+    id: number
+    device: string
+    createdAt: number
+    lastUsed: number
+    current: boolean
+  }[]
+  devices: {
+    id: string
+    device: string
+    current: boolean
+    createdAt: number
+    lastActive: number
+    expiresAt: number
+    push: boolean
+    passkey: boolean
+  }[]
+  log: { time: number; device: string; event: string }[]
 }
 
 // GET /api/health -> SystemHealth. Only aggregate diagnostics are returned.
 // Network details already arrive in the authenticated event stream.
 export interface SystemHealth {
+  backup?: BackupTimes
   checkedAt: number
   uptimeSeconds: number
   memoryBytes: number
@@ -31,6 +63,7 @@ export interface SystemHealth {
     walBytes?: number
     availableBytes?: number
   } | null
+  pastes?: SystemHealth['uploads']
   uploads?: {
     maxCount: number
     maxBytes: number
@@ -38,6 +71,8 @@ export interface SystemHealth {
     usage?: {
       checkedAt: number
       removed: number
+      nextExpiry?: number
+      expiring: number
       count: number
       bytes: number
     }
@@ -54,6 +89,16 @@ export interface SystemHealth {
 // POST /api/upload raw PNG, JPEG or WebP with matching Content-Type.
 // Returns {url: string}. Anyone with this URL can GET or HEAD it for up to 30 days.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+// GET /api/backup -> BackupTimes & {canRestore:boolean}
+// POST /api/backup {password,passphrase,history} -> encrypted .epic file
+// POST /api/restore octet-stream, one JSON line {password,passphrase,confirm:'RESTORE'}
+// followed by the file. The proxy permits 8 MiB including the metadata line.
+export const MAX_BACKUP_BYTES = 8 * 1024 * 1024 - 8192
+export interface BackupTimes {
+  exportedAt?: number
+  restoredAt?: number
+}
 
 // POST /api/paste raw UTF-8 text/plain + X-Epic-Lifetime hours (1, 24, 168, 720)
 // -> {url:string}. Anyone with the random /uploads/<token>.txt URL can read it.
@@ -145,7 +190,16 @@ export interface Member {
   away: boolean
 }
 
+// Shorter chat and network retention limits apply in addition to the
+// normal network history cap. Zero adds no age limit.
+export interface HistoryPolicy {
+  days: number
+  revision: number
+  sensitive: boolean
+}
+
 export interface Chat {
+  history?: HistoryPolicy
   target: string // '*' for network, #channel, or nickname
   kind: 'server' | 'channel' | 'query'
   topic: string
@@ -159,6 +213,7 @@ export interface Chat {
 
 export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
   id: string
+  history?: HistoryPolicy
   historyPaused?: boolean
   individualEngine?: boolean
   connectedAt?: number
@@ -188,6 +243,7 @@ export interface EpicRuntime {
   panels: { title: string; value: string }[]
 }
 export interface Message {
+  ephemeral?: true // Visible only to an active sensitive chat. Never replay or persist.
   lookup?: { type: 'whois' | 'whowas' | 'links'; id: string }
   id: number
   networkId: string
@@ -364,6 +420,11 @@ export interface Counts extends Pick<
 //   message -> Message, incremental. Re-fetch active chat on (re)connect.
 //   counts -> Counts, updated per-chat activity and read position.
 //   logout -> {} when session ends. Use onerror to check /api/session.
+// POST /api/privacy {networkId,target,revision,confirm:true,action:'save'|'erase',...}
+// revises both limits or deletes local messages, then refreshes all snapshots.
+// POST /api/private-stream {networkId,target} returns a short-lived ticket.
+// GET /api/events?private=<ticket> consumes it to stream only sensitive messages.
+// There is no initial snapshot, cursor or replay.
 // GET /api/history?networkId=...&target=...[&before=ID][&q=...] -> History
 //   Newest 100 matches before ID (exclusive), ascending order. q searches text.
 //   around=ID centers a page, after=ID requests the next page.

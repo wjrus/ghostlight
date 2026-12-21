@@ -55,6 +55,7 @@ export abstract class ExpiringFiles {
   #idle = Promise.resolve()
   #usage?: { checkedAt: number; removed: number; count: number; bytes: number }
   #cleanupFailed = false
+  #expiry = new Map<string, number>()
 
   protected constructor(directory: string, limits: FileLimits) {
     this.#directory = resolve(directory)
@@ -87,6 +88,7 @@ export abstract class ExpiringFiles {
     let count = 0
     let bytes = 0
     let removed = 0
+    const expiry = new Map<string, number>()
     const uploads: UploadInfo[] = []
     for (const filename of await fs.readdir(this.#directory)) {
       const stored = storedName(filename, this.#limits.name)
@@ -103,32 +105,42 @@ export abstract class ExpiringFiles {
         await fs.unlink(path)
         removed++
       } else {
+        expiry.set(filename, Math.ceil(stat.mtimeMs) + lifetime)
         count++
         bytes += stat.size
       }
     }
-    return { count, bytes, removed, uploads }
+    return { count, bytes, removed, uploads, expiry }
   }
 
   // The normal cleanup already counts files for quota enforcement. Reading
   // diagnostics must never queue another directory scan ahead of uploads.
   stats() {
+    let nextExpiry: number | undefined
+    let expiring = 0
+    const tomorrow = Date.now() + 24 * hour
+    for (const time of this.#expiry.values()) {
+      if (time <= tomorrow) expiring++
+      if (nextExpiry === undefined || time < nextExpiry) nextExpiry = time
+    }
     return {
       maxCount: this.#limits.maxCount,
       maxBytes: this.#limits.maxBytes,
       cleanupFailed: this.#cleanupFailed,
-      usage: this.#usage && { ...this.#usage },
+      usage: this.#usage && { ...this.#usage, nextExpiry, expiring },
     }
   }
 
   async #cleanup() {
     try {
-      const { count, bytes, removed } = await this.#scan('prune')
+      const { count, bytes, removed, expiry } = await this.#scan('prune')
+      this.#expiry = expiry
       this.#cleanupFailed = false
       this.#usage = { checkedAt: Date.now(), count, bytes, removed }
       return this.#usage
     } catch (error) {
       this.#cleanupFailed = true
+      this.#expiry.clear()
       this.#usage = undefined
       throw error
     }
@@ -155,6 +167,7 @@ export abstract class ExpiringFiles {
       )
       check(active(), 'Sign in to continue.', 401)
       await fs.unlink(join(this.#directory, filename))
+      this.#expiry.delete(filename)
       if (this.#usage) {
         this.#usage.count = Math.max(0, this.#usage.count - 1)
         this.#usage.bytes = Math.max(0, this.#usage.bytes - size)
@@ -179,8 +192,10 @@ export abstract class ExpiringFiles {
       const temporary = join(this.#directory, '.' + filename)
       try {
         await fs.writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+        const created = Math.ceil((await fs.lstat(temporary)).mtimeMs)
         if (active) check(active(), 'Sign in to continue.', 401)
         await fs.rename(temporary, join(this.#directory, filename))
+        this.#expiry.set(filename, created + hours * hour)
         usage.count++
         usage.bytes += data.length
       } catch (error) {

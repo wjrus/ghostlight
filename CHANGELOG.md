@@ -6,6 +6,10 @@
 
 ### Added
 
+- **Account security.** Add passkeys alongside your password, review and revoke devices, set an inactivity timeout and inspect recent sign-ins and administrative actions.
+- **History and privacy.** Choose retention by network and chat, remove individual messages or date ranges and use a foreground-only sensitive chat. Installing these controls replaces the IRC service and reconnects networks once.
+- **Backup and storage.** Export encrypted settings and optional history, restore to a fresh installation and review file expiration, cleanup and backup activity in System health.
+
 - **Find and follow conversations.** Save searches as live views, watch phrases, nicknames and channel activity, and review unread chats grouped by conversation. Focus on a participant, jump to a date or browse shared links and media.
 - **Private notes and snoozes.** Keep a note on a message, chat or nickname. Pause notifications for a chat across devices. Preserve the `notifications` volume on HTTP and HTTPS installations for encrypted notes, saved searches and watches.
 

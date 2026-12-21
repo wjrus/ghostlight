@@ -12,6 +12,7 @@ import type {
 import { validChannel } from '../irc-rules.ts'
 import { defaultLibrary, parseLibrary, type ThemeLibrary } from '../themes.ts'
 import type { SavedNetwork } from './certificates.ts'
+import { HistoryPolicies } from './history-policy.ts'
 import { Database } from './database.ts'
 import { fold as ircFold } from './irc.ts'
 import { updatePreferences } from './preferences.ts'
@@ -99,6 +100,9 @@ function messageQueries(db: DatabaseSync, hasMutes: boolean) {
       WHERE network=$network AND key=$key AND read_through<$through AND read_through<last_id`),
     trim: db.prepare(`UPDATE chats SET ${counts('read_through')}
       WHERE network=$network AND read_through<$cutoff AND (unread>0 OR mentions>0)`),
+    recount: db.prepare(`UPDATE chats SET last_id=coalesce((SELECT max(id) FROM messages
+      WHERE network=$network AND key=$key),0), ${counts('read_through')}
+      WHERE network=$network AND key=$key`),
     history: db.prepare(`SELECT *, ${muted} AS muted FROM messages
       WHERE network=$networkId AND key=$key AND id<$before
       AND ($query='' OR instr(lower(text),lower($query))>0) ORDER BY id DESC LIMIT 101`),
@@ -106,6 +110,8 @@ function messageQueries(db: DatabaseSync, hasMutes: boolean) {
 }
 
 export class Store extends Database {
+  readonly historyPolicy: HistoryPolicies
+  #liveId = 0
   readonly #key: Buffer
   readonly #historyLimit: number
   #pendingTrim = new Map<string, number>()
@@ -123,6 +129,27 @@ export class Store extends Database {
     if (version === 0) this.transaction(() => this.db.exec(schema))
     else if (version !== 1)
       throw new Error('Unrecognized data format. Check the release and data directory.')
+    this.historyPolicy = new HistoryPolicies(this)
+  }
+
+  reloadPolicies() {
+    this.#muted = undefined
+    this.#rooms = undefined
+    this.#queries = undefined
+    this.#pendingTrim.clear()
+    this.historyPolicy.reload()
+  }
+
+  recount(network: string, key: string) {
+    this.#messages().recount.run({ network, key })
+    this.sql
+      .run`UPDATE chats SET read_through=min(read_through,last_id) WHERE network=${network} AND key=${key}`
+  }
+
+  // Validate an import with the same validators and sealing key as the
+  // destination, without changing any live rows or loading an interpreter.
+  emptyCopy() {
+    return new Store(':memory:', this.#key)
   }
 
   networks(): { id: string; config: SavedNetwork }[] {
@@ -162,6 +189,7 @@ export class Store extends Database {
       }
       if (changed) this.#writePreferences({ ...next, order })
     })
+    this.historyPolicy.reload()
     this.#pendingTrim.delete(id)
   }
 
@@ -344,7 +372,9 @@ export class Store extends Database {
     return this.sql
       .all`SELECT * FROM chats WHERE network=${network} AND hidden=0 ORDER BY rowid`.map((row) => {
       const target = String(row.target)
+      const policy = this.historyPolicy.get(network, target)
       return {
+        ...(policy && { history: policy }),
         target,
         kind: target === '*' ? 'server' : validChannel(target) ? 'channel' : 'query',
         readThrough: Number(row.read_through),
@@ -430,6 +460,22 @@ export class Store extends Database {
   }
 
   append(input: NewMessage, time = Date.now()): { message: Message; changed: boolean } {
+    // Check the original recipient before a hidden or overflowing chat
+    // could be redirected to the server console. No SQLite write or count.
+    if (this.historyPolicy.get(input.networkId, input.target)?.sensitive) {
+      this.#liveId = Math.max(this.#liveId + 1, Date.now() * 1000)
+      return {
+        changed: false,
+        message: {
+          ...input,
+          id: this.#liveId,
+          time,
+          ephemeral: true,
+          highlight: false,
+          muted: true,
+        },
+      }
+    }
     const event = this.#boundedTarget(input)
     const { networkId, target, kind, nick, text, self } = event
     const key = fold(target)
@@ -495,6 +541,8 @@ export class Store extends Database {
   }
 
   history(networkId: string, target: string, before: number, query: string): History {
+    if (this.historyPolicy.get(networkId, target)?.sensitive)
+      return { messages: [], hasMore: false }
     const rows = this.#messages().history.all({ networkId, key: fold(target), before, query })
     const messages = rows
       .slice(0, 100)

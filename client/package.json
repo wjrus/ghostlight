@@ -17,6 +17,7 @@
     "@fontsource-variable/ibm-plex-sans": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@lucide/vue": "1.94.0",
+    "@simplewebauthn/browser": "14.2.0",
     "vue": "3.5.48"
   },
   "devDependencies": {

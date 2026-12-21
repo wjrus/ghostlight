@@ -47,7 +47,9 @@ export class PersonalStore {
             until: Number(r.until),
           }),
         ),
-      notes: sql.all`SELECT * FROM personal_notes ORDER BY updated DESC`.map((row) => {
+      notes: sql.all`SELECT * FROM personal_notes n WHERE NOT EXISTS(
+        SELECT 1 FROM history_policy p WHERE p.network=n.network AND p.key=n.key AND p.sensitive=1)
+        ORDER BY updated DESC`.map((row) => {
         const networkId = String(row.network),
           version = String(row.version),
           scope = String(row.scope)
@@ -76,6 +78,11 @@ export class PersonalStore {
     const { sql } = this.#database
     return this.#database.transaction(() => {
       check(sql.get`SELECT 1 FROM networks WHERE id=${network}`, 'Network unavailable.', 404)
+      check(
+        !sql.get`SELECT 1 FROM history_policy WHERE network=${network} AND key=${key} AND sensitive=1`,
+        'Unavailable for sensitive chats.',
+        409,
+      )
       const room = sql.get`SELECT 1 FROM chats WHERE network=${network} AND key=${key} AND hidden=0`
       if (body.kind === 'snooze') {
         check(room, 'Conversation unavailable.', 404)

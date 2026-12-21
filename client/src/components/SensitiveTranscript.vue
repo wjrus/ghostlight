@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { ShieldCheck } from '@lucide/vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { Message } from '../../../contract.ts'
+import { post } from '../api.ts'
+import { chatKey, timestamp } from '../chat.ts'
+import { colorClass } from '../lounge/helpers.ts'
+import Formatted from './Formatted.vue'
+
+const props = defineProps<{
+  networkId: string
+  target: string
+  connected: boolean
+  seconds: boolean
+}>()
+const emit = defineEmits<{ ready: [value: boolean]; channel: [name: string] }>()
+const log = ref<HTMLElement>()
+const entries = shallowRef<Message[]>([])
+const status = ref('')
+let stream: EventSource | undefined
+let retry: number | undefined
+let generation = 0
+
+function stop() {
+  generation++
+  window.clearTimeout(retry)
+  stream?.close()
+  stream = undefined
+  emit('ready', false)
+}
+
+async function connect() {
+  stop()
+  if (!props.connected || document.hidden || !document.hasFocus()) {
+    status.value = 'Paused while this chat is offline or in the background.'
+    return
+  }
+  status.value = 'Opening live view…'
+  const attempt = generation
+  function interrupted() {
+    if (attempt !== generation) return
+    stop()
+    status.value = 'Live view interrupted. Trying again…'
+    retry = window.setTimeout(() => void connect(), 3000)
+  }
+  let ticket: string
+  try {
+    ticket = (await post('private-stream', { networkId: props.networkId, target: props.target }))
+      .ticket
+  } catch {
+    return interrupted()
+  }
+  if (attempt !== generation) return
+  const query = new URLSearchParams({ private: ticket })
+  const source = new EventSource('/api/events?' + query)
+  stream = source
+  source.onopen = () => {
+    if (stream !== source) return
+    status.value = 'Live only. Messages received while away are skipped.'
+    emit('ready', true)
+  }
+  source.onmessage = ({ data }) => {
+    if (stream !== source || document.hidden || !document.hasFocus()) return
+    const message: Message = JSON.parse(data)
+    if (!message.ephemeral || chatKey(message) !== chatKey(props)) return
+    const node = log.value
+    const following = node && node.scrollHeight - node.clientHeight - node.scrollTop < 36
+    entries.value = [...entries.value.slice(-199), message]
+    if (following)
+      void nextTick(() => {
+        node.scrollTop = node.scrollHeight
+      })
+  }
+  source.onerror = interrupted
+  source.addEventListener('logout', () => {
+    if (stream === source) {
+      stop()
+      entries.value = []
+    }
+  })
+}
+watch(() => props.connected, connect)
+onMounted(() => {
+  document.addEventListener('visibilitychange', connect)
+  window.addEventListener('focus', connect)
+  window.addEventListener('blur', connect)
+  window.addEventListener('pagehide', stop)
+  window.addEventListener('pageshow', connect)
+  connect()
+})
+onBeforeUnmount(() => {
+  stop()
+  document.removeEventListener('visibilitychange', connect)
+  window.removeEventListener('focus', connect)
+  window.removeEventListener('blur', connect)
+  window.removeEventListener('pagehide', stop)
+  window.removeEventListener('pageshow', connect)
+})
+</script>
+
+<template>
+  <section class="transcript">
+    <p class="privacy row" role="status">
+      <ShieldCheck /><span><strong>Sensitive chat</strong> · {{ status }}</span>
+    </p>
+    <div ref="log" class="scroll" :class="{ seconds }" role="log" :aria-label="target" tabindex="0">
+      <div class="messages">
+        <div
+          v-for="message in entries"
+          :key="message.id"
+          class="line"
+          :class="[message.kind, { own: message.self, 'no-nick': !message.nick }]"
+        >
+          <time :datetime="new Date(message.time).toISOString()">{{
+            timestamp(message.time, seconds)
+          }}</time>
+          <span
+            v-if="message.nick"
+            class="author nick truncate"
+            :class="colorClass(message.nick)"
+            >{{ message.nick }}</span
+          >
+          <div class="body">
+            <Formatted :text="message.text" @channel="emit('channel', $event)" />
+          </div>
+        </div>
+      </div>
+      <p v-if="!entries.length" class="muted">
+        Only new messages appear here. Switching chats clears this view.
+      </p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.transcript {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.privacy {
+  padding: 10px 16px;
+  background: var(--highlight);
+  color: var(--mint);
+  font-size: 14px;
+}
+.privacy svg {
+  flex: none;
+}
+.scroll {
+  flex: 1;
+  overflow: auto;
+  padding-block: 12px;
+}
+.muted {
+  padding: 24px;
+  text-align: center;
+}
+</style>

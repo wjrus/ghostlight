@@ -40,7 +40,11 @@ watch(
   },
 )
 const allowTools = computed(
-  () => props.chat.kind !== 'server' && safeToRecall('', props.chat.target),
+  () =>
+    !props.chat.history?.sensitive &&
+    !props.draft.private &&
+    props.chat.kind !== 'server' &&
+    safeToRecall('', props.chat.target),
 )
 const picker = ref<HTMLInputElement>()
 const dragging = ref(false)
@@ -292,6 +296,12 @@ function drop(event: DragEvent) {
 
 async function submit() {
   const draft = props.draft
+  if (
+    draft.private &&
+    !props.chat.history?.sensitive &&
+    !window.confirm('Sensitive mode ended. Send this draft and save it to history?')
+  )
+    return
   if (draft.image) return sendImages()
   const text = draft.text
   if (!text.trim() || draft.busy || draft.unsent || !props.online) return
@@ -329,11 +339,14 @@ async function submit() {
     focus()
     await props.send(text)
     if (
+      !draft.private &&
+      !props.chat.history?.sensitive &&
       !containsSecret(text) &&
       safeToRecall(text, props.chat.target) &&
       draft.previous[0] !== text
     )
       draft.previous = [text, ...draft.previous].slice(0, 60)
+    if (!props.chat.history?.sensitive && !draft.text && !draft.unsent) draft.private = false
     emit('sent')
   } catch (error) {
     draft.failure = errorText(error)
@@ -504,6 +517,7 @@ defineExpose({ focus, insertNick, insert })
           :aria-activedescendant="currentOption ? menuId + '-' + selected : undefined"
           :placeholder="placeholder"
           autocomplete="off"
+          :spellcheck="chat.history?.sensitive ? false : undefined"
           autocapitalize="sentences"
           enterkeyhint="send"
           :readonly="uploading || preparing || multi || countdown > 0"
@@ -522,7 +536,12 @@ defineExpose({ focus, insertNick, insert })
           >{{ left }}</span
         >
         <button
-          v-if="chat.kind !== 'server' && (!attached || canAttach)"
+          v-if="
+            !chat.history?.sensitive &&
+            !draft.private &&
+            chat.kind !== 'server' &&
+            (!attached || canAttach)
+          "
           type="button"
           class="icon attach"
           title="Attach image (PNG, JPEG or WebP, up to 8 MiB)"

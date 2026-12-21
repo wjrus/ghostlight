@@ -29,6 +29,7 @@ import Composer from './Composer.vue'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
 import Transcript from './Transcript.vue'
+import SensitiveTranscript from './SensitiveTranscript.vue'
 
 const props = defineProps<{
   bookmarks: ReadonlySet<number>
@@ -48,6 +49,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   room: []
+  erase: [message: Message]
   bookmark: [message: Message]
   remind: [message: Message]
   menu: []
@@ -60,6 +62,7 @@ const emit = defineEmits<{
   join: []
 }>()
 const search = ref(false)
+const privateReady = ref(false)
 const showTopic = ref(false)
 const leaving = ref(false)
 const problem = ref('')
@@ -205,7 +208,7 @@ function sent() {
           <SlidersHorizontal />
         </button>
         <button
-          v-if="channel"
+          v-if="channel && !chat.history?.sensitive"
           type="button"
           class="quiet shortcut"
           :class="{ customized: channelMode !== 'default' }"
@@ -217,7 +220,7 @@ function sent() {
           <Link2 /><span>Previews</span>
         </button>
         <button
-          v-else-if="chat.kind === 'query'"
+          v-else-if="chat.kind === 'query' && !chat.history?.sensitive"
           type="button"
           class="quiet shortcut"
           :class="{ customized: muted }"
@@ -240,6 +243,7 @@ function sent() {
         <button
           type="button"
           class="icon"
+          v-if="!chat.history?.sensitive"
           :class="{ active: search }"
           :aria-pressed="search"
           title="Search messages"
@@ -248,7 +252,11 @@ function sent() {
         >
           <Search />
         </button>
-        <div v-if="channel" class="member-toggle row" :class="{ active: membersOpen }">
+        <div
+          v-if="channel && !chat.history?.sensitive"
+          class="member-toggle row"
+          :class="{ active: membersOpen }"
+        >
           <button
             type="button"
             :aria-pressed="membersOpen"
@@ -336,8 +344,19 @@ function sent() {
         <X />
       </button>
     </div>
+    <SensitiveTranscript
+      v-if="chat.history?.sensitive"
+      :network-id="network.id"
+      :target="chat.target"
+      :connected="connected"
+      :seconds="preferences.seconds"
+      @ready="privateReady = $event"
+      @channel="showChannel"
+    />
     <Transcript
+      v-else
       ref="transcript"
+      @erase="emit('erase', $event)"
       :bookmarks="bookmarks"
       :reminders="reminders"
       @quote="quote"
@@ -362,7 +381,7 @@ function sent() {
       :chat="chat"
       :draft="draft"
       :nick="nick"
-      :online="online && connected"
+      :online="online && connected && (!chat.history?.sensitive || privateReady)"
       :send="send"
       @sent="sent"
     />

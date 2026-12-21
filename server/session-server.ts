@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { connect } from 'node:net'
 import type { BridgeOptions } from './bridge.ts'
 import { bodyOf, bodyLimit, json } from './json.ts'
+import { portableSettings, prepareSettings } from './portable.ts'
 import { Networks } from './network.ts'
 import { SessionEvents } from './session-events.ts'
 import type { Store } from './store.ts'
@@ -38,6 +39,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
   let closing = false
   const events: SessionEvents = new SessionEvents(() => networks.state())
   let networks: Networks
+  let prepared = false
 
   function read(path: string, params: URLSearchParams) {
     if (path === '/api/state') return networks.state()
@@ -78,12 +80,24 @@ export async function startSessions(store: Store, socketPath: string, options: B
       return { ok: true }
     }
     const session = networks.get(body.networkId)
+    if (path === '/api/privacy') {
+      const result = store.historyPolicy.change(session.id, body)
+      events.reset()
+      return result
+    }
     switch (path) {
       case '/api/rename':
         return session.rename(body)
-      case '/api/input':
-        session.input(targetName(body.target), body.text, body.sendId)
+      case '/api/input': {
+        const target = targetName(body.target)
+        check(
+          (body.private === true) === !!store.historyPolicy.get(session.id, target)?.sensitive,
+          'Chat privacy changed. Check this chat before sending.',
+          409,
+        )
+        session.input(target, body.text, body.sendId)
         break
+      }
       case '/api/query':
         session.query(targetName(body.target))
         break
@@ -137,11 +151,42 @@ export async function startSessions(store: Store, socketPath: string, options: B
       check(typeof session === 'string' && store.active(session), 'Sign in to continue.', 401)
     }
     requireSession()
+    // These paths are only reachable over the Unix socket. Reconcile on
+    // the next session request too, if web stopped just after COMMIT.
+    if (
+      prepared &&
+      store.sql.get`SELECT 1 FROM sqlite_schema WHERE name='backup_status'` &&
+      store.sql.get`SELECT 1 FROM backup_status WHERE restored>0`
+    ) {
+      networks.adoptRestored()
+      prepared = false
+    }
     if (request.method === 'GET') {
+      if (path === '/portable/export') return json(response, portableSettings(store))
+      if (path === '/portable/adopt') return json(response, { ok: true })
+      if (path === '/api/events' && url.searchParams.has('private')) {
+        const network = networks.get(url.searchParams.get('networkId')).id
+        const target = targetName(url.searchParams.get('target'))
+        check(
+          url.searchParams.get('private') === '1' &&
+            store.historyPolicy.get(network, target)?.sensitive &&
+            store.isOpen(network, target),
+          'This chat is no longer sensitive.',
+          409,
+        )
+        return events.openPrivate(response, network, target)
+      }
       if (path === '/api/events') return events.open(response, url.searchParams.get('sync') === '1')
       return json(response, read(path, url.searchParams))
     }
     check(request.method === 'POST', 'Unsupported method.', 405)
+    if (path === '/portable/prepare') {
+      const body = await bodyOf(request, 4 * 1024 * 1024)
+      requireSession()
+      const result = prepareSettings(store, body)
+      prepared = true
+      return json(response, result)
+    }
     const body = await bodyOf(request, bodyLimit(path))
     requireSession()
     if (path === '/api/certificate') {
@@ -172,12 +217,21 @@ export async function startSessions(store: Store, socketPath: string, options: B
   server.listen(socketPath)
   await once(server, 'listening')
   try {
+    store.historyPolicy.expire()
     networks = new Networks(store, events, options)
   } catch (error) {
     server.close()
     throw error
   }
+  const cleanup = setInterval(() => {
+    try {
+      if (store.historyPolicy.expire()) events.reset()
+    } catch {
+      console.error('Could not apply history retention. Will retry.')
+    }
+  }, 60_000).unref()
   async function stop() {
+    clearInterval(cleanup)
     closing = true
     events.stop()
     networks.stop()

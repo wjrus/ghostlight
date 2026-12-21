@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowRight, KeyRound, Radio } from '@lucide/vue'
+import { ArrowRight, Fingerprint, KeyRound, Radio } from '@lucide/vue'
 import { onMounted, ref, watch } from 'vue'
 import type { Session } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
+import { canUsePasskeys, signInWithPasskey } from '../passkeys.ts'
 import SecretField from './SecretField.vue'
 import Wordmark from './Wordmark.vue'
 
@@ -56,6 +57,20 @@ async function submit() {
         emit('session', current)
       }
     }
+  } finally {
+    busy.value = false
+  }
+}
+
+async function passkey() {
+  if (busy.value) return
+  busy.value = true
+  failure.value = ''
+  password.value = ''
+  try {
+    emit('session', await signInWithPasskey())
+  } catch (error) {
+    failure.value = errorText(error)
   } finally {
     busy.value = false
   }
@@ -115,6 +130,15 @@ function enterSetupCode() {
         <button class="button primary wide" :disabled="busy">
           {{ busy ? 'Connecting…' : needsSetup ? 'Create password' : 'Sign in' }}
           <ArrowRight />
+        </button>
+        <button
+          v-if="!needsSetup && canUsePasskeys"
+          class="button wide"
+          type="button"
+          :disabled="busy"
+          @click="passkey"
+        >
+          <Fingerprint /> Sign in with a passkey
         </button>
       </form>
     </div>
