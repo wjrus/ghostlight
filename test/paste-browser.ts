@@ -59,7 +59,7 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
     await review.waitFor({ state: 'hidden' })
     const url = await box.inputValue()
     assert.equal(new URL(url).origin, new URL(page.url()).origin)
-    assert.match(new URL(url).pathname, /^\/uploads\/[a-zA-Z0-9_-]{32}\.txt$/)
+    assert.match(new URL(url).pathname, /^\/uploads\/p\/[a-zA-Z0-9_-]{32}$/)
     assert.deepEqual(lifetimes, ['1'])
     assert.equal(sends, 0)
     await box.clear()
@@ -69,9 +69,19 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
     try {
       const response = await recipient.goto(url)
       assert.equal(response?.status(), 200)
-      assert.equal(response.headers()['content-type'], 'text/plain; charset=utf-8')
+      assert.equal(response.headers()['content-type'], 'text/html; charset=utf-8')
+      assert.equal(await recipient.title(), 'EPIC Web paste · 3 lines')
+      assert.equal(
+        await recipient.locator('meta[property="og:title"]').getAttribute('content'),
+        await recipient.title(),
+      )
+      assert.equal(await recipient.locator('pre code').textContent(), text)
+      assert.equal(await recipient.locator('strong,script').count(), 0)
+      await recipient.setViewportSize({ width: 390, height: 844 })
+      await recipient.screenshot({ path: 'test-results/paste-recipient-phone.png' })
+      await recipient.getByRole('link', { name: 'Raw text' }).click()
+      await recipient.waitForURL('**/*.txt?raw=1')
       assert.equal(await recipient.locator('body').textContent(), text)
-      assert.equal(await recipient.locator('strong').count(), 0)
     } finally {
       await recipient.close()
       await page.bringToFront()

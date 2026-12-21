@@ -12,6 +12,7 @@ const props = defineProps<{
   options?: RoomOptions
   epic?: EpicRuntime
   canSplit: boolean
+  manage?: boolean
   sensitive?: boolean
   previews?: boolean
 }>()
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   close: []
   insert: [value: string]
   split: []
+  manage: []
   privacy: []
   previews: []
 }>()
@@ -75,6 +77,9 @@ function submit() {
       >
       <button v-if="previews && !sensitive" type="button" class="button" @click="emit('previews')">
         Link previews
+      </button>
+      <button v-if="manage && !sensitive" type="button" class="button" @click="emit('manage')">
+        Manage channel
       </button>
       <button type="button" class="button" @click="emit('privacy')">History &amp; privacy</button>
       <p v-if="problem" role="alert" class="alert">{{ problem }}</p>

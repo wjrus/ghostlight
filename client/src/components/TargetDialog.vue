@@ -8,11 +8,12 @@ import Modal from './Modal.vue'
 
 const props = defineProps<{
   networkName: string
+  online?: boolean
   query: boolean
   initial?: string
   openTarget: (target: string) => Promise<void>
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; browse: [] }>()
 const entry = ref(props.initial ?? '')
 const busy = ref(false)
 const problem = ref('')
@@ -55,6 +56,15 @@ async function confirm() {
       <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
       <button class="button primary" :disabled="busy">
         {{ query ? 'Open conversation' : 'Join channel' }} <ArrowRight />
+      </button>
+      <button
+        v-if="!query && online"
+        type="button"
+        class="button"
+        :disabled="busy"
+        @click="emit('browse')"
+      >
+        Browse channels
       </button>
     </form>
   </Modal>

@@ -1,6 +1,7 @@
 import { connect, type Socket } from 'node:net'
 import type { EpicRuntime, ScriptFile } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
+import { IdentWindow } from './ident-window.ts'
 import { EpicMetadata } from './epic-runtime.ts'
 import {
   individualSocket,
@@ -17,6 +18,7 @@ import { check, object } from './validation.ts'
 
 export interface BridgeOptions {
   engineSocket?: string
+  identSocket?: string
   dial?: Dial
   inspectCertificate?: Inspector
 }
@@ -38,6 +40,7 @@ export class Bridge {
   readonly #abort = new AbortController()
   readonly #registration: Registration
   readonly #metadata: EpicMetadata
+  readonly #ident = new IdentWindow()
   #update?: NodeJS.Timeout
   #worker?: Socket
   readonly #networkId?: string
@@ -57,6 +60,7 @@ export class Bridge {
   #idle?: NodeJS.Timeout
   #budget = 2500
   #budgetStart = 0
+  #directory?: { expires: number; received: number; shown: number; limited: boolean }
 
   constructor(config: SavedNetwork, events: Events, options: BridgeOptions, networkId?: string) {
     this.#networkId = networkId
@@ -72,6 +76,10 @@ export class Bridge {
     const { host, port, tls, skipCertificateVerification, tlsFingerprint, pinnedCertificate } =
       this.#config
     try {
+      if (this.#options.identSocket) {
+        await this.#ident.start(this.#options.identSocket).catch(() => this.#ident.close())
+        if (this.#closed) return
+      }
       const server = await (this.#options.dial ?? dial)(
         { host, port, tls, skipCertificateVerification, tlsFingerprint, pinnedCertificate },
         this.#abort.signal,
@@ -81,6 +89,7 @@ export class Bridge {
         return
       }
       this.#server = server
+      this.#ident.connected(server, this.#config.username)
       server.setNoDelay()
       server.on('error', () => this.#fail('Lost the IRC connection.'))
       server.once('close', () => this.#fail('The IRC server closed the connection.'))
@@ -156,6 +165,38 @@ export class Bridge {
     }, 100).unref()
   }
 
+  // A large LIST is normal server output. Bound the standard EPIC rows,
+  // keeping room for chat and control messages. Only forgive one row per
+  // preceding server line, so an alias cannot bypass loop protection.
+  #truncateDirectory(event: EpicDisplay) {
+    const list = this.#directory
+    if (
+      !list ||
+      list.expires < Date.now() ||
+      event.kind ||
+      event.lookup ||
+      event.level !== 'OTHER' ||
+      event.target !== '*'
+    )
+      return false
+    if (/^\*\*\* End of \/?LIST\b/i.test(event.text)) {
+      this.#directory = undefined
+      return false
+    }
+    if (!list.received || !/^\*\*\*\s+(?:[#&!+]\S+|Prv)\s+\d+\b/.test(event.text)) return false
+    list.received--
+    if (!list.limited && list.shown++ < 1000 && this.#budget > 500) return false
+    if (!list.limited) {
+      list.limited = true
+      this.#events.display({
+        level: 'OTHER',
+        target: '*',
+        text: '*** Channel list truncated. Request a narrower match.',
+      })
+    }
+    return true
+  }
+
   #fromEngine(frame: Record<string, unknown>) {
     if (this.#closed || !this.#server) return
     // A looping alias or malicious script must not fill the history disk.
@@ -163,6 +204,8 @@ export class Bridge {
       this.#budget = 2500
       this.#budgetStart = Date.now()
     }
+    const display = frame.type === 'display' && isEpicDisplay(frame.event) ? frame.event : undefined
+    if (display && this.#truncateDirectory(display)) return
     if (--this.#budget < 0)
       return this.#fail('EPIC output limit exceeded. Check startup scripts.', true)
     if (frame.type === 'runtime') {
@@ -170,7 +213,7 @@ export class Bridge {
       return
     }
     if (frame.type === 'display') {
-      if (isEpicDisplay(frame.event)) this.#events.display(frame.event)
+      if (display) this.#events.display(display)
       return
     }
     if (frame.type === 'ready' && !this.#ready) {
@@ -225,9 +268,14 @@ export class Bridge {
       if (error instanceof ConnectionFailure) return this.#fail(error.message, error.permanent)
       throw error
     }
+    if (this.#directory) {
+      if (this.#directory.expires < Date.now()) this.#directory = undefined
+      else this.#directory.received++
+    }
     send(this.#worker, { type: 'receive', data: bytes.toString('base64') })
     if (this.#events.incoming(text)) {
       this.#registered = true
+      this.#ident.close()
       clearTimeout(this.#deadline)
     }
   }
@@ -241,6 +289,8 @@ export class Bridge {
       409,
     )
     try {
+      if (command.type === 'input' && /^\/{1,2}list(?:\s|$)/i.test(command.text))
+        this.#directory = { expires: Date.now() + 120000, received: 0, shown: 0, limited: false }
       send(this.#worker, command)
       if (command.type === 'put') this.#metadata.put(command.script)
       if (command.type === 'delete' && this.#metadata.remove(command.name)) this.#publishRuntime()
@@ -268,6 +318,7 @@ export class Bridge {
   stop(quit = true) {
     if (this.#closed) return
     this.#closed = true
+    this.#ident.close()
     clearTimeout(this.#deadline)
     clearTimeout(this.#update)
     clearInterval(this.#idle)

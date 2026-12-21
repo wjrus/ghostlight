@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { Network, Message } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
 import { mergedMessages, plainText, timestamp } from '../chat.ts'
+import { manualPresence } from '../usePresence.ts'
 import { commandIssue } from '../script-tools.ts'
 
 const props = defineProps<{ network: Network }>()
@@ -81,6 +82,7 @@ async function run() {
   busy.value = true
   try {
     try {
+      manualPresence(target.networkId, item.text)
       await post('input', { ...target, text: item.text, sendId, connectedAt: item.connectedAt })
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) throw error

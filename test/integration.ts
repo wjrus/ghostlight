@@ -9,6 +9,9 @@ import { syntheticIRC } from './irc-server.ts'
 import './session-integration.ts'
 import './resilience-integration.ts'
 import './order-integration.ts'
+import './administration-integration.ts'
+import './large-list-integration.ts'
+import './registration-integration.ts'
 
 async function until(condition: () => Promise<boolean> | boolean, what: string) {
   for (let i = 0; i < 250; i++) {
@@ -75,6 +78,7 @@ test(
       { name: 'CHANTYPES', value: '#&' },
       { name: 'PREFIX', value: '(ov)@+' },
       { name: 'CASEMAPPING', value: 'ascii' },
+      { name: 'CHANMODES', value: 'beI,k,l,imnpst' },
     ])
     assert.equal(initial.connections?.length, 1)
     assert.equal(initial.connections[0].connectedAt, initial.connectedAt)

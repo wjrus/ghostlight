@@ -25,6 +25,7 @@ import { containsSecret } from '../message-plan.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
 import type { Preferences } from '../preferences.ts'
+import ConnectionDetails from './ConnectionDetails.vue'
 import Composer from './Composer.vue'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
@@ -164,15 +165,18 @@ function sent() {
         <Menu />
       </button>
       <div class="title-block grow">
-        <h1 class="row">
-          <Terminal v-if="isServer" />
-          <MessageCircle v-else-if="chat.kind === 'query'" />
-          <Hash v-else-if="chat.target.startsWith('#')" />
-          <span v-else>&amp;</span>
-          <span class="truncate">{{
-            isServer ? network.name : channel ? chat.target.slice(1) : chat.target
-          }}</span>
-        </h1>
+        <div class="row heading-status">
+          <h1 class="row">
+            <Terminal v-if="isServer" />
+            <MessageCircle v-else-if="chat.kind === 'query'" />
+            <Hash v-else-if="chat.target.startsWith('#')" />
+            <span v-else>&amp;</span>
+            <span class="truncate">{{
+              isServer ? network.name : channel ? chat.target.slice(1) : chat.target
+            }}</span>
+          </h1>
+          <ConnectionDetails :network="network" compact />
+        </div>
         <div class="byline">
           <button
             v-if="unverified"
@@ -434,7 +438,11 @@ function sent() {
   flex: none;
   border-bottom: 1px solid var(--line);
 }
+.heading-status {
+  gap: 2px;
+}
 h1 {
+  min-width: 0;
   font-size: 19px;
   gap: 5px;
 }

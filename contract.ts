@@ -102,6 +102,8 @@ export interface BackupTimes {
 
 // POST /api/paste raw UTF-8 text/plain + X-Epic-Lifetime hours (1, 24, 168, 720)
 // -> {url:string}. Anyone with the random /uploads/<token>.txt URL can read it.
+// GET /uploads/p/<token> -> preview page. The legacy .txt link also supports
+// explicit HTML negotiation. Add ?raw=1 to .txt for byte-exact UTF-8.
 // GET /api/pastes -> {pastes: UploadInfo[]} metadata only, newest first.
 // POST /api/expire-paste {name} -> {ok:true} removes the file immediately.
 export const MAX_PASTE_BYTES = 128 * 1024
@@ -492,7 +494,9 @@ export interface History {
 // POST /api/connect {networkId}, /api/disconnect {networkId} -> {ok:true}
 //   Also enable or disable autoConnect. /api/remove {networkId} deletes history.
 // GET /api/input-status?networkId=...&sendId=... -> {accepted:boolean}, not an IRC delivery receipt.
-// POST /api/input {networkId,target,text,sendId?:string,connectedAt?:number} -> {ok:true} one line, plain or /command.
+// Generated actions bind to connectedAt. For automated presence only, automatic is
+// the idle delay in minutes or zero for nickname recovery. Manual input omits it.
+// POST /api/input {networkId,target,text,sendId?:string,connectedAt?:number,automatic?:number} -> {ok:true} one line, plain or /command.
 // POST /api/join and /api/part {networkId,target} -> {ok:true} channel actions.
 // POST /api/query {networkId,target} -> {ok:true} opens a DM
 // POST /api/close {networkId,target} -> {ok:true} hides inactive channel or DM.

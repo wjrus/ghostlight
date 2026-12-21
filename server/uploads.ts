@@ -224,7 +224,13 @@ export abstract class ExpiringFiles {
         }
         const stat = await file.stat()
         if (available(stat, hours * hour, this.#limits.fileBytes))
-          return { file, mime, size: stat.size, filename }
+          return {
+            file,
+            mime,
+            size: stat.size,
+            filename,
+            expiresAt: Math.ceil(stat.mtimeMs) + hours * hour,
+          }
         break
       }
     } catch {

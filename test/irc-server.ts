@@ -103,7 +103,10 @@ export async function syntheticIRC(trust = true) {
       if (nick && user && !registered && !pending) {
         registered = true
         numeric('001', ':Welcome to the local test network')
-        numeric('005', 'CHANTYPES=#& PREFIX=(ov)@+ CASEMAPPING=ascii :are supported')
+        numeric(
+          '005',
+          'CHANTYPES=#& PREFIX=(ov)@+ CASEMAPPING=ascii CHANMODES=beI,k,l,imnpst :are supported',
+        )
         numeric('376', ':End of MOTD')
       }
       if (command === 'JOIN') {
@@ -111,6 +114,15 @@ export async function syntheticIRC(trust = true) {
         numeric('332', target + ' :EPIC Web integration test')
         numeric('353', '= ' + target + ' :@' + nick + ' +bob carol')
         numeric('366', target + ' :End of NAMES')
+      }
+      if (command === 'WHOIS' && target?.toLowerCase() === 'bob') {
+        numeric('311', 'bob user example.org * :Bob Example')
+        numeric('330', 'bob studio :is logged in as')
+        numeric('318', 'bob :End of WHOIS')
+      }
+      if (command === 'AWAY') {
+        if (target) numeric('306', ':You have been marked as being away')
+        else numeric('305', ':You are no longer marked as being away')
       }
       if (command === 'PART') send(':' + nick + '!alice@example.org PART ' + target + ' :Leaving')
       if (command === 'MODE' && target?.startsWith('#')) numeric('324', target + ' +nt')

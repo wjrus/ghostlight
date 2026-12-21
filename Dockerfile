@@ -35,7 +35,7 @@ WORKDIR /app
 RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb /run/lab /run/sessions
 COPY package.json irc-rules.ts protocol.ts themes.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
-COPY server/network.ts server/bridge.ts server/certificates.ts server/transport.ts server/irc.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
+COPY server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 USER node
 CMD ["node", "server/session-main.ts"]
 

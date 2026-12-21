@@ -12,7 +12,9 @@ if (!existsSync(keyFile)) {
   writeFileSync(keyFile, randomBytes(32), { flag: 'wx', mode: 0o600 })
 }
 const store = new Store(dbFile, readFileSync(keyFile))
-const sessions = await startSessions(store, '/run/sessions/irc.sock')
+const sessions = await startSessions(store, '/run/sessions/irc.sock', {
+  identSocket: '/run/sessions/ident.sock',
+})
 async function shutdown() {
   await sessions.stop()
   store.close()

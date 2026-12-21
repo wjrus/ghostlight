@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { sendDelay } from '../useDelivery.ts'
+import PresenceControls from './PresenceControls.vue'
 import PushSettings from './PushSettings.vue'
 import {
   Activity,
@@ -187,6 +188,7 @@ async function submit(logout: boolean) {
         </p>
       </div>
       <h3 class="eyebrow">This browser</h3>
+      <PresenceControls v-if="network" :network="network" />
       <label class="row"
         ><span class="grow">Send delay</span>
         <select v-model="sendDelay" class="control" aria-label="Send delay">

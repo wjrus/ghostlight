@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { ircPorts, type Network } from '../../../contract.ts'
+import ConnectionDetails from './ConnectionDetails.vue'
 import { errorText, post } from '../api.ts'
 import {
   defaultNetworkName,
@@ -186,6 +187,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       <p v-if="network.individualEngine" class="small">
         Using the individually staged EPIC engine.
       </p>
+      <ConnectionDetails :network="network" />
       <details>
         <summary class="small">Engine network ID</summary>
         <code class="small">{{ network.id }}</code>

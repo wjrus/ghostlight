@@ -6,6 +6,10 @@
 
 ### Added
 
+- **Channel directory and controls.** Browse EPIC’s channel list and review topic, mode, access list and member changes before sending. Inspect a member’s shared channels, recent messages and WHOIS output. Network details show connection history, the latest heartbeat and advertised limits.
+- **Presence.** Set preferred nicknames, automatic recovery and idle away for this browser. Manual commands and recent activity from other signed-in devices take priority.
+- **Paste previews.** Share a readable page with link metadata and a raw text option. Both links expire together. The description includes size and expiration without quoting the paste.
+
 - **Script workbench.** Browse live alias, variable, setting and hook names, jump to definitions, compare loaded revisions, load selected networks and review commands in a live console. Test a draft with a disposable EPIC process in a separate networkless lab. This adds the `lab` service and volume and replaces the engine and IRC services, reconnecting networks once.
 - **Connection details.** Keep the last 20 connection periods and report latency when the existing idle heartbeat gets a timely response. The client sends no extra requests to IRC.
 - **Script controls.** Show status, badges, buttons, member actions and simple forms with `/webui`. Generated commands go to the composer for review.
@@ -51,6 +55,8 @@
 - **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
 
 ### Fixed
+
+- Bound large EPIC channel lists to keep networks online and reject reviewed actions if the connection changed. This update replaces the IRC service once and includes an optional registration signal for a host ident responder. No public listener is installed by the application.
 
 - Keep commands and messages submitted immediately after joining or reconnecting in order with EPIC’s channel state.
 

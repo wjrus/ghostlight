@@ -18,7 +18,7 @@ import { PersonalStore } from './personal.ts'
 import { Watches } from './watches.ts'
 import { WatchService } from './watch-service.ts'
 import { SessionClient } from './session-client.ts'
-import type { Pastes } from './pastes.ts'
+import { pastePage, prefersPage, pagePolicy, type Pastes } from './pastes.ts'
 import type { Uploads } from './uploads.ts'
 import { fold } from './irc.ts'
 import { check, HttpError, object, string, targetName } from './validation.ts'
@@ -58,6 +58,54 @@ export function createWeb(database: Database, options: Options) {
   let uploading = false
   let pruning = false
   let closing = false
+
+  // Coordinate automatic commands between authenticated browsers. Keep only
+  // the owning session digest and connection epoch, never command arguments.
+  // A fresh web process cannot clear an away state it did not initiate.
+  const presence = new Map<string, { session: string; connectedAt: number; away: boolean }>()
+  function checkPresence(session: string, body: Record<string, unknown>) {
+    const { networkId, connectedAt, text, automatic } = body
+    if (typeof networkId !== 'string' || typeof text !== 'string') return
+    const kind = /^\/{1,2}(away|nick)(?:\s|$)/i.exec(text)?.[1]?.toLowerCase()
+    if (!kind && automatic === undefined) return
+    const previous = presence.get(networkId)
+    if (automatic === undefined) {
+      // Manual commands always win, even with an older client.
+      if (previous) {
+        previous.session = session
+        if (kind === 'away') previous.away = false
+      }
+      return
+    }
+    check(
+      body.target === '*' &&
+        typeof connectedAt === 'number' &&
+        Number.isSafeInteger(connectedAt) &&
+        typeof automatic === 'number' &&
+        /^[0-9a-f-]{36}$/.test(networkId),
+      'Invalid automatic action.',
+    )
+    const nick = automatic === 0 && /^\/\/nick \S+$/.test(text)
+    const back = text === '//away'
+    check(
+      nick ||
+        ([5, 10, 15, 30, 60].includes(automatic) && (back || text === '//away Away from keyboard')),
+      'Invalid automatic action.',
+    )
+    const owner = previous?.connectedAt === connectedAt ? previous : undefined
+    check(!owner || owner.session === session, 'Another device is controlling presence.', 409)
+    if (!nick) {
+      check(back === !!owner?.away, 'Review the current away status before changing it.', 409)
+      if (!back) {
+        const now = Date.now()
+        const active = database.sql.get`SELECT 1 FROM devices d JOIN sessions s ON d.session=s.hash
+          WHERE d.session!=${session} AND s.expires>${now} AND d.active>${now - automatic * 60000}`
+        check(!active, 'Another device was active recently.', 423)
+      }
+    }
+    if (presence.size >= 128 && !previous) presence.delete(presence.keys().next().value!)
+    presence.set(networkId, { session, connectedAt, away: nick ? !!owner?.away : !back })
+  }
 
   async function forward(
     response: ServerResponse,
@@ -115,11 +163,30 @@ export function createWeb(database: Database, options: Options) {
     if (get && path.startsWith('/uploads/')) {
       // A random link grants read access to one public image or text file.
       // The selected store checks the entire token and its own extension.
-      const name = path.slice('/uploads/'.length)
+      const shared = path.startsWith('/uploads/p/')
+      const name = shared
+        ? path.slice('/uploads/p/'.length) + '.txt'
+        : path.slice('/uploads/'.length)
       const text = name.endsWith('.txt')
+      const page =
+        shared || (text && !url.searchParams.has('raw') && prefersPage(request.headers.accept))
       const files = text ? pastes : uploads
       check(files, 'File not found.', 404)
-      const { file, mime, size } = await files.open(name)
+      const { file, mime, size, expiresAt } = await files.open(name)
+      if (text && !shared) response.setHeader('Vary', 'Accept')
+      response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+      if (page) {
+        try {
+          const data = pastePage(name, await file.readFile(), expiresAt)
+          response.setHeader('Content-Security-Policy', pagePolicy)
+          response.setHeader('Content-Type', 'text/html; charset=utf-8')
+          response.setHeader('Content-Length', data.length)
+          response.end(request.method === 'HEAD' ? undefined : data)
+        } finally {
+          await file.close()
+        }
+        return
+      }
       response.setHeader('Content-Type', mime)
       response.setHeader('Content-Length', size)
       response.setHeader('Content-Disposition', 'inline')
@@ -128,7 +195,6 @@ export function createWeb(database: Database, options: Options) {
         "default-src 'none'; frame-ancestors 'none'; sandbox",
       )
       if (!text) response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
-      response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
       if (request.method === 'HEAD') {
         await file.close()
         response.end()
@@ -363,6 +429,7 @@ export function createWeb(database: Database, options: Options) {
       monitor.refresh()
       return
     }
+    if (path === '/api/input') checkPresence(session, body)
     return forward(response, session, path, body)
   }
 

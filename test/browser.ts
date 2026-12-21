@@ -22,6 +22,8 @@ import { exerciseMessagePlan } from './message-plan-browser.ts'
 import { exercisePaste } from './paste-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
 import { exerciseChatHistory } from './chat-history-browser.ts'
+import { exerciseAdministration } from './administration-browser.ts'
+import { exercisePresence } from './presence-browser.ts'
 import { exercisePrivacy } from './privacy-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
@@ -305,6 +307,20 @@ test(
     assert.equal(await box.inputValue(), 'bob: ')
     await box.clear()
     await capture('conversation')
+    await button('Connection details for Radio Room').click()
+    const details = page.getByRole('dialog', { name: 'Radio Room · Connection details' })
+    await details.getByText('CHANTYPES', { exact: true }).waitFor()
+    await details.getByText('Connection history').click()
+    await details
+      .getByText(/Registered in \d+ ms/)
+      .first()
+      .waitFor()
+    await capture('connection')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await capture('connection-phone')
+    assert.ok(await details.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+    await button('Close dialog').click()
+    await page.setViewportSize({ width: 1366, height: 840 })
     await button('Settings').click()
     await button('System health').click()
     const health = page.getByRole('dialog', { name: 'System health' })
@@ -320,8 +336,10 @@ test(
     assert.ok(await health.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await button('Close dialog').click()
     await page.setViewportSize({ width: 1366, height: 840 })
+    await exercisePresence(page, capture)
     await exercisePrivacy(page, capture, (line) => fixture.stdin.write(line + '\n'), password)
     await exerciseWorkspace(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseAdministration(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseComposer(page, capture)
     await exerciseComposeTools(page, capture)
     await exerciseDrafts(page, capture)

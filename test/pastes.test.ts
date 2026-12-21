@@ -19,6 +19,7 @@ import { request, type IncomingMessage } from 'node:http'
 import { buffer } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
 import { MAX_PASTE_BYTES, pasteName, type UploadInfo } from '../contract.ts'
+import { parsePage } from '../server/link-card.ts'
 import { Pastes } from '../server/pastes.ts'
 import { Uploads } from '../server/uploads.ts'
 import { HttpError } from '../server/validation.ts'
@@ -68,13 +69,13 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
   assert.match(name, pasteName)
   assert.equal(url.href, origin + '/uploads/' + name)
   assert.equal(statSync(join(directory, name + '.1d')).mode & 0o777, 0o600)
-  const read = async (method = 'GET', path = url.pathname) => {
+  const read = async (method = 'GET', path = url.pathname, accept = '*/*') => {
     const req = request({
       host: '127.0.0.1',
       port: (server.address() as AddressInfo).port,
       path,
       method,
-      headers: { Host: url.host, 'Sec-Fetch-Site': 'cross-site' },
+      headers: { Accept: accept, Host: url.host, 'Sec-Fetch-Site': 'cross-site' },
     })
     req.end()
     const [reply] = (await once(req, 'response')) as [IncomingMessage]
@@ -97,6 +98,38 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
     assert.match(String(reply.headers['x-robots-tag']), /noindex/)
     assert.deepEqual(reply.bytes, method === 'GET' ? text : Buffer.alloc(0))
   }
+  const pagePath = '/uploads/p/' + name.slice(0, -4)
+  const view = await read('GET', pagePath)
+  assert.equal(view.status, 200)
+  assert.equal(view.headers['content-type'], 'text/html; charset=utf-8')
+  assert.equal(view.headers['cache-control'], 'no-store')
+  assert.match(
+    String(view.headers['content-security-policy']),
+    /default-src 'none'; frame-ancestors 'none'; sandbox; base-uri 'none'; style-src 'sha256-/,
+  )
+  assert.match(String(view.headers['x-robots-tag']), /noindex/)
+  assert.equal(view.headers['referrer-policy'], 'no-referrer')
+  const html = view.bytes.toString()
+  assert.ok(html.includes('&lt;script&gt;untrusted()&lt;/script&gt;'))
+  assert.ok(!html.includes('<script>'))
+  assert.ok(!html.split('</head>')[0].includes('untrusted'))
+  const preview = await parsePage(
+    { url: new URL(pagePath, origin), data: view.bytes, mime: 'text/html' },
+    'https://bot.example.org',
+  )
+  assert.equal(preview?.card.title, 'EPIC Web paste · 3 lines')
+  assert.ok(preview.card.description.includes(text.length + ' bytes · Expires '))
+  assert.ok(!JSON.stringify(preview).includes('untrusted'))
+  const head = await read('HEAD', pagePath)
+  assert.equal(head.headers['content-length'], String(view.bytes.length))
+  assert.equal(head.bytes.length, 0)
+  const legacy = await read('GET', url.pathname, 'text/html, */*')
+  assert.equal(legacy.headers.vary, 'Accept')
+  assert.deepEqual(legacy.bytes, view.bytes)
+  for (const accept of ['text/plain', 'text/html;q=0', 'text/html;q=0.3, text/plain'])
+    assert.deepEqual((await read('GET', url.pathname, accept)).bytes, text)
+  assert.deepEqual((await read('GET', url.pathname + '?raw=1', 'text/html')).bytes, text)
+  assert.equal((await read('GET', pagePath + '.txt')).status, 404)
   assert.equal((await read('GET', url.pathname + '.1d')).status, 404)
   assert.equal((await http('pastes')).status, 401)
   assert.equal((await http('pastes', undefined, cookie, crossSite)).status, 403)
@@ -118,6 +151,8 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
   assert.equal((await http('expire-paste', { name }, cookie)).status, 200)
   assert.ok(!existsSync(join(directory, name + '.1d')))
   assert.equal((await read()).status, 404)
+  assert.equal((await read('GET', pagePath)).status, 404)
+  assert.equal((await read('HEAD', pagePath)).status, 404)
   assert.equal((await http('expire-paste', { name }, cookie)).status, 404)
   assert.deepEqual((await http('pastes', undefined, cookie)).json, { pastes: [] })
 })

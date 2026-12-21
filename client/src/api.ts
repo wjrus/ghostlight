@@ -179,6 +179,11 @@ export function importBackup(password: string, passphrase: string, confirm: stri
   })
 }
 
+export function pasteLink(name: string) {
+  if (!pasteName.test(name)) throw new ApiError(502, 'Invalid paste link.')
+  return location.origin + '/uploads/p/' + name.slice(0, -4)
+}
+
 export async function createPaste(text: string, hours = 24) {
   if (/[\uD800-\uDFFF]/u.test(text) || !text.trim())
     throw new ApiError(400, 'Enter valid text to share.')
@@ -198,7 +203,7 @@ export async function createPaste(text: string, hours = 24) {
     !pasteName.test(url.slice(prefix.length))
   )
     throw new ApiError(502, 'The server returned an invalid paste link.')
-  return url
+  return pasteLink(url.slice(prefix.length))
 }
 
 export async function uploadImage(image: Blob, hours = 720) {

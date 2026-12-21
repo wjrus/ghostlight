@@ -102,6 +102,16 @@ Select the sliders beside a network heading, edit **Network name** and choose **
 
 By default, consecutive joins, parts, quits, nickname changes and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
 
+### Channel directory and controls
+
+Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
+
+Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. Read the proposed EPIC command before confirming it. Aliases and hooks can affect the result. Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.
+
+### Nickname and away settings
+
+In **Settings → This browser**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts. Automatic away depends on a running tab and confirmation from your own entry in a joined channel. Tabs share a local activity time. Activity reported from another signed-in device delays automatic away. Use one browser for automation. A manual `/nick` or `/away` suspends that feature in this browser. If a connection or device changes, check your actual status before resuming. Turning off automation leaves any existing away status in place.
+
 ## Mute a sender
 
 Open a direct message and select **Mute** (the bell on phones), or click a nickname in chat and choose **Mute notifications**. To mute a service before it messages you, open **Settings → Muted senders**, select the network, enter the nickname and press **Mute**. You can unmute it there even after closing the conversation.
@@ -113,6 +123,8 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**. The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
 
 A paste uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Anyone with the link can read it until it expires. Choose one hour, one day, seven days or 30 days. **Settings → Shared pastes** lets you copy and expire links, deleting the corresponding files. Copies already downloaded remain with their recipients.
+
+The shared page renders the paste as escaped text, with a **Raw text** link. Its link card lists line count, byte size and expiration. Anyone with the link, including a preview bot, can still read the entire paste. Legacy `.txt` links offer the page to clients that prefer HTML. Append `?raw=1` to the text link for the exact original bytes. To reshare a paste with a bot that skips text files, copy the new link from **Shared pastes**.
 
 Select text and open **Formatting and templates** to style it, choose a color or remove formatting. **Message templates** saves reusable text in this browser, including optional `{nick}`, `{chat}`, `{selection}` and `{cursor}` placeholders. Inserting a template changes your draft. Templates remain on the device after sign-out. Avoid private information on shared devices.
 

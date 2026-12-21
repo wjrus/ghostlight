@@ -1,6 +1,8 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { validChannel, validNick, type State } from '../../contract.ts'
-import { ApiError, get, post } from './api.ts'
+import { ApiError, post } from './api.ts'
+import { manualPresence } from './usePresence.ts'
+import { sendInput } from './send-input.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
 import { clearReading } from './reading.ts'
 import { restoredChat } from './navigation.ts'
@@ -233,22 +235,8 @@ export function useChats(state: ShallowRef<State | undefined>) {
       await openTarget({ networkId: address.networkId, target: args }, true)
       return
     }
-    const sendId = crypto.randomUUID()
-    try {
-      await post('input', {
-        ...address,
-        text,
-        sendId,
-        ...(chat.value?.history?.sensitive && { private: true }),
-      })
-    } catch (error) {
-      if (error instanceof ApiError && error.status < 500) throw error
-      const receipt = await get('input-status', { networkId: address.networkId, sendId }).catch(
-        () => undefined,
-      )
-      if (!receipt?.accepted)
-        throw new ApiError(503, 'Delivery uncertain. Check the conversation before trying again.')
-    }
+    manualPresence(address.networkId, text)
+    await sendInput(address, text, chat.value?.history?.sensitive)
     if (address === active.value && command === 'join' && validChannel(args)) {
       awaitChat({ networkId: address.networkId, target: args })
     }

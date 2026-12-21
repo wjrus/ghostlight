@@ -58,9 +58,13 @@ import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
 import UpdateNotice from './UpdateNotice.vue'
 import UploadedMedia from './UploadedMedia.vue'
+import MemberProfile from './MemberProfile.vue'
+import { usePresence } from '../usePresence.ts'
+import NetworkTools from './NetworkTools.vue'
 import Wordmark from './Wordmark.vue'
 
 type Panel =
+  | { type: 'admin'; id: string; target?: string; nick?: string }
   | { type: 'backup'; restore?: boolean }
   | { type: 'watches'; view?: WatchView }
   | { type: 'network'; id?: string }
@@ -96,6 +100,8 @@ const view = ref<InstanceType<typeof ChatView>>()
 const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
 const personal = providePersonal()
 const watches = useWatches(revision)
+const memberProfile = ref<InstanceType<typeof MemberProfile>>()
+const administration = ref<InstanceType<typeof NetworkTools>>()
 const scriptEditor = ref<InstanceType<typeof ScriptEditor>>()
 const watchPanel = ref<InstanceType<typeof WatchPanel>>()
 const { applied, style, dark, library, preview, loading, problem, safe, refresh, save } = useThemes(
@@ -134,6 +140,7 @@ const {
   retry,
   discard,
 } = usePreferences(state, active)
+usePresence(networks, connected)
 const {
   list,
   bookmarks,
@@ -279,6 +286,7 @@ watch(
         'search',
         'watches',
         'member',
+        'admin',
         'previews',
         'room',
         'privacy',
@@ -388,6 +396,11 @@ const modalNetwork = computed(() => {
     ? state.value?.networks.find((item) => item.id === value.id)
     : undefined
 })
+const adminChat = computed(() =>
+  panel.value?.type === 'admin' && panel.value.target && modalNetwork.value
+    ? chatAt(modalNetwork.value, panel.value.target)
+    : undefined,
+)
 const title = computed(() => {
   const count = state.value?.networks.reduce(
     (total, item) => total + item.chats.reduce((sum, room) => sum + room.unread, 0),
@@ -449,6 +462,8 @@ function received(message: Message) {
   watchView.value?.append(message)
   catchUp.value?.append(message)
   scriptEditor.value?.append(message)
+  memberProfile.value?.append(message)
+  administration.value?.append(message)
   watchPanel.value?.append(message)
   if (preferences.notify && (personal.until(message) ?? 0) <= Date.now())
     alertMessage(
@@ -972,6 +987,16 @@ function mention(nick: string) {
       :can-split="canSplit && !chat?.history?.sensitive"
       :sensitive="chat?.history?.sensitive"
       :previews="chat?.kind === 'query'"
+      :manage="
+        !!(
+          connected &&
+          network.status === 'online' &&
+          chat?.kind === 'channel' &&
+          chat.joined &&
+          !chat.history?.sensitive
+        )
+      "
+      @manage="show({ type: 'admin', id: network.id, target: active.target })"
       @privacy="show({ type: 'privacy' })"
       @previews="show({ type: 'previews' })"
       @save="saveRoom"
@@ -1085,25 +1110,45 @@ function mention(nick: string) {
       @choose="panel?.type === 'split' ? watchRoom($event) : navigate($event)"
       @close="close"
     />
+    <NetworkTools
+      v-else-if="
+        panel?.type === 'admin' &&
+        modalNetwork &&
+        (!panel.target || (adminChat?.joined && !adminChat.history?.sensitive))
+      "
+      ref="administration"
+      :network="modalNetwork"
+      :chat="adminChat"
+      :initial-nick="panel.nick"
+      :connected="connected"
+      @close="close"
+      @choose="target(modalNetwork.id, false, $event)"
+    />
     <TargetDialog
       v-else-if="panel?.type === 'target' && modalNetwork"
       :query="panel.query"
       :initial="panel.initial"
       :network-name="modalNetwork.name"
+      :online="connected && modalNetwork.status === 'online'"
+      @browse="show({ type: 'admin', id: modalNetwork.id })"
       :open-target="requestTarget"
       @close="close"
     />
     <Modal
       v-else-if="panel?.type === 'member' && modalNetwork"
       :title="panel.nick"
-      size="small"
+      size="medium"
       @close="close"
     >
-      <div class="stack">
-        <div class="row">
-          <span class="avatar large">{{ panel.nick.charAt(0) }}</span>
-          <div class="grow truncate">{{ modalNetwork.name }}</div>
-        </div>
+      <MemberProfile
+        ref="memberProfile"
+        :connected="connected"
+        :network="modalNetwork"
+        :nick="panel.nick"
+        :active="active"
+        @choose="navigate"
+        @jump="jump"
+      >
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
         <PrivateNote :item="{ networkId: panel.id, target: panel.nick, kind: 'nick' }" />
         <button
@@ -1119,6 +1164,21 @@ function mention(nick: string) {
         <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
           <Focus /> Focus conversation
         </button>
+        <button
+          v-if="
+            hasMembers &&
+            chat?.joined &&
+            !chat.history?.sensitive &&
+            connected &&
+            modalNetwork.status === 'online' &&
+            network?.id === panel.id
+          "
+          type="button"
+          class="button"
+          @click="show({ type: 'admin', id: panel.id, target: chat.target, nick: panel.nick })"
+        >
+          Moderate in {{ chat.target }}
+        </button>
         <button type="button" class="button" @click="mute(panel.id, panel.nick, !memberMuted)">
           <Bell v-if="memberMuted" /><BellOff v-else />
           {{ memberMuted ? 'Unmute notifications' : 'Mute notifications' }}
@@ -1131,7 +1191,7 @@ function mention(nick: string) {
             <MessageCircle /> Message
           </button>
         </div>
-      </div>
+      </MemberProfile>
     </Modal>
     <Modal v-else-if="panel" title="Network unavailable" size="small" @close="close"
       ><p>This network has been removed.</p></Modal

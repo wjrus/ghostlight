@@ -74,6 +74,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'server/session-events.ts',
     'server/network.ts',
     'server/bridge.ts',
+    'server/ident-window.ts',
     'server/pending-history.ts',
     'server/history-policy.ts',
     'server/epic-runtime.ts',

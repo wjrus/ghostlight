@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight, Copy, FileText, RefreshCw } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { pasteName, type UploadInfo } from '../../../contract.ts'
-import { ApiError, errorText, get, post } from '../api.ts'
+import { ApiError, errorText, get, post, pasteLink } from '../api.ts'
 import { imageSize } from '../uploads.ts'
 import Modal from './Modal.vue'
 
@@ -19,9 +19,13 @@ const refresh = ref<HTMLButtonElement>()
 const date = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' })
 const size = (bytes: number) => (bytes < 1024 ? bytes + ' B' : imageSize(bytes))
 const total = computed(() => size(pastes.value.reduce((sum, item) => sum + item.size, 0)))
-const link = (item: UploadInfo) => location.origin + '/uploads/' + item.name
+const link = (item: UploadInfo) => pasteLink(item.name)
 const matches = computed(() =>
-  pastes.value.filter((item) => link(item).includes(filter.value.trim())),
+  pastes.value.filter(
+    (item) =>
+      link(item).includes(filter.value.trim()) ||
+      (location.origin + '/uploads/' + item.name).includes(filter.value.trim()),
+  ),
 )
 const pages = computed(() => Math.ceil(matches.value.length / pageSize))
 const visible = computed(() =>
