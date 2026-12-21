@@ -2,7 +2,8 @@
 // synthetic server events on stdin. There is no test route in the web app.
 import { randomBytes } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import { createApp } from '../server/app.ts'
+import { createWeb } from '../server/app.ts'
+import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 import { Uploads } from '../server/uploads.ts'
 import { syntheticIRC } from './irc-server.ts'
@@ -14,7 +15,13 @@ const input = createInterface({ input: process.stdin, crlfDelay: Infinity })[Sym
 const digest = (await input.next()).value
 if (!digest || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('Expected a test digest')
 store.sql.run`UPDATE owner SET setup_hash=${digest}`
-const app = createApp(store, {
+const sessionSocket = '/tmp/epic-browser-' + process.pid + '.sock'
+const sessions = await startSessions(store, sessionSocket, {
+  dial: irc.dial,
+  inspectCertificate: irc.inspectCertificate,
+})
+const app = createWeb(store, {
+  sessionSocket,
   origin: process.env.TEST_ORIGIN ?? '',
   publicDir: '/app/public',
   uploads: new Uploads('/tmp/images'),
@@ -39,11 +46,10 @@ const app = createApp(store, {
     if (!html) throw new Error('No page at this address')
     return { mime: 'text/html', data: Buffer.from(html), url }
   },
-  dial: irc.dial,
-  inspectCertificate: irc.inspectCertificate,
 })
 app.server.listen(8080, '0.0.0.0', () => console.log('Ready'))
 for await (const line of input) irc.send(line)
 await app.stop()
+await sessions.stop()
 irc.stop()
 store.close()

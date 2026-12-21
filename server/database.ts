@@ -1,0 +1,41 @@
+import { DatabaseSync, type SQLTagStore } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
+
+export class Database {
+  readonly db: DatabaseSync
+  readonly sql: SQLTagStore
+
+  constructor(path: string, mode: 'existing' | 'initialize' = 'existing') {
+    // Only the IRC service initializes the database. SQLite's rw mode
+    // fails at open if the shared volume is missing the expected file.
+    const file = mode === 'existing' ? pathToFileURL(path).href + '?mode=rw' : path
+    this.db = new DatabaseSync(file, { timeout: 5000 })
+    this.db.exec(
+      'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;',
+    )
+    this.sql = this.db.createTagStore()
+  }
+
+  active(session: string): boolean {
+    return Boolean(
+      session &&
+      this.sql.get`SELECT 1 FROM sessions WHERE hash=${session} AND expires>${Date.now()}`,
+    )
+  }
+
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  close(): void {
+    this.db.close()
+  }
+}

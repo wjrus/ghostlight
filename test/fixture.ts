@@ -1,10 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { buffer } from 'node:stream/consumers'
 import type { NetworkInput } from '../contract.ts'
-import { createApp, type Options } from '../server/app.ts'
+import { createWeb, type Options } from '../server/app.ts'
+import type { BridgeOptions } from '../server/bridge.ts'
+import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 
 export const network: NetworkInput = {
@@ -22,13 +25,18 @@ export const network: NetworkInput = {
 
 export const origin = 'https://epic.example.org'
 
-export async function fixture(options: Omit<Options, 'origin'> = {}) {
+export async function fixture(
+  options: Omit<Options, 'origin' | 'sessionSocket'> & BridgeOptions = {},
+) {
   const store = new Store(':memory:', randomBytes(32))
   const code = randomBytes(32).toString('base64url')
   const password = randomBytes(18).toString('hex')
   const hash = createHash('sha256').update(code).digest('hex')
   store.sql.run`UPDATE owner SET setup_hash=${hash}`
-  const app = createApp(store, { origin, ...options })
+  const directory = mkdtempSync('/tmp/epic-api-')
+  const sessionSocket = directory + '/irc.sock'
+  const sessions = await startSessions(store, sessionSocket, options)
+  const app = createWeb(store, { origin, ...options, sessionSocket })
   const server = app.server
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -40,7 +48,9 @@ export async function fixture(options: Omit<Options, 'origin'> = {}) {
   }
   async function stop() {
     await app.stop()
+    await sessions.stop()
     store.close()
+    rmSync(directory, { recursive: true, force: true })
   }
   return { store, code, password, server, http, login, stop }
 }

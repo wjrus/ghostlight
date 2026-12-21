@@ -1,11 +1,5 @@
-import {
-  ircPorts,
-  validChannel,
-  validHost,
-  validNick,
-  validScriptName,
-  type NetworkInput,
-} from '../contract.ts'
+import type { NetworkInput } from '../contract.ts'
+import { ircPorts, validChannel, validHost, validNick, validScriptName } from '../irc-rules.ts'
 
 export class HttpError extends Error {
   readonly status: number

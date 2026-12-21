@@ -1,13 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import {
-  validChannel,
-  validNick,
-  type Counts,
-  type Message,
-  type Network,
-  type ScriptFile,
-  type State,
-} from '../contract.ts'
+import type { Counts, Message, Network, ScriptFile, State } from '../contract.ts'
+import { validChannel, validNick } from '../irc-rules.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, type EpicDisplay } from './irc.ts'

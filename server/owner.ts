@@ -29,7 +29,7 @@ if (import.meta.main) {
   if (extra !== undefined || (mode !== undefined && mode !== '--setup-html'))
     throw new Error('Usage: node server/owner.ts [--setup-html]')
   const file = '/data/epic.sqlite'
-  if (!existsSync(file)) throw new Error('Start the web service before issuing a setup link.')
+  if (!existsSync(file)) throw new Error('Start the IRC service before issuing a setup link.')
   const db = new DatabaseSync(file, { timeout: 5000 })
   try {
     if (mode === '--setup-html') writeSetup(db, process.env.ORIGIN ?? '', process.stdout)

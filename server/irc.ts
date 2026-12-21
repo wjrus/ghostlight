@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from 'node:util'
-import { validChannel, validNick, type Member, type Message } from '../contract.ts'
+import type { Member, Message } from '../contract.ts'
+import { validChannel, validNick } from '../irc-rules.ts'
 
 export interface IrcChange {
   changed: boolean

@@ -6,6 +6,7 @@ import { TLSSocket } from 'node:tls'
 import type { CertificateInfo, History, Network, ScriptInfo, State } from '../contract.ts'
 import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
+import './session-integration.ts'
 
 async function until(condition: () => Promise<boolean> | boolean, what: string) {
   for (let i = 0; i < 250; i++) {

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { DatabaseSync, type SQLTagStore } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import type {
   AccountPreferences,
   Chat,
@@ -9,9 +9,10 @@ import type {
   ScriptFile,
   ScriptInfo,
 } from '../contract.ts'
-import { validChannel } from '../contract.ts'
+import { validChannel } from '../irc-rules.ts'
 import { defaultLibrary, parseLibrary, type ThemeLibrary } from '../themes.ts'
 import type { SavedNetwork } from './certificates.ts'
+import { Database } from './database.ts'
 import { fold as ircFold } from './irc.ts'
 import { updatePreferences } from './preferences.ts'
 import { check, HttpError } from './validation.ts'
@@ -104,9 +105,7 @@ function messageQueries(db: DatabaseSync, hasMutes: boolean) {
   }
 }
 
-export class Store {
-  readonly db: DatabaseSync
-  readonly sql: SQLTagStore
+export class Store extends Database {
   readonly #key: Buffer
   readonly #historyLimit: number
   #pendingTrim = new Map<string, number>()
@@ -115,29 +114,13 @@ export class Store {
 
   constructor(path: string, key: Buffer, historyLimit = 100_000) {
     if (key.length !== 32) throw new Error('Expected a 32-byte storage key')
+    super(path, 'initialize')
     this.#key = key
     this.#historyLimit = historyLimit
-    this.db = new DatabaseSync(path, { timeout: 5000 })
-    this.db.exec(
-      'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;',
-    )
-    this.sql = this.db.createTagStore()
     const version = this.sql.get`PRAGMA user_version`?.user_version
     if (version === 0) this.transaction(() => this.db.exec(schema))
     else if (version !== 1)
       throw new Error('Unrecognized data format. Check the release and data directory.')
-  }
-
-  transaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE')
-    try {
-      const result = work()
-      this.db.exec('COMMIT')
-      return result
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
-    }
   }
 
   // Settings and script source can contain credentials. Authenticate the row
@@ -480,9 +463,5 @@ export class Store {
         ...(row.muted && { muted: true }),
       }))
     return { messages, hasMore: rows.length > 100 }
-  }
-
-  close(): void {
-    this.db.close()
   }
 }

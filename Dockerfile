@@ -21,12 +21,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends libtinfo6 libss
     && install -d -o node -g node -m 0700 /run/epicweb
 WORKDIR /app
 COPY --from=epic-build /opt/epic /opt/epic
-COPY package.json contract.ts protocol.ts ./
+COPY package.json irc-rules.ts protocol.ts ./
 COPY server/validation.ts server/
 COPY runner/ runner/
 COPY licenses/ licenses/
 USER node
 CMD ["node", "runner/main.ts"]
+
+# Keep browser builds, HTTP handlers and npm packages out of the service
+# that owns the live IRC and EPIC connections.
+FROM ${NODE_IMAGE} AS irc
+WORKDIR /app
+RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb /run/sessions
+COPY package.json irc-rules.ts protocol.ts themes.ts ./
+COPY server/database.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
+COPY server/network.ts server/bridge.ts server/certificates.ts server/transport.ts server/irc.ts server/store.ts server/validation.ts server/preferences.ts server/
+USER node
+CMD ["node", "server/session-main.ts"]
 
 FROM ${NODE_IMAGE} AS server-deps
 WORKDIR /build
@@ -39,7 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY server/ server/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY themes.ts previews.ts ./
+COPY contract.ts themes.ts previews.ts ./
 COPY test/ test/
 COPY engine/verify.mjs engine/
 COPY epic/custom.epic epic/
@@ -50,17 +61,19 @@ FROM ${NODE_IMAGE} AS client-build
 WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY contract.ts themes.ts previews.ts /build/
+COPY contract.ts irc-rules.ts themes.ts previews.ts /build/
 COPY client/ ./
 RUN npm run build
 
 FROM ${NODE_IMAGE} AS web
 WORKDIR /app
-RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb
+RUN install -d -o node -g node -m 0700 /data /run/sessions
 COPY --from=client-build /build/client/dist/ public/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY package.json contract.ts protocol.ts themes.ts previews.ts ./
-COPY server/ server/
+COPY package.json contract.ts irc-rules.ts previews.ts ./
+COPY server/app.ts server/auth.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/
+COPY server/http.ts server/irc.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
+COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/
 COPY licenses/ licenses/
 USER node
 EXPOSE 8080

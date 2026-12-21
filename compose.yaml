@@ -37,6 +37,29 @@ services:
       start_period: 10s
       retries: 3
 
+  irc:
+    <<: *restricted
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-irc:${EPIC_IRC_RELEASE:-${EPIC_RELEASE:-local}}
+    build:
+      context: .
+      target: irc
+    depends_on:
+      engine:
+        condition: service_healthy
+    mem_limit: 384m
+    pids_limit: 48
+    volumes:
+      - control:/run/epicweb:ro
+      - sessions:/run/sessions
+      - data:/data
+      - keys:/keys
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get({socketPath:'/run/sessions/irc.sock',path:'/healthz'},r=>process.exit(r.statusCode===200?0:1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
   web:
     <<: *restricted
     image: ${COMPOSE_PROJECT_NAME:-epicweb}-web:${EPIC_WEB_RELEASE:-${EPIC_RELEASE:-local}}
@@ -44,7 +67,7 @@ services:
       context: .
       target: web
     depends_on:
-      engine:
+      irc:
         condition: service_healthy
     mem_limit: 512m
     pids_limit: 48
@@ -53,9 +76,8 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-8787}:8080"
     volumes:
-      - control:/run/epicweb:ro
+      - sessions:/run/sessions:ro
       - data:/data
-      - keys:/keys
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
     healthcheck:
@@ -92,3 +114,4 @@ volumes:
   data:
   keys:
   control:
+  sessions:

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Session } from '../contract.ts'
-import type { Store } from './store.ts'
+import type { Database } from './database.ts'
 import { check, string } from './validation.ts'
 
 const sessionLifetime = 30 * 24 * 3600
@@ -40,13 +40,13 @@ async function verify(value: unknown, stored: string): Promise<boolean> {
 }
 
 export class Auth {
-  readonly #store: Store
+  readonly #store: Database
   readonly #cookie: string
   readonly #attributes: string
   #busy = false
   #attempts = new Map<string, number[]>()
 
-  constructor(store: Store, secure: boolean) {
+  constructor(store: Database, secure: boolean) {
     this.#store = store
     this.#cookie = secure ? '__Host-epic' : 'epic'
     this.#attributes = 'Path=/; SameSite=Strict; HttpOnly' + (secure ? '; Secure' : '')
@@ -81,10 +81,7 @@ export class Auth {
   }
 
   active(session: string): boolean {
-    return Boolean(
-      session &&
-      this.#store.sql.get`SELECT 1 FROM sessions WHERE hash=${session} AND expires>${Date.now()}`,
-    )
+    return this.#store.active(session)
   }
 
   status(session: string): Session {

@@ -34,11 +34,15 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
 
 ## Updates without interrupting IRC
 
-The `web` service holds the IRC sockets, owner sessions, history and connection to the sandboxed `engine`. Closing either service interrupts IRC. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes or EPIC control socket. Local Compose still runs the UI and API together unless you enable the `frontend` profile.
+The `irc` service keeps each network connected to its EPIC process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
+
+The `web` service handles sign-in, uploads and browser event streams. It forwards authenticated commands over a private Unix socket and never automatically retries a send. It has no EPIC control socket or storage key. A browser can reconnect to a replacement web service with its existing session. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes. Local Compose runs the UI and API together unless you enable the `frontend` profile.
+
+**The first upgrade to the dedicated IRC service reconnects each network once.** The deploy script builds the images before stopping the old `web`, then starts `irc` against the existing data and keys. It also retires the new IRC owner before starting a legacy web service on rollback. For a manual upgrade, follow the [one-time switch](../README.md#upgrading-an-existing-installation). An installation already using the split proxy needs no nginx changes.
 
 **Upgrading a two-service installation** requires a one-time proxy change. After the first deployment, apply the updated [nginx routes](nginx.conf.example), test the configuration and reload nginx. Direct the browser assets, `/healthz`, `/api/preview`, `/api/link-preview` and `/api/link-thumbnail` to the frontend port. Keep uploads and all other API requests on the web port. Leaving everything pointed at the old port would serve stale assets after the next UI update.
 
-Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](../epic/README.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
+Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Updates to browser authentication, uploads or HTTP routing can replace `web` without reconnecting IRC. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](../epic/README.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
 
 ## Health and rollback
 
@@ -53,9 +57,18 @@ epic_compose ps
 curl --fail --silent --show-error https://irc.example.org/healthz
 ```
 
-All three services should report healthy. The frontend checks the session service, web checks SQLite and the engine probe checks its private socket. Check `/api/session` for an anonymous response and `/api/state` for a 401 without a cookie. No application logs are needed for normal operation.
+All four services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
 
-For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Run the following from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes. Only change the symlink after the health checks succeed. For a frontend-only rollback, append `--no-deps frontend` to the Compose command before `&&`. Restore the two-service proxy configuration if reverting to an older installation.
+For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Work from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes.
+
+**If the previous release has no `irc` service**, first use the current Compose file to retire the dedicated IRC owner. Stop here if either command fails. Starting legacy web while `irc` is running would create duplicate connections.
+
+```sh
+epic_compose stop web &&
+  epic_compose rm --stop --force irc
+```
+
+Start the previous services and change the symlink only after health checks succeed. For a frontend-only rollback within the same layout, append `--no-deps frontend` to the Compose command before `&&`. Restore the two-service proxy configuration if reverting to an installation without a separate frontend.
 
 ```sh
 docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
@@ -74,9 +87,9 @@ Each fetch has a ten-second deadline. The service reads at most 256 KiB of decod
 - `epicweb_data` contains `/data/epic.sqlite` and its WAL. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, account preferences, theme libraries and script source use AES-256-GCM with a separate key.
 - Uploaded images live separately in `/data/uploads` in the same volume. Only the signed-in owner can upload, list or expire images. Anyone with the exact random link can view an image for up to 30 days. Manual expiration deletes the file immediately. Automatic cleanup runs at startup, hourly and on subsequent uploads. Storage is limited to 512 MiB and 2048 files. The SQLite backup below excludes images. If restoring a separate image backup, preserve file modification times and exclude manually deleted files to avoid reactivating expired links.
 - The optional `theme_library` and `preferences` tables are created on the first save of each kind. Muting the first sender creates `muted_messages`, which tracks message IDs so old alerts stay quiet after unmuting. Earlier versions can read the database and ignore these tables. After rolling back, check preview opt-outs and mute support before opening chats. Before rolling back to a version without certificate support, disconnect networks using private certificates. Older versions use standard TLS verification and cannot edit saved trust settings safely.
-- `epicweb_keys` holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
+- Only `irc` mounts `epicweb_keys`, which holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
 - Chat history, nicknames, topics printed to chat, script filenames and search terms can contain private information. The message database is readable by a host administrator. Treat the entire database, the key and their backups as secrets.
-- `epicweb_control` contains the Unix socket and is disposable. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
+- `epicweb_control` carries the engine socket to `irc`. `epicweb_sessions` carries the private IRC service socket to `web`. Neither socket volume needs a backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
 
 For a manual online backup, use the SQLite backup API to create a consistent copy, store it with restrictive permissions and copy the storage key to separate protected storage. Do not copy a live main database file by itself. For example, with the function above defined in a Bash session on the host, run the following in a private location.
 
@@ -95,6 +108,6 @@ epic_compose cp web:/data/snapshot.sqlite "$backup/epic.sqlite" &&
   epic_compose exec -T web rm /data/snapshot.sqlite
 ```
 
-Back up `/keys/storage.key` separately with a secrets manager or encrypted offline storage. To restore, stop both services, preserve the old volumes, and populate fresh volumes with the consistent database and its matching key as UID 1000, file mode 0600. Do not mix WAL files between backups. Validate with outbound network access disabled before reconnecting networks. Never use `docker compose down -v` on a deployment.
+Back up `/keys/storage.key` separately with a secrets manager or encrypted offline storage. To restore, run `epic_compose stop` to stop all services, including both database users, `web` and `irc`. Preserve the old volumes and populate fresh volumes with the consistent database and its matching key as UID 1000, file mode 0600. Do not mix WAL files between backups. Validate with outbound network access disabled before reconnecting networks. Never use `docker compose down -v` on a deployment.
 
 No backup scheduler is included.

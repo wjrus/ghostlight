@@ -10,8 +10,8 @@
     "start": "node server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "format": "prettier --write contract.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
-    "lint": "prettier --check contract.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
+    "format": "prettier --write contract.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
+    "lint": "prettier --check contract.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
   },
   "prettier": {
     "singleQuote": true,

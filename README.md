@@ -147,9 +147,23 @@ printf 'Open %s/start.html in your browser\n' "$private"
 
 Open the private HTML file, choose your owner password and delete the file. **Keep the redirection to a private file.** The page contains a one-time login secret. Issuing a new page invalidates the previous one. After setup, sign in at [localhost:8787](http://localhost:8787). Use [Try it](#try-it) to connect to IRC and load your first script.
 
-The default port binds to loopback. To change it, set `WEB_PORT=8877` in a `.env` file before starting. For a public server, set `ORIGIN=https://irc.example.org` to your exact HTTPS origin, configure the [reverse proxy](deploy/README.md) and keep the Docker ports private. With the default two services, send all requests to the web port. The split nginx example requires the optional `frontend` profile.
+The default port binds to loopback. To change it, set `WEB_PORT=8877` in a `.env` file before starting. For a public server, set `ORIGIN=https://irc.example.org` to your exact HTTPS origin, configure the [reverse proxy](deploy/README.md) and keep the Docker ports private. By default, send all requests to the web port. The split nginx example requires the optional `frontend` profile.
 
-The download uses Compose project `epicweb-selfhost`. Its named volumes preserve settings, history, uploads and encryption keys. Back up both data and keys before upgrading. Keep the project name, replace the Compose file with the next release and rerun the first command. Rebuilding the session services interrupts IRC briefly. Never use `docker compose down -v` on an installation you want to keep.
+The first beta download uses Compose project `epicweb-selfhost` and runs IRC inside `web`. The current source has a separate `irc` service. Follow the [upgrade steps](#upgrading-an-existing-installation) when moving an existing installation to that layout.
+
+## Upgrading an existing installation
+
+Back up the data and storage key, keep your Compose project name and preserve the named volumes. Never use `docker compose down -v` on an installation you want to keep. [Managed deployments](deploy/README.md#updates-without-interrupting-irc) handle the switch automatically.
+
+For a manual upgrade from an installation without `irc`, use the updated Compose file in the same project. Build first, then stop the old IRC owner before starting the new one. This reconnects each network once. Keep your existing password and skip setup.
+
+```sh
+docker compose build &&
+  docker compose stop web &&
+  docker compose up --no-build --detach --wait
+```
+
+For later web-only updates, use `docker compose up --build --no-deps --detach --wait web` to leave `irc` and `engine` running. Update all affected services together when changing their shared code or configuration.
 
 ## Run locally
 
@@ -167,18 +181,19 @@ The helper writes the private link to a new mode-0600 file and pipes only its di
 
 ## How it works
 
-- `server/` runs on Node 24 with the built-in HTTP, TLS, crypto and SQLite modules. It authenticates the browser, verifies IRC server certificates by default, performs optional password/SASL negotiation and retains state. JSON requests carry user actions. Server-sent events carry snapshots, incremental messages and read counts.
+- The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. Server-sent events carry snapshots, incremental messages and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
+- The `irc` service owns the IRC connections, talks to EPIC and records messages in SQLite even while `web` is down. It verifies IRC certificates by default and handles optional password and SASL negotiation. Both services run on Node 24.
 - `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
 - [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
 - Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab and desktop notifications require an open tab.
-- [Production deployments](deploy/README.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating that frontend leaves the IRC sockets and EPIC interpreters running.
+- [Production deployments](deploy/README.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating either `frontend` or `web` leaves IRC sockets and EPIC interpreters running.
 
 ## Limits
 
 This is a private client for one owner with up to 12 networks. It supports public DNS hostnames on the [listed IRC ports](contract.ts), `#` and `&` channels, and EPIC-compatible ASCII nicknames up to 30 characters. Direct connections to private addresses are blocked. Plaintext IRC is opt-in and cannot use stored passwords. IRC keys or secrets typed into commands may be visible to scripts. Use the credential fields for account authentication.
 
-Each interpreter uses a single headless EPIC window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. A restart or lost server connection interrupts IRC briefly. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
+Each interpreter uses a single headless EPIC window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. Restarting the host, `irc` or `engine` interrupts IRC. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
 
 The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
 
@@ -193,7 +208,7 @@ scripts/verify-deploy
 scripts/verify-engine --browser
 ```
 
-The tests need OpenSSL. The last command also needs local Chrome and Docker. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It also checks setup, certificate review and rotation, scripts, chat, image uploads and previews, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.
+The tests need OpenSSL. The last command also needs local Chrome and Docker. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It verifies that web replacement preserves the original IRC connection, a live alias, sign-in and messages received during the restart. It also checks setup, certificate review and rotation, scripts, chat, image uploads and previews, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.
 
 ## Upstream notices
 

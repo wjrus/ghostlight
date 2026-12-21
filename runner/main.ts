@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
-import { ircPorts, validHost, validNick } from '../contract.ts'
+import { ircPorts, validHost, validNick } from '../irc-rules.ts'
 import { lines, send, socketPath, wireBytes, write } from '../protocol.ts'
 import {
   check,

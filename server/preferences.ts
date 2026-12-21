@@ -1,10 +1,5 @@
-import {
-  validChannel,
-  validNick,
-  type AccountPreferences,
-  type ChannelPreviewMode,
-  type SharedDisplay,
-} from '../contract.ts'
+import type { AccountPreferences, ChannelPreviewMode, SharedDisplay } from '../contract.ts'
+import { validChannel, validNick } from '../irc-rules.ts'
 import { fold } from './irc.ts'
 import { check, object, string, targetName } from './validation.ts'
 

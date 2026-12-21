@@ -7,8 +7,8 @@ export function standaloneCompose(source: string, sha: string): string {
   const context = 'https://github.com/wjrus/epicweb.git#' + sha
   if (
     !source.startsWith('name: epicweb\n') ||
-    source.match(/^      context: \.$/gm)?.length !== 3 ||
-    source.match(/^    image: .+$/gm)?.length !== 3
+    source.match(/^      context: \.$/gm)?.length !== 4 ||
+    source.match(/^    image: .+$/gm)?.length !== 4
   )
     throw new Error('Review the changed Compose layout before packaging a release.')
 
@@ -21,6 +21,11 @@ export function standaloneCompose(source: string, sha: string): string {
 # See https://github.com/wjrus/epicweb/tree/${sha} for source and instructions.
 # In an empty directory, save this file as docker-compose.yml and run
 #   docker compose up --build --detach --wait
+# When upgrading from a release without the irc service, first build the new
+# images, then stop the old web service before starting the new IRC owner.
+#   docker compose build
+#   docker compose stop web
+#   docker compose up --no-build --detach --wait
 # For a new installation, create a private one-time setup page
 #   private=$(mktemp -d)
 #   (umask 077; docker compose exec -T web node server/owner.ts --setup-html > "$private/start.html")

@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { check, HttpError, object } from './validation.ts'
+import { bodyOf, json } from './json.ts'
+import { check, HttpError } from './validation.ts'
 import { publicOrigin } from './origin.ts'
 import { Previews } from './previews.ts'
 import type { fetchPage, fetchPreview } from './preview-fetch.ts'
@@ -39,38 +40,6 @@ function headers(response: ServerResponse) {
   response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   response.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
   response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-}
-
-export function json(response: ServerResponse, data: unknown, status = 200) {
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
-  response.end(JSON.stringify(data))
-}
-
-export function contentType(request: IncomingMessage) {
-  return request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase() ?? ''
-}
-
-export async function bytesOf(request: IncomingMessage, limit: number) {
-  check(!request.headers['content-encoding'], 'Content encoding is not supported.', 415)
-  check(Number(request.headers['content-length'] ?? 0) <= limit, 'Request is too large.', 413)
-  const parts: Buffer[] = []
-  let length = 0
-  for await (const chunk of request) {
-    length += chunk.length
-    check(length <= limit, 'Request is too large.', 413)
-    parts.push(chunk)
-  }
-  return Buffer.concat(parts, length)
-}
-
-export async function bodyOf(request: IncomingMessage, limit: number) {
-  check(contentType(request) === 'application/json', 'Send a JSON request.', 415)
-  const bytes = await bytesOf(request, limit)
-  try {
-    return object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
-  } catch {
-    throw new HttpError(400, 'Invalid JSON request.')
-  }
 }
 
 export interface WebOptions {

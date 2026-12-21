@@ -13,11 +13,11 @@ upload=".upload-$suffix.tar"
 candidate=".env-$suffix"
 link=".current-$suffix"
 stage=
-services=(engine web frontend)
+services=(engine irc web frontend)
 changed=()
-attempted=()
-declare -A prior pinned preserved
-unset EPIC_RELEASE EPIC_ENGINE_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
+legacy=0
+declare -A prior pinned preserved attempted=()
+unset EPIC_RELEASE EPIC_ENGINE_RELEASE EPIC_IRC_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
 up=(up --no-deps --pull never --no-build --detach --wait --wait-timeout 90)
 
 fail() {
@@ -34,23 +34,42 @@ compose() {
 next() { compose "$dir" "$candidate" "$@"; }
 old() { compose "$previous" "$previous/.release" "$@"; }
 
+rollback() {
+  local service failed=0
+  # Retire newly introduced services first. In particular, never bring a
+  # legacy web process back while the new IRC owner could still be online.
+  for service in frontend web irc engine; do
+    if [[ ${attempted[$service]:-} && ! ${prior[$service]:-} ]]; then
+      if ! next rm --stop --force "$service"; then
+        if [[ $service == irc && $legacy == 1 ]]; then
+          printf 'Could not remove irc. Leaving legacy web stopped to prevent duplicate logins.\n' >&2
+          return 1
+        fi
+        failed=1
+      fi
+    fi
+  done
+  if [[ ${prior[irc]:-} && ${attempted[irc]:-} && ${attempted[engine]:-} ]]; then
+    next stop irc || failed=1
+  fi
+  for service in "${services[@]}"; do
+    if [[ ${attempted[$service]:-} && ${prior[$service]:-} ]]; then
+      old "${up[@]}" "$service" || failed=1
+    fi
+  done
+  return "$failed"
+}
+
 cleanup() {
-  local status=$? service failed=0
+  local status=$?
   trap - EXIT
   set +e
   if (( status && ${#attempted[@]} )); then
     printf 'Release failed. Rolling back affected services only.\n' >&2
-    for service in "${attempted[@]}"; do
-      if [[ ${prior[$service]:-} ]]; then
-        old "${up[@]}" "$service" || failed=1
-      else
-        next rm --stop --force "$service" || failed=1
-      fi
-    done
-    if (( failed )); then
-      printf 'Rollback incomplete. Check Compose service health.\n' >&2
-    else
+    if rollback; then
       printf 'Rollback complete.\n' >&2
+    else
+      printf 'Rollback incomplete. Check Compose service health.\n' >&2
     fi
   fi
   [[ -z $stage ]] || rm -rf -- "$stage"
@@ -107,12 +126,13 @@ for service in "${services[@]}"; do
     state=$(snapshot "$service" "$tag") || fail "Expected a healthy $service running the previous image."
     config=$(awk -v name="$service" '$1 == name {print $2}' <<< "$new_hashes")
     [[ -n $config ]] || fail "Missing Compose definition for $service."
-    if [[ ,$plan, != *,"$service",* && $hash == "$config" ]]; then
+    if [[ ,$plan, != *,"$service",* && $hash == "$config" && ! ( $service == web && $legacy == 1 ) ]]; then
       pinned[$service]=$tag
       preserved[$service]=$state
     fi
   else
-    [[ $previous == none || $service == frontend ]] || fail "Missing previous $service definition."
+    [[ $previous == none || $service == irc || $service == frontend ]] || fail "Missing previous $service definition."
+    if [[ $previous != none && $service == irc ]]; then legacy=1; fi
     id=$(next ps --all --quiet "$service")
     [[ -z $id ]] || fail "Unexpected existing $service container."
   fi
@@ -128,11 +148,21 @@ next config --quiet
 if (( ${#changed[@]} )); then
   printf 'Building %s.\n' "${changed[*]}"
   next build "${changed[@]}"
-  if [[ $previous != none && ( ! ${preserved[engine]:-} || ! ${preserved[web]:-} ) ]]; then
+  if [[ $previous != none && ( ! ${preserved[engine]:-} || ! ${preserved[irc]:-} ) ]]; then
     printf 'IRC connections will reconnect after this runtime update.\n'
   fi
+  # Build everything before interrupting the current owner. During migration
+  # the old web owns IRC. On later joint upgrades keep the old irc from
+  # reconnecting to the new engine just before its own replacement.
+  if (( legacy )); then
+    attempted[web]=1
+    old stop web
+  elif [[ $previous != none && ! ${preserved[engine]:-} && ! ${preserved[irc]:-} ]]; then
+    attempted[irc]=1
+    old stop irc
+  fi
   for service in "${changed[@]}"; do
-    attempted+=("$service")
+    attempted[$service]=1
     next "${up[@]}" "$service"
   done
 fi

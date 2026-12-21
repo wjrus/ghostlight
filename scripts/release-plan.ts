@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { stripTypeScriptTypes } from 'node:module'
 
-const services = ['engine', 'web', 'frontend'] as const
+const services = ['engine', 'irc', 'web', 'frontend'] as const
 type Service = (typeof services)[number]
 
 // Compare the stages that build each runtime. The verify stage also copies
@@ -23,7 +23,7 @@ function productionPackages(lock: string) {
   return JSON.stringify(Object.entries(packages).filter(([path, pkg]) => path && !pkg.dev))
 }
 
-// The persistent web service owns the live IRC and engine connections.
+// The persistent irc service owns the live IRC and engine connections.
 // In production, only frontend serves browser assets and preview endpoints.
 export function affected(path: string, before = '', after = ''): readonly Service[] {
   if (path === 'Dockerfile') {
@@ -33,6 +33,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     if (changed('global')) return services
     return services.filter((service) => {
       if (service === 'engine') return changed('epic-build') || changed('engine')
+      if (service === 'irc') return changed('irc')
       if (changed('server-deps') || changed('web')) return true
       return service === 'frontend' && (changed('client-build') || changed('frontend'))
     })
@@ -48,20 +49,29 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   }
   if (path === 'package-lock.json')
     return productionPackages(before) === productionPackages(after) ? [] : ['web', 'frontend']
-  // Only the runtime helpers in the shared API ship executable changes to
-  // the engine. A type-only addition to the browser API needs no restart.
+  // The browser API is type-only in both session images. Their runtime
+  // validators come from irc-rules.ts. A type-only change needs no restart.
   if (path === 'contract.ts' && before && after) {
     const runtime = (source: string) => stripTypeScriptTypes(source, { mode: 'transform' })
     if (runtime(before) === runtime(after)) return []
   }
-  if (path === 'contract.ts' || path === 'server/validation.ts') return services
-  if (path === 'protocol.ts') return ['engine', 'web']
-  if (path === 'themes.ts') return ['web', 'frontend']
+  if (path === 'contract.ts') return ['web', 'frontend']
+  if (path === 'irc-rules.ts' || path === 'server/validation.ts') return services
+  if (path === 'protocol.ts') return ['engine', 'irc']
+  if (path === 'themes.ts') return ['irc', 'frontend']
   if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path)) return ['engine']
   if (/^client\/(?!test\/)(?!.*\.md$)|^previews\.ts$/.test(path)) return ['frontend']
   if (/^server\/(?:frontend[^/]*|previews|link-card|preview-fetch)\.ts$/.test(path))
     return ['frontend']
-  if (/^server\/(?:http|origin|transport|irc|raster)\.ts$/.test(path)) return ['web', 'frontend']
+  if (/^server\/(?:http|origin|raster)\.ts$/.test(path)) return ['web', 'frontend']
+  if (/^server\/(?:json|transport|irc)\.ts$/.test(path)) return ['irc', 'web', 'frontend']
+  if (path === 'server/database.ts') return ['irc', 'web']
+  if (
+    /^server\/(?:session-main|session-server|session-events|network|bridge|certificates|store|preferences)\.ts$/.test(
+      path,
+    )
+  )
+    return ['irc']
   if (/^server\/.*\.ts$/.test(path)) return ['web']
   // Compose service settings are compared on the target with its own env.
   return []

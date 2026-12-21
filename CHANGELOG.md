@@ -6,13 +6,17 @@
 
 ### Added
 
-- **Uploaded media.** Visit **Settings → Uploaded media** to review active image links and expire individual links before 30 days. Expiring a link deletes the file immediately and removes previews from connected tabs. Messages and downloaded copies remain. Updating the web service briefly reconnects IRC.
+- **Uploaded media.** Visit **Settings → Uploaded media** to review active image links and expire individual links before 30 days. Expiring a link deletes the file immediately and removes previews from connected tabs. Messages and downloaded copies remain.
 - **Draft recovery.** Refreshing in the same tab restores unsent messages and prepared images in open chats without sending anything. The update button warns about excluded commands, sensitive conversations and storage failures. Finish existing drafts before the first refresh to enable recovery.
 - **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Refresh existing tabs once to enable these notices.
 - **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
 - **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
 - **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.
 - **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
+
+### Changed
+
+- **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
 
 ### Fixed
 

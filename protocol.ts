@@ -3,7 +3,7 @@ import type { ScriptFile } from './contract.ts'
 
 export const socketPath = '/run/epicweb/engine.sock'
 
-// The web process initiates one Unix stream per EPIC process. No passwords
+// The IRC service initiates one Unix stream per EPIC process. No passwords
 // or login/session data are part of the runner protocol.
 export type ToRunner =
   | {

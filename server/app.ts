@@ -3,117 +3,54 @@ import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
 import { MAX_UPLOAD_BYTES } from '../contract.ts'
 import { Auth } from './auth.ts'
-import type { BridgeOptions } from './bridge.ts'
+import type { Database } from './database.ts'
 import { Events } from './events.ts'
-import { bodyOf, bytesOf, contentType, createHttp, json, type WebOptions } from './http.ts'
-import { Networks } from './network.ts'
+import { createHttp, type WebOptions } from './http.ts'
+import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
 import { publicOrigin } from './origin.ts'
-import type { Store } from './store.ts'
+import { SessionClient } from './session-client.ts'
 import type { Uploads } from './uploads.ts'
-import {
-  check,
-  HttpError,
-  integer,
-  scriptInput,
-  scriptName,
-  string,
-  targetName,
-} from './validation.ts'
+import { check, HttpError } from './validation.ts'
 
-export interface Options extends BridgeOptions, WebOptions {
+export interface Options extends WebOptions {
+  sessionSocket: string
   uploads?: Uploads
 }
 
-export function createApp(store: Store, options: Options) {
+export function createWeb(database: Database, options: Options) {
   const origin = publicOrigin(options.origin)
   const secure = origin.protocol === 'https:'
-  const auth = new Auth(store, secure)
-  const events: Events = new Events(auth, () => networks.state())
-  const networks: Networks = new Networks(store, events, options)
+  const auth = new Auth(database, secure)
+  const events = new Events(auth)
+  const sessions = new SessionClient(options.sessionSocket)
   const uploads = options.uploads
   let uploading = false
   let closing = false
 
-  function read(path: string, params: URLSearchParams) {
-    if (path === '/api/state') return networks.state()
-    if (path === '/api/themes') return store.themes()
-    if (path === '/api/script') return store.script(scriptName(params.get('name')))
-    if (path === '/api/history') {
-      const session = networks.get(params.get('networkId'))
-      const target = targetName(params.get('target'))
-      const before = params.has('before')
-        ? integer(Number(params.get('before')), 1)
-        : Number.MAX_SAFE_INTEGER
-      const query = string(params.get('q') ?? '', 'search text', 256, 0)
-      return store.history(session.id, target, before, query)
+  async function forward(
+    response: ServerResponse,
+    session: string,
+    path: string,
+    body?: Record<string, unknown>,
+  ) {
+    const reply = await sessions.request(path, session, body)
+    if (response.destroyed) {
+      reply.destroy()
+      return
     }
-    throw new HttpError(404, 'Not found.')
-  }
-
-  function mutate(path: string, body: Record<string, unknown>) {
-    if (path === '/api/preferences') {
-      const preferences = store.savePreferences(body)
-      events.changed()
-      return preferences
+    // Let accepted commands finish. A new long-lived subscription would
+    // prevent shutdown, and a 401 here would sign out a valid browser.
+    const stream = path === '/api/events' && reply.statusCode === 200 && body === undefined
+    if ((closing && stream) || !auth.active(session)) {
+      reply.destroy()
+      check(!closing, 'Shutting down.', 503)
+      throw new HttpError(401, 'Sign in to continue.')
     }
-    if (path === '/api/themes') {
-      const library = store.saveThemes(body)
-      events.changed()
-      return library
-    }
-    if (path === '/api/network') return networks.save(body)
-    if (path === '/api/script') {
-      const saved = store.saveScript(scriptInput(body))
-      networks.sync(store.script(saved.name))
-      return saved
-    }
-    if (path === '/api/delete-script') {
-      const name = scriptName(body.name)
-      store.deleteScript(name, body.updatedAt === undefined ? undefined : integer(body.updatedAt))
-      networks.sync(name)
-      return { ok: true }
-    }
-    const session = networks.get(body.networkId)
-    switch (path) {
-      case '/api/rename':
-        return session.rename(body)
-      case '/api/input':
-        session.input(targetName(body.target), body.text)
-        break
-      case '/api/query':
-        session.query(targetName(body.target))
-        break
-      case '/api/close':
-        session.close(targetName(body.target))
-        break
-      case '/api/join':
-        session.channel('join', targetName(body.target))
-        break
-      case '/api/part':
-        session.channel('part', targetName(body.target))
-        break
-      case '/api/read':
-        session.read(targetName(body.target), integer(body.through))
-        break
-      case '/api/connect':
-        session.connect(true)
-        break
-      case '/api/disconnect':
-        session.connect(false)
-        break
-      case '/api/remove':
-        networks.remove(session)
-        break
-      case '/api/load':
-        session.load(
-          scriptName(body.name),
-          body.updatedAt === undefined ? undefined : integer(body.updatedAt),
-        )
-        break
-      default:
-        throw new HttpError(404, 'Not found.')
-    }
-    return { ok: true }
+    if (stream) return events.open(response, session, reply)
+    response.writeHead(reply.statusCode ?? 502, {
+      'Content-Type': 'application/json; charset=utf-8',
+    })
+    await pipeline(reply, response)
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse, url: URL) {
@@ -145,14 +82,14 @@ export function createApp(store: Store, options: Options) {
     const login = path === '/api/login' || path === '/api/setup'
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
     if (get) {
-      if (path === '/api/events' && request.method === 'GET') return events.open(response, session)
       if (path === '/api/uploads') {
         check(uploads, 'Image uploads are unavailable.', 503)
         const list = await uploads.list()
-        check(!closing && auth.active(session), 'Sign in to continue.', 401)
+        check(auth.active(session), 'Sign in to continue.', 401)
         return json(response, { uploads: list })
       }
-      return json(response, read(path, url.searchParams))
+      check(path !== '/api/events' || request.method === 'GET', 'Not found.', 404)
+      return forward(response, session, path + (path === '/api/events' ? '' : url.search))
     }
     if (path === '/api/upload') {
       check(uploads, 'Image uploads are unavailable.', 503)
@@ -160,16 +97,15 @@ export function createApp(store: Store, options: Options) {
       uploading = true
       try {
         const data = await bytesOf(request, MAX_UPLOAD_BYTES)
-        check(!closing && auth.active(session), 'Sign in to continue.', 401)
+        check(!closing, 'Shutting down.', 503)
+        check(auth.active(session), 'Sign in to continue.', 401)
         const name = await uploads.save(data, contentType(request))
         return json(response, { url: new URL('/uploads/' + name, origin).href })
       } finally {
         uploading = false
       }
     }
-    const limit =
-      path === '/api/script' ? 1024 * 1024 : path === '/api/themes' ? 96 * 1024 : 32 * 1024
-    const body = await bodyOf(request, limit)
+    const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
     if (path === '/api/expire-upload') {
@@ -178,11 +114,6 @@ export function createApp(store: Store, options: Options) {
       await uploads.expire(body.name, () => !closing && auth.active(session))
       events.uploadExpired(body.name)
       return json(response, { ok: true })
-    }
-    if (path === '/api/certificate') {
-      const certificate = await networks.certificates.review(body)
-      check(!closing && auth.active(session), 'Sign in to continue.', 401)
-      return json(response, certificate)
     }
     if (login || path === '/api/password') {
       // The TLS reverse proxy overwrites X-Real-IP and the published Docker
@@ -203,13 +134,14 @@ export function createApp(store: Store, options: Options) {
       events.expire()
       return
     }
-    json(response, mutate(path, body))
+    return forward(response, session, path, body)
   }
 
   const { server, close } = createHttp(
     options,
     () => {
-      store.sql.get`SELECT 1`
+      check(database.sql.get`SELECT 1 FROM owner WHERE id=1`, 'Database unavailable.', 503)
+      return sessions.health()
     },
     (request) => auth.active(auth.sessionHash(request)),
     handle,
@@ -217,8 +149,8 @@ export function createApp(store: Store, options: Options) {
   async function stop() {
     closing = true
     events.stop()
-    networks.stop()
     await close()
+    sessions.stop()
   }
   return { server, stop }
 }

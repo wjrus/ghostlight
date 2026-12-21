@@ -36,7 +36,7 @@ The [runner](../runner/main.ts) starts one EPIC process per network in its
 own process group, using `-d -l STARTUP -n NICK HOST:PORT`. A numeric
 `EPICWEB_RELAY_PORT` redirects the actual connection to the runner on
 loopback. EPIC retains the requested hostname and port for its scripts.
-The web process handles the external connection and TLS. EPIC's socket
+The `irc` service handles the external connection and TLS. EPIC's socket
 address and native TLS status therefore describe the local relay.
 
 - Standard input accepts UTF-8 `target<TAB>input<LF>` frames of at most
