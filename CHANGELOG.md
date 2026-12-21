@@ -6,6 +6,7 @@
 
 ### Added
 
+- **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Reload asks before discarding unsent drafts or images. Refresh existing tabs once to enable these notices.
 - **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
 - **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
 - **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.

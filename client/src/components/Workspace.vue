@@ -30,6 +30,7 @@ import ScriptEditor from './ScriptEditor.vue'
 import Settings from './Settings.vue'
 import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
+import UpdateNotice from './UpdateNotice.vue'
 import Wordmark from './Wordmark.vue'
 
 type Panel =
@@ -60,6 +61,7 @@ const {
   cancel,
   draft,
   draftKeys,
+  sending,
   network,
   chat,
   choose,
@@ -338,6 +340,11 @@ function mention(nick: string) {
       />
     </div>
     <div class="stage" :inert="!!drawer">
+      <UpdateNotice
+        v-if="chat"
+        :has-drafts="draftKeys.size > 0"
+        :busy="sending || saving || !!preferenceProblem"
+      />
       <div
         v-if="preferenceProblem && panel?.type !== 'settings'"
         role="alert"

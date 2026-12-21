@@ -39,6 +39,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
+When a new version of the web client is available, a notice appears above chat. Choose **Reload** to apply it or dismiss the notice for that build. Reloading keeps your IRC connections and returns to the same chat. Drafts and unsent images live only in the tab, so the button asks before discarding them, including drafts in other chats.
+
 ## Organize a network
 
 Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, EPIC Web saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.

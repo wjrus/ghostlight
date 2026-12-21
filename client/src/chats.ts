@@ -8,6 +8,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
   const active = shallowRef<Address>()
   const pending = shallowRef<Address>()
   const drafts = reactive(new Map<string, Draft>())
+  const sending = computed(() => [...drafts.values()].some((draft) => draft.busy))
   const draftKeys = computed(
     () =>
       new Set(
@@ -160,6 +161,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
     cancel,
     draft,
     draftKeys,
+    sending,
     network,
     chat,
     choose,
