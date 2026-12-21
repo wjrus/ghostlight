@@ -33,14 +33,20 @@ class ResponderTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.control = self.listener(directory.name + "/app")
         self.mapper = self.listener(directory.name + "/map")
-        self.service = responder.Responder(
-            self.control, HOST, tcp_port=0, mapper=self.mapper.getsockname()
-        )
-        self.addCleanup(self.service.close)
+        self.service = None
+        self.start()
+        self.addCleanup(lambda: self.service.close())
         clock = patch.object(responder, "time")
         self.now = clock.start().monotonic
         self.now.return_value = 100
         self.addCleanup(clock.stop)
+
+    def start(self, aliases=""):
+        if self.service is not None:
+            self.service.close()
+        self.service = responder.Responder(
+            self.control, HOST, tcp_port=0, mapper=self.mapper.getsockname(), port_aliases=aliases
+        )
 
     def track(self, stream):
         stream.settimeout(0.5)
@@ -172,7 +178,7 @@ class ResponderTests(unittest.TestCase):
                 responder.parse_port_aliases(value)
 
     def test_port_alias_still_requires_peer_and_translated_source(self):
-        self.service.port_aliases = responder.parse_port_aliases(ALIASES)
+        self.start(ALIASES)
         app = self.begin()
         early = self.client(ALIAS_QUERY)
         mapper = self.mapping(app)  # Asserts the original 6697 tuple reaches conntrack.
@@ -191,7 +197,7 @@ class ResponderTests(unittest.TestCase):
         self.assertFalse(readable(self.mapper))
 
     def test_port_alias_and_direct_match_cannot_displace_each_other(self):
-        self.service.port_aliases = responder.parse_port_aliases(ALIASES)
+        self.start(ALIASES)
         first = self.register()
         mapper = self.mapping(self.begin(), b"172.22.0.9 43333 127.0.0.1 7000", b"other")
         waiting = self.client(ALIAS_QUERY)
@@ -206,6 +212,86 @@ class ResponderTests(unittest.TestCase):
         self.assertEqual(self.client().recv(100), MISSING)  # No reverse alias.
         self.assertEqual(self.client(ALIAS_QUERY).recv(100),
                          b"52222 , 7000 : USERID : UNIX :other\r\n")
+
+    def test_auto_accepts_changed_server_port_only_for_verified_peer_and_client(self):
+        for invalid in ("AUTO", "auto," + ALIASES, ALIASES + ",auto"):
+            with self.assertRaises(ValueError):
+                responder.Responder(self.control, HOST, tcp_port=0, port_aliases=invalid)
+        self.start("auto")
+        app = self.begin()
+        early = self.client(ALIAS_QUERY)
+        mapper = self.mapping(app)
+        self.assertFalse(readable(early))
+        mapper.sendall(MAPPING)
+        self.pump()
+        self.assertEqual(early.recv(100), ALIAS_FOUND)
+        self.assertEqual(self.client().recv(100), FOUND)
+        for query in (b"41111,7000", b"52223,7000", b"7000,52222"):
+            self.assertTrue(self.client(query + b"\r\n").recv(100).endswith(b"ERROR : NO-USER\r\n"))
+        for query in (b"52222,0", b"52222,65536", b"52222,*"):
+            reply = self.client(query + b"\r\n").recv(100)
+            self.assertTrue(reply.endswith(b"ERROR : INVALID-PORT\r\n"))
+        app.close()
+        self.pump()
+        self.register(facts=b"172.22.0.8 41111 127.0.0.2 6697")
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_MISSING)
+        self.assertFalse(readable(self.mapper))
+
+    def test_auto_waits_for_possible_collision_across_server_ports(self):
+        self.start("auto")
+        self.register()
+        other = self.begin()
+        waiting = self.client(ALIAS_QUERY)
+        self.assertFalse(readable(waiting))
+        mapper = self.mapping(other, b"172.22.0.9 43333 127.0.0.1 6667", b"other")
+        self.assertFalse(readable(waiting))
+        mapper.sendall(MAPPING)
+        self.pump()
+        self.assertEqual(waiting.recv(100), ALIAS_MISSING)
+        self.assertEqual(self.client().recv(100), MISSING)
+        other.close()
+        self.pump()
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_FOUND)
+
+    def test_auto_distinguishes_client_ports_and_rejects_failed_mapping(self):
+        self.start("auto")
+        self.register()
+        other = b"172.22.0.9 43333 127.0.0.1 6667"
+        self.register(other, b"other", b"127.0.0.1 53333\n")
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_FOUND)
+        self.assertEqual(self.client(b"53333,7000\r\n").recv(100),
+                         b"53333 , 7000 : USERID : UNIX :other\r\n")
+        self.register(b"172.22.0.9 45555 127.0.0.1 6668", b"unknown", reply=b"")
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_MISSING)
+
+    def test_auto_waiting_request_cannot_switch_to_another_registration(self):
+        self.start("auto")
+        first = self.register()
+        other = self.begin()
+        waiting = self.client(ALIAS_QUERY)
+        self.assertFalse(readable(waiting))
+        first.close()
+        self.pump()
+        mapper = self.mapping(other, b"172.22.0.9 43333 127.0.0.1 6667", b"other")
+        mapper.sendall(MAPPING)
+        self.pump()
+        self.assertEqual(waiting.recv(100), ALIAS_MISSING)
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100),
+                         b"52222 , 7000 : USERID : UNIX :other\r\n")
+
+    def test_auto_does_not_guess_when_a_dial_stalls_or_closes(self):
+        self.start("auto")
+        self.register()
+        other = self.begin()
+        stalled = self.client(ALIAS_QUERY)
+        self.now.return_value += responder.MATCH_TIMEOUT
+        self.pump()
+        self.assertEqual(stalled.recv(100), ALIAS_MISSING)
+        waiting = self.client(ALIAS_QUERY)
+        other.close()
+        self.pump()
+        self.assertEqual(waiting.recv(100), ALIAS_MISSING)
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_FOUND)
 
     def test_ambiguity_disconnect_and_extra_registration_bytes(self):
         first = self.register()

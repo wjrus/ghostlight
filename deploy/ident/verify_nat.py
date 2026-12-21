@@ -13,6 +13,8 @@ from pathlib import Path
 INTERNAL = "172.20.0.2"
 EXTERNAL = "192.0.0.10"
 PEER = "192.0.0.9"
+FOUND = "USERID : UNIX :radio"
+MISSING = "ERROR : NO-USER"
 
 
 def configure() -> None:
@@ -36,8 +38,7 @@ table ip test_ident {{
     subprocess.run(["/usr/sbin/nft", "-f", "-"], input=rules, text=True, check=True)
 
 
-def verify(path: str) -> None:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+def verify(path: str, aliases: str) -> None:
     import mapper
     import responder
 
@@ -48,7 +49,7 @@ def verify(path: str) -> None:
         mapping.listen()
         mapping.settimeout(1)
         with closing(responder.Responder(
-            control, EXTERNAL, mapper=path + "/map", port_aliases=f"{PEER}:6697=7000"
+            control, EXTERNAL, mapper=path + "/map", port_aliases=aliases
         )) as service:
             def advance(predicate):
                 deadline = time.monotonic() + 3
@@ -68,37 +69,42 @@ def verify(path: str) -> None:
                 attempt.connect(path + "/control")
                 advance(lambda: service.listener is not None)
                 assert attempt.recv(32) == b"READY\n"
-                with socket.create_server((PEER, 6697)) as irc, socket.socket() as outbound:
-                    outbound.settimeout(2)
-                    outbound.bind((INTERNAL, 44001))
-                    outbound.connect((PEER, 6697))
-                    peer, address = irc.accept()
-                    with peer:
-                        assert address == (EXTERNAL, 55001)
-                        with socket.create_connection((EXTERNAL, 113), 2, (PEER, 0)) as early:
-                            early.sendall(b"55001,6697\r\n")
-                            advance(lambda: bool(service.requests))
-                            attempt.sendall(f"{INTERNAL} 44001 {PEER} 6697 radio\n".encode())
-                            advance(lambda: bool(service.mappers))
-                            with mapping.accept()[0] as request:
-                                request.settimeout(1)
-                                facts = request.recv(64)
-                                assert facts == f"{INTERNAL} 44001 {PEER} 6697\n".encode()
-                                request.sendall(mapper.lookup(mapper.parse(facts)))
-                            advance(lambda: not service.requests)
-                            assert early.recv(128) == b"55001 , 6697 : USERID : UNIX :radio\r\n"
-                        for remote in (6697, 7000):
-                            check_reply(PEER, 55001, remote, "USERID : UNIX :radio")
-                            check_reply(PEER, 44001, remote, "ERROR : NO-USER")
-                            check_reply(INTERNAL, 55001, remote, "ERROR : NO-USER")
-                        check_reply(PEER, 55001, 7001, "ERROR : NO-USER")
+                # Ask before the control stream supplies the original connection.
+                reported = 7001 if aliases == "auto" else 6697
+                with socket.create_connection((EXTERNAL, 113), 2, (PEER, 0)) as early:
+                    early.sendall(f"55001,{reported}\r\n".encode())
+                    advance(lambda: bool(service.requests))
+                    attempt.sendall(f"{INTERNAL} 44001 {PEER} 6697 radio\n".encode())
+                    advance(lambda: bool(service.mappers))
+                    with mapping.accept()[0] as request:
+                        request.settimeout(1)
+                        facts = request.recv(64)
+                        assert facts == f"{INTERNAL} 44001 {PEER} 6697\n".encode()
+                        request.sendall(mapper.lookup(mapper.parse(facts)))
+                    advance(lambda: not service.requests)
+                    assert early.recv(128) == f"55001 , {reported} : {FOUND}\r\n".encode()
+                for remote in (6697, 7000, 7001):
+                    allowed = remote != 7001 or aliases == "auto"
+                    check_reply(PEER, 55001, remote, FOUND if allowed else MISSING)
+                    check_reply(PEER, 44001, remote, MISSING)
+                    check_reply(INTERNAL, 55001, remote, MISSING)
             advance(lambda: service.listener is None)
             with socket.socket() as test:
                 assert test.connect_ex((EXTERNAL, 113)) != 0
-            print("Translated port, early query, peer, alias and listener shutdown checks passed.")
 
 
 if __name__ == "__main__":
     configure()
-    with tempfile.TemporaryDirectory() as directory:
-        verify(directory)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    # Compare both policies against the same live source translation.
+    with socket.create_server((PEER, 6697)) as irc, socket.socket() as outbound:
+        outbound.settimeout(2)
+        outbound.bind((INTERNAL, 44001))
+        outbound.connect((PEER, 6697))
+        peer, address = irc.accept()
+        with peer:
+            assert address == (EXTERNAL, 55001)
+            for aliases in (f"{PEER}:6697=7000", "auto"):
+                with tempfile.TemporaryDirectory() as directory:
+                    verify(directory, aliases)
+    print("Manual and automatic port checks, early query, peer and listener shutdown passed.")

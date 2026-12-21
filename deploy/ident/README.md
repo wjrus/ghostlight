@@ -12,7 +12,7 @@ The Linux helper replies with `USERID : UNIX` and the username. Older versions u
 
 1. Before dialing, the IRC service opens a private Unix socket. It waits up to 750 ms for readiness. If ident is unavailable the IRC connection proceeds.
 2. The responder binds TCP 113 on the configured IPv4 address. Once the IRC connection is established, including any TLS verification, the IRC service supplies the connected endpoints and IRC username. A public query that arrives early can wait up to 2.5 seconds for a match.
-3. A separate process checks the original TCP connection and its translated address and port. A reply requires the exact IRC peer and public client port. The server port must match the connection or an explicit [server port alias](#server-port-aliases). An ambiguous, missing or expired mapping cannot identify anyone.
+3. A separate process checks the original TCP connection and its translated address and port. A reply requires the exact IRC peer and public client port. By default the server port must also match. For translated server ports, choose [automatic matching or explicit aliases](#server-port-aliases). An ambiguous, missing or expired mapping cannot identify anyone.
 4. The IRC service closes the private stream on welcome, failure or disconnect. Each attempt expires after at most 60 seconds. TCP 113 closes when the last attempt ends. Existing IRC connections stay online through installation and removal.
 
 The registration socket is mode 0600 and owned by the sessions volume UID. Trust all processes with that access, including the `irc` and `web` containers. A read-only mount still permits connecting to a Unix socket. The responder runs as `epic-ident` with only `CAP_NET_BIND_SERVICE` and a bind filter allowing IPv4 TCP 113. It limits pending connections and request rates.
@@ -41,17 +41,27 @@ sudo ufw allow in on "$iface" proto tcp from any to "$public_ipv4" port 113 comm
 
 Apply the same restriction to any upstream firewall. A real server has to query during registration. Check on the next normal connection. No IRC restart is required.
 
-For an isolated positive check on a Linux test machine with nftables and iproute2, run `sudo unshare --net -- /usr/bin/python3 -I -B -S verify_nat.py`. It creates a loopback-only network namespace, forces source port translation and verifies an early query, wrong ports, another peer and final listener shutdown. It does not exercise the host firewall.
+For an isolated positive check on a Linux test machine with nftables and iproute2, run `sudo unshare --net -- /usr/bin/python3 -I -B -S verify_nat.py`. It creates a loopback-only network namespace, forces source port translation and verifies automatic and manual matching, early queries, wrong client ports, another peer and final listener shutdown. It does not exercise the host firewall.
 
 ## Server port aliases
 
-Some IRC servers accept TLS on one port and ask ident about a different internal port. If you have verified the same peer IPv4 address, public client port and a consistent server port translation, add an entry to the root-only `/etc/epic-ident/address` file. Keep the existing `IDENT_ADDRESS` line. This example allows a connection to `192.0.2.10:6697` to match a query from that address for port 7000 as well.
+Some IRC servers accept TLS on one port and ask ident about a different internal port. To handle this across all networks, set the following line in the root-only `/etc/epic-ident/address` file. Keep `IDENT_ADDRESS` unchanged and replace any existing `IDENT_PORT_ALIASES` line.
+
+```ini
+IDENT_PORT_ALIASES=auto
+```
+
+Automatic matching accepts any valid server port in a query and echoes the requested pair. The mapper still verifies the actual TCP connection. The querying IPv4 address and public client port must identify exactly one live EPIC registration across all server ports. If another registration could match, the responder waits up to 2.5 seconds for it to resolve. Ambiguous or unverified matches receive no username. The helper saves no learned rules.
+
+This relaxes [ident’s usual two-port check](https://www.rfc-editor.org/rfc/rfc1413.html#section-3). Another service sharing the IRC server’s IP could obtain the username during registration if it knows the public client port. Leave the setting unset for strict matching or use explicit rules to limit exceptions.
+
+For **manual matching**, specify the peer IPv4 address, connection port and reported port in place of `auto`. This example allows a connection to `192.0.2.10:6697` to match a query from that address for port 7000 as well.
 
 ```ini
 IDENT_PORT_ALIASES=192.0.2.10:6697=7000
 ```
 
-Separate rules with commas and no spaces. Each peer and connection port may appear once. Use numeric addresses, never wildcards. Aliases apply in one direction only. The mapper still checks the actual connection. Ambiguous requests receive no username. If the server changes addresses, verify its new behavior before updating the rule.
+Separate rules with commas and no spaces. Each peer and connection port may appear once. Use numeric addresses, never wildcards. Aliases apply in one direction only. If the server changes addresses, verify its new behavior before updating the rule.
 
 After editing, restart only `epic-ident.service` while idle and check that it is active. Invalid rules prevent startup. Remove the line and restart the helper to return to exact port matching. Changes apply on the next IRC connection.
 

@@ -106,7 +106,8 @@ class Responder:
                 or not control.getsockname()):
             raise ValueError("Expected a bound Unix stream")
         self.address = ipv4(address)
-        self.port_aliases = parse_port_aliases(port_aliases)
+        self.auto_ports = port_aliases == "auto"
+        self.port_aliases = {} if self.auto_ports else parse_port_aliases(port_aliases)
         self.tcp_port = tcp_port
         self.mapper_path = mapper
         self.control = control
@@ -148,6 +149,16 @@ class Responder:
         self._unmap(attempt)
         self.selector.unregister(stream)
         stream.close()
+        if self.auto_ports:
+            # A query waiting for other dials cannot move to a different
+            # connection when a possible match goes away.
+            for client, request in list(self.requests.items()):
+                if stream not in request.attempts:
+                    continue
+                if attempt.peer and attempt.peer[0] != request.peer_ip:
+                    continue
+                if request.ports is None or attempt.public_port in (None, request.ports[0]):
+                    self._finish(client)
         if not self.attempts and self.listener:
             if self.accepting:
                 self.selector.unregister(self.listener)
@@ -275,20 +286,27 @@ class Responder:
         for stream, attempt in self.attempts.items():
             if attempt.peer is None:
                 dialing |= stream in request.attempts
-            # Check direct and aliased candidates together. A translated
-            # listener port must never win over an ambiguous mapping.
+            # In auto mode even an apparent exact match could be another
+            # listener's internal port. Count all mappings for this peer.
             elif attempt.peer[0] == request.peer_ip and (
-                attempt.peer[1] == remote or self.port_aliases.get(attempt.peer) == remote
+                self.auto_ports
+                or attempt.peer[1] == remote
+                or self.port_aliases.get(attempt.peer) == remote
             ):
-                mapping |= attempt.mapper is not None
-                if attempt.public_port == local:
+                if attempt.mapper is not None:
+                    mapping = True
+                elif self.auto_ports and attempt.public_port is None:
+                    # A failed mapping could hide a client port collision.
+                    self._finish(client)
+                    return
+                elif attempt.public_port == local:
                     matches.append(stream)
         if len(matches) > 1 or now >= request.expires:
             self._finish(client)
             return
-        # Wait for a possible match or a competing mapping to the same
-        # server. A stalled dial alone cannot displace a verified tuple.
-        if mapping or (dialing and not matches):
+        # Without a reliable server port, an unresolved original dial
+        # could still claim the same peer and translated client port.
+        if mapping or (dialing and (self.auto_ports or not matches)):
             return
         if matches and matches[0] in request.attempts:
             stream = matches[0]
