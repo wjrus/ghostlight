@@ -39,6 +39,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
+Use `/whois nick` in a channel or conversation to display the reply there, even if you switch chats before it arrives. Only you see the output. Lookups from a network console stay in that console.
+
 When a new version of the web client is available, a notice appears above chat. Choose **Reload** to apply it or dismiss the notice for that build. Reloading keeps your IRC connections and returns to the same chat. The transcript follows the newest message as previews load. Scroll up to read older messages and use **Jump to latest** to resume following.
 
 A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. EPIC Web clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.

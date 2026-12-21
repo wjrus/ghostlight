@@ -15,6 +15,7 @@
 
 int web_hide_channel;
 const char *web_relay_port;
+static const char *input_target;
 
 int web_init(void)
 {
@@ -81,6 +82,66 @@ static int valid_target(char *target)
     return length > 1;
 }
 
+/* One supervised process serves one network. Record actual WHOIS requests
+ * after aliases and send hooks, including console requests in FIFO order.
+ * The nick is still present in the numeric even when EPIC omits it from
+ * the displayed text. Bound stale requests from servers that omit 318. */
+#define WHOIS_SLOTS 64
+static struct lookup {
+    char nick[NICKNAME_LEN + 1];
+    char origin[201]; /* valid_target() */
+    time_t expires;
+} lookups[WHOIS_SLOTS];
+static size_t next_lookup;
+
+void web_whois_sent(const char *line)
+{
+    if (my_strnicmp(line, "WHOIS ", 6))
+        return;
+    char *args = LOCAL_COPY(line + 6), *rest;
+    char *list = strtok_r(args, " \r\n", &rest);
+    if (!list)
+        return;
+    char *second = strtok_r(NULL, " \r\n", &rest);
+    if (second)
+        list = second; /* WHOIS server nick */
+    if (*list == ':')
+        list++;
+    for (char *nick = strtok_r(list, ",", &rest); nick; nick = strtok_r(NULL, ",", &rest)) {
+        if (strlen(nick) > NICKNAME_LEN || strpbrk(nick, "*?"))
+            continue;
+        struct lookup *item = &lookups[next_lookup];
+        next_lookup = (next_lookup + 1) % WHOIS_SLOTS;
+        strlcpy(item->nick, nick, sizeof item->nick);
+        strlcpy(item->origin, input_target ? input_target : "*", sizeof item->origin);
+        item->expires = time(NULL) + 60;
+    }
+}
+
+const char *web_whois_target(int numeric, const char *nick)
+{
+    if (!nick)
+        return NULL;
+    switch (numeric) {
+    case 275: case 276: case 301: case 307: case 310:
+    case 311: case 312: case 313: case 317: case 318: case 319: case 320:
+    case 330: case 335: case 338: case 378: case 379: case 401: case 671:
+        break;
+    default:
+        return NULL;
+    }
+    time_t now = time(NULL);
+    for (size_t i = 0; i < WHOIS_SLOTS; i++) {
+        struct lookup *item = &lookups[(next_lookup + i) % WHOIS_SLOTS];
+        if (item->expires <= now || server_stricmp(nick, item->nick, from_server))
+            continue;
+        if (numeric == 318)
+            item->expires = 0;
+        return strcmp(item->origin, "*") ? item->origin : NULL;
+    }
+    return NULL;
+}
+
 void web_input(char *line, size_t length)
 {
     char *body;
@@ -116,6 +177,8 @@ void web_input(char *line, size_t length)
     if (joined)
         set_channel_window(line, from_server, 0, 1);
 
+    const char *previous_target = input_target;
+    input_target = line;
     if (do_hook(INPUT_LIST, "%s", body)) {
         if (*body == '/')
             parse_statement(body, 1, NULL);
@@ -125,6 +188,7 @@ void web_input(char *line, size_t length)
             send_text(from_server, line, body, NULL, 1, 0);
     }
 
+    input_target = previous_target;
     system_exception = exception;
     web_hide_channel = previous;
     pop_message_from(context);

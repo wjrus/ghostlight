@@ -197,6 +197,17 @@ index b784d8a..f3e8393 100644
 @@ -1045,0 +1047,2 @@ int 	main (int argc, char *argv[])
 +	if ((dumb_mode || !isatty(0)) && !web_init())
 +		return 1;
+diff --git a/source/numbers.c b/source/numbers.c
+--- a/source/numbers.c
++++ b/source/numbers.c
+@@ -55,0 +56 @@
++#include "web.h"
+@@ -212 +213,4 @@ void 	numbered_command (const char *from, const char *comm, char const **ArgList)
+-	if (target && is_channel(target))
++	const char *origin = web_whois_target(numeric, target);
++	if (origin)
++		l = message_from(LOCAL_COPY(origin), LEVEL_OTHER);
++	else if (target && is_channel(target))
 diff --git a/source/parse.c b/source/parse.c
 index 9635636..bdf3b1d 100644
 --- a/source/parse.c
@@ -259,11 +270,17 @@ index c2ac38e..e9e39bf 100644
 -		buffer[IRCD_BUFFER_SIZE - 2] = 0;
 +	if (len > MAX_PROTOCOL_SIZE)
 +		buffer[web_prefix(buffer, MAX_PROTOCOL_SIZE)] = 0;
-@@ -2170 +2173,2 @@ int	grab_server_address (int server)
+@@ -2084 +2087,4 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+-		send_to_aserver_raw(refnum, strlen(buffer), buffer);
++	{
++		web_whois_sent(buffer);
++		send_to_aserver_raw(refnum, strlen(buffer), buffer);
++	}
+@@ -2170 +2176,2 @@ int	grab_server_address (int server)
 -	say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
 +	if (!web_relay_port)
 +		say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
-@@ -2200 +2204,10 @@ int	grab_server_address (int server)
+@@ -2200 +2207,10 @@ int	grab_server_address (int server)
 -	async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
 +	if (web_relay_port)
 +	{
@@ -275,20 +292,20 @@ index c2ac38e..e9e39bf 100644
 +	}
 +	else
 +		async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
-@@ -2266 +2279,3 @@ static int	connect_next_server_address (int server)
+@@ -2266 +2282,3 @@ static int	connect_next_server_address (int server)
 -	    if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
 +	    if (web_relay_port)
 +		say("Connecting to %s:%d", s->info->host, s->info->port);
 +	    else if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
-@@ -2513 +2528,3 @@ void	close_server (int refnum, const char *message)
+@@ -2513 +2531,3 @@ void	close_server (int refnum, const char *message)
 -			send_to_aserver(refnum, "QUIT :%s\n", final_message);
 +			send_to_aserver(refnum, "QUIT :%s", final_message);
 +		else if (web_relay_port)
 +			send_to_aserver(refnum, "QUIT");
-@@ -2844,0 +2862,2 @@ void	register_server (int refnum, const char *nick)
+@@ -2844,0 +2865,2 @@ void	register_server (int refnum, const char *nick)
 +	if (web_relay_port)
 +		usehost = "0";
-@@ -3167 +3186 @@ int	get_server_port (int refnum)
+@@ -3167 +3189 @@ int	get_server_port (int refnum)
 -	if (is_server_open(refnum))
 +	if (!web_relay_port && is_server_open(refnum))
 diff --git a/source/window.c b/source/window.c

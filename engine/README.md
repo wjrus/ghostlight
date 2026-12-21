@@ -55,6 +55,11 @@ address and native TLS status therefore describe the local relay.
   a 16 KiB cap. Longer output ends with ` [truncated]` on a UTF-8 boundary.
   The runner removes the stock cosmetic `SEND_PUBLIC` hook before loading
   owner scripts so default outgoing channel messages keep their metadata.
+- A WHOIS lookup records the active input target after the outgoing hook
+  accepts the command. Standard nickname replies use that target until
+  numeric 318, including replies whose displayed text omits the nickname.
+  Each process keeps up to 64 pending nicknames for one minute. Wildcard
+  searches, unmatched replies and background commands use normal routing.
 - The runner discards stdout and stderr. Its startup file loads `builtins`
   and the selected scripts. Both stock and saved scripts are on `IRCPATH`.
   Saved scripts can include long aliases and an unterminated final line.

@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- **WHOIS in the current chat.** Replies to `/whois nick` appear in the channel or conversation where you ran the command. They are never posted to the chat. Updating the EPIC engine reconnects IRC.
 - **Follow the latest message.** Image-heavy chats stay at the bottom as previews load after a refresh or a tab switch. Scrolling up to read older messages still holds your place.
 - **Resume typing after a tab switch.** On desktop, returning from another tab restores the message box when the page or transcript had focus. Search, dialogs, other controls and selected text keep their focus.
 - **Keep your nickname on reconnect.** Once the server accepts `/nick NewNick`, EPIC Web saves it for that network without interrupting the session. Rejected changes, forced renames and temporary login nicknames leave your preference intact. Saving an unrelated edit from an older settings tab also preserves the new nickname. [`0f77105`][0f77105]

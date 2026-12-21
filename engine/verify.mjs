@@ -180,6 +180,72 @@ test('webinfo stays local on load, use and reload', { timeout: 5000 }, async (t)
 })
 
 test(
+  'WHOIS replies follow the requesting chat across interleaved lookups',
+  { timeout: 5000 },
+  async (t) => {
+    const { wire, display, input, receive, quit } = await fixture(t)
+    receive(':alice!user@example.org JOIN :#one')
+    await display.until((row) => row.level === 'JOINS' && row.target === '#one')
+    input('#one', '/whois bob')
+    input('carol', '/WHOIS dan')
+    input('carol', '/whois missing')
+    input('*', '/echo moved')
+    await wire.until((line) => line === 'WHOIS missing')
+    await display.until((row) => row.text === 'moved')
+    const start = display.seen.length
+
+    // Neither the stock channels line nor the server line includes the nick.
+    // A different numeric for the same nick must keep its regular destination.
+    receive(
+      ':irc.example.org 311 alice Bob user example.org * :Bob Example',
+      ':irc.example.org 311 alice Dan test example.org * :Dan Example',
+      ':irc.example.org 319 alice Bob :@#first +#second',
+      ':irc.example.org 312 alice Dan irc.example.org :Example IRC',
+      ':irc.example.org 317 alice Dan 42 :seconds idle',
+      ':irc.example.org 301 alice Bob :At lunch',
+      ':irc.example.org 391 alice Bob :Unrelated server time',
+      ':irc.example.org 401 alice missing :No such nick/channel',
+      ':irc.example.org 318 alice missing :End of WHOIS',
+      ':irc.example.org 330 alice Bob account :is logged in as',
+      ':irc.example.org 318 alice Dan :End of WHOIS',
+      ':irc.example.org 671 alice Bob :is using a secure connection',
+      ':irc.example.org 318 alice Bob :End of WHOIS',
+      ':irc.example.org 301 alice Bob :Later away reply',
+      ':irc.example.org 311 alice missing test example.org * :Unsolicited',
+      ':test!user@example.org PRIVMSG #one :done',
+    )
+    await display.until((row) => row.message === 'done')
+    assert.deepEqual(
+      display.seen.slice(start, -1).map((row) => [row.target, row.text.trimEnd()]),
+      [
+        ['#one', '*** Bob is user@example.org (Bob Example)'],
+        ['carol', '*** Dan is test@example.org (Dan Example)'],
+        ['#one', '*** on channels: @#first +#second'],
+        ['carol', '*** on irc via server irc.example.org (Example IRC)'],
+        ['carol', '*** Dan has been idle 42 seconds'],
+        ['#one', '*** Bob is away: At lunch'],
+        ['*', '*** Bob Unrelated server time'],
+        ['carol', '*** missing: No such nick/channel'],
+        ['carol', '*** missing End of WHOIS'],
+        ['#one', '*** Bob is logged in as account'],
+        ['carol', '*** Dan End of WHOIS'],
+        ['#one', '*** Bob is using a secure connection'],
+        ['#one', '*** Bob End of WHOIS'],
+        ['*', '*** Bob is away: Later away reply'],
+        ['*', '*** missing is test@example.org (Unsolicited)'],
+      ],
+    )
+    input('*', '/quote PING :done')
+    await wire.until((line) => line === 'PING :done')
+    assert.deepEqual(
+      wire.seen.filter((line) => /^(WHOIS|PRIVMSG|NOTICE) /.test(line)),
+      ['WHOIS bob', 'WHOIS dan', 'WHOIS missing'],
+    )
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
+
+test(
   'EPIC routes live IRC, aliases and hooks through the selected conversation',
   {
     timeout: 15_000,
