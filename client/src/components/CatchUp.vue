@@ -270,8 +270,7 @@ function keyboard(event: KeyboardEvent) {
               ><small>{{ date.format(item.time) }}</small></span
             >
             <span class="truncate"
-              >{{ item.nick ? item.nick + '  ' : ''
-              }}<SearchLine :text="item.text" :phrase="phrase" short
+              ><SearchLine :nick="item.nick" :text="item.text" :phrase="phrase" short
             /></span>
             <small v-if="mode === 'reminders' && reader.get(item.id)"
               >Due {{ date.format(reader.get(item.id)) }}</small
@@ -323,8 +322,7 @@ function keyboard(event: KeyboardEvent) {
               :class="{ selected: item.id === selected.id }"
             >
               <small>{{ timestamp(item.time, false) }}</small>
-              <b v-if="item.nick">{{ item.nick + ' ' }}</b>
-              <SearchLine :text="item.text" :phrase="phrase" />
+              <SearchLine :nick="item.nick" :text="item.text" :phrase="phrase" />
             </p>
           </div>
           <div class="row tools actions">
@@ -403,7 +401,7 @@ function keyboard(event: KeyboardEvent) {
   flex: 1;
 }
 .modes {
-  overflow: auto;
+  flex-wrap: wrap;
   flex: none;
   padding: 10px 16px 4px;
   gap: 4px;
@@ -429,7 +427,7 @@ function keyboard(event: KeyboardEvent) {
   min-width: 120px;
   border: 1px solid var(--edge);
   border-radius: var(--round);
-  padding: 9px 10px;
+  padding: 6px 10px;
 }
 .updates {
   justify-content: center;
@@ -437,9 +435,6 @@ function keyboard(event: KeyboardEvent) {
   color: var(--mint);
   flex-wrap: wrap;
   gap: 4px;
-}
-.search {
-  padding-block: 4px;
 }
 .search:focus-within {
   border-color: var(--mint);
@@ -489,8 +484,7 @@ function keyboard(event: KeyboardEvent) {
 .results button:hover {
   background: var(--raised);
 }
-.results b,
-.nearby b {
+.results b {
   color: var(--mint);
 }
 small {
@@ -540,39 +534,44 @@ small {
 .empty svg {
   color: var(--mint);
 }
+@media (min-width: 721px) and (max-width: 920px) {
+  .modes .quiet {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
 @media (max-width: 720px) {
   .panes {
     grid-template-columns: 100%;
-    grid-template-rows: minmax(0, 36%) minmax(0, 1fr);
+    grid-template-rows: fit-content(36%) minmax(0, 1fr);
+    min-height: 290px;
+  }
+  .catch {
+    overflow-y: auto;
   }
   .tools,
   .filters,
   .modes {
+    flex-shrink: 0;
     padding: 6px 10px;
   }
   .filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 6px;
   }
   .filters .search {
-    grid-column: 1/-1;
+    flex-basis: 100%;
+    padding-block: 4px;
   }
   .filters select {
+    flex: 1;
     max-width: 100%;
     padding-block: 5px;
-  }
-  .filters .icon {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .modes {
-    flex-wrap: wrap;
-    gap: 2px;
+    min-height: 38px;
   }
   .modes {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 2px;
   }
   .modes .quiet {
     font-size: 13px;
@@ -603,6 +602,16 @@ small {
   .actions {
     justify-content: space-between;
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 365px) {
+  .actions {
+    gap: 2px;
+  }
+  .actions .quiet,
+  .actions .button {
+    padding-inline: 7px;
+    gap: 4px;
   }
 }
 </style>

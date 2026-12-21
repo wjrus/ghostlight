@@ -120,7 +120,12 @@ function finish(result?: PreparedImage) {
         >
         <label v-else class="expiry small">
           <span>Anyone with the link can view for</span>
-          <select v-model="lifetime" :disabled="locked" aria-label="Image link lifetime">
+          <select
+            v-model="lifetime"
+            class="control"
+            :disabled="locked"
+            aria-label="Image link lifetime"
+          >
             <option v-for="item in imageLifetimes" :key="item.hours" :value="item.hours">
               {{ item.label }}
             </option>
@@ -189,6 +194,7 @@ function finish(result?: PreparedImage) {
   margin-bottom: 6px;
 }
 .group .thumbnail {
+  flex-shrink: 1;
   width: 60px;
   height: 44px;
   border: 2px solid transparent;
@@ -207,7 +213,7 @@ function finish(result?: PreparedImage) {
   font-size: 11px;
 }
 .label {
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   gap: 6px;
 }
 .expiry {
@@ -220,6 +226,7 @@ function finish(result?: PreparedImage) {
   width: auto;
   padding: 3px 6px;
   min-height: 32px;
+  font-size: inherit;
 }
 .progress {
   width: 15px;

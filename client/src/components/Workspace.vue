@@ -10,6 +10,8 @@ import {
   MessageCircle,
   Palette,
   Settings as SettingsIcon,
+  Shield,
+  Terminal,
   X,
 } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -1238,39 +1240,41 @@ function mention(nick: string) {
         @jump="jump"
       >
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
-        <PrivateNote :item="{ networkId: panel.id, target: panel.nick, kind: 'nick' }" />
-        <button
-          v-for="command in modalNetwork.epic?.actions?.filter((a) => a.location === 'context')"
-          :key="command.name"
-          type="button"
-          class="button"
-          :title="'Insert /' + command.name"
-          @click="insert('/' + command.name + ' ' + panel.nick)"
-        >
-          EPIC · {{ command.label }}
-        </button>
-        <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
-          <Focus /> Focus conversation
-        </button>
-        <button
-          v-if="
-            hasMembers &&
-            chat?.joined &&
-            !chat.history?.sensitive &&
-            connected &&
-            modalNetwork.status === 'online' &&
-            network?.id === panel.id
-          "
-          type="button"
-          class="button"
-          @click="show({ type: 'admin', id: panel.id, target: chat.target, nick: panel.nick })"
-        >
-          Moderate in {{ chat.target }}
-        </button>
-        <button type="button" class="button" @click="mute(panel.id, panel.nick, !memberMuted)">
-          <Bell v-if="memberMuted" /><BellOff v-else />
-          {{ memberMuted ? 'Unmute notifications' : 'Mute notifications' }}
-        </button>
+        <div class="action-list">
+          <PrivateNote :item="{ networkId: panel.id, target: panel.nick, kind: 'nick' }" />
+          <button
+            v-for="command in modalNetwork.epic?.actions?.filter((a) => a.location === 'context')"
+            :key="command.name"
+            type="button"
+            class="button"
+            :title="'Insert /' + command.name"
+            @click="insert('/' + command.name + ' ' + panel.nick)"
+          >
+            <Terminal /> EPIC · {{ command.label }}
+          </button>
+          <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
+            <Focus /> Focus conversation
+          </button>
+          <button
+            v-if="
+              hasMembers &&
+              chat?.joined &&
+              !chat.history?.sensitive &&
+              connected &&
+              modalNetwork.status === 'online' &&
+              network?.id === panel.id
+            "
+            type="button"
+            class="button"
+            @click="show({ type: 'admin', id: panel.id, target: chat.target, nick: panel.nick })"
+          >
+            <Shield /> Moderate in {{ chat.target }}
+          </button>
+          <button type="button" class="button" @click="mute(panel.id, panel.nick, !memberMuted)">
+            <Bell v-if="memberMuted" /><BellOff v-else />
+            {{ memberMuted ? 'Unmute notifications' : 'Mute notifications' }}
+          </button>
+        </div>
         <div class="actions">
           <button type="button" class="button" @click="mention(panel.nick)">
             <AtSign /> Mention

@@ -127,7 +127,7 @@ watch(
         :aria-current="new Date(time).toDateString() === now.toDateString() ? 'date' : undefined"
         @click="emit('jump', activity.get(i + 1)!.firstId)"
       >
-        {{ i + 1 }}
+        <span>{{ i + 1 }}</span>
         <small>{{ activity.has(i + 1) ? compact.format(activity.get(i + 1)!.count) : '' }}</small>
       </button>
     </div>
@@ -159,12 +159,12 @@ watch(
   margin-block: 16px;
   text-align: center;
 }
-.calendar span,
+.calendar > span,
 .calendar small,
 .muted {
   font-size: 13px;
 }
-.calendar span {
+.calendar > span {
   color: var(--subtle);
   padding-bottom: 5px;
 }
@@ -183,12 +183,20 @@ watch(
 .calendar button:enabled:hover {
   box-shadow: inset 0 0 0 1px var(--mint);
 }
-.calendar button[aria-current] {
+.calendar button[aria-current] span {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 .calendar small {
   font-size: 12px;
   font-weight: 400;
+}
+@media (max-width: 375px) {
+  .choose {
+    margin-inline: -8px;
+  }
+  .choose .control {
+    padding-inline: 4px;
+  }
 }
 </style>

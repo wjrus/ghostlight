@@ -230,10 +230,6 @@ small,
   gap: 18px;
   min-width: 0;
 }
-.grow {
-  flex: 1;
-  min-width: 0;
-}
 .actions {
   display: flex;
   align-items: center;
@@ -337,6 +333,19 @@ small,
 }
 .button.wide {
   width: 100%;
+}
+.action-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.action-list > .button {
+  justify-content: flex-start;
+  text-align: start;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
 }
 .field {
   display: grid;

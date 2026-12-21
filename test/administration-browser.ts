@@ -64,6 +64,13 @@ export async function exerciseAdministration(
     await click('Send command')
     await dialog.getByText(/Sent to EPIC/).waitFor()
     assert.equal(sent.at(-1), '/mode #radio +m')
+    await checkPhone()
+    const channelMode = dialog.getByLabel('Channel mode', { exact: true })
+    assert.ok(
+      (await channelMode.boundingBox())!.width >= 240,
+      'Leave space to read the selected mode',
+    )
+    await capture('channel-mode-phone')
     await click('Access lists')
     assert.ok(await dialog.locator('option[value="q"]').isDisabled())
     await click('Read list')

@@ -82,7 +82,7 @@ const limit = 80
         class="control grow"
         type="search"
         v-model="query"
-        placeholder="Search definitions and live names…"
+        placeholder="Search EPIC names…"
         aria-label="Search EPIC names"
         autocapitalize="none"
         spellcheck="false"
@@ -216,7 +216,11 @@ button.entry:hover {
     flex-wrap: wrap;
   }
   .criteria input {
-    flex-basis: 180px;
+    flex-basis: 210px;
+  }
+  .criteria select {
+    flex: auto;
+    max-width: 100%;
   }
 }
 </style>

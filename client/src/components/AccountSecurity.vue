@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <details>
-          <summary><History />Recent account activity</summary>
+          <summary class="row"><History />Recent account activity</summary>
           <p class="note">Sign-ins and administrative changes from the last 90 days.</p>
           <ul v-if="profile.log.length">
             <li v-for="(item, index) in profile.log" :key="index">
@@ -281,10 +281,15 @@ summary .lucide,
 .current {
   color: var(--mint);
 }
-summary .lucide {
-  display: inline-block;
-  vertical-align: middle;
-  margin: 0 9px;
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '+';
+  margin-left: auto;
+}
+details[open] summary::after {
+  content: '−';
 }
 .note {
   font-size: 14px;

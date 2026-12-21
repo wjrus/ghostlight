@@ -36,6 +36,13 @@ export async function exercisePresence(page: Page, capture: (name: string) => Pr
     await capture('member-profile')
     await page.setViewportSize({ width: 390, height: 844 })
     await capture('member-profile-phone')
+    const iconPositions = await profile
+      .locator('.action-list > button svg')
+      .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().left))
+    assert.ok(
+      iconPositions.length >= 3 && Math.max(...iconPositions) - Math.min(...iconPositions) < 1,
+      'Member action icons should align',
+    )
     assert.ok(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth))
     await page.setViewportSize(viewport)
     await command(page, 'Close dialog').click()

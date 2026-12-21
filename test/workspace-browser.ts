@@ -72,6 +72,12 @@ export async function exerciseWorkspace(
   await capture('catch-up')
   await page.setViewportSize({ width: 390, height: 844 })
   await capture('catch-up-phone')
+  const nearby = (await page.locator('.nearby').boundingBox())!
+  const selected = (await page.locator('.nearby .selected').boundingBox())!
+  assert.ok(
+    selected.y >= nearby.y && selected.y + selected.height <= nearby.y + nearby.height + 1,
+    'A single result should leave space for the selected message',
+  )
   await button('Remind me').click()
   await button('Set reminder').click()
   await page.getByRole('dialog', { name: 'Remind me' }).waitFor({ state: 'hidden' })
@@ -112,8 +118,11 @@ export async function exerciseWorkspace(
   await page.setViewportSize({ width: 390, height: 844 })
   await capture('filters-phone')
   await button('Apply filters').click()
-  await page.setViewportSize({ width: 1366, height: 840 })
   await activity.locator('mark').filter({ hasText: 'Studio' }).waitFor()
+  await button('Save search').click({ trial: true })
+  await button('Refresh results').click({ trial: true })
+  await capture('search-results-phone')
+  await page.setViewportSize({ width: 1366, height: 840 })
   await capture('search-filters')
   await activity.waitFor()
   await button('Reminders').click()

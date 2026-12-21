@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellOff } from '@lucide/vue'
+import { BellOff, ChevronDown } from '@lucide/vue'
 import { ref, computed } from 'vue'
 import type { Address } from '../chat.ts'
 import { usePersonal } from '../usePersonal.ts'
@@ -35,9 +35,12 @@ async function apply(time: number) {
 </script>
 <template>
   <details :open="!!until">
-    <summary>
+    <summary class="button">
       <BellOff />
-      {{ until ? 'Snoozed until ' + new Date(until).toLocaleString() : 'Snooze notifications' }}
+      <span class="grow">{{
+        until ? 'Snoozed until ' + new Date(until).toLocaleString() : 'Snooze notifications'
+      }}</span>
+      <ChevronDown />
     </summary>
     <div class="stack">
       <div class="row">
@@ -67,19 +70,29 @@ async function apply(time: number) {
   </details>
 </template>
 <style scoped>
-details {
-  margin-top: 16px;
-}
-summary {
+summary.button {
+  display: flex;
+  list-style: none;
   cursor: pointer;
-  color: var(--muted);
-  margin-bottom: 12px;
 }
-summary svg {
-  vertical-align: middle;
-  width: 16px;
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover {
+  background: var(--hover);
+  border-color: var(--muted);
+}
+details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.stack {
+  gap: 12px;
+  margin-top: 12px;
 }
 .row {
   flex-wrap: wrap;
+}
+.row .control {
+  flex-basis: 220px;
 }
 </style>

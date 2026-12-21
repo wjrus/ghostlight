@@ -197,7 +197,7 @@ a {
   margin-bottom: 4px;
 }
 .buttons {
-  gap: 4px;
+  gap: 12px;
 }
 .pager {
   justify-content: space-between;
@@ -209,7 +209,8 @@ a {
     gap: 4px;
   }
   .buttons {
-    margin-left: -8px;
+    align-self: stretch;
+    justify-content: space-between;
   }
 }
 </style>

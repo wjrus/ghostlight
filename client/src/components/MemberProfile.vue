@@ -160,7 +160,7 @@ const visible = computed(() =>
         class="quiet"
         @click="emit('choose', { networkId: network.id, target: room.target })"
       >
-        <span>{{ room.member.prefix }}</span>{{ room.target }}
+        <span v-if="room.member.prefix">{{ room.member.prefix }}</span>{{ room.target }}
       </button>
     </div>
     <p v-if="problem" class="alert" role="alert">{{ problem }}</p>

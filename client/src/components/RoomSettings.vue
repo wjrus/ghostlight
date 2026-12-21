@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { History, Link2, Shield } from '@lucide/vue'
 import { ref } from 'vue'
 import type { RoomOptions, EpicRuntime } from '../../../contract.ts'
 import Modal from './Modal.vue'
@@ -60,7 +61,7 @@ function submit() {
       /></label>
       <label v-if="!sensitive" class="field"
         >Notifications<select v-model="notifications" class="control">
-          <option value="default">Mentions, highlights and direct messages</option>
+          <option value="default">Mentions, highlights, DMs</option>
           <option value="all">All messages</option>
           <option value="none">Off</option>
         </select></label
@@ -75,13 +76,6 @@ function submit() {
           >Up to 12 phrases. Matches new messages in this chat, ignoring case.</span
         ></label
       >
-      <button v-if="previews && !sensitive" type="button" class="button" @click="emit('previews')">
-        Link previews
-      </button>
-      <button v-if="manage && !sensitive" type="button" class="button" @click="emit('manage')">
-        Manage channel
-      </button>
-      <button type="button" class="button" @click="emit('privacy')">History &amp; privacy</button>
       <p v-if="problem" role="alert" class="alert">{{ problem }}</p>
       <div class="actions">
         <button type="button" v-if="canSplit" class="quiet" @click="emit('split')">
@@ -90,11 +84,30 @@ function submit() {
         <button class="button primary" type="submit">Save options</button>
       </div>
     </form>
-    <SnoozeChat v-if="!sensitive" :address="address" />
-    <PrivateNote
-      v-if="!sensitive"
-      :item="{ networkId: address.networkId, target: address.target, kind: 'chat' }"
-    />
+    <div class="action-list chat-tools">
+      <button v-if="previews && !sensitive" type="button" class="button" @click="emit('previews')">
+        <Link2 /> Link previews
+      </button>
+      <button v-if="manage && !sensitive" type="button" class="button" @click="emit('manage')">
+        <Shield /> Manage channel
+      </button>
+      <button type="button" class="button" @click="emit('privacy')">
+        <History /> History &amp; privacy
+      </button>
+      <PrivateNote
+        v-if="!sensitive"
+        :item="{ networkId: address.networkId, target: address.target, kind: 'chat' }"
+      />
+      <SnoozeChat v-if="!sensitive" :address="address" />
+    </div>
     <EpicTools v-if="epic" :epic="epic" @insert="emit('insert', $event)" />
   </Modal>
 </template>
+
+<style scoped>
+.chat-tools {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+</style>

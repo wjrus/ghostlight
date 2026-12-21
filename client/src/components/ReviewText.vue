@@ -134,7 +134,13 @@ li::marker {
 .divider {
   border-top: 1px solid var(--edge);
 }
-.actions {
-  flex-wrap: wrap;
+@media (max-width: 460px) {
+  .actions > * {
+    flex: 1 0 auto;
+  }
+  .actions select {
+    flex: 1;
+    width: auto;
+  }
 }
 </style>

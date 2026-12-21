@@ -173,6 +173,15 @@ async function run() {
 <style scoped>
 .console {
   gap: 12px;
+  overflow-wrap: anywhere;
+}
+.console > .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 4px;
+}
+.console .grow {
+  flex-basis: 16em;
 }
 .output,
 pre,

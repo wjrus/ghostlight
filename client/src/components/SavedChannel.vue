@@ -167,8 +167,7 @@ defineExpose({ append })
           <strong class="truncate grow">{{ item.target }} · {{ names.get(item.networkId) }}</strong>
           <time class="small">{{ date.format(item.time) }}</time>
         </span>
-        <b v-if="item.nick">{{ item.nick + ' ' }}</b>
-        <SearchLine :text="item.text" :phrase="filters.text" />
+        <SearchLine :nick="item.nick" :text="item.text" :phrase="filters.text" />
       </button>
       <p class="small empty" role="status" v-if="!rows.length && !problem">
         {{ loading ? 'Searching…' : 'New matches will appear here.' }}

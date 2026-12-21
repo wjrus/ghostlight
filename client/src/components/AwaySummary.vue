@@ -89,7 +89,7 @@ onBeforeUnmount(() => controller.abort())
               :key="m.id"
               @click="emit('jump', m)"
             >
-              <strong>{{ m.nick }}</strong> <SearchLine :text="m.text" phrase="" short />
+              <SearchLine :nick="m.nick" :text="m.text" phrase="" short />
             </button>
           </template>
         </template>
@@ -123,8 +123,5 @@ button.line {
 button.line:hover,
 button.line:focus-visible {
   background: var(--highlight);
-}
-.line strong {
-  margin-right: 4px;
 }
 </style>

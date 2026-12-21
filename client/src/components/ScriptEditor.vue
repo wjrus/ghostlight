@@ -641,7 +641,6 @@ onBeforeUnmount(() => {
 }
 .example {
   align-self: flex-start;
-  padding-inline: 0;
   color: var(--mint);
 }
 .editing {
@@ -741,12 +740,17 @@ onBeforeUnmount(() => {
     gap: 6px;
   }
   .new-file .button {
-    padding-inline: 9px;
+    padding-inline: 6px;
   }
   .example {
     grid-column: 2;
     grid-row: 1;
     align-self: center;
+    padding-inline: 6px;
+  }
+  .editor-meta {
+    gap: 4px;
+    padding-inline: 8px;
   }
   .footer {
     flex-wrap: wrap;
@@ -755,7 +759,7 @@ onBeforeUnmount(() => {
     flex: 1 0 100%;
   }
   .footer button {
-    flex: 1;
+    flex: auto;
   }
 }
 </style>

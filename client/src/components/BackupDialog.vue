@@ -229,6 +229,10 @@ onMounted(refresh)
   </Modal>
 </template>
 <style scoped>
+.modes .button {
+  padding-inline: 8px;
+  align-self: stretch;
+}
 .modes button[aria-pressed='true'] {
   color: var(--mint);
   border-color: var(--mint);

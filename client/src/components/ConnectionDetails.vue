@@ -180,4 +180,10 @@ summary {
   border-top: 1px solid var(--line);
   padding: 10px 0;
 }
+p + .period {
+  margin-top: 10px;
+}
+.period:last-child {
+  padding-bottom: 0;
+}
 </style>

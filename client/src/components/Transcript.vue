@@ -902,7 +902,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
           plainText(selected.text)
         }}
       </p>
-      <div class="options">
+      <div class="action-list">
         <button v-if="chat.kind !== 'server'" type="button" class="button" @click="action('quote')">
           <Quote /> Quote in reply
         </button>
@@ -1003,14 +1003,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   margin-inline-end: 0.5em;
   color: var(--ink);
 }
-.options {
-  display: grid;
-  gap: 8px;
-}
-.options > :deep(button) {
-  justify-content: flex-start;
-}
-.options > .danger {
+.action-list > .danger {
   margin-top: 12px;
   padding-inline: 16px;
   justify-self: start;

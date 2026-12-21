@@ -309,7 +309,7 @@ defineExpose({ keydown })
   border-radius: 50%;
   border: 1px solid var(--edge);
 }
-@container (max-width: 339px) {
+@container (max-width: 354px) {
   .controls .quiet span {
     display: none;
   }

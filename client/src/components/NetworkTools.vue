@@ -332,7 +332,7 @@ function confirm() {
               </button>
               <code v-if="current?.modes">{{ current.modes }}</code>
             </div>
-            <div class="controls row">
+            <div class="controls row mode">
               <select v-model="mode" class="control grow" aria-label="Channel mode">
                 <option
                   v-for="[letter, label] in switches"
@@ -598,6 +598,9 @@ function confirm() {
 .controls input {
   flex-basis: 215px;
 }
+.controls select.grow {
+  flex-basis: max-content;
+}
 .controls .quiet[aria-pressed='true'] {
   color: var(--mint);
   background: var(--highlight);
@@ -632,12 +635,19 @@ summary {
   color: var(--subtle);
   font-weight: 500;
 }
-details[open] summary {
+details[open] summary,
+details[open] p:first-of-type {
   margin-bottom: 10px;
 }
 @media (max-width: 560px) {
   .controls {
     gap: 5px;
+  }
+  .mode select.grow {
+    flex-basis: 100%;
+  }
+  .mode select:not(.grow) {
+    flex: 1;
   }
   nav.controls .quiet {
     padding-inline: 6px;

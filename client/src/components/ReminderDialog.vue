@@ -10,9 +10,9 @@ const minutes = ref(60)
 <template>
   <Modal title="Remind me" size="small" @close="emit('close')">
     <form class="stack" @submit.prevent="emit('schedule', Date.now() + minutes * 60000)">
-      <div>
+      <div class="preview">
         <strong>{{ message.target }}</strong>
-        <p class="truncate">{{ plainText(message.text) }}</p>
+        <p>{{ plainText(message.text) }}</p>
       </div>
       <p v-if="due" class="small">Scheduled for {{ new Date(due).toLocaleString() }}</p>
       <label class="field"
@@ -38,3 +38,16 @@ const minutes = ref(60)
     </form>
   </Modal>
 </template>
+<style scoped>
+.preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preview p {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+</style>

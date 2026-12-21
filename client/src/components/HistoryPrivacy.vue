@@ -198,6 +198,7 @@ async function save() {
 </template>
 <style scoped>
 hr {
+  margin: 0;
   border: none;
   border-top: 1px solid var(--line);
 }

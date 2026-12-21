@@ -205,6 +205,8 @@ async function preview() {
   }
   .snooze .button {
     flex: 1;
+    padding-inline: 8px;
+    align-self: stretch;
   }
 }
 </style>

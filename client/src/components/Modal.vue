@@ -88,7 +88,9 @@ dialog.themes {
   border-bottom: 1px solid var(--line);
 }
 .modal-body {
+  position: relative;
   min-height: 0;
+  overflow-wrap: anywhere;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 23px 24px 24px;

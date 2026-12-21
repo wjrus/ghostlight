@@ -50,6 +50,19 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     await page.setViewportSize({ width: 390, height: 844 })
     await scroll()
     await capture('keyboard-shortcuts-phone')
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    assert.ok(
+      await settings.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && !el.scrollTop),
+      'Scrolling shortcut settings should keep the dialog header in place',
+    )
+    for (const name of ['Swipe between chats', 'Send delay']) {
+      const label = (await settings.getByText(name, { exact: true }).boundingBox())!
+      const select = (await setting(name).boundingBox())!
+      assert.ok(
+        label.width > 0 && label.x + label.width < select.x,
+        name + ' needs space before its selector',
+      )
+    }
     assert.ok(
       await page.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     )

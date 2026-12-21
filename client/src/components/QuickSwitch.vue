@@ -135,7 +135,7 @@ function changePage(position: number) {
           :aria-controls="id"
           :aria-describedby="id + '-help'"
           :aria-activedescendant="matches.length ? id + '-' + selected : undefined"
-          :placeholder="split || unread ? 'Chat or network…' : 'Chats, actions or /commands…'"
+          :placeholder="split || unread ? 'Chat or network…' : 'Chats, actions, /commands'"
           autofocus
           autocomplete="off"
           autocapitalize="none"

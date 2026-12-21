@@ -4,6 +4,7 @@ import {
   LockKeyholeOpen,
   Plug,
   Plus,
+  RefreshCw,
   Settings2,
   ShieldAlert,
   Trash2,
@@ -175,19 +176,21 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           <Unplug /> Disconnect
         </button>
       </div>
-      <button
-        v-if="network.status === 'online' && network.connectedAt && !removing"
-        class="quiet"
-        type="button"
-        :disabled="busy || network.historyPaused"
-        @click="change('restart')"
-      >
-        Restart EPIC on this network
-      </button>
+      <div class="row network-tools">
+        <button
+          v-if="network.status === 'online' && network.connectedAt && !removing"
+          class="quiet"
+          type="button"
+          :disabled="busy || network.historyPaused"
+          @click="change('restart')"
+        >
+          <RefreshCw /> Restart EPIC on this network
+        </button>
+        <ConnectionDetails :network="network" />
+      </div>
       <p v-if="network.individualEngine" class="small">
         Using the individually staged EPIC engine.
       </p>
-      <ConnectionDetails :network="network" />
       <details>
         <summary class="small">Engine network ID</summary>
         <code class="small">{{ network.id }}</code>
@@ -391,7 +394,6 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         >
           <Trash2 />
         </button>
-        <span v-if="network" class="grow"></span>
         <button v-if="!initial" type="button" class="button" @click="emit('close')">Cancel</button>
         <button class="button primary" :class="{ wide: initial }" :disabled="busy">
           <Plug v-if="form.autoConnect" /><Plus v-else />
@@ -468,15 +470,23 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   gap: 15px;
 }
 .network-status {
-  padding: 7px 8px 7px 13px;
+  padding: 7px 8px 11px 13px;
   border-radius: var(--round);
   border: 1px solid var(--line);
   background: var(--chat-bg);
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.network-status p {
-  margin: 3px 0 6px;
+.network-tools {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.network-status > details,
+.network-status > p {
+  margin-top: 8px;
+}
+.actions > .icon {
+  margin-inline-end: auto;
 }
 @media (max-width: 450px) {
   .server-fields {
@@ -488,6 +498,14 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   }
   .identity {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 365px) {
+  .actions {
+    gap: 6px;
+  }
+  .actions > .button {
+    padding-inline: 6px;
   }
 }
 </style>

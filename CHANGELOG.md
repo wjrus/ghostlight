@@ -61,6 +61,8 @@
 
 ### Fixed
 
+- Keep action labels and icons aligned across dialogs and menus. Keep the Settings header visible while scrolling and give controls room on narrow screens, including separate Save search and Refresh buttons in Catch up.
+
 - Separate the sender from the message preview in Message actions, align the private note button with other actions and leave more space before Delete local copy.
 
 - Inset the message action button from the highlighted row edges and center its three dots, bookmark and reminder icons on hover and keyboard focus.

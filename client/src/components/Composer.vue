@@ -727,8 +727,7 @@ code {
     gap: 4px;
     padding-left: 2px;
   }
-  .attach,
-  .slash {
+  .compose-line > :deep(.icon) {
     min-height: 34px;
   }
   textarea {

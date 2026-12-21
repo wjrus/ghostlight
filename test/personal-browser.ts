@@ -4,7 +4,11 @@ import assert from 'node:assert/strict'
 export async function exercisePersonal(page: Page, capture: (name: string) => Promise<void>) {
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await button('Chat options').click()
-  await page.getByText('Snooze notifications', { exact: true }).click()
+  const snooze = page.locator('summary').filter({ hasText: 'Snooze notifications' })
+  await snooze.waitFor()
+  assert.ok((await snooze.boundingBox())!.height <= 48, 'Keep the snooze control on a single line')
+  await capture('chat-options')
+  await snooze.click()
   await button('1 hour').click()
   await page.getByText(/Snoozed until /).waitFor()
   await button('Resume').click()

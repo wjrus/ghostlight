@@ -121,6 +121,12 @@ function select(fingerprint: string) {
   flex-wrap: wrap;
   row-gap: 0;
 }
+.certificate > .row .grow {
+  flex-basis: 8em;
+}
+.certificate > .row .quiet {
+  margin-inline-start: auto;
+}
 .details {
   display: grid;
   gap: 9px;

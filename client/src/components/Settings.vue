@@ -105,28 +105,29 @@ async function submit(logout: boolean) {
 <template>
   <Modal title="Settings" @close="emit('close')">
     <div class="stack preferences">
-      <button type="button" class="button row" aria-label="Themes" @click="emit('themes')">
-        <Palette /> Themes <span class="grow"></span
-        ><span class="small truncate">{{ themeName }}</span>
-      </button>
-      <button type="button" class="button row" @click="emit('layouts')">
-        <PanelsTopLeft /> Workspace layouts <span class="grow"></span>
-      </button>
-      <button type="button" class="button row" @click="emit('uploads')">
-        <Images /> Uploaded media <span class="grow"></span>
-      </button>
-      <button type="button" class="button row" @click="emit('pastes')">
-        <ClipboardList /> Shared pastes <span class="grow"></span>
-      </button>
-      <button type="button" class="button row" @click="emit('backup')">
-        <Archive /> Backup and restore <span class="grow"></span>
-      </button>
-      <button type="button" class="button row" @click="emit('security')">
-        <ShieldCheck /> Account security <span class="grow"></span>
-      </button>
-      <button type="button" class="button row" @click="emit('health')">
-        <Activity /> System health <span class="grow"></span>
-      </button>
+      <div class="action-list destinations">
+        <button type="button" class="button" aria-label="Themes" @click="emit('themes')">
+          <Palette /> Themes <span class="small truncate">{{ themeName }}</span>
+        </button>
+        <button type="button" class="button" @click="emit('layouts')">
+          <PanelsTopLeft /> Workspace layouts
+        </button>
+        <button type="button" class="button" @click="emit('uploads')">
+          <Images /> Uploaded media
+        </button>
+        <button type="button" class="button" @click="emit('pastes')">
+          <ClipboardList /> Shared pastes
+        </button>
+        <button type="button" class="button" @click="emit('backup')">
+          <Archive /> Backup and restore
+        </button>
+        <button type="button" class="button" @click="emit('security')">
+          <ShieldCheck /> Account security
+        </button>
+        <button type="button" class="button" @click="emit('health')">
+          <Activity /> System health
+        </button>
+      </div>
       <div v-if="saveError" class="alert" role="alert">
         Settings not saved. {{ saveError }}
         <div class="actions">
@@ -196,31 +197,35 @@ async function submit(logout: boolean) {
         </p>
       </div>
       <h3 class="eyebrow">This browser</h3>
-      <label class="row">
-        <span class="grow">Swipe between chats</span>
-        <select v-model="swipeMode" class="control" aria-label="Swipe between chats">
-          <option value="off">Off</option>
-          <option value="all">All chats</option>
-          <option value="unread">Unread only</option>
-        </select>
-      </label>
-      <p class="small">
-        On a phone, swipe left in the message list for the next chat or right for the previous one.
-        Sensitive chats are skipped.
-      </p>
+      <div class="field">
+        <label class="row">
+          <span class="grow">Swipe between chats</span>
+          <select v-model="swipeMode" aria-label="Swipe between chats">
+            <option value="off">Off</option>
+            <option value="all">All chats</option>
+            <option value="unread">Unread only</option>
+          </select>
+        </label>
+        <p class="small">
+          On a phone, swipe left in the message list for the next chat or right for the previous
+          one. Sensitive chats are skipped.
+        </p>
+      </div>
       <PresenceControls v-if="network" :network="network" />
-      <label class="row"
-        ><span class="grow">Send delay</span>
-        <select v-model="sendDelay" class="control" aria-label="Send delay">
-          <option :value="0">Off</option>
-          <option v-for="seconds in [3, 5, 10]" :value="seconds" :key="seconds">
-            {{ seconds }} seconds
-          </option>
-        </select>
-      </label>
-      <p class="small">
-        Gives you time to cancel a message or image. EPIC commands run immediately.
-      </p>
+      <div class="field">
+        <label class="row">
+          <span class="grow">Send delay</span>
+          <select v-model="sendDelay" aria-label="Send delay">
+            <option :value="0">Off</option>
+            <option v-for="seconds in [3, 5, 10]" :value="seconds" :key="seconds">
+              {{ seconds }} seconds
+            </option>
+          </select>
+        </label>
+        <p class="small">
+          Gives you time to cancel a message or image. EPIC commands run immediately.
+        </p>
+      </div>
       <label class="check"
         ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
         browser</label
@@ -310,6 +315,13 @@ async function submit(logout: boolean) {
 <style scoped>
 .preferences {
   gap: 17px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.destinations .small {
+  margin-inline-start: auto;
+}
+.row select {
+  width: clamp(132px, 50%, 174px);
 }
 .previews {
   display: grid;
@@ -351,6 +363,7 @@ details h3 {
 dl {
   display: grid;
   grid-template-columns: 1fr auto;
+  align-items: center;
   font-size: 14px;
   color: var(--subtle);
   gap: 13px;

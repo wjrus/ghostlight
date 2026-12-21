@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AtSign } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import type { Network } from '../../../contract.ts'
 import { fold } from '../chat.ts'
@@ -54,7 +55,7 @@ async function action(text: string) {
 </script>
 <template>
   <details class="presence">
-    <summary>Nickname and away settings</summary>
+    <summary><AtSign /> Nickname and away settings</summary>
     <div class="stack">
       <div class="row">
         <span class="grow">{{ network.currentNick }} · {{ network.name }}</span>

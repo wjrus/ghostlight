@@ -313,6 +313,12 @@ canvas {
   cursor: crosshair;
   touch-action: none;
 }
+@media (max-width: 620px) {
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 480px) {
   .tools button {
     font-size: 13px;

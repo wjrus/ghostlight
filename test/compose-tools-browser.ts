@@ -23,8 +23,18 @@ export async function exerciseComposeTools(page: Page, capture: (name: string) =
     const preview = page.getByLabel('Formatting preview')
     await preview.locator('.irc-bold').waitFor()
     await button('Text color').click()
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 375, height: 812 })
     await capture('composer-formatting-phone')
+    const [bold, close, formatting, send] = await page.evaluate(() =>
+      ['Bold', 'Close formatting', 'Formatting and templates', 'Send'].map((name) => {
+        const rect = document
+          .querySelector('button[aria-label="' + name + '"]')!
+          .getBoundingClientRect()
+        return rect.y + rect.height / 2
+      }),
+    )
+    assert.ok(Math.abs(bold - close) <= 1, 'Keep the formatting controls on one line')
+    assert.ok(Math.abs(formatting - send) <= 1, 'Center the composer buttons')
     await button('Blue').click()
     await preview.locator('.irc-fg12').waitFor()
     await button('Clear all formatting').click()

@@ -176,9 +176,15 @@ code {
 }
 .tokens {
   display: grid;
-  gap: 6px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
   list-style: none;
   padding: 0;
+}
+.tokens li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .danger {
   margin-right: auto;
