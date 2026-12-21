@@ -11,7 +11,7 @@ EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. Th
 ## Try it
 
 1. Open the private setup file from the host administrator. Choose an owner password of at least 12 characters. The code is single-use. Delete the setup file after activation.
-2. Enter the IRC hostname and nickname. TLS on port 6697 is the default. For a server password or SASL PLAIN, expand **Identity, SASL & connection**. Enter any autojoin channels, then connect.
+2. Enter the IRC hostname and nickname. Set **Network name** to choose a sidebar heading, or leave it blank to use the hostname. TLS on port 6697 is the default. For a server password or SASL PLAIN, expand **Identity, SASL & connection**. Enter any autojoin channels, then connect.
 3. Choose **EPIC scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC should print `Hello from EPIC5-3.0.3!` locally.
 4. Enable **Autoload** and save to load this file before registration on every future connection. Scripts run in filename order. To work on an existing file, use **Import script** or drop UTF-8 text into the editor.
 
@@ -36,6 +36,12 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 | Save a script | ⌘/Ctrl S in the editor |
 | Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
 
+## Organize a network
+
+Select the sliders beside a network heading, edit **Network name** and choose **Save changes**. The name syncs across browsers. Renaming, saving unchanged settings and editing **Autojoin channels** keep the current connection. Adding or removing channels while online sends JOIN or PART. Changing the server, IRC identity, credentials or TLS settings reconnects that network.
+
+By default, consecutive joins, parts and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
+
 ## Share an image
 
 In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
@@ -44,13 +50,18 @@ EPIC Web stores the image on your server and sends a regular IRC message with a 
 
 Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 
-### View images in chat
+### View links and images in chat
 
 Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
 
-EPIC Web previews up to three distinct images per message. It recognizes direct PNG, JPEG, WebP and GIF links, including common `format` and `fm` query parameters. Links to ordinary web pages, unsupported files and unavailable images stay clickable.
+EPIC Web previews up to three distinct links per message. A web page can supply a title, description and thumbnail. A card always shows the linked hostname. Pages without usable metadata stay clickable. Direct PNG, JPEG, WebP and GIF links also work, including common `format` and `fm` query parameters.
 
-Previews load as you scroll. External sites see the EPIC server's IP address when it fetches a preview. Opening the original link visits the site directly in your browser. In **Settings**, turn off **Preview external images** to show only uploads from this instance, or turn off **Show image previews** for text links only. These settings apply to the current browser.
+Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab. **Settings** includes these browser-specific controls.
+
+- **Start previews collapsed** waits for you to open a card or image before loading it.
+- **Show link previews** controls page cards. An earlier opt-out from external images keeps page cards off until you enable them.
+- Turn off **Preview external images** to hide external thumbnails and direct images while keeping local uploads and card text.
+- Turn off **Show image previews** to hide all images. Turn off **Show link previews** as well for plain links only.
 
 ## Make a theme
 
@@ -102,7 +113,8 @@ The helper writes the private link to a new mode-0600 file and pipes only its di
 - `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
 - [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
-- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. The network editor saves changes by reconnecting. The browser keeps pending drafts in memory and desktop notifications require an open tab.
+- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. The browser keeps pending drafts in memory and desktop notifications require an open tab.
+- [Production deployments](deploy/README.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating that frontend leaves the IRC sockets and EPIC interpreters running.
 
 ## Limits
 
@@ -119,6 +131,7 @@ npm ci --ignore-scripts
 npm --prefix client ci --ignore-scripts
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
+scripts/verify-deploy
 scripts/verify-engine --browser
 ```
 

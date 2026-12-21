@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { networkDraft, networkInput, networkIssue } from '../src/network.ts'
+import { networkDraft, networkEdit, networkInput, networkIssue } from '../src/network.ts'
 
 const example = {
   ...networkDraft(),
@@ -21,6 +21,51 @@ test('first connection uses TLS with explicit defaults and a nickname-derived id
   assert.equal(input.realname, 'demo')
   assert.deepEqual(input.channels, ['#lobby', '#chat'])
   assert.equal(networkIssue(input), undefined)
+})
+
+test('default sidebar names follow host edits while a custom name lasts until cleared', () => {
+  const original = networkInput({ ...example, host: 'a'.repeat(50) + '.example.org' })
+  assert.equal(original.name, 'a'.repeat(48))
+  const form = networkDraft(original)
+  assert.equal(form.name, '')
+  form.host = ' Other.Example.org '
+  assert.equal(networkInput(form).name, 'other.example.org')
+  form.name = '  The Radio Club  '
+  const named = networkDraft(networkInput(form))
+  assert.equal(named.name, 'The Radio Club')
+  named.host = 'new.example.org'
+  assert.equal(networkInput(named).name, 'The Radio Club')
+  named.name = '  '
+  assert.equal(networkInput(named).name, 'new.example.org')
+})
+
+test('no-op edits and renames never resubmit the opening settings or a stale channel list', () => {
+  const network = { ...networkInput(example), hasServerPassword: true }
+  const form = networkDraft(network)
+  const original = networkInput(form, network)
+  const edit = (changes) => networkEdit(original, networkInput({ ...form, ...changes }, network))
+  network.channels.push('#new')
+  assert.equal(edit({}), 'rename')
+  assert.equal(edit({ name: 'Radio', host: 'IRC.EXAMPLE.ORG', channels: 'lobby chat' }), 'rename')
+  assert.equal(edit({ channels: '#chat, #lobby' }), 'channels')
+  assert.equal(edit({ name: 'Radio', channels: '#lobby' }), 'channels')
+  assert.equal(edit({ autoConnect: false }), 'disconnect')
+  assert.equal(networkEdit({ ...original, autoConnect: false }, original), 'connect')
+  for (const changes of [
+    { host: 'other.example.org' },
+    { port: 6698 },
+    { nick: 'another' },
+    { username: 'another' },
+    { realname: 'Another' },
+    { skipCertificateVerification: true },
+    { tlsFingerprint: 'ab'.repeat(32) },
+    { tls: false },
+    { saslUsername: 'other' },
+    { saslPassword: 'example' },
+    { serverPassword: 'example' },
+    { clearPassword: true },
+  ])
+    assert.equal(edit({ name: 'Radio', ...changes }), 'connection')
 })
 
 test('certificate verification is per network and cannot conflict with a pin or plaintext', () => {

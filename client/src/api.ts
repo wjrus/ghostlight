@@ -1,3 +1,4 @@
+import type { LinkCard } from '../../previews.ts'
 import type { ThemeLibrary } from '../../themes.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
@@ -20,6 +21,7 @@ type Get = {
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
   network: Network
+  rename: Network
   certificate: CertificateInfo
   themes: ThemeLibrary
   script: ScriptInfo
@@ -52,6 +54,21 @@ export function errorText(error: unknown): string {
     : 'Couldn’t reach EPIC. Check your connection and try again.'
 }
 
+let checkingSession: Promise<Session | undefined> | undefined
+
+async function sessionExpired(path: string): Promise<boolean> {
+  if (['session', 'login', 'setup', 'password'].includes(path)) return false
+  if (!['preview', 'link-preview', 'link-thumbnail'].includes(path)) return true
+  // A preview may have left with the old cookie before a password change.
+  // Never reuse its response. Only a fresh session check can sign this tab out.
+  checkingSession ??= get('session')
+    .catch(() => undefined)
+    .finally(() => {
+      checkingSession = undefined
+    })
+  return (await checkingSession)?.authenticated === false
+}
+
 async function fetchApi(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch('/api/' + path, {
     cache: 'no-store',
@@ -60,7 +77,7 @@ async function fetchApi(path: string, options: RequestInit): Promise<Response> {
     ...options,
   })
   if (!response.ok) {
-    if (response.status === 401 && path !== 'login' && path !== 'setup' && path !== 'password') {
+    if (response.status === 401 && (await sessionExpired(path)) && !options.signal?.aborted) {
       window.dispatchEvent(new Event('epic:expired'))
     }
     const details: unknown = await response.json().catch(() => null)
@@ -110,13 +127,42 @@ export async function uploadImage(image: Blob) {
   return result.url
 }
 
-export async function previewImage(url: string, signal: AbortSignal): Promise<Blob | undefined> {
-  const response = await fetchApi('preview', {
+function fetchPreview(
+  path: 'preview' | 'link-preview' | 'link-thumbnail',
+  url: string,
+  signal: AbortSignal,
+) {
+  return fetchApi(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
   })
+}
+
+export async function previewPage(url: string, signal: AbortSignal): Promise<LinkCard | undefined> {
+  const response = await fetchPreview('link-preview', url, signal)
+  if (response.status !== 200) return
+  const card: unknown = await response.json()
+  if (!card || typeof card !== 'object') return
+  const { title, description, thumbnail } = card as Partial<LinkCard>
+  if (
+    typeof title !== 'string' ||
+    typeof description !== 'string' ||
+    typeof thumbnail !== 'boolean'
+  )
+    return
+  const plain = (text: string) => text.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').trim()
+  const result = { title: plain(title), description: plain(description), thumbnail }
+  return result.title || result.description ? result : undefined
+}
+
+export async function previewImage(
+  url: string,
+  signal: AbortSignal,
+  path: 'preview' | 'link-thumbnail' = 'preview',
+): Promise<Blob | undefined> {
+  const response = await fetchPreview(path, url, signal)
   if (response.status !== 200) return
   const image = await response.blob()
   if (image.size && /^image\/(png|jpeg|webp|gif)$/.test(image.type)) return image

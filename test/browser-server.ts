@@ -19,9 +19,23 @@ const app = createApp(store, {
   publicDir: '/app/public',
   uploads: new Uploads('/tmp/images'),
   fetchPreview: async (url) => {
-    if (url.href !== 'https://pictures.example.org/sunset.png?variant=small')
+    if (
+      url.href !== 'https://pictures.example.org/sunset.png?variant=small' &&
+      url.href !== 'https://news.example.org/cover'
+    )
       throw new Error('No image at this address')
     return { mime: 'image/png', data: sunset }
+  },
+  fetchPage: async (url) => {
+    const html = new Map([
+      [
+        'https://news.example.org/stories/sunset',
+        '<title>Evening &amp; light</title><meta name="description" content="A field guide to the evening sky."><meta property="og:image" content="/cover">',
+      ],
+      ['https://news.example.org/text-only', '<title>Notes from the observatory</title>'],
+    ]).get(url.href)
+    if (!html) throw new Error('No page at this address')
+    return { mime: 'text/html', data: Buffer.from(html), url }
   },
   dial: irc.dial,
   inspectCertificate: irc.inspectCertificate,

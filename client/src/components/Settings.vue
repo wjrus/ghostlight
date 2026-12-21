@@ -77,11 +77,23 @@ async function submit(logout: boolean) {
       <label class="check"
         ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
       >
+      <label class="check">
+        <input v-model="preferences.collapseActivity" type="checkbox" />
+        Collapse channel activity
+      </label>
       <div class="previews">
+        <label class="check">
+          <input
+            v-model="preferences.linkPreviews"
+            type="checkbox"
+            :aria-describedby="privacyNote"
+          />
+          Show link previews
+        </label>
         <label class="check">
           <input v-model="preferences.imagePreviews" type="checkbox" /> Show image previews
         </label>
-        <label class="check">
+        <label class="check external">
           <input
             v-model="preferences.externalPreviews"
             type="checkbox"
@@ -90,8 +102,17 @@ async function submit(logout: boolean) {
           />
           Preview external images
         </label>
+        <label class="check">
+          <input
+            v-model="preferences.previewsCollapsed"
+            type="checkbox"
+            :aria-describedby="privacyNote"
+          />
+          Start previews collapsed
+        </label>
         <p :id="privacyNote" class="small">
-          External image hosts see the EPIC server’s IP address.
+          External sites see the EPIC server’s IP address when it loads a preview. Collapsed
+          previews load only when you open them.
         </p>
       </div>
       <div v-if="notifications" class="row">
@@ -178,11 +199,11 @@ async function submit(logout: boolean) {
   display: grid;
   gap: 10px;
 }
-.previews .check + .check {
+.previews .external {
   margin-left: 26px;
 }
 .previews p {
-  margin: -5px 0 0 52px;
+  margin: -4px 0 0 26px;
 }
 details {
   border-top: 1px solid var(--line);

@@ -1,0 +1,222 @@
+<script setup lang="ts">
+import { ChevronDown, ChevronUp, ExternalLink, Link2 } from '@lucide/vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
+import type { LinkCard } from '../../../previews.ts'
+import { previewPage } from '../api.ts'
+import { usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
+
+const props = defineProps<PreviewProps & { thumbnails: boolean }>()
+const { active, collapsed, toggle } = usePreview(props)
+const card = shallowRef<LinkCard>()
+const failed = ref(false)
+const hostId = useId()
+// Always display the destination in ASCII, never a site name from the page.
+const host = new URL(props.preview.url).host
+const thumbnail = computed(() => active.value && props.thumbnails && !!card.value?.thumbnail)
+const { source, unavailable } = usePreviewImage(props.preview, thumbnail)
+
+watch(active, async (load, _, cleanup) => {
+  if (!load || failed.value || card.value) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  try {
+    const result = await previewPage(props.preview.url, request.signal)
+    if (request.signal.aborted) return
+    if (result) card.value = result
+    else failed.value = true
+  } catch {
+    if (!request.signal.aborted) failed.value = true
+  }
+})
+</script>
+
+<template>
+  <article
+    v-if="!failed"
+    ref="tile"
+    class="link-card"
+    :class="{ collapsed }"
+    :aria-labelledby="hostId"
+  >
+    <div class="host-row">
+      <Link2 v-if="collapsed" /><ExternalLink v-else />
+      <bdi :id="hostId" dir="ltr" class="link-host">{{ host }}</bdi>
+    </div>
+    <button
+      class="toggle"
+      type="button"
+      :aria-expanded="!collapsed"
+      :aria-label="collapsed ? 'Show link preview' : 'Hide link preview'"
+      :title="collapsed ? 'Show link preview' : 'Hide link preview'"
+      :aria-describedby="hostId"
+      @click="toggle"
+    >
+      <ChevronDown v-if="collapsed" /><ChevronUp v-else />
+    </button>
+    <template v-if="!collapsed">
+      <a
+        v-if="card"
+        class="link-content"
+        :href="preview.url"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span class="grow">
+          <strong v-if="card.title" class="link-title"
+            ><bdi>{{ card.title }}</bdi></strong
+          >
+          <span v-if="card.description" class="link-description"
+            ><bdi>{{ card.description }}</bdi></span
+          >
+        </span>
+        <img
+          v-if="thumbnail && source"
+          :src="source"
+          alt="Link thumbnail"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          @error="unavailable"
+        />
+      </a>
+      <div v-else class="loading" aria-hidden="true"><span></span><span></span></div>
+    </template>
+  </article>
+</template>
+
+<style scoped>
+.link-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  width: min(465px, 100%);
+  min-width: 0;
+  margin-block: 6px 4px;
+  padding: 3px 5px 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--mint);
+  border-radius: var(--round);
+  font: 14px/1.4 var(--ui-font);
+  text-align: left;
+}
+.host-row {
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+}
+.host-row .lucide {
+  width: 13px;
+  height: 13px;
+}
+.link-host {
+  color: var(--subtle);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+}
+.toggle {
+  width: 32px;
+  height: 30px;
+  border-radius: var(--round);
+  color: var(--subtle);
+  display: grid;
+  place-items: center;
+}
+.toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.link-content,
+.loading {
+  grid-column: 1/-1;
+  margin-right: 6px;
+}
+.link-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  color: var(--subtle);
+  text-decoration: none;
+}
+.link-title,
+.link-description {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.link-title {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.link-title + .link-description {
+  margin-top: 3px;
+}
+.link-content:hover .link-title,
+.link-content:hover .link-description:first-child {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.link-content img {
+  width: min(102px, 29%);
+  aspect-ratio: 1.45;
+  object-fit: cover;
+  border-radius: calc(var(--round) * 0.75);
+  flex: none;
+}
+.loading {
+  display: grid;
+  gap: 9px;
+  padding-block: 6px;
+}
+.loading span {
+  width: 60%;
+  height: 10px;
+  border-radius: var(--round);
+  background: var(--line);
+}
+.loading span + span {
+  width: 86%;
+  height: 7px;
+}
+.collapsed {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  column-gap: 3px;
+  margin-block: 3px;
+  border: 0;
+  padding: 0 2px 0 9px;
+  background: var(--raised);
+}
+.collapsed .toggle::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.collapsed .host-row,
+.collapsed .link-host {
+  color: var(--blue);
+}
+@media (pointer: coarse) {
+  .toggle {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 480px) {
+  .link-card:not(.collapsed) {
+    padding-left: 9px;
+  }
+  .link-content {
+    gap: 9px;
+  }
+  .link-description {
+    font-size: 13px;
+  }
+}
+</style>

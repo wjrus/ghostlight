@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { textRuns } from '../chat.ts'
-import { previewSources } from '../previews.ts'
+import { previewSources, type PreviewPreferences } from '../previews.ts'
 import InlineImage from './InlineImage.vue'
+import InlineLink from './InlineLink.vue'
 
-const props = defineProps<{ text: string; images?: boolean; external?: boolean }>()
+const props = defineProps<{ text: string; messageId?: number; preferences?: PreviewPreferences }>()
 const emit = defineEmits<{ channel: [value: string]; view: [src: string] }>()
 const runs = computed(() => textRuns(props.text))
 const previews = computed(() =>
-  props.images ? previewSources(runs.value, location.origin, !!props.external) : [],
+  props.preferences ? previewSources(runs.value, location.origin, props.preferences) : [],
 )
 </script>
 
@@ -39,13 +40,23 @@ const previews = computed(() =>
       ></component
     >
   </span>
-  <div v-if="previews.length" class="image-list">
-    <InlineImage
-      v-for="image in previews"
-      :key="image.url"
-      :image="image"
-      @view="emit('view', $event)"
-    />
+  <div v-if="preferences && previews.length" class="preview-list">
+    <template v-for="preview in previews" :key="preview.ordinal">
+      <InlineLink
+        v-if="preview.kind === 'page'"
+        :preview="preview"
+        :preview-id="messageId + '.' + preview.ordinal"
+        :start-collapsed="preferences.previewsCollapsed"
+        :thumbnails="preferences.imagePreviews && preferences.externalPreviews"
+      />
+      <InlineImage
+        v-else
+        :preview="preview"
+        :preview-id="messageId + '.' + preview.ordinal"
+        :start-collapsed="preferences.previewsCollapsed"
+        @view="emit('view', $event)"
+      />
+    </template>
   </div>
 </template>
 
@@ -67,7 +78,7 @@ const previews = computed(() =>
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.image-list {
+.preview-list {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;

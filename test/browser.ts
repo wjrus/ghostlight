@@ -9,7 +9,9 @@ import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium } from 'playwright-core'
+import { exerciseActivity } from './activity-browser.ts'
 import { exerciseImages } from './image-browser.ts'
+import { exerciseLinks } from './link-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
 
 test(
@@ -73,6 +75,9 @@ test(
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     const label = (name: string) => page.getByLabel(name, { exact: true })
     const shown = (text: string) => page.getByText(text, { exact: true }).first().waitFor()
+    const networkName = label('Network name')
+    const network = (name: string) => page.getByRole('region', { name, exact: true })
+    const networkHeading = (name: string) => network(name).getByText(name, { exact: true })
     const box = label('Compose as Alice')
     async function send(text: string) {
       await box.fill(text)
@@ -95,10 +100,25 @@ test(
     assert.equal(await verifyCertificate.isChecked(), true)
     await capture('connect')
     await label('IRC server').fill('irc.example.org')
+    assert.ok(await networkName.isVisible())
+    assert.equal(await label('Username').isVisible(), false)
+    assert.equal(await networkName.getAttribute('placeholder'), 'irc.example.org')
+    await networkName.fill('Radio Club')
     await label('Nickname').fill('Alice')
     await page.locator('[name=channels]').fill('#radio, #coffee')
     await button('Connect').click()
     await shown('EPIC Web integration test')
+    await networkHeading('Radio Club').waitFor()
+    await button('Edit Radio Club').click()
+    assert.equal(await networkName.inputValue(), 'Radio Club')
+    await networkName.fill('Radio Room')
+    assert.equal(await page.getByText('Saving reconnects this network.').isVisible(), false)
+    const save = page.waitForResponse((response) =>
+      [origin + '/api/rename', origin + '/api/network'].includes(response.url()),
+    )
+    await button('Save changes').click()
+    assert.equal((await save).url(), origin + '/api/rename')
+    await networkHeading('Radio Room').waitFor()
     await button('EPIC scripts').click()
     await button('Try an example').click()
     await page.getByLabel(/Autoload/).check()
@@ -121,7 +141,9 @@ test(
     await box.clear()
     await capture('conversation')
     await exerciseThemes(page, capture)
+    await exerciseActivity(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseLinks(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await button('Search messages').click()
     await label('Search this chat').fill('literal')
     await button('Search').click()
@@ -133,6 +155,7 @@ test(
     // our fixture certificate. Checking a certificate never registers IRC.
     await button('Add network').click()
     await label('IRC server').fill('alternate.example.org')
+    await networkName.fill('Coffee Club')
     await label('Nickname').fill('Second')
     await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
     await button('Review settings').click()
@@ -151,7 +174,7 @@ test(
       .locator('.subtitle')
       .filter({ hasText: 'alternate.example.org:6697 · online' })
       .waitFor()
-    await button('Edit alternate.example.org').click()
+    await button('Edit Coffee Club').click()
     await page.getByText(/Trusted fingerprint/).waitFor()
     await verifyCertificate.uncheck()
     await shown('An impostor could read your passwords and messages.')
@@ -181,7 +204,7 @@ test(
     assert.equal(await verifyCertificate.isChecked(), true)
     await page.setViewportSize({ width: 1366, height: 840 })
     await button('Cancel').click()
-    await button('Edit alternate.example.org').click()
+    await button('Edit Coffee Club').click()
     assert.equal(await verifyCertificate.isChecked(), false)
     await verifyCertificate.check()
     await shown('Standard verification')
@@ -195,10 +218,15 @@ test(
       .locator('.subtitle')
       .filter({ hasText: 'alternate.example.org:6697 · online' })
       .waitFor()
-    await button('Edit alternate.example.org').click()
+    await button('Edit Coffee Club').click()
     await button('Disconnect').click()
-    await page
-      .getByRole('region', { name: 'irc.example.org', exact: true })
+    await shown('Disconnected from Coffee Club')
+    await button('Edit Coffee Club').click()
+    await networkName.clear()
+    assert.equal(await networkName.getAttribute('placeholder'), 'alternate.example.org')
+    await button('Save changes').click()
+    await shown('Disconnected from alternate.example.org')
+    await network('Radio Room')
       .getByRole('button', { name: /^#?radio/ })
       .first()
       .click()
@@ -220,6 +248,8 @@ test(
     await button('Show members').click()
     await button('Close members').click()
     await button('Open networks').click()
+    await networkHeading('Radio Room').waitFor()
+    await networkHeading('alternate.example.org').waitFor()
     await button('Settings').click()
     await page.locator('summary').filter({ hasText: 'Change password' }).click()
     await label('Current password').fill(password)

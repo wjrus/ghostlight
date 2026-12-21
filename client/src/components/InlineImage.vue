@@ -1,66 +1,22 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, Image as ImageIcon, ZoomIn } from '@lucide/vue'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { previewImage } from '../api.ts'
-import type { Preview } from '../previews.ts'
+import { ref } from 'vue'
+import { usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
-const props = defineProps<{ image: Preview }>()
+const props = defineProps<PreviewProps>()
 const emit = defineEmits<{ view: [src: string] }>()
-const tile = ref<HTMLElement>()
-const source = ref('')
+const { collapsed, active, toggle } = usePreview(props)
+const { source, failed, unavailable } = usePreviewImage(props.preview, active)
 const ready = ref(false)
-const collapsed = ref(false)
-const failed = ref(false)
-let observer: IntersectionObserver | undefined
-const request = new AbortController()
-
-function release() {
-  if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
-  source.value = ''
-}
-
-function unavailable() {
-  // A missing, expired or blocked preview must leave the actual link untouched.
-  failed.value = true
-  release()
-}
-
-async function load() {
-  observer?.disconnect()
-  const { kind, url } = props.image
-  if (kind === 'upload') {
-    source.value = url
-    return
-  }
-  try {
-    const blob = await previewImage(url, request.signal)
-    if (request.signal.aborted) return
-    if (!blob) unavailable()
-    else source.value = URL.createObjectURL(blob)
-  } catch {
-    if (!request.signal.aborted) unavailable()
-  }
-}
-
-onMounted(() => {
-  if (!tile.value) return
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void load()
-    },
-    { root: tile.value.closest('[role="log"]'), rootMargin: '250px 0px' },
-  )
-  observer.observe(tile.value)
-})
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  request.abort()
-  release()
-})
 </script>
 
 <template>
-  <figure v-if="!failed" ref="tile" class="inline-image" :class="{ pending: !ready, collapsed }">
+  <figure
+    v-if="!failed"
+    ref="tile"
+    class="inline-image"
+    :class="{ pending: !ready && !collapsed, collapsed }"
+  >
     <button
       v-show="!collapsed"
       type="button"
@@ -84,13 +40,12 @@ onBeforeUnmount(() => {
       <ZoomIn v-else class="zoom" />
     </button>
     <button
-      v-if="ready"
       type="button"
       class="toggle"
       :aria-expanded="!collapsed"
       :aria-label="collapsed ? 'Show image preview' : 'Hide image preview'"
       :title="collapsed ? 'Show image preview' : 'Hide image preview'"
-      @click="collapsed = !collapsed"
+      @click="toggle"
     >
       <template v-if="collapsed"><ImageIcon /> Image <ChevronDown /></template>
       <ChevronUp v-else />

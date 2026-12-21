@@ -12,18 +12,30 @@ import {
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { ircPorts, type Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
-import { networkDraft, networkInput, networkIssue } from '../network.ts'
+import {
+  defaultNetworkName,
+  networkDraft,
+  networkEdit,
+  networkInput,
+  networkIssue,
+} from '../network.ts'
 import CertificateTrust from './CertificateTrust.vue'
 import SecretField from './SecretField.vue'
 
 const props = defineProps<{ network?: Network; initial?: boolean }>()
 const emit = defineEmits<{ saved: [network: Network]; close: [] }>()
-const form = reactive(networkDraft(props.network))
+const initialNetwork = props.network
+const form = reactive(networkDraft(initialNetwork))
+const original = networkInput(form, initialNetwork)
+const edit = computed(
+  () => initialNetwork && networkEdit(original, networkInput(form, initialNetwork)),
+)
 const busy = ref(false)
 const failure = ref('')
 const removing = ref(false)
 const advanced = ref<HTMLDetailsElement>()
 const warningId = useId()
+const nameId = useId()
 const previousFingerprint = form.tlsFingerprint ?? ''
 const previousSkipCertificateVerification = form.skipCertificateVerification
 const destination = computed(() => form.host.trim().toLowerCase() + ':' + form.port)
@@ -76,19 +88,26 @@ function showAdvanced() {
 async function save() {
   if (busy.value || removing.value) return
   const input = networkInput(form, props.network)
-  failure.value = networkIssue(input, props.network) ?? ''
+  const renameOnly = initialNetwork && edit.value === 'rename'
+  failure.value = renameOnly ? '' : (networkIssue(input, props.network) ?? '')
   if (failure.value) {
     showAdvanced()
     return
   }
   busy.value = true
   try {
-    const value = await post('network', {
-      id: props.network?.id,
-      previousFingerprint,
-      previousSkipCertificateVerification,
-      ...input,
-    })
+    const value = renameOnly
+      ? await post('rename', {
+          networkId: initialNetwork.id,
+          name: input.name,
+          previousName: initialNetwork.name,
+        })
+      : await post('network', {
+          id: props.network?.id,
+          previousFingerprint,
+          previousSkipCertificateVerification,
+          ...input,
+        })
     emit('saved', value)
   } catch (error) {
     failure.value = errorText(error)
@@ -186,6 +205,18 @@ async function change(action: 'remove' | 'connect' | 'disconnect') {
           </select>
         </label>
       </div>
+      <div class="field">
+        <label :for="nameId" class="label">Network name</label>
+        <input
+          :id="nameId"
+          v-model="form.name"
+          name="network-name"
+          maxlength="48"
+          :aria-describedby="nameId + '-help'"
+          :placeholder="defaultNetworkName(form.host) || 'Libera Chat'"
+        />
+        <small :id="nameId + '-help'">Leave blank to show the hostname in the sidebar.</small>
+      </div>
       <div class="tls-options">
         <label class="check">
           <input
@@ -253,14 +284,6 @@ async function change(action: 'remove' | 'connect' | 'disconnect') {
       <details ref="advanced" class="advanced">
         <summary><Settings2 /> Identity, SASL &amp; connection</summary>
         <div class="stack">
-          <label class="field">
-            <span>Network name</span>
-            <input
-              v-model="form.name"
-              maxlength="48"
-              :placeholder="form.host || 'Defaults to the server hostname'"
-            />
-          </label>
           <div class="identity">
             <label class="field">
               <span>Username</span>
@@ -317,8 +340,17 @@ async function change(action: 'remove' | 'connect' | 'disconnect') {
       <label class="check">
         <input v-model="form.autoConnect" type="checkbox" /> Connect now and after restarts
       </label>
-      <p v-if="network && form.autoConnect && network.status !== 'offline'" class="note">
+      <p
+        v-if="network && edit === 'connection' && form.autoConnect && network.status !== 'offline'"
+        class="note"
+      >
         Saving reconnects this network.
+      </p>
+      <p v-else-if="edit === 'connect' && network?.status === 'offline'" class="note">
+        Saving connects this network.
+      </p>
+      <p v-else-if="edit === 'disconnect' && network?.status !== 'offline'" class="note">
+        Saving disconnects this network.
       </p>
       <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
       <div class="actions">

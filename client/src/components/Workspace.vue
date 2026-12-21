@@ -531,7 +531,7 @@ function mention(nick: string) {
   width: min(100%, 490px);
 }
 .landscape {
-  height: 165px;
+  height: clamp(76px, 100dvh - 744px, 165px);
   background: #243354 url('/relay.svg') center 50% / cover;
 }
 .setup-form {
@@ -540,6 +540,14 @@ function mention(nick: string) {
 .note {
   font-size: 15px;
   margin: 5px 0 21px;
+}
+@media (max-height: 810px) {
+  .setup {
+    padding-block: 12px;
+  }
+  .setup-form {
+    padding-block: 15px;
+  }
 }
 @media (max-width: 1050px) {
   .people {
@@ -568,7 +576,7 @@ function mention(nick: string) {
     padding: 22px;
   }
   .landscape {
-    height: 151px;
+    height: clamp(72px, 100dvh - 770px, 151px);
     background-position: center 49%;
   }
 }
@@ -584,7 +592,7 @@ function mention(nick: string) {
     box-shadow: none;
   }
   .landscape {
-    height: 139px;
+    height: clamp(72px, 100dvh - 740px, 139px);
   }
 }
 </style>

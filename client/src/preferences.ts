@@ -8,29 +8,48 @@ export interface Preferences {
   members: boolean
   imagePreviews: boolean
   externalPreviews: boolean
+  linkPreviews: boolean
+  previewsCollapsed: boolean
+  collapseActivity: boolean
 }
 
-export function usePreferences() {
-  const prefs = reactive<Preferences>({
+export function displayPreferences(saved: unknown): Preferences {
+  const prefs: Preferences = {
     seconds: false,
     monospace: false,
     notify: false,
     members: true,
     imagePreviews: true,
     externalPreviews: true,
-  })
-  const key = 'epic-display'
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) || '{}')
-    if (saved && typeof saved === 'object') {
-      for (const name of Object.keys(prefs) as (keyof Preferences)[]) {
-        const value: unknown = Reflect.get(saved, name)
-        if (typeof value === 'boolean') prefs[name] = value
-      }
+    linkPreviews: true,
+    previewsCollapsed: false,
+    collapseActivity: true,
+  }
+  if (saved && typeof saved === 'object') {
+    for (const name of Object.keys(prefs) as (keyof Preferences)[]) {
+      const value: unknown = Reflect.get(saved, name)
+      if (typeof value === 'boolean') prefs[name] = value
     }
+    // Before cards, disabling images was the only way to stop external
+    // requests. Keep that choice until the user opts into page previews.
+    if (
+      typeof Reflect.get(saved, 'linkPreviews') !== 'boolean' &&
+      (!prefs.imagePreviews || !prefs.externalPreviews)
+    )
+      prefs.linkPreviews = false
+  }
+  return prefs
+}
+
+export function usePreferences() {
+  const key = 'epic-display'
+  let saved: unknown
+  try {
+    saved = JSON.parse(localStorage.getItem(key) || '{}')
   } catch {
     // Storage can be disabled or contain settings from an older version.
   }
+  const prefs = reactive(displayPreferences(saved))
   if (!('Notification' in window) || Notification.permission !== 'granted') prefs.notify = false
   watch(prefs, () => {
     try {

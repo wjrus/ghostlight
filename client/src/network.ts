@@ -17,9 +17,13 @@ export interface NetworkDraft extends Omit<NetworkInput, 'channels'> {
   clearPassword: boolean
 }
 
+export function defaultNetworkName(host: string) {
+  return host.trim().toLowerCase().slice(0, 48)
+}
+
 export function networkDraft(network?: Network): NetworkDraft {
   return {
-    name: network?.name ?? '',
+    name: network && network.name !== defaultNetworkName(network.host) ? network.name : '',
     host: network?.host ?? '',
     port: network?.port ?? 6697,
     tls: network?.tls ?? true,
@@ -42,7 +46,7 @@ export function networkInput(form: NetworkDraft, previous?: Network): NetworkInp
   const host = form.host.trim().toLowerCase()
   const nick = form.nick.trim()
   return {
-    name: form.name.trim() || host.slice(0, 48),
+    name: form.name.trim() || defaultNetworkName(host),
     host,
     nick,
     tls: form.tls,
@@ -61,6 +65,23 @@ export function networkInput(form: NetworkDraft, previous?: Network): NetworkInp
       ? ''
       : form.serverPassword || (previous?.hasServerPassword ? undefined : ''),
   }
+}
+
+// Compare the normalized form with its opening values, never the live network.
+// A JOIN in another tab must not turn a rename into a stale channel list update.
+export function networkEdit(original: NetworkInput, input: NetworkInput) {
+  if (input.autoConnect !== original.autoConnect)
+    return input.autoConnect ? 'connect' : 'disconnect'
+  let key: keyof NetworkInput
+  for (key in input) {
+    if (key !== 'name' && key !== 'channels' && input[key] !== original[key]) return 'connection'
+  }
+  if (
+    original.channels.length !== input.channels.length ||
+    input.channels.some((channel, i) => channel !== original.channels[i])
+  )
+    return 'channels'
+  return 'rename'
 }
 
 export function networkIssue(input: NetworkInput, previous?: Network): string | undefined {

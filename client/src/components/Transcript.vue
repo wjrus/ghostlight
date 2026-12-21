@@ -1,8 +1,27 @@
 <script setup lang="ts">
-import { ArrowDown, Hash, MessageCircle, Search, Terminal, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  ArrowDown,
+  ChevronDown,
+  ChevronRight,
+  Hash,
+  MessageCircle,
+  Search,
+  Terminal,
+  X,
+} from '@lucide/vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { validNick, type Chat, type Message } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
+import { activityRows } from '../activity.ts'
 import { calendarDay, chatKey, mergedMessages, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
 import type { Preferences } from '../preferences.ts'
@@ -50,6 +69,16 @@ const unreadIndex = computed(() =>
           ['message', 'action', 'notice'].includes(message.kind),
       ),
 )
+const unreadId = computed(() => messages.value[unreadIndex.value]?.id)
+const expanded = reactive(new Set<number>())
+const timeline = computed(() => {
+  const group =
+    props.chat.kind === 'channel' &&
+    props.preferences.collapseActivity &&
+    !search.value &&
+    !query.value
+  return activityRows(messages.value, unreadIndex.value, group ? expanded : undefined)
+})
 let request: AbortController | undefined
 let readTimer: number | undefined
 let readThrough = props.chat.readThrough
@@ -139,6 +168,19 @@ function onScroll() {
     below.value = 0
     markRead()
   }
+}
+
+async function toggleActivity(id: number, event: MouseEvent) {
+  if (expanded.delete(id)) return
+  const button = event.currentTarget as HTMLButtonElement
+  expanded.add(id)
+  await nextTick()
+  const node = viewport.value
+  if (!node || !atBottom.value) return
+  // Expanding a large burst should leave the toggle and first events in
+  // view, even if the log was following the newest message.
+  const distance = node.scrollHeight - node.clientHeight - node.scrollTop
+  if (button.getBoundingClientRect().top < node.getBoundingClientRect().top + distance) onScroll()
 }
 
 function append(message: Message) {
@@ -338,25 +380,48 @@ defineExpose({ append, newest })
       </div>
       <div ref="rows" class="messages">
         <div
-          v-for="(message, i) in messages"
+          v-for="({ message, summary, open }, i) in timeline"
           :key="message.id"
           v-memo="[
             message.id,
             preferences.seconds,
             preferences.imagePreviews,
             preferences.externalPreviews,
-            messages[i - 1]?.id,
-            i === unreadIndex,
+            preferences.linkPreviews,
+            preferences.previewsCollapsed,
+            timeline[i - 1]?.message.id,
+            message.id === unreadId,
+            summary,
+            open,
           ]"
         >
           <div
-            v-if="!i || calendarDay(message.time) !== calendarDay(messages[i - 1]?.time ?? 0)"
+            v-if="
+              !i || calendarDay(message.time) !== calendarDay(timeline[i - 1]?.message.time ?? 0)
+            "
             class="date"
           >
             {{ calendarDay(message.time) }}
           </div>
-          <div v-if="i === unreadIndex" class="date unread">New messages</div>
+          <div v-if="message.id === unreadId" class="date unread">New messages</div>
+          <div v-if="summary" class="activity-group">
+            <time :datetime="new Date(message.time).toISOString()">{{
+              timestamp(message.time, preferences.seconds)
+            }}</time>
+            <button
+              type="button"
+              :aria-label="open ? 'Hide channel activity' : 'Show channel activity'"
+              :title="open ? 'Hide channel activity' : 'Show channel activity'"
+              :aria-expanded="open"
+              :aria-describedby="'activity-' + message.id"
+              @click="toggleActivity(message.id, $event)"
+            >
+              <ChevronDown v-if="open" /><ChevronRight v-else />
+            </button>
+            <span :id="'activity-' + message.id">{{ summary }}</span>
+          </div>
           <div
+            v-if="!summary || open"
             class="line"
             :class="[
               message.kind,
@@ -388,11 +453,10 @@ defineExpose({ append, newest })
             <div class="body">
               <Formatted
                 :text="message.text"
-                :images="
-                  preferences.imagePreviews &&
-                  ['message', 'action', 'notice'].includes(message.kind)
+                :message-id="message.id"
+                :preferences="
+                  ['message', 'action', 'notice'].includes(message.kind) ? preferences : undefined
                 "
-                :external="preferences.externalPreviews"
                 @channel="emit('channel', $event)"
                 @view="viewer = $event"
               />
@@ -423,6 +487,42 @@ defineExpose({ append, newest })
   width: 100%;
   max-height: calc(100dvh - 160px);
   object-fit: contain;
+}
+.activity-group {
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: var(--row-padding) 15px var(--row-padding) 18px;
+  min-height: 34px;
+  gap: 5px;
+  color: var(--event);
+  font-size: max(13px, var(--font-size) - 1px);
+}
+.activity-group time {
+  flex: none;
+  width: var(--time-width);
+  margin-right: 5px;
+}
+.activity-group button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--muted);
+  border-radius: var(--round);
+}
+.activity-group button::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.activity-group:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.activity-group:hover button {
+  color: var(--mint);
 }
 .scroll {
   overflow-y: auto;
@@ -503,6 +603,15 @@ defineExpose({ append, newest })
   box-shadow: 0 5px 20px #06090e87;
 }
 @media (max-width: 740px) {
+  .activity-group {
+    min-height: 40px;
+    padding-inline: 10px 14px;
+  }
+  .activity-group time {
+    order: 1;
+    margin-left: auto;
+    margin-right: 0;
+  }
   .search,
   .results {
     padding: 7px 10px;
