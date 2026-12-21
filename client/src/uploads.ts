@@ -15,6 +15,12 @@ export interface PreparedImage {
 export type ImageAttachment = PreparedImage | { state: 'preparing' }
 export class ImageError extends Error {}
 
+export function imageSize(bytes: number) {
+  return bytes < 1024 * 1024
+    ? Math.max(1, Math.round(bytes / 1024)) + ' KiB'
+    : (bytes / 1024 / 1024).toFixed(1) + ' MiB'
+}
+
 function supported(type: string): type is Mime {
   return Object.hasOwn(formats, type)
 }

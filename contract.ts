@@ -12,8 +12,17 @@ export interface Session {
 }
 
 // POST /api/upload raw PNG, JPEG or WebP with matching Content-Type.
-// Returns {url: string}. Anyone with this URL can GET or HEAD it for 30 days.
+// Returns {url: string}. Anyone with this URL can GET or HEAD it for up to 30 days.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+// GET /api/uploads -> {uploads: UploadInfo[]} active links, newest first.
+// POST /api/expire-upload {name} -> {ok:true} removes that file immediately.
+export interface UploadInfo {
+  name: string
+  size: number
+  uploadedAt: number
+  expiresAt: number
+}
 
 // POST /api/preview {url:string} returns remote image or video bytes, or 204 when
 // unavailable. Never retrieve arbitrary chat links just to discover their type.
@@ -189,6 +198,7 @@ export interface Counts extends Pick<
 
 // GET /api/state -> State
 // GET /api/events -> EventSource. Named events with JSON data
+//   upload-expired -> {name:string} when the owner expires an image link
 //   state -> State, sent immediately upon (re)connect and whenever changed.
 //   message -> Message, incremental. Re-fetch active chat on (re)connect.
 //   counts -> Counts, updated per-chat activity and read position.

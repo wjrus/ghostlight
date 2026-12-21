@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Counts, Message, State } from '../../contract.ts'
 import { get } from './api.ts'
 import { chatKey } from './chat.ts'
+import { expiredUploads, expirePreview } from './usePreview.ts'
 
 export function useLive(onMessage: (message: Message) => void, expired: () => void) {
   const state = shallowRef<State>()
@@ -88,6 +89,9 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
     current.addEventListener('message', (event) => {
       if (stream === current) onMessage(JSON.parse(event.data))
     })
+    current.addEventListener('upload-expired', (event) => {
+      if (stream === current) expirePreview(JSON.parse(event.data).name)
+    })
     current.addEventListener('logout', () => {
       if (stream === current) interrupted(true)
     })
@@ -108,6 +112,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
   })
   onBeforeUnmount(() => {
     mounted = false
+    expiredUploads.clear()
     window.removeEventListener('online', resume)
     window.removeEventListener('pagehide', stop)
     window.removeEventListener('pageshow', resume)

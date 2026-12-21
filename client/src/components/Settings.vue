@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
+import { Bell, Images, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
 import { ref, useId } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
@@ -24,6 +24,7 @@ const emit = defineEmits<{
   mute: [networkId: string, nick: string, muted: boolean]
   close: []
   themes: []
+  uploads: []
   session: [session: Session]
   retry: []
   discard: []
@@ -84,6 +85,9 @@ async function submit(logout: boolean) {
       <button type="button" class="button row" aria-label="Themes" @click="emit('themes')">
         <Palette /> Themes <span class="grow"></span
         ><span class="small truncate">{{ themeName }}</span>
+      </button>
+      <button type="button" class="button row" @click="emit('uploads')">
+        <Images /> Uploaded media <span class="grow"></span>
       </button>
       <div v-if="saveError" class="alert" role="alert">
         Settings not saved. {{ saveError }}

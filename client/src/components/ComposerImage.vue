@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Image, LoaderCircle, X } from '@lucide/vue'
 import { ref, watch } from 'vue'
-import type { ImageAttachment } from '../uploads.ts'
+import { imageSize, type ImageAttachment } from '../uploads.ts'
 
 const props = defineProps<{ image: ImageAttachment; uploading: boolean }>()
 const emit = defineEmits<{ remove: [] }>()
@@ -18,12 +18,6 @@ watch(
   },
   { immediate: true },
 )
-
-function size(bytes: number) {
-  return bytes < 1024 * 1024
-    ? Math.max(1, Math.round(bytes / 1024)) + ' KiB'
-    : (bytes / 1024 / 1024).toFixed(1) + ' MiB'
-}
 </script>
 
 <template>
@@ -38,9 +32,9 @@ function size(bytes: number) {
       </div>
       <div v-else class="label">
         {{ image.type.slice(6).toUpperCase() }} · {{ image.width }} × {{ image.height }} ·
-        {{ size(image.blob.size) }}
+        {{ imageSize(image.blob.size) }}
       </div>
-      <p class="small">Anyone with the link can view it for 30 days.</p>
+      <p class="small">Anyone with the link can view it for up to 30 days.</p>
     </div>
     <button
       type="button"

@@ -65,7 +65,9 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 
 In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
 
-EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for 30 days**, even if you shared it in a private conversation. Recipients and preview services can keep copies. If you change chats during the upload, the completed link stays in the original draft for you to send.
+EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
+
+Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected EPIC Web tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
 
 Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 

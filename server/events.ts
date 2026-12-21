@@ -71,6 +71,10 @@ export class Events implements Updates {
     if (this.#listeners.size) this.#broadcast(encode('counts', counts))
   }
 
+  uploadExpired(name: string) {
+    if (this.#listeners.size) this.#broadcast(encode('upload-expired', { name }))
+  }
+
   stop() {
     clearInterval(this.#heartbeat)
     clearTimeout(this.#pending)

@@ -10,6 +10,7 @@ import type {
   ScriptInfo,
   Session,
   State,
+  UploadInfo,
 } from '../../contract.ts'
 
 type Get = {
@@ -18,6 +19,7 @@ type Get = {
   themes: ThemeLibrary
   history: History
   script: ScriptFile
+  uploads: { uploads: UploadInfo[] }
 }
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
@@ -38,6 +40,7 @@ type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
     | 'read'
     | 'close'
     | 'load'
+    | 'expire-upload'
     | 'delete-script',
     { ok: true }
   >

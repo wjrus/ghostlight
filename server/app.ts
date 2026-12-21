@@ -146,6 +146,12 @@ export function createApp(store: Store, options: Options) {
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
     if (get) {
       if (path === '/api/events' && request.method === 'GET') return events.open(response, session)
+      if (path === '/api/uploads') {
+        check(uploads, 'Image uploads are unavailable.', 503)
+        const list = await uploads.list()
+        check(!closing && auth.active(session), 'Sign in to continue.', 401)
+        return json(response, { uploads: list })
+      }
       return json(response, read(path, url.searchParams))
     }
     if (path === '/api/upload') {
@@ -166,6 +172,13 @@ export function createApp(store: Store, options: Options) {
     const body = await bodyOf(request, limit)
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/expire-upload') {
+      check(uploads, 'Image uploads are unavailable.', 503)
+      check(typeof body.name === 'string', 'Image not found.', 404)
+      await uploads.expire(body.name, () => !closing && auth.active(session))
+      events.uploadExpired(body.name)
+      return json(response, { ok: true })
+    }
     if (path === '/api/certificate') {
       const certificate = await networks.certificates.review(body)
       check(!closing && auth.active(session), 'Sign in to continue.', 401)

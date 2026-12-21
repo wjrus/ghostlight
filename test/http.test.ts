@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { buffer } from 'node:stream/consumers'
 import { test } from 'node:test'
 import { MAX_UPLOAD_BYTES, type State } from '../contract.ts'
 import { publicOrigin } from '../server/origin.ts'
@@ -18,6 +19,7 @@ const emptyState: State = {
   themeRevision: 0,
   preferences: { revision: 0, display: {}, imagesOnly: {}, order: [] },
 }
+const webp = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 
 test('image publication requires an owner session, same origin, raw image type and a bounded body', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'epic-upload-'))
@@ -26,10 +28,9 @@ test('image publication requires an owner session, same origin, raw image type a
   t.after(app.stop)
   const cookie = await app.login()
   const type = { 'Content-Type': 'image/webp' }
-  const image = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
   const upload = (extra: Record<string, string>) =>
-    app.http('upload', image, cookie, { ...type, ...extra })
-  assert.equal((await app.http('upload', image, '', type)).status, 401)
+    app.http('upload', webp, cookie, { ...type, ...extra })
+  assert.equal((await app.http('upload', webp, '', type)).status, 401)
   assert.equal((await upload({ Origin: 'https://other.example.org' })).status, 403)
   assert.equal((await upload({ 'Sec-Fetch-Site': 'cross-site' })).status, 403)
   assert.equal((await upload({ 'Content-Type': 'image/png' })).status, 415)
@@ -49,6 +50,71 @@ test('image publication requires an owner session, same origin, raw image type a
   await app.http('logout', {}, cookie)
   assert.equal((await upload({})).status, 401)
 })
+
+test(
+  'only the signed-in owner can list images and revoke a public link',
+  { timeout: 8000 },
+  async (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'epic-expire-'))
+    t.after(() => rmSync(directory, { recursive: true, force: true }))
+    const uploads = new Uploads(directory)
+    const { server, http, login, stop } = await fixture({ uploads })
+    t.after(stop)
+    const cookie = await login()
+    const name = await uploads.save(webp, 'image/webp')
+    const other = await uploads.save(webp, 'image/webp')
+    const crossSite = { Origin: 'https://other.example.org' }
+    assert.equal((await http('uploads')).status, 401)
+    assert.equal((await http('uploads', undefined, cookie, crossSite)).status, 403)
+    assert.equal((await http('expire-upload', { name })).status, 401)
+    assert.equal((await http('expire-upload', { name }, cookie, crossSite)).status, 403)
+    assert.equal(
+      (await http('expire-upload', { name }, cookie, { 'Content-Type': 'text/plain' })).status,
+      415,
+    )
+    assert.equal((await http('expire-upload?name=' + name, undefined, cookie)).status, 404)
+    const list = await http('uploads', undefined, cookie)
+    assert.equal(list.status, 200)
+    assert.equal(list.headers['cache-control'], 'no-store')
+    assert.deepEqual(list.json, { uploads: await uploads.list() })
+
+    const host = { host: '127.0.0.1', port: (server.address() as AddressInfo).port }
+    const headers = { Host: new URL(origin).host }
+    async function publicImage(file: string, method = 'GET') {
+      const req = request({ ...host, headers, path: '/uploads/' + file, method })
+      req.end()
+      const [res] = (await once(req, 'response')) as [IncomingMessage]
+      assert.equal(res.headers['cache-control'], 'no-store')
+      return { status: res.statusCode, data: await buffer(res) }
+    }
+    assert.deepEqual(await publicImage(name), { status: 200, data: webp })
+    const stream = request({
+      ...host,
+      path: '/api/events',
+      headers: { ...headers, Cookie: cookie },
+    })
+    stream.end()
+    const [response] = (await once(stream, 'response')) as [IncomingMessage]
+    const events = createInterface({ input: response })[Symbol.asyncIterator]()
+    assert.equal((await events.next()).value, 'event: state')
+    assert.equal((await events.next()).value, 'data: ' + JSON.stringify(emptyState))
+    assert.equal((await events.next()).value, '')
+    for (const invalid of [null, [name], '../' + name, '/uploads/' + name]) {
+      assert.equal((await http('expire-upload', { name: invalid }, cookie)).status, 404)
+    }
+    assert.deepEqual((await http('expire-upload', { name }, cookie)).json, { ok: true })
+    assert.equal((await events.next()).value, 'event: upload-expired')
+    assert.equal((await events.next()).value, 'data: ' + JSON.stringify({ name }))
+    response.destroy()
+    assert.equal((await publicImage(name)).status, 404)
+    assert.equal((await publicImage(name, 'HEAD')).status, 404)
+    assert.deepEqual(await publicImage(other), { status: 200, data: webp })
+    assert.equal((await http('expire-upload', { name }, cookie)).status, 404)
+    assert.deepEqual((await http('uploads', undefined, cookie)).json, {
+      uploads: await uploads.list(),
+    })
+  },
+)
 
 test('the private API requires a valid session and the expected browser origin', async (t) => {
   const { http, stop } = await fixture()

@@ -118,6 +118,14 @@ test('traversal, missing files, symlinks, hardlinks and directories uniformly re
   const name = 'a'.repeat(32) + '.png'
   const outside = join(root, name)
   writeFileSync(outside, png)
+  async function unavailable(path: string) {
+    await assert.rejects(uploads.open(path), status(404))
+    await assert.rejects(
+      uploads.expire(path, () => true),
+      status(404),
+    )
+    assert.deepEqual(await uploads.list(), [])
+  }
   for (const path of [
     name,
     '../' + name,
@@ -127,20 +135,26 @@ test('traversal, missing files, symlinks, hardlinks and directories uniformly re
     'x/' + name,
     name + '\n',
   ])
-    await assert.rejects(uploads.open(path), status(404))
+    await unavailable(path)
   const link = join(directory, name)
   symlinkSync(outside, link)
-  await assert.rejects(uploads.open(name), status(404))
+  await unavailable(name)
   rmSync(link)
   linkSync(outside, link)
-  await assert.rejects(uploads.open(name), status(404))
+  await unavailable(name)
   rmSync(link)
   mkdirSync(link)
-  await assert.rejects(uploads.open(name), status(404))
+  await unavailable(name)
   const alias = join(root, 'linked-directory')
   symlinkSync(root, alias)
   await assert.rejects(new Uploads(alias).open(name), status(404))
+  await assert.rejects(
+    new Uploads(alias).expire(name, () => true),
+    status(404),
+  )
+  await assert.rejects(new Uploads(alias).list(), status(500))
   await assert.rejects(new Uploads(alias).save(png, 'image/png'), status(500))
+  assert.equal(statSync(outside).size, png.length)
 })
 
 test('expiry applies before pruning and cleanup preserves unrelated files', async (t) => {
@@ -150,11 +164,48 @@ test('expiry applies before pruning and cleanup preserves unrelated files', asyn
   const expired = new Date(Date.now() - 30 * 86_400_000 - 1000)
   utimesSync(join(directory, old), new Date(), expired)
   await assert.rejects(uploads.open(old), status(404))
+  await assert.rejects(
+    uploads.expire(old, () => true),
+    status(404),
+  )
   writeFileSync(join(directory, '.' + old), 'partial')
   writeFileSync(join(directory, 'unrelated'), 'keep')
+  assert.deepEqual(
+    (await uploads.list()).map((item) => item.name),
+    [fresh],
+  )
+  assert.equal(readdirSync(directory).length, 4)
   await uploads.prune()
   await uploads.prune()
   assert.deepEqual(readdirSync(directory).sort(), [fresh, 'unrelated'].sort())
+})
+
+test('upload management lists existing images newest first and expires only the selected link', async (t) => {
+  const { directory, uploads } = fixture(t)
+  const first = await uploads.save(png, 'image/png')
+  const older = new Date(Date.now() - 86_400_000)
+  utimesSync(join(directory, first), older, older)
+  const second = await uploads.save(webp, 'image/webp')
+  const existing = new Uploads(directory)
+  const listed = await existing.list()
+  assert.deepEqual(
+    listed,
+    [second, first].map((name) => {
+      const stat = statSync(join(directory, name))
+      const uploadedAt = Math.ceil(stat.mtimeMs)
+      return { name, size: stat.size, uploadedAt, expiresAt: uploadedAt + 30 * 86_400_000 }
+    }),
+  )
+  await assert.rejects(
+    existing.expire(first, () => false),
+    status(401),
+  )
+  assert.deepEqual(await existing.list(), listed)
+
+  const expire = () => existing.expire(first, () => true)
+  await Promise.all([expire(), assert.rejects(expire(), status(404)), existing.prune()])
+  assert.deepEqual(readdirSync(directory), [second])
+  assert.deepEqual(await new Uploads(directory).list(), [listed[0]])
 })
 
 test('storage and file count limits include the current upload and recover after expiry', async (t) => {

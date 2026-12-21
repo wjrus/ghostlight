@@ -6,6 +6,7 @@
 
 ### Added
 
+- **Uploaded media.** Visit **Settings → Uploaded media** to review active image links and expire individual links before 30 days. Expiring a link deletes the file immediately and removes previews from connected tabs. Messages and downloaded copies remain. Updating the web service briefly reconnects IRC.
 - **Draft recovery.** Refreshing in the same tab restores unsent messages and prepared images in open chats without sending anything. The update button warns about excluded commands, sensitive conversations and storage failures. Finish existing drafts before the first refresh to enable recovery.
 - **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Refresh existing tabs once to enable these notices.
 - **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.

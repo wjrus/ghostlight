@@ -1,8 +1,22 @@
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { previewImage } from './api.ts'
 import { previewHistory, type Preview } from './previews.ts'
 
 const history = previewHistory(() => sessionStorage)
+
+// A connected tab may already have the pixels in memory when the owner
+// expires a link. Hide those previews too, leaving the IRC message intact.
+export const expiredUploads = reactive(new Set<string>())
+
+export function expirePreview(name: string) {
+  expiredUploads.add(name)
+  if (expiredUploads.size > 2048) expiredUploads.delete(expiredUploads.values().next().value!)
+}
+
+export function expiredPreview(url: string) {
+  const prefix = location.origin + '/uploads/'
+  return url.startsWith(prefix) && expiredUploads.has(url.slice(prefix.length).split('?')[0]!)
+}
 
 export interface PreviewProps {
   preview: Preview
@@ -52,6 +66,7 @@ export function usePreview(props: PreviewProps) {
 export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
   const source = ref('')
   const failed = ref(false)
+  const unavailableImage = computed(() => failed.value || expiredPreview(preview.url))
 
   function release() {
     if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
@@ -64,7 +79,7 @@ export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
   }
 
   watch(enabled, async (load, _, cleanup) => {
-    if (!load || source.value || failed.value) return
+    if (!load || source.value || unavailableImage.value) return
     if (preview.kind === 'upload') {
       source.value = preview.url
       return
@@ -82,5 +97,5 @@ export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
     }
   })
   onBeforeUnmount(release)
-  return { source, failed, unavailable }
+  return { source, failed: unavailableImage, unavailable }
 }

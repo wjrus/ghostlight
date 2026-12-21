@@ -16,6 +16,7 @@ import { exerciseLinks, savePreference } from './link-browser.ts'
 import { exerciseScroll } from './scroll-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
 import { exerciseUpdate } from './update-browser.ts'
+import { exerciseUploads } from './uploads-browser.ts'
 
 async function exerciseSharedPreferences(page: Page, password: string) {
   const origin = new URL(page.url()).origin
@@ -372,6 +373,7 @@ test(
     assert.equal(await page.getByAltText('Shared image').count(), 2)
     await capture('phone')
     assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
+    await exerciseUploads(page, capture)
     await button('Show members').click()
     await button('Close members').click()
     await button('Open networks').click()

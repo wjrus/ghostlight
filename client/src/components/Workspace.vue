@@ -31,13 +31,14 @@ import Settings from './Settings.vue'
 import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
 import UpdateNotice from './UpdateNotice.vue'
+import UploadedMedia from './UploadedMedia.vue'
 import Wordmark from './Wordmark.vue'
 
 type Panel =
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
-  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' }
+  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
@@ -487,6 +488,7 @@ function mention(nick: string) {
         </div>
       </div>
     </Modal>
+    <UploadedMedia v-else-if="panel?.type === 'uploads'" @close="close" />
     <Settings
       v-else-if="panel?.type === 'settings'"
       v-model:channel-mode="channelMode"
@@ -501,6 +503,7 @@ function mention(nick: string) {
       :channel="chat?.kind === 'channel' ? chat.target : undefined"
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
       @themes="show({ type: 'themes' })"
+      @uploads="show({ type: 'uploads' })"
       :model-value="preferences"
       @close="close"
       @session="onSession"

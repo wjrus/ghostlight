@@ -25,6 +25,7 @@ import { activityRows } from '../activity.ts'
 import { calendarDay, chatKey, mergedMessages, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
 import type { Preferences } from '../preferences.ts'
+import { expiredPreview } from '../usePreview.ts'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
 
@@ -298,6 +299,12 @@ watch(
 )
 watch(() => props.readable, markRead)
 watch(viewer, markRead)
+watch(
+  () => expiredPreview(viewer.value),
+  (expired) => {
+    if (expired) viewer.value = ''
+  },
+)
 watch(search, (open) => {
   if (open) void nextTick(() => searchBox.value?.focus())
   else {
