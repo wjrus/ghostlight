@@ -10,7 +10,7 @@ import {
   plainText,
   textRuns,
 } from '../src/chat.ts'
-import { bytesLeft, completions } from '../src/composer.ts'
+import { bytesLeft, completions, suggestions } from '../src/composer.ts'
 import { colorClass, extractInputHistory, safeToRecall } from '../src/lounge/helpers.ts'
 import parseStyle from '../src/lounge/parseStyle.ts'
 
@@ -127,6 +127,43 @@ test('nick and slash completion respects cursor position, prefixes and suffixes'
   assert.equal(completions('@a', 2, members)[0].text, '@Alice ')
   assert.equal(completions('/qu', 3, members)[0].text, '/query ')
   assert.deepEqual(completions('', 0, members), [])
+})
+
+test('emoji search prefers exact aliases, then prefixes, and accepts abbreviations', () => {
+  const matches = (text) => suggestions(text, text.length, false)
+  assert.equal(matches(':SMILE:')[0].emoji, '😄')
+  assert.equal(matches(':hear')[0].name, ':heart:')
+  assert.equal(matches(':hrey')[0].name, ':heart_eyes:')
+  assert.equal(matches('thanks :+1:')[0].emoji, '👍')
+  assert.equal(matches(':-1')[0].emoji, '👎')
+  assert.equal(matches(':v:')[0].emoji, '✌️')
+  assert.equal(matches(':sm').length, 10)
+  for (const text of [
+    ':',
+    ':s',
+    ':)',
+    ':-P',
+    ':D:',
+    '12:30',
+    'bob:hi',
+    'https://example.org/:sm',
+    ':unknown_xyz:',
+  ])
+    assert.deepEqual(matches(text), [])
+})
+
+test('completing one emoji preserves the rest of a line and its UTF-16 caret position', () => {
+  const start = '/me waves 🖐️ '
+  const token = ':heart_on_fire:'
+  const text = start + token + ' at bob'
+  const [item] = suggestions(text, start.length + token.length, false)
+  assert.equal(item.text, start + '❤️‍🔥 at bob')
+  assert.equal(item.cursor, (start + '❤️‍🔥').length)
+  assert.equal(suggestions(text, start.length + token.length - 1, false)[0].text, item.text)
+  assert.equal(suggestions('photo :wave', 11, true)[0].text, 'photo 👋')
+  assert.deepEqual(suggestions(':wave', undefined, false), [])
+  assert.deepEqual(suggestions('/jo', 3, true), [])
+  assert.equal(suggestions('/jo', 3, false)[0].text, '/join ')
 })
 
 test('IRC input reports the byte budget and routes only slash-prefixed commands', () => {

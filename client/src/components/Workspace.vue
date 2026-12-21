@@ -119,8 +119,22 @@ watch(hasMembers, (value) => {
 })
 
 function focusEntry() {
-  if (!narrow.value && !panel.value && !drawer.value) void nextTick(() => view.value?.focus())
+  if (!panel.value && !drawer.value && !document.querySelector('dialog[open]')) view.value?.focus()
 }
+
+function chatHasFocus() {
+  const target = document.activeElement
+  return (
+    (target === document.body || target?.getAttribute('role') === 'log') &&
+    window.getSelection()?.isCollapsed
+  )
+}
+
+function resumeTyping() {
+  if (!narrow.value && !document.hidden && document.hasFocus() && chatHasFocus()) focusEntry()
+}
+
+watch(view, resumeTyping, { flush: 'post' })
 
 function navigate(address: Address) {
   choose(address)
@@ -155,7 +169,7 @@ function close() {
   preview.value = undefined
   drawer.value = undefined
   panel.value = undefined
-  focusEntry()
+  if (!narrow.value) void nextTick(focusEntry)
 }
 
 function onSession(next: Session) {
@@ -245,6 +259,18 @@ function keyboard(event: KeyboardEvent) {
     event.preventDefault()
     step(event.key === 'ArrowUp' ? -1 : 1)
     close()
+  } else if (
+    !event.defaultPrevented &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    event.key.length === 1 &&
+    event.key !== ' ' &&
+    chatHasFocus()
+  ) {
+    // Focus before the browser inserts the first character. Leave Space and
+    // navigation keys available for scrolling the keyboard-focusable log.
+    focusEntry()
   }
 }
 
@@ -252,11 +278,15 @@ onMounted(() => {
   desktop.addEventListener('change', resize)
   wide.addEventListener('change', resize)
   window.addEventListener('keydown', keyboard)
+  window.addEventListener('focus', resumeTyping)
+  document.addEventListener('visibilitychange', resumeTyping)
 })
 onBeforeUnmount(() => {
   desktop.removeEventListener('change', resize)
   wide.removeEventListener('change', resize)
   window.removeEventListener('keydown', keyboard)
+  window.removeEventListener('focus', resumeTyping)
+  document.removeEventListener('visibilitychange', resumeTyping)
 })
 
 function mention(nick: string) {

@@ -29,12 +29,15 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 | Open a private conversation | Select a member or type `/query nick` |
 | Switch chats | ⌘/Ctrl K or Alt ↑/↓ |
 | Complete a nick or command | Tab |
+| Insert an emoji | Type `:sm` or `:smile:`, use ↑/↓ to choose, then Tab, Enter or click to insert. Escape keeps the literal text. |
 | Recall earlier input | ↑/↓ |
 | Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
 | Search this chat | Magnifying glass in the chat header |
 | Attach an image | Paste, drag into the input bar or use the paperclip |
 | Save a script | ⌘/Ctrl S in the editor |
 | Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+
+On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
 ## Organize a network
 

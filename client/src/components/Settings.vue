@@ -226,7 +226,9 @@ async function submit(logout: boolean) {
           <strong>EPIC5 3.0.3</strong>
           <p>
             Includes code from
-            <a href="/the-lounge-license.txt" target="_blank" rel="noreferrer">The Lounge</a>.
+            <a href="/the-lounge-license.txt" target="_blank" rel="noreferrer">The Lounge</a>
+            and emoji names from
+            <a href="/gemoji-license.txt" target="_blank" rel="noreferrer">gemoji</a>.
           </p>
         </div>
         <button type="button" class="button" :disabled="busy" @click="submit(true)">

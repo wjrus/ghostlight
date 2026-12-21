@@ -1,5 +1,6 @@
 import type { Member } from '../../contract.ts'
 import { fold } from './chat.ts'
+import emojiMap from './lounge/simplemap.json' with { type: 'json' }
 import type { ImageAttachment } from './uploads.ts'
 
 export interface Draft {
@@ -15,7 +16,7 @@ export function emptyDraft(): Draft {
   return { text: '', previous: [], busy: false, failure: '', unsent: '' }
 }
 
-export const commands = [
+const commands = [
   ['/join', '#channel', 'Join a channel'],
   ['/query', 'nick', 'Open a direct message'],
   ['/me', 'action', 'Send an action'],
@@ -29,6 +30,64 @@ export const commands = [
   ['/echo', 'text', 'Display local output'],
   ['/alias', 'name { ... }', 'Define an alias'],
 ] as const
+
+export interface Suggestion {
+  name: string
+  args?: string
+  detail?: string
+  emoji?: string
+  text: string
+  cursor?: number
+}
+
+const emojis = Object.entries(emojiMap)
+
+function emojiRank(name: string, query: string) {
+  if (name === query) return 0
+  // Single-letter aliases like :v: need an exact match. Leave :D: alone.
+  if (query.length === 1) return -1
+  if (name.startsWith(query)) return 1
+  if (name.includes(query)) return 2
+  // Also allow abbreviations like :hrey for :heart_eyes:.
+  let offset = 0
+  for (const letter of query) {
+    const index = name.indexOf(letter, offset)
+    if (index < 0) return -1
+    offset = index + 1
+  }
+  return 3
+}
+
+export function suggestions(
+  text: string,
+  cursor: number | undefined,
+  caption: boolean,
+): Suggestion[] {
+  if (!caption && /^\/[a-z]*$/i.test(text)) {
+    const prefix = text.toLowerCase()
+    return commands
+      .filter(([name]) => name.startsWith(prefix))
+      .slice(0, 6)
+      .map(([name, args, detail]) => ({ name, args, detail, text: name + ' ' }))
+  }
+  if (cursor === undefined) return []
+  const token = text.slice(0, cursor).match(/(?:^|\s):([\w+-]+:?)$/)?.[1]
+  if (!token || token.length < 2) return []
+  const query = token.replace(/:$/, '').toLowerCase()
+  const before = text.slice(0, cursor - token.length - 1)
+  const after = text.slice(!token.endsWith(':') && text[cursor] === ':' ? cursor + 1 : cursor)
+  return emojis
+    .map(([name, emoji]) => ({ name, emoji, rank: emojiRank(name, query) }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.name.length - b.name.length)
+    .slice(0, 10)
+    .map(({ name, emoji }) => ({
+      name: ':' + name + ':',
+      emoji,
+      text: before + emoji + after,
+      cursor: before.length + emoji.length,
+    }))
+}
 
 export function completions(text: string, cursor: number, members: Member[]) {
   const before = text.slice(0, cursor)

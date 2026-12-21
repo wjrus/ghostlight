@@ -6,12 +6,14 @@
 
 ### Added
 
+- **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
 - **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
 - **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.
 - **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
 
 ### Fixed
 
+- **Resume typing after a tab switch.** On desktop, returning from another tab restores the message box when the page or transcript had focus. Search, dialogs, other controls and selected text keep their focus.
 - **Keep your nickname on reconnect.** Once the server accepts `/nick NewNick`, EPIC Web saves it for that network without interrupting the session. Rejected changes, forced renames and temporary login nicknames leave your preference intact. Saving an unrelated edit from an older settings tab also preserves the new nickname. [`0f77105`][0f77105]
 
 ## [0.1.0-beta.1](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) — 2026-12-21

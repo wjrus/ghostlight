@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ArrowUp, CornerDownLeft, Paperclip, Slash, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { Chat } from '../../../contract.ts'
 import { errorText, uploadImage } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
-import { bytesLeft, commands, completions, type Draft } from '../composer.ts'
+import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
 import {
   acceptedImages,
   expectedImageUrl,
@@ -27,6 +27,9 @@ const picker = ref<HTMLInputElement>()
 const dragging = ref(false)
 const hidden = ref(false)
 const selected = ref(-1)
+const menu = ref<HTMLElement>()
+const menuId = useId()
+const caret = ref<number>()
 const historyPosition = ref(-1)
 let cycle: ReturnType<typeof completions> = []
 let cycleIndex = -1
@@ -64,11 +67,17 @@ const canSend = computed(
     (attached.value ? attached.value.state === 'ready' : !!props.draft.text.trim()) &&
     left.value >= 0,
 )
-const suggestions = computed(() => {
-  const value = props.draft.text.toLowerCase()
-  if (attached.value || hidden.value || !/^\/[a-z]*$/.test(value)) return []
-  return commands.filter(([name]) => name.startsWith(value)).slice(0, 6)
-})
+const options = computed(() =>
+  hidden.value ? [] : suggestions(props.draft.text, caret.value, !!attached.value),
+)
+const currentOption = computed(() => options.value[selected.value])
+watch(
+  currentOption,
+  (item) => {
+    if (item) menu.value?.children[selected.value]?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 
 function focus() {
   entry.value?.focus({ preventScroll: true })
@@ -84,9 +93,32 @@ function setValue(value: string, cursor = value.length) {
 
 function edit() {
   props.draft.text = props.draft.text.replace(/[\r\n]+/g, ' ')
+  caret.value = undefined
   historyPosition.value = selected.value = -1
   hidden.value = false
   cycle = []
+}
+
+function input(event: Event) {
+  if (event instanceof InputEvent && event.isComposing) return
+  edit()
+  const node = entry.value
+  if (node && node.selectionStart === node.selectionEnd) {
+    caret.value = node.selectionStart
+    if (options.value[0]?.emoji) selected.value = 0
+  }
+}
+
+function checkCaret() {
+  const node = entry.value
+  // Switching browser tabs can blur the textarea without moving the caret.
+  if (
+    node !== document.activeElement ||
+    node?.selectionStart !== caret.value ||
+    node?.selectionEnd !== caret.value
+  ) {
+    caret.value = undefined
+  }
 }
 
 function showCommands() {
@@ -106,18 +138,15 @@ function insertNick(nick: string) {
   edit()
 }
 
-function choose(value: string) {
-  setValue(value + ' ')
+function choose(item: Suggestion) {
+  setValue(item.text, item.cursor)
   edit()
 }
 
 function complete(backwards: boolean) {
-  if (selected.value >= 0) {
-    const command = suggestions.value[selected.value]
-    if (command) {
-      choose(command[0])
-      return true
-    }
+  if (currentOption.value) {
+    choose(currentOption.value)
+    return true
   }
   const text = props.draft.text
   const cursor = entry.value?.selectionStart ?? text.length
@@ -135,9 +164,9 @@ function complete(backwards: boolean) {
 }
 
 function navigate(direction: number) {
-  const options = suggestions.value
-  if (options.length) {
-    selected.value = (selected.value + options.length + direction) % options.length
+  const count = options.value.length
+  if (count) {
+    selected.value = (selected.value + count + direction) % count
     return
   }
   const history = props.draft.previous
@@ -153,24 +182,24 @@ function navigate(direction: number) {
 
 function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || uploading.value) return
+  checkCaret()
   if (event.key === 'Tab') {
     if (complete(event.shiftKey)) event.preventDefault()
   } else if (event.key === 'Escape') {
-    if (attached.value) {
-      event.stopPropagation()
-      removeImage()
-    } else if (suggestions.value.length) {
+    if (options.value.length) {
       event.stopPropagation()
       hidden.value = true
       selected.value = -1
+    } else if (attached.value) {
+      event.stopPropagation()
+      removeImage()
     }
   } else if (event.key === 'Enter') {
     event.preventDefault()
-    const item = suggestions.value[selected.value]
-    if (item) choose(item[0])
+    if (currentOption.value) choose(currentOption.value)
     else void submit()
   } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    if (event.shiftKey || attached.value) return
+    if (event.shiftKey || (attached.value && !options.value.length)) return
     event.preventDefault()
     navigate(event.key === 'ArrowUp' ? -1 : 1)
   }
@@ -329,19 +358,33 @@ defineExpose({ focus, insertNick })
       <button v-if="draft.unsent" type="button" class="button" @click="restore">Restore</button>
       <button type="button" class="icon" aria-label="Dismiss error" @click="dismiss"><X /></button>
     </div>
-    <div v-if="suggestions.length" class="suggestions">
+    <div
+      v-if="options.length"
+      :id="menuId"
+      ref="menu"
+      class="suggestions"
+      role="listbox"
+      :aria-label="options[0]?.emoji ? 'Emoji suggestions' : 'Command suggestions'"
+    >
       <button
-        v-for="([name, args, detail], index) in suggestions"
-        :key="name"
+        v-for="(item, index) in options"
+        :id="menuId + '-' + index"
+        :key="item.name"
         class="row"
         type="button"
+        role="option"
+        tabindex="-1"
+        :aria-selected="index === selected"
         :class="{ active: index === selected }"
-        @click="choose(name)"
+        @click="choose(item)"
         @pointerdown.prevent
       >
-        <code>{{ name }}</code>
-        <span class="args grow truncate">{{ args }}</span>
-        <span class="small truncate">{{ detail }}</span>
+        <span v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</span>
+        <code :class="{ 'grow truncate': item.emoji }">{{ item.name }}</code>
+        <template v-if="!item.emoji">
+          <span class="args grow truncate">{{ item.args }}</span>
+          <span class="small truncate">{{ item.detail }}</span>
+        </template>
         <CornerDownLeft v-if="selected === index" />
       </button>
     </div>
@@ -369,13 +412,19 @@ defineExpose({ focus, insertNick })
           v-model="draft.text"
           rows="1"
           :aria-label="'Compose as ' + nick"
+          aria-autocomplete="list"
+          :aria-controls="options.length ? menuId : undefined"
+          :aria-activedescendant="currentOption ? menuId + '-' + selected : undefined"
           :placeholder="placeholder"
           autocomplete="off"
           autocapitalize="sentences"
           enterkeyhint="send"
           :readonly="uploading"
           @paste="paste"
-          @input="edit"
+          @input="input"
+          @selectionchange="checkCaret"
+          @blur="checkCaret"
+          @compositionstart="caret = undefined"
           @keydown="keydown"
         ></textarea>
         <span
@@ -519,6 +568,12 @@ textarea {
   text-align: left;
   color: var(--ink);
   font-size: 14px;
+}
+.emoji {
+  font-size: 20px;
+  line-height: 1.2;
+  width: 1.5em;
+  text-align: center;
 }
 .suggestions .active,
 .suggestions button:hover {

@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { exerciseActivity } from './activity-browser.ts'
+import { exerciseComposer } from './composer-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
@@ -258,6 +259,7 @@ test(
     assert.equal(await box.inputValue(), 'bob: ')
     await box.clear()
     await capture('conversation')
+    await exerciseComposer(page, capture)
     await exerciseThemes(page, capture)
     await exerciseActivity(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))
