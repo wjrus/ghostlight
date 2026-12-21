@@ -19,6 +19,7 @@ import { useReadingList } from '../useReadingList.ts'
 import { measureFrame, clearFrames } from '../performance.ts'
 import { adjacentChat, restoredChat } from '../navigation.ts'
 import { refreshPush, useDesktopAlerts } from '../push.ts'
+import { deviceAlerts } from '../alert-device.ts'
 import CatchUp from './CatchUp.vue'
 import { useWatches, type WatchView } from '../useWatches.ts'
 import WatchPanel from './WatchPanel.vue'
@@ -32,6 +33,8 @@ import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
 import { get, errorText } from '../api.ts'
+import { mobileDestination, unreadCounts } from '../mobile.ts'
+import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { useLive } from '../live.ts'
@@ -44,7 +47,9 @@ import ChannelPreviews from './ChannelPreviews.vue'
 import Members from './Members.vue'
 import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
-import type { SwitchAction } from '../quick-switch.ts'
+import { canRunAction, type SwitchAction } from '../quick-switch.ts'
+import { shortcutFor, type ShortcutTarget } from '../shortcuts.ts'
+import { provideShortcuts } from '../useShortcuts.ts'
 import QuickSwitch from './QuickSwitch.vue'
 import ScriptTrial from './ScriptTrial.vue'
 import ScriptEditor from './ScriptEditor.vue'
@@ -58,6 +63,10 @@ import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
 import UpdateNotice from './UpdateNotice.vue'
 import UploadedMedia from './UploadedMedia.vue'
+import WorkspaceLayouts from './WorkspaceLayouts.vue'
+import PaneResize from './PaneResize.vue'
+import { useLayout } from '../useLayout.ts'
+import { layoutStyle } from '../layout.ts'
 import MemberProfile from './MemberProfile.vue'
 import { usePresence } from '../usePresence.ts'
 import NetworkTools from './NetworkTools.vue'
@@ -78,6 +87,7 @@ type Panel =
         | 'settings'
         | 'switch'
         | 'themes'
+        | 'layouts'
         | 'previews'
         | 'uploads'
         | 'health'
@@ -88,6 +98,7 @@ type Panel =
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
+const { shortcuts, hint } = provideShortcuts()
 const drawer = ref<'nav' | 'members'>()
 const memberProblem = ref('')
 const desktop = window.matchMedia('(min-width: 801px)')
@@ -151,6 +162,21 @@ const {
   change: updateList,
   refresh: refreshReading,
 } = useReadingList()
+const { options, layouts, replace, focus: focusMode, temporary } = useLayout()
+const appearance = computed(() => layoutStyle(options))
+const focused = computed(() => focusMode.value && !!chat.value)
+watch(chat, (room) => {
+  if (!room) focusMode.value = false
+})
+function toggleFocus() {
+  if (chat.value) focusMode.value = !focusMode.value
+  close()
+}
+function restoreLayout(primary: Address, secondary?: Address) {
+  // Only select existing conversations. Avoid opening a target, which can join a channel.
+  watchAddress.value = secondary
+  navigate(primary)
+}
 const attention = computed(() =>
   networks.value.reduce(
     (total, net) =>
@@ -206,6 +232,7 @@ const watchChat = computed(
 const canSplit = computed(
   () =>
     !chat.value?.history?.sensitive &&
+    !focused.value &&
     !overlayMembers.value &&
     networks.value.reduce((count, net) => count + net.chats.length, 0) > 1,
 )
@@ -290,6 +317,7 @@ watch(
         'previews',
         'room',
         'privacy',
+        'layouts',
         'drafts',
       ].includes(panel.value.type)
     )
@@ -327,7 +355,8 @@ function insert(text: string) {
   void nextTick(() => view.value?.insert(text))
 }
 function action(name: SwitchAction) {
-  if (name === 'unread' || name === 'latest') {
+  if (name === 'focus') toggleFocus()
+  else if (name === 'unread' || name === 'latest') {
     close()
     if (name === 'unread') view.value?.firstUnread()
     else view.value?.newest()
@@ -388,6 +417,7 @@ const hasMembers = computed(() => chat.value?.kind === 'channel' && !chat.value.
 const membersOpen = computed(
   () =>
     hasMembers.value &&
+    !focused.value &&
     (overlayMembers.value || split.value ? drawer.value === 'members' : preferences.members),
 )
 const modalNetwork = computed(() => {
@@ -401,13 +431,33 @@ const adminChat = computed(() =>
     ? chatAt(modalNetwork.value, panel.value.target)
     : undefined,
 )
-const title = computed(() => {
-  const count = state.value?.networks.reduce(
-    (total, item) => total + item.chats.reduce((sum, room) => sum + room.unread, 0),
-    0,
+const mobileViewport = useMobileViewport()
+const unread = computed(() => unreadCounts(networks.value, active.value))
+useUnreadIcon(() => unread.value.messages)
+function moveMobile(direction: 1 | -1, unreadOnly: boolean) {
+  if (
+    !narrow.value ||
+    !connected.value ||
+    pending.value ||
+    sending.value ||
+    drawer.value ||
+    panel.value ||
+    reminder.value ||
+    document.querySelector('dialog[open]')
   )
+    return
+  const next = mobileDestination(networks.value, rooms.value, active.value, direction, unreadOnly)
+  if (!next) return
+  navigate(next)
+  if (unreadOnly) void nextTick(() => view.value?.firstUnread())
+}
+const title = computed(() => {
+  const count = unread.value.messages
   const name = network.value?.name ?? ''
-  const target = chat.value && chat.value.kind !== 'server' ? chat.value.target + ' · ' : ''
+  const target =
+    chat.value && !chat.value.history?.sensitive && chat.value.kind !== 'server'
+      ? chat.value.target + ' · '
+      : ''
   return (count ? '(' + count + ') ' : '') + target + (name ? name + ' · ' : '') + 'EPIC'
 })
 
@@ -465,7 +515,10 @@ function received(message: Message) {
   memberProfile.value?.append(message)
   administration.value?.append(message)
   watchPanel.value?.append(message)
-  if (preferences.notify && (personal.until(message) ?? 0) <= Date.now())
+  if (
+    (preferences.notify || deviceAlerts.value.tone !== 'off') &&
+    (personal.until(message) ?? 0) <= Date.now()
+  )
     alertMessage(
       message,
       () => {
@@ -476,6 +529,7 @@ function received(message: Message) {
       mutedNicks.value[message.networkId],
       rooms.value[chatKey(message)]?.notifications,
       notifyOnce,
+      preferences.notify,
     )
 }
 function show(value: Panel) {
@@ -562,56 +616,57 @@ function resize() {
   drawer.value = undefined
 }
 
-function keyboard(event: KeyboardEvent) {
-  if (event.isComposing || document.querySelector('dialog[open]')) return
-  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === 'KeyF') {
-    event.preventDefault()
-    show({ type: 'search' })
-    return
-  }
-  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
-    if (event.code === 'KeyU') {
-      event.preventDefault()
-      show({ type: 'catchup' })
-      return
-    }
-    const shortcut = event.code.match(/^Digit([1-9])$/)?.[1]
-    const command =
-      shortcut &&
-      network.value?.epic?.commands.find((item) => item.shortcut === 'Alt+Shift+' + shortcut)
-    if (command) {
-      event.preventDefault()
-      insert('/' + command.name + ' ')
-      return
-    }
-  }
-  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyT') {
-    event.preventDefault()
-    show({ type: 'themes' })
-  } else if (event.key === 'Escape') close()
-  else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    show({ type: 'switch' })
-  } else if (
-    event.altKey &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    ['ArrowUp', 'ArrowDown'].includes(event.key)
+function runShortcut(name: ShortcutTarget) {
+  if (name === 'switch') show({ type: 'switch' })
+  else if (
+    name === 'next' ||
+    name === 'previous' ||
+    name === 'nextUnread' ||
+    name === 'previousUnread'
   ) {
-    event.preventDefault()
-    const next = adjacentChat(
-      networks.value,
-      rooms.value,
-      active.value,
-      event.key === 'ArrowUp' ? -1 : 1,
-      event.shiftKey,
-    )
+    const unread = name === 'nextUnread' || name === 'previousUnread'
+    const direction = name === 'previous' || name === 'previousUnread' ? -1 : 1
+    const next = adjacentChat(networks.value, rooms.value, active.value, direction, unread)
     if (next) {
       navigate(next)
-      if (event.shiftKey) void nextTick(() => view.value?.firstUnread())
+      if (unread) void nextTick(() => view.value?.firstUnread())
     }
+  } else if (canRunAction(name, !!chat.value, canSplit.value)) action(name)
+}
+
+function keyboard(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    panel.value ||
+    reminder.value ||
+    document.querySelector('dialog[open]')
+  )
+    return
+  if (event.key === 'Escape') {
+    close()
+    return
+  }
+  // Leave native controls alone. The chat composer is a textarea and handles
+  // its own formatting, history and completion before the event bubbles here.
+  if (event.target instanceof Element && event.target.closest('input, select, [contenteditable]'))
+    return
+  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    const digit = event.code.match(/^Digit([1-9])$/)?.[1]
+    const command =
+      digit && network.value?.epic?.commands.find((item) => item.shortcut === 'Alt+Shift+' + digit)
+    if (command) {
+      event.preventDefault()
+      if (!event.repeat) insert('/' + command.name + ' ')
+      return
+    }
+  }
+  const name = shortcutFor(event, shortcuts.value)
+  if (name) {
+    event.preventDefault()
+    if (!event.repeat) runShortcut(name)
   } else if (
-    !event.defaultPrevented &&
     !event.ctrlKey &&
     !event.metaKey &&
     !event.altKey &&
@@ -672,14 +727,15 @@ function mention(nick: string) {
   <div
     v-else
     class="workspace themed"
-    :style="style"
+    :style="[style, appearance, mobileViewport]"
+    :data-clock="options.clock"
     :data-theme="applied.id"
     :data-layout="applied.layout.messageLayout"
     :data-striped="applied.layout.striped"
-    :data-time="applied.layout.showTime"
+    :data-time="options.clock === 'theme' ? applied.layout.showTime : options.clock !== 'hidden'"
     :data-own="applied.layout.ownColor"
     :data-irc="applied.layout.ircColors"
-    :class="{ split, expanded: membersOpen && !overlayMembers && !split }"
+    :class="{ focused, split, expanded: membersOpen && !overlayMembers && !split }"
   >
     <button
       v-if="drawer"
@@ -688,7 +744,13 @@ function mention(nick: string) {
       aria-label="Close panel"
       @click="close"
     ></button>
-    <div v-if="!narrow || drawer === 'nav'" ref="nav" class="nav" :inert="drawer === 'members'">
+    <div
+      v-if="!focused && (!narrow || drawer === 'nav')"
+      id="pane-sidebar"
+      ref="nav"
+      class="nav"
+      :inert="drawer === 'members'"
+    >
       <Sidebar
         :rooms="rooms"
         :attention="attention"
@@ -713,6 +775,7 @@ function mention(nick: string) {
             :source="watches"
             @open="show({ type: 'watches', view: $event })" /></template
       ></Sidebar>
+      <PaneResize v-if="!narrow" pane="sidebar" :split="split" v-model="options.sidebar" />
     </div>
     <div class="stage" :inert="!!drawer">
       <div v-if="readingProblem && !panel" class="connection row" role="alert">
@@ -798,6 +861,10 @@ function mention(nick: string) {
         :channel-mode="channelMode"
         :muted="chat.kind === 'query' && nickMuted(mutedNicks[network.id], chat.target)"
         :narrow="narrow"
+        :other-unread="narrow && !sending && !pending ? unread.otherChats : 0"
+        @move-mobile="moveMobile"
+        :focus-mode="focused"
+        @exit-focus="toggleFocus"
         :members-open="membersOpen"
         :readable="connected && !panel && !drawer && !reminder"
         :send="send"
@@ -820,6 +887,7 @@ function mention(nick: string) {
             class="icon theme-shortcut"
             type="button"
             aria-label="Themes"
+            v-bind="hint('themes', 'Themes')"
             @click="show({ type: 'themes' })"
           >
             <Palette />
@@ -828,6 +896,7 @@ function mention(nick: string) {
             type="button"
             class="icon"
             aria-label="EPIC scripts"
+            v-bind="hint('scripts', 'EPIC scripts')"
             @click="show({ type: 'scripts' })"
           >
             <FileCode2 />
@@ -836,6 +905,7 @@ function mention(nick: string) {
             type="button"
             class="icon"
             aria-label="Settings"
+            v-bind="hint('settings', 'Settings')"
             @click="show({ type: 'settings' })"
           >
             <SettingsIcon />
@@ -858,10 +928,12 @@ function mention(nick: string) {
     </div>
     <aside
       v-if="split && watchAddress && watchNetwork && watchChat"
+      id="pane-split"
       class="stage watch"
       aria-label="Watching chat"
       :inert="!!drawer"
     >
+      <PaneResize pane="split" v-model="options.split" />
       <div class="row watch-bar">
         <div class="grow truncate">
           <strong>{{ watchChat.target }}</strong><span class="small">
@@ -900,7 +972,8 @@ function mention(nick: string) {
         @channel="inOther(() => openLink($event))"
       />
     </aside>
-    <div v-if="network && chat && membersOpen" ref="members" class="people">
+    <div v-if="network && chat && membersOpen" id="pane-members" ref="members" class="people">
+      <PaneResize v-if="!overlayMembers && !split" pane="members" v-model="options.members" />
       <Members
         :key="chat.target"
         :members="chat.members"
@@ -1056,7 +1129,22 @@ function mention(nick: string) {
       @close="close"
     />
     <UploadedMedia v-else-if="panel?.type === 'uploads'" @close="close" />
+    <WorkspaceLayouts
+      v-else-if="panel?.type === 'layouts'"
+      v-model:focus="focusMode"
+      v-model:members="preferences.members"
+      :networks="networks"
+      :active="active"
+      :watching="watchAddress"
+      :layouts="layouts"
+      :options="options"
+      :temporary="temporary"
+      @replace="replace"
+      @restore="restoreLayout"
+      @close="close"
+    />
     <Settings
+      @layouts="show({ type: 'layouts' })"
       v-else-if="panel?.type === 'settings'"
       v-model:channel-mode="channelMode"
       :networks="networks"
@@ -1218,7 +1306,23 @@ function mention(nick: string) {
   background: var(--chat-bg);
 }
 .workspace.split {
-  grid-template-columns: min(var(--sidebar-width), 22vw) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns:
+    min(var(--sidebar-width), 22vw) minmax(380px, var(--primary-share, 1fr))
+    minmax(300px, var(--watch-share, 1fr));
+}
+.workspace.focused {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 801px) {
+  .nav,
+  .watch {
+    position: relative;
+  }
+}
+@media (min-width: 1051px) {
+  .expanded .people {
+    position: relative;
+  }
 }
 .watch {
   border-left: 1px solid var(--edge);
@@ -1337,19 +1441,24 @@ function mention(nick: string) {
   .people {
     position: fixed;
     z-index: 2;
-    right: 0;
+    right: env(safe-area-inset-right);
     inset-block: env(safe-area-inset-top) 0;
     width: min(308px, 84vw);
   }
 }
 @media (max-width: 800px) {
   .workspace {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--mobile-top, 0px);
+    height: var(--mobile-height, 100dvh);
+    padding-top: max(0px, calc(env(safe-area-inset-top) - var(--mobile-top, 0px)));
     grid-template-columns: minmax(0, 1fr);
   }
   .nav {
     position: fixed;
     z-index: 2;
-    left: 0;
+    left: env(safe-area-inset-left);
     inset-block: env(safe-area-inset-top) 0;
     width: min(300px, 84vw);
   }

@@ -84,6 +84,12 @@ export async function exercisePrivacy(
     const draft = page.getByLabel('Compose as Alice')
     await draft.fill('Keep ephemeral draft out of storage')
     await capture('sensitive-chat')
+    await button('Settings').click()
+    await button('Workspace layouts').click()
+    await page.getByText('Select a chat without sensitive mode to save a layout.').waitFor()
+    assert.equal(await button('Save layout').count(), 0)
+    await button('Done').click()
+    assert.equal(await draft.inputValue(), 'Keep ephemeral draft out of storage')
     const stored = await page.evaluate(() => {
       window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
       window.dispatchEvent(new Event('pagehide'))

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ShieldCheck } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Message } from '../../../contract.ts'
 import { post } from '../api.ts'
 import { chatKey, timestamp } from '../chat.ts'
 import { colorClass } from '../lounge/helpers.ts'
 import Formatted from './Formatted.vue'
+import { useAppearance } from '../useLayout.ts'
+import { groupedMessages } from '../layout.ts'
 
 const props = defineProps<{
   networkId: string
@@ -16,6 +18,8 @@ const props = defineProps<{
 const emit = defineEmits<{ ready: [value: boolean]; channel: [name: string] }>()
 const log = ref<HTMLElement>()
 const entries = shallowRef<Message[]>([])
+const appearance = useAppearance()
+const grouped = computed(() => (appearance.group ? groupedMessages(entries.value) : undefined))
 const status = ref('')
 let stream: EventSource | undefined
 let retry: number | undefined
@@ -112,10 +116,13 @@ onBeforeUnmount(() => {
           :class="[message.kind, { own: message.self, 'no-nick': !message.nick }]"
         >
           <time :datetime="new Date(message.time).toISOString()">{{
-            timestamp(message.time, seconds)
+            timestamp(message.time, seconds, appearance.clock === '12h')
           }}</time>
+          <span v-if="grouped?.has(message.id)" class="sr-only grouped-author">{{
+            message.nick
+          }}</span>
           <span
-            v-if="message.nick"
+            v-else-if="message.nick"
             class="author nick truncate"
             :class="colorClass(message.nick)"
             >{{ message.nick }}</span

@@ -54,6 +54,17 @@ const longTime = new Intl.DateTimeFormat([], {
   second: '2-digit',
   hourCycle: 'h23',
 })
+const twelveHour = new Intl.DateTimeFormat([], {
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h12',
+})
+const twelveHourSeconds = new Intl.DateTimeFormat([], {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h12',
+})
 const day = new Intl.DateTimeFormat([], {
   weekday: 'long',
   month: 'short',
@@ -61,7 +72,8 @@ const day = new Intl.DateTimeFormat([], {
   year: 'numeric',
 })
 
-export function timestamp(time: number, seconds: boolean) {
+export function timestamp(time: number, seconds: boolean, ampm = false) {
+  if (ampm) return (seconds ? twelveHourSeconds : twelveHour).format(time)
   return (seconds ? longTime : shortTime).format(time)
 }
 

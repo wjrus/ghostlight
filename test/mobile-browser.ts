@@ -1,0 +1,145 @@
+/// <reference lib="dom" />
+import assert from 'node:assert/strict'
+import type { Page } from 'playwright-core'
+
+export async function exerciseMobile(
+  page: Page,
+  capture: (name: string) => Promise<void>,
+  receive: (line: string) => void,
+) {
+  const viewport = page.viewportSize()
+  assert.ok(viewport)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const radio = page.getByRole('log', { name: '#radio' })
+  const coffee = page.getByRole('log', { name: '#coffee' })
+  const composer = page.getByLabel('Compose as Alice')
+  const touch = await page.context().newCDPSession(page)
+  async function setMode(mode: string) {
+    await button('Open networks').click()
+    await button('Settings').click()
+    await page.getByLabel('Swipe between chats').selectOption(mode)
+    await button('Close dialog').click()
+    await page.getByRole('log').focus()
+  }
+  async function swipe(x = 285, distance = -176, dy = 0) {
+    await page.locator('[role="log"][aria-busy="false"]').waitFor()
+    const y = await page.getByRole('log').evaluate((node, x) => {
+      const rect = node.getBoundingClientRect()
+      // Touch hit testing can target a nearby link even where a mouse would miss it.
+      const controls = [...node.querySelectorAll('button,a,video,img')].map((n) =>
+        n.getBoundingClientRect(),
+      )
+      for (let y = rect.bottom - 110; y > rect.top + 50; y -= 15) {
+        if (
+          controls.some(
+            (r) => x >= r.left - 26 && x <= r.right + 26 && y >= r.top - 26 && y <= r.bottom + 26,
+          )
+        )
+          continue
+        const item = document.elementFromPoint(x, y)
+        if (item && node.contains(item) && !item.closest('button,a,video,img')) return y
+      }
+      throw Error('No open touch target')
+    }, x)
+    function point(fraction: number) {
+      return [{ x: x + distance * fraction, y: y + dy * fraction, id: 1 }]
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) })
+    for (const step of [0.3, 0.6, 1])
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(step) })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    )
+  }
+  async function keyboard(show: boolean) {
+    await page.evaluate((show) => {
+      const viewport = window.visualViewport!
+      if (show)
+        Object.defineProperties(viewport, {
+          height: { configurable: true, value: 390 },
+          offsetTop: { configurable: true, value: 90 },
+        })
+      else {
+        Reflect.deleteProperty(viewport, 'height')
+        Reflect.deleteProperty(viewport, 'offsetTop')
+      }
+      viewport.dispatchEvent(new Event('resize'))
+    }, show)
+  }
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await radio.focus()
+    await swipe()
+    assert.ok(await radio.isVisible(), 'off by default')
+    await setMode('all')
+    await swipe(24, 150)
+    assert.ok(await radio.isVisible(), 'browser edge reserved')
+    await radio.locator('.messages').evaluate((node) => {
+      node.style.minWidth = '600px'
+    })
+    assert.ok(await radio.evaluate((node) => node.scrollWidth > node.clientWidth))
+    await swipe()
+    assert.ok(await radio.isVisible(), 'horizontal scrolling stays in the log')
+    await radio.locator('.messages').evaluate((node) => node.style.removeProperty('min-width'))
+    await swipe(285, -176, 100)
+    assert.ok(await radio.isVisible(), 'diagonal scrolling stays in the log')
+    await composer.fill('Unsent mobile draft')
+    await keyboard(true)
+    await page.waitForFunction(
+      () => document.querySelector('.workspace')?.getBoundingClientRect().height === 390,
+    )
+    const box = await composer.boundingBox()
+    assert.ok(box && box.y >= 90 && box.y + box.height <= 480)
+    await swipe()
+    assert.ok(await radio.isVisible(), 'typing guards navigation')
+    await keyboard(false)
+    await radio.focus()
+    await page.waitForFunction(
+      () => document.querySelector('.workspace')?.getBoundingClientRect().height === 844,
+    )
+    await radio.evaluate((node) => window.getSelection()?.selectAllChildren(node))
+    await swipe()
+    assert.ok(await radio.isVisible(), 'selection guards navigation')
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
+    await radio.focus()
+    receive(':bob!fixture@example.org PRIVMSG #coffee :Mobile unread fixture')
+    const next = page.getByRole('button', { name: /Next unread chat/ })
+    await next.waitFor()
+    assert.match(await page.title(), /^\(\d+\) #radio/)
+    assert.match(
+      (await page.locator('link[rel="icon"]').getAttribute('href')) ?? '',
+      /^data:image\/svg\+xml,/,
+    )
+    await capture('mobile-unread')
+    await next.click()
+    await coffee
+      .locator('[aria-current=location]')
+      .filter({ hasText: 'Mobile unread fixture' })
+      .waitFor()
+    await button('Mark read').click()
+    await button('Mark read').waitFor({ state: 'hidden' })
+    await coffee.focus()
+    await swipe(104, 180)
+    await radio.waitFor()
+    assert.equal(await composer.inputValue(), 'Unsent mobile draft')
+    await composer.clear()
+    await radio.focus()
+    await setMode('unread')
+    await swipe()
+    assert.ok(await radio.isVisible(), 'skip chats without unread messages')
+    await setMode('all')
+    await swipe()
+    await coffee.waitFor()
+    await coffee.focus()
+    await swipe(104, 180)
+    await radio.waitFor()
+    await setMode('off')
+  } finally {
+    await keyboard(false)
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await touch.detach()
+    await page.setViewportSize(viewport)
+  }
+}

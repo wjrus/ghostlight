@@ -282,8 +282,8 @@ export function alertMessage(
   mutedNicks?: readonly string[],
   mode = 'default',
   notify?: NotifyOnce,
+  desktop = true,
 ) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return
   if (message.muted || nickMuted(mutedNicks, message.nick || message.target)) return
   if (
     mode === 'none' ||
@@ -293,7 +293,8 @@ export function alertMessage(
     return
   if (message.self || !(mode === 'all' || message.highlight || !/^[#&*]/.test(message.target)))
     return
-  function show() {
+  function show(silent?: boolean) {
+    if (!desktop || !('Notification' in window) || Notification.permission !== 'granted') return
     try {
       const notification = new Notification('EPIC', {
         body: message.highlight
@@ -302,6 +303,7 @@ export function alertMessage(
             ? 'New activity on IRC.'
             : 'New direct message.',
         tag: 'epic-' + message.id,
+        ...(silent ? { silent: true } : {}),
       })
       notification.onclick = () => {
         notification.close()

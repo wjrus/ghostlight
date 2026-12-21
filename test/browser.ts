@@ -31,6 +31,9 @@ import { exerciseNotifications } from './notifications-browser.ts'
 import { exerciseReading } from './reading-browser.ts'
 import { exerciseScroll } from './scroll-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
+import { exerciseMobile } from './mobile-browser.ts'
+import { exerciseShortcuts } from './shortcuts-browser.ts'
+import { exerciseLayouts } from './layouts-browser.ts'
 import { exerciseWorkspace } from './workspace-browser.ts'
 import { exerciseUpdate } from './update-browser.ts'
 import { exerciseUploads } from './uploads-browser.ts'
@@ -339,6 +342,9 @@ test(
     await exercisePresence(page, capture)
     await exercisePrivacy(page, capture, (line) => fixture.stdin.write(line + '\n'), password)
     await exerciseWorkspace(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseMobile(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseLayouts(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseShortcuts(page, capture)
     await exerciseAdministration(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseComposer(page, capture)
     await exerciseComposeTools(page, capture)

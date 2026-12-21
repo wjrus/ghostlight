@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Smartphone } from '@lucide/vue'
+import AlertSettings from './AlertSettings.vue'
 import { ref } from 'vue'
 import { ApiError } from '../api.ts'
 import { available, publicKey, pushEnabled, setPush } from '../push.ts'
@@ -42,4 +43,5 @@ async function change() {
       {{ pushEnabled ? 'Disable' : 'Enable' }}
     </button>
   </div>
+  <AlertSettings />
 </template>

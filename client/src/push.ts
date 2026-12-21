@@ -1,5 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { get, post } from './api.ts'
+import { alertsReady, deviceAlerts, quietNow, useDeviceAlerts } from './alert-device.ts'
+import { canPlayTone, playTone, useAlertAudio } from './alert-audio.ts'
 
 export const available =
   typeof navigator !== 'undefined' &&
@@ -79,7 +81,7 @@ interface Reader {
   token?: string
   release?: () => void
 }
-type Show = () => Notification | undefined
+type Show = (silent?: boolean) => Notification | undefined
 export type NotifyOnce = (room: string, id: number, show: Show) => void
 
 // Each signed-in workspace owns its own SSE connection. A visible, focused
@@ -150,21 +152,25 @@ export class DesktopAlerts {
   }
 
   #display(show: Show) {
-    const notice = show()
-    if (!notice) return
+    if (quietNow(deviceAlerts.value)) return
+    const played = playTone()
+    const notice = show(played)
+    if (!notice && !played) return
     // Also hold the per-message lock while its desktop alert is outstanding.
     // A tab receiving a late SSE event uses the in-memory receipt instead.
     return new Promise<void>((resolve) => {
       const close = () => {
         if (!this.#open.delete(close)) return
         clearTimeout(timer)
-        notice.onclick = null
-        notice.onclose = null
-        notice.close()
+        if (notice) {
+          notice.onclick = null
+          notice.onclose = null
+          notice.close()
+        }
         resolve()
       }
-      const timer = setTimeout(close, 8000)
-      notice.onclose = close
+      const timer = setTimeout(close, notice ? 8000 : 500)
+      if (notice) notice.onclose = close
       this.#open.add(close)
     })
   }
@@ -173,7 +179,15 @@ export class DesktopAlerts {
     if (this.#closed || pushEnabled.value) return
     const here = () => this.#reader?.room === room
     const visible = here()
-    const [chat, key] = await Promise.all([token(room), token(room + '\0' + id)])
+    // Give a tab with user-activated audio first claim. A tab without Web
+    // Locks also has a chance to receive another tab's receipt before showing.
+    const delay = deviceAlerts.value.tone !== 'off' && !canPlayTone() ? 120 : 0
+    const wait = this.#locks ? delay : delay + Math.random() * 90
+    const [chat, key] = await Promise.all([
+      token(room),
+      token(room + '\0' + id),
+      wait ? new Promise((resolve) => setTimeout(resolve, wait)) : undefined,
+    ])
     if (this.#closed || this.#seen.has(key) || pushEnabled.value) return
     this.#remember(key)
     const decide = async () => {
@@ -207,6 +221,8 @@ export class DesktopAlerts {
 }
 
 export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
+  useDeviceAlerts()
+  useAlertAudio()
   let alerts: DesktopAlerts | undefined
   function update() {
     void alerts?.read(!document.hidden && document.hasFocus() ? room() : undefined).catch(() => {})
@@ -215,7 +231,7 @@ export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
     void alerts?.read()
   }
   function resume() {
-    if (!('Notification' in window) || !crypto.subtle) return
+    if (!crypto.subtle) return
     alerts ??= new DesktopAlerts()
     update()
   }
@@ -243,5 +259,7 @@ export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
     window.removeEventListener('pagehide', stop)
     document.removeEventListener('visibilitychange', update)
   })
-  return (room, id, show) => void alerts?.notify(room, id, show).catch(() => {})
+  return (room, id, show) => {
+    if (alertsReady.value) void alerts?.notify(room, id, show).catch(() => {})
+  }
 }

@@ -7,6 +7,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  Minimize2,
   MessageCircle,
   Plug,
   Plus,
@@ -43,6 +44,8 @@ const props = defineProps<{
   revision: number
   readable: boolean
   narrow: boolean
+  otherUnread?: number
+  focusMode: boolean
   membersOpen: boolean
   preferences: Preferences
   channelMode: ChannelPreviewMode
@@ -50,11 +53,13 @@ const props = defineProps<{
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{
+  moveMobile: [direction: 1 | -1, unreadOnly: boolean]
   room: []
   erase: [message: Message]
   bookmark: [message: Message]
   remind: [message: Message]
   menu: []
+  exitFocus: []
   members: []
   edit: []
   previews: []
@@ -156,7 +161,7 @@ function sent() {
   <main class="chat" @keydown.esc="search = false">
     <header class="chat-heading row">
       <button
-        v-if="narrow"
+        v-if="narrow && !focusMode"
         type="button"
         class="icon"
         aria-label="Open networks"
@@ -202,7 +207,16 @@ function sent() {
           </p>
         </div>
       </div>
-      <div class="toolbar">
+      <button
+        v-if="focusMode"
+        type="button"
+        class="quiet"
+        aria-label="Exit focus mode"
+        @click="emit('exitFocus')"
+      >
+        <Minimize2 /> Exit focus
+      </button>
+      <div v-else class="toolbar">
         <button
           type="button"
           class="icon"
@@ -368,6 +382,8 @@ function sent() {
       @bookmark="emit('bookmark', $event)"
       @remind="emit('remind', $event)"
       v-model:search="search"
+      :other-unread="otherUnread"
+      @move-mobile="(direction, only) => emit('moveMobile', direction, only)"
       :chat="chat"
       :network-id="network.id"
       :network-name="network.name"
@@ -380,7 +396,7 @@ function sent() {
       @history="seedHistory"
     />
     <EpicActions
-      v-if="online && network.epic && !chat.history?.sensitive"
+      v-if="!focusMode && online && network.epic && !chat.history?.sensitive"
       :epic="network.epic"
       @insert="insert"
     />

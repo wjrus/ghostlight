@@ -74,6 +74,16 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 
 Use **Chat options** to pin a chat, assign a sidebar group, set its alerts or highlight up to 12 phrases. Phrase matches ignore case and apply to new messages. On wide desktops **Open split view** lets you watch another chat alongside the active one. Swap the panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
 
+## Arrange your workspace
+
+Open **Settings → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
+
+Save up to 16 named layouts in this browser. Each keeps the selected chat, optional second chat across networks, widths and display choices. Closed and sensitive chats cannot be restored from a layout. Layout names stay readable in browser storage. References to chats use a hash of the network ID and folded target.
+
+**Settings → Keyboard shortcuts** lets you reassign or disable workspace shortcuts. Editing, completion and the numbered EPIC commands have dedicated keys. The switcher shows current bindings. Use `>layouts` and `>focus` there to find the display controls.
+
+On phones, tap the unread button to visit the next unread chat. Enable **Swipe between chats** in Settings to move through all chats or only unread chats. Swipe left or right on message text away from interactive elements and screen edges. These gestures skip sensitive chats. The page title and favicon show unread activity.
+
 ## Control sign-in and storage
 
 **Settings → Account security** lists devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running. You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity. Signing out discards unsent drafts.
@@ -91,6 +101,8 @@ Open **Chat options → History & privacy** to limit retention for a network or 
 ## Install and choose alerts
 
 Use your browser’s install or home screen command to open EPIC as a standalone app. It still needs a connection to the server. **Settings** offers desktop alerts for open tabs and optional **Background notifications** for supported HTTPS browsers using Apple, Google or Mozilla push services. Turn them on separately per device. Open tabs share desktop alerts and suppress them while you’re following the conversation in a focused tab. Without browser support for Web Locks, duplicate alerts are still possible. Push takes precedence over desktop alerts. The encrypted payload contains an activity type and message ID. Notifications leave out names, channels and text. Opening one goes to the message after sign-in. Signing out, changing the password or letting the session expire ends that subscription. Enable it again after signing back in.
+
+In **Settings → Sounds and quiet hours**, choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
 
 ## Organize a network
 

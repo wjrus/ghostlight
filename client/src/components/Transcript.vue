@@ -2,6 +2,7 @@
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Bell,
   Bookmark,
@@ -29,6 +30,8 @@ import {
   watch,
 } from 'vue'
 import PrivateNote from './PrivateNote.vue'
+import { useAppearance } from '../useLayout.ts'
+import { groupedMessages } from '../layout.ts'
 import { validNick, type Chat, type Message } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { calendarDay, chatKey, mergedMessages, plainText, timestamp } from '../chat.ts'
@@ -43,6 +46,7 @@ import {
   type ReadingOrigin,
 } from '../reading.ts'
 import { expiredPreview } from '../usePreview.ts'
+import { useSwipe } from '../useMobile.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
@@ -57,12 +61,14 @@ const props = defineProps<{
   ownNick?: string
   revision: number
   readable: boolean
+  otherUnread?: number
   preferences: Preferences
   bookmarks?: ReadonlySet<number>
   reminders?: ReadonlySet<number>
 }>()
 const search = defineModel<boolean>('search', { required: true })
 const emit = defineEmits<{
+  moveMobile: [direction: 1 | -1, unreadOnly: boolean]
   channel: [name: string]
   member: [name: string]
   history: [texts: string[]]
@@ -93,6 +99,22 @@ const loading = ref(false)
 const hasMore = ref(!!saved.cached?.hasMore)
 const viewer = ref('')
 const selected = shallowRef<Message>()
+const canMove = computed(
+  () =>
+    props.readable &&
+    !search.value &&
+    !query.value &&
+    !loading.value &&
+    !viewer.value &&
+    !selected.value &&
+    !browse.value &&
+    !props.chat.history?.sensitive,
+)
+const swipe = useSwipe(
+  () => canMove.value,
+  (direction, only) => emit('moveMobile', direction, only),
+)
+const nextUnread = computed(() => canMove.value && !!props.otherUnread)
 const highlight = ref<number>()
 const missing = ref(false)
 const backlog = ref(false)
@@ -106,6 +128,10 @@ const unreadIndex = computed(() =>
   !divider.value || query.value
     ? -1
     : messages.value.findIndex((message) => message.id === divider.value),
+)
+const appearance = useAppearance()
+const grouped = computed(() =>
+  appearance.group && !query.value ? groupedMessages(messages.value, divider.value) : undefined,
 )
 const timeline = computed(() => {
   const group =
@@ -652,6 +678,10 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
       :aria-label="chat.kind === 'server' ? networkName : chat.target"
       :aria-live="query || !atBottom ? 'off' : 'polite'"
       :aria-busy="loading"
+      @touchstart.passive="swipe.start"
+      @touchmove.passive="swipe.track"
+      @touchend.passive="swipe.end"
+      @touchcancel.passive="swipe.cancel"
       @scroll.passive="onScroll"
     >
       <div v-if="failed" class="loading">
@@ -695,6 +725,8 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
             ownNick,
             rendered(i, message.id),
             preferences.seconds,
+            appearance.clock,
+            grouped?.has(message.id),
             preferences.imagePreviews,
             preferences.externalPreviews,
             preferences.linkPreviews,
@@ -721,7 +753,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
             <div v-if="message.id === divider && !query" class="date unread">New messages</div>
             <div v-if="summary" class="activity-group" :class="{ dimmed: focusedNick && !query }">
               <time :datetime="new Date(message.time).toISOString()">{{
-                timestamp(message.time, preferences.seconds)
+                timestamp(message.time, preferences.seconds, appearance.clock === '12h')
               }}</time>
               <button
                 type="button"
@@ -759,10 +791,17 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               <time
                 :datetime="new Date(message.time).toISOString()"
                 :title="new Date(message.time).toLocaleString()"
-                >{{ timestamp(message.time, preferences.seconds) }}</time
+                >{{
+                  timestamp(message.time, preferences.seconds, appearance.clock === '12h')
+                }}</time
+              >
+              <span
+                v-if="grouped?.has(message.id) && message.id !== highlight"
+                class="sr-only grouped-author"
+                >{{ message.nick }}</span
               >
               <button
-                v-if="message.nick && validNick(message.nick)"
+                v-else-if="message.nick && validNick(message.nick)"
                 class="author nick truncate"
                 :class="colorClass(message.nick)"
                 type="button"
@@ -816,9 +855,21 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
         </button>
       </div>
     </div>
-    <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
-      <ArrowDown /> {{ below ? below + ' new' : 'Jump to latest' }}
-    </button>
+    <div v-if="nextUnread || (!atBottom && !query)" class="jumps" :class="{ reserve: atBottom }">
+      <button
+        v-if="nextUnread"
+        type="button"
+        class="next-unread jump button"
+        @click="emit('moveMobile', 1, true)"
+        :aria-label="'Next unread chat · ' + otherUnread + ' remaining'"
+      >
+        <span>{{ otherUnread && otherUnread > 99 ? '99+' : otherUnread }}</span> unread
+        <ArrowRight />
+      </button>
+      <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
+        <ArrowDown /> {{ below ? below + ' new' : 'Jump to latest' }}
+      </button>
+    </div>
     <ActivityCalendar
       v-if="browse === 'calendar'"
       :address="address"
@@ -1089,13 +1140,52 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
 .unread::after {
   background: color-mix(in srgb, var(--mint) 42%, var(--chat-bg));
 }
-.jump {
+.jumps {
   position: absolute;
+  left: 12px;
   right: 22px;
   bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  gap: 6px;
+}
+.jumps.reserve {
+  position: static;
+  padding: 0 12px;
+}
+.jump {
+  pointer-events: auto;
   border-radius: 40px;
   color: var(--mint);
   box-shadow: 0 5px 20px #06090e87;
+}
+.next-unread {
+  margin-right: auto;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.next-unread span {
+  color: var(--mint-dark);
+  background: var(--mint);
+  min-width: 21px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+@media (max-width: 800px) {
+  .jumps {
+    right: 12px;
+  }
+  .jump {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  :global(.chat:has(.composer:focus-within) .next-unread) {
+    display: none;
+  }
 }
 @media (max-width: 740px) {
   .activity-group {

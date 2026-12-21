@@ -6,6 +6,9 @@
 
 ### Added
 
+- **Workspace layouts.** Save named layouts across networks, resize desktop panes, adjust density and timestamps, group consecutive senders and toggle focus mode. Reassign workspace shortcuts or turn them off.
+- **Mobile and alerts.** Jump to unread chats, opt into swipe navigation and keep the composer visible above the keyboard. Show unread counts in the favicon and page title. Choose a browser sound and local quiet hours or snooze alerts on this device.
+
 - **Channel directory and controls.** Browse EPIC’s channel list and review topic, mode, access list and member changes before sending. Inspect a member’s shared channels, recent messages and WHOIS output. Network details show connection history, the latest heartbeat and advertised limits.
 - **Presence.** Set preferred nicknames, automatic recovery and idle away for this browser. Manual commands and recent activity from other signed-in devices take priority.
 - **Paste previews.** Share a readable page with link metadata and a raw text option. Both links expire together. The description includes size and expiration without quoting the paste.

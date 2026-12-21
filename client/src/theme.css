@@ -32,6 +32,18 @@
 .seconds .messages {
   --time-width: calc(var(--time-size) * 5.65);
 }
+[data-clock='12h'] .messages time {
+  white-space: nowrap;
+}
+[data-clock='12h'] .messages {
+  --time-width: calc(var(--time-size) * 5.65);
+}
+[data-clock='12h'] .seconds .messages {
+  --time-width: calc(var(--time-size) * 7.65);
+}
+.messages .grouped-author + .body {
+  grid-column: -2 / -1;
+}
 .messages .line {
   display: grid;
   grid-template-columns: var(--time-width) min(var(--nick-width), 25%) minmax(0, 1fr);

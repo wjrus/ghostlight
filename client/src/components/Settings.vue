@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ShortcutSettings from './ShortcutSettings.vue'
+import { swipeMode } from '../useMobile.ts'
 import { sendDelay } from '../useDelivery.ts'
 import PresenceControls from './PresenceControls.vue'
 import PushSettings from './PushSettings.vue'
@@ -12,6 +14,7 @@ import {
   KeyRound,
   Keyboard,
   LogOut,
+  PanelsTopLeft,
   Palette,
 } from '@lucide/vue'
 import { ref, useId } from 'vue'
@@ -38,6 +41,7 @@ const emit = defineEmits<{
   mute: [networkId: string, nick: string, muted: boolean]
   close: []
   themes: []
+  layouts: []
   uploads: []
   pastes: []
   health: []
@@ -55,6 +59,7 @@ const error = ref('')
 const changed = ref(false)
 const privacyNote = useId()
 const notifications = 'Notification' in window
+const shortcutsOpen = ref(false)
 
 async function enableAlerts() {
   error.value = ''
@@ -103,6 +108,9 @@ async function submit(logout: boolean) {
       <button type="button" class="button row" aria-label="Themes" @click="emit('themes')">
         <Palette /> Themes <span class="grow"></span
         ><span class="small truncate">{{ themeName }}</span>
+      </button>
+      <button type="button" class="button row" @click="emit('layouts')">
+        <PanelsTopLeft /> Workspace layouts <span class="grow"></span>
       </button>
       <button type="button" class="button row" @click="emit('uploads')">
         <Images /> Uploaded media <span class="grow"></span>
@@ -188,6 +196,18 @@ async function submit(logout: boolean) {
         </p>
       </div>
       <h3 class="eyebrow">This browser</h3>
+      <label class="row">
+        <span class="grow">Swipe between chats</span>
+        <select v-model="swipeMode" class="control" aria-label="Swipe between chats">
+          <option value="off">Off</option>
+          <option value="all">All chats</option>
+          <option value="unread">Unread only</option>
+        </select>
+      </label>
+      <p class="small">
+        On a phone, swipe left in the message list for the next chat or right for the previous one.
+        Sensitive chats are skipped.
+      </p>
       <PresenceControls v-if="network" :network="network" />
       <label class="row"
         ><span class="grow">Send delay</span>
@@ -224,25 +244,19 @@ async function submit(logout: boolean) {
         </button>
       </div>
       <PushSettings />
-      <details>
+      <details @toggle="shortcutsOpen = ($event.target as HTMLDetailsElement).open">
         <summary><Keyboard /> Keyboard shortcuts</summary>
+        <ShortcutSettings v-if="shortcutsOpen" />
+        <h3 class="eyebrow">Editor and EPIC shortcuts</h3>
         <dl>
-          <dt>Catch up</dt>
-          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>U</kbd></dd>
-          <dt>Search all chats</dt>
-          <dd><kbd>⌘ / Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
-          <dt>Themes</dt>
-          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>T</kbd></dd>
-          <dt>Switch chats</dt>
-          <dd><kbd>⌘ / Ctrl</kbd> <kbd>K</kbd></dd>
-          <dt>Previous or next chat</dt>
-          <dd><kbd>Alt</kbd> <kbd>↑ / ↓</kbd></dd>
-          <dt>Previous or next unread chat</dt>
-          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>↑ / ↓</kbd></dd>
           <dt>Complete a nick or command</dt>
           <dd><kbd>Tab</kbd></dd>
           <dt>Input history</dt>
           <dd><kbd>↑ / ↓</kbd></dd>
+          <dt>Bold, italic or underline</dt>
+          <dd><kbd>⌘ / Ctrl</kbd> <kbd>B / I / U</kbd></dd>
+          <dt>EPIC commands</dt>
+          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
           <dt>Save a script</dt>
           <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
         </dl>
@@ -330,6 +344,9 @@ details {
 :deep(details[open] summary) {
   color: var(--mint);
   margin-bottom: 15px;
+}
+details h3 {
+  margin: 18px 0 10px;
 }
 dl {
   display: grid;

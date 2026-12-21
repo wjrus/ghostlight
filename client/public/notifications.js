@@ -1,19 +1,65 @@
 // Deliberately no fetch handler or offline cache. The worker receives only an ID.
+// This worker handles only notifications. Activate new quiet-hour behavior
+// without waiting for every old chat tab to close.
+self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
+
+// Mirror alert-device.ts. The classic worker has no access to localStorage
+// and must still deliver a visible notification even if storage is blocked.
+async function quiet() {
+  if (!('indexedDB' in self)) return false
+  return new Promise((resolve, reject) => {
+    const request = self.indexedDB.open('epic-alerts', 1)
+    const timeout = setTimeout(() => resolve(true), 1500)
+    request.onupgradeneeded = () => request.result.createObjectStore('settings')
+    request.onerror = () => {
+      clearTimeout(timeout)
+      resolve(true)
+    }
+    request.onsuccess = () => {
+      const db = request.result
+      try {
+        const get = db.transaction('settings').objectStore('settings').get('options')
+        get.onerror = request.onerror
+        get.onsuccess = () => {
+          clearTimeout(timeout)
+          const { enabled, start, end, until } = get.result || {}
+          const now = new Date()
+          const time = now.toTimeString().slice(0, 5)
+          resolve(
+            until > now.getTime() ||
+              (enabled === true &&
+                start !== end &&
+                (start < end ? time >= start && time < end : time >= start || time < end)),
+          )
+        }
+      } catch (error) {
+        clearTimeout(timeout)
+        reject(error)
+      } finally {
+        db.close()
+      }
+    }
+  }).catch(() => true)
+}
+
 self.addEventListener('push', (event) => {
   const { kind, id } = event.data.json()
   if (!Number.isSafeInteger(id) || id <= 0) return
   event.waitUntil(
-    self.registration.showNotification('EPIC', {
-      icon: '/epic-192.png',
-      tag: kind === 'watch' ? 'epic-watch-' + id : 'epic-' + id,
-      data: kind === 'watch' ? { watch: id } : id,
-      body:
-        kind === 'watch'
-          ? 'An IRC watch matched.'
-          : kind === 'reminder'
-            ? 'You have a reminder.'
-            : 'New activity on IRC.',
-    }),
+    quiet().then((silent) =>
+      self.registration.showNotification('EPIC', {
+        ...(silent ? { silent: true } : {}),
+        icon: '/epic-192.png',
+        tag: kind === 'watch' ? 'epic-watch-' + id : 'epic-' + id,
+        data: kind === 'watch' ? { watch: id } : id,
+        body:
+          kind === 'watch'
+            ? 'An IRC watch matched.'
+            : kind === 'reminder'
+              ? 'You have a reminder.'
+              : 'New activity on IRC.',
+      }),
+    ),
   )
 })
 self.addEventListener('notificationclick', (event) => {

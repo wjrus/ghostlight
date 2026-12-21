@@ -639,7 +639,7 @@ textarea {
   flex: 1;
   outline: none;
   min-height: 34px;
-  max-height: min(150px, 25dvh);
+  max-height: min(150px, calc(var(--mobile-height, 100dvh) / 4));
   field-sizing: content;
   font: var(--font-size)/1.6 var(--chat-font);
 }
@@ -686,7 +686,7 @@ textarea {
   bottom: calc(100% - 2px);
   left: 20px;
   width: min(424px, calc(100% - 40px));
-  max-height: 42dvh;
+  max-height: calc(var(--mobile-height, 100dvh) * 0.42);
   overflow: auto;
   padding: 6px;
   background: var(--raised);

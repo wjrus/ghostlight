@@ -25,8 +25,10 @@ import { chatAt, chatKey, fold, type Address } from '../chat.ts'
 import { chatRows } from '../navigation.ts'
 import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
+import { useShortcuts } from '../useShortcuts.ts'
 import { usePersonal } from '../usePersonal.ts'
 const personal = usePersonal()
+const { hint } = useShortcuts()
 import Wordmark from './Wordmark.vue'
 
 const props = defineProps<{
@@ -120,7 +122,7 @@ watch(
         class="icon theme-shortcut"
         type="button"
         aria-label="Themes"
-        title="Themes (Alt Shift T)"
+        v-bind="hint('themes', 'Themes')"
         @click="emit('themes')"
       >
         <Palette />
@@ -128,7 +130,7 @@ watch(
       <button
         class="icon"
         type="button"
-        title="Switch chats (⌘ / Ctrl K)"
+        v-bind="hint('switch', 'Switch chats')"
         aria-label="Switch chats"
         @click="emit('jump')"
       >
@@ -140,14 +142,14 @@ watch(
         type="button"
         class="row grow"
         @click="emit('catchup')"
-        title="Catch up (Alt Shift U)"
+        v-bind="hint('catchup', 'Catch up')"
       >
         <Inbox />Catch up<span v-if="attention" class="badge mentions">{{ attention }}</span>
       </button>
       <button
         type="button"
         class="icon small-icon"
-        title="Search all chats"
+        v-bind="hint('search', 'Search all chats')"
         aria-label="Search all chats"
         @click="emit('search')"
       >
@@ -360,14 +362,19 @@ watch(
     </div>
     <footer>
       <div class="row">
-        <button class="scripts row grow" type="button" @click="emit('scripts')">
+        <button
+          class="scripts row grow"
+          type="button"
+          v-bind="hint('scripts', 'EPIC scripts')"
+          @click="emit('scripts')"
+        >
           <FileCode2 /> <span class="truncate">EPIC scripts</span>
         </button>
         <button
           v-if="draftKeys.size"
           type="button"
           class="quiet draft"
-          title="Drafts in this tab"
+          v-bind="hint('drafts', 'Drafts in this tab')"
           aria-label="Drafts"
           @click="emit('drafts')"
         >
@@ -381,7 +388,7 @@ watch(
           type="button"
           class="account-button"
           aria-label="Settings"
-          title="Settings"
+          v-bind="hint('settings', 'Settings')"
           @click="emit('settings')"
         >
           <Settings />

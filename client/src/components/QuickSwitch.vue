@@ -12,6 +12,8 @@ import {
   type SwitchOptions,
 } from '../quick-switch.ts'
 import Modal from './Modal.vue'
+import { useShortcuts } from '../useShortcuts.ts'
+import { shortcutLabel } from '../shortcuts.ts'
 
 const props = defineProps<SwitchOptions>()
 const emit = defineEmits<{
@@ -20,6 +22,12 @@ const emit = defineEmits<{
   action: [name: SwitchAction]
   insert: [text: string]
 }>()
+const { shortcuts } = useShortcuts()
+function detail(item: Choice) {
+  return item.kind === 'action'
+    ? shortcutLabel(shortcuts.value[item.action]) || item.detail
+    : item.detail
+}
 const text = ref('')
 const unread = ref(false)
 const selected = ref(0)
@@ -180,7 +188,7 @@ function changePage(position: number) {
           :aria-posinset="start + i + 1"
           :aria-setsize="matches.length"
           :aria-selected="start + i === selected"
-          :title="item.display + ' · ' + item.detail"
+          :title="item.display + ' · ' + detail(item)"
           @mousedown.prevent
           @click="choose(item)"
         >
@@ -189,7 +197,7 @@ function changePage(position: number) {
             {{ item.mentions }} {{ item.mentions === 1 ? 'mention' : 'mentions' }}
           </small>
           <small v-else-if="item.kind === 'chat' && item.unread">{{ item.unread }} unread</small>
-          <span class="muted truncate">{{ item.detail }}</span>
+          <span class="muted truncate">{{ detail(item) }}</span>
           <ArrowRight aria-hidden="true" />
         </button>
       </div>

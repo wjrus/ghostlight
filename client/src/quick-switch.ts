@@ -2,7 +2,7 @@ import type { EpicRuntime, Network } from '../../contract.ts'
 import { chatKey, fold, type Address } from './chat.ts'
 import { commandChoices } from './composer.ts'
 
-const actions = [
+export const switchActions = [
   ['catchup', 'Catch up', 'inbox mentions saved reminders bookmarks'],
   ['search', 'Search all chats', 'find history'],
   ['unread', 'First unread', 'jump'],
@@ -12,13 +12,20 @@ const actions = [
   ['settings', 'Settings', 'preferences account'],
   ['scripts', 'EPIC scripts', 'aliases editor load revisions'],
   ['themes', 'Themes', 'appearance colors'],
+  ['layouts', 'Workspace layouts', 'density spacing appearance panels timestamps'],
+  ['focus', 'Toggle focus mode', 'hide sidebars distractions'],
   ['health', 'System health', 'connections uptime storage latency diagnostics'],
   ['pastes', 'Shared pastes', 'code snippets expire links'],
   ['drafts', 'Drafts', 'unsent messages images'],
   ['uploads', 'Uploaded media', 'files images expire links'],
 ] as const
 
-export type SwitchAction = (typeof actions)[number][0]
+export type SwitchAction = (typeof switchActions)[number][0]
+
+export function canRunAction(action: SwitchAction, active: boolean, canSplit: boolean) {
+  if (action === 'split') return canSplit
+  return active || !['room', 'latest', 'unread', 'focus'].includes(action)
+}
 
 export interface SwitchOptions {
   networks: Network[]
@@ -87,9 +94,8 @@ export function switchChoices(options: SwitchOptions) {
   const choices: Choice[] = chats
   if (split) return { choices, unread }
   const tools: Choice[] = []
-  for (const [action, display, keywords] of actions) {
-    if (action === 'split' && !options.canSplit) continue
-    if (!active && ['room', 'latest', 'unread'].includes(action)) continue
+  for (const [action, display, keywords] of switchActions) {
+    if (!canRunAction(action, !!active, options.canSplit)) continue
     tools.push({
       kind: 'action',
       action,
