@@ -6,6 +6,14 @@ anything. It installs the interpreter, stock script library, copyright notice
 and original archive with its embedded third-party notices. The patch is tied
 to this exact archive. Review and test each changed call site when upgrading.
 
+Use the [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/)
+to review upstream changes. The matching tag is `epic5-3.0.3`. To inspect the
+unpatched release in a separate directory, run
+
+```sh
+git clone --branch epic5-3.0.3 --single-branch https://git.epicsol.org/epic5.git/ epic5-upstream
+```
+
 ## Verify in Docker
 
 From the repository root, run the following commands. The fixture serves

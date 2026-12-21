@@ -163,6 +163,6 @@ The tests need OpenSSL. The last command also needs local Chrome and Docker. It 
 
 ## Upstream notices
 
-- [EPIC Software Labs and contributors](licenses/epic5.txt). The engine image also carries the original source archive with file-specific notices.
+- [EPIC Software Labs and contributors](licenses/epic5.txt). The [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/) contains the `epic5-3.0.3` tag. The engine image carries the original release archive with file-specific notices.
 - [The Lounge and Shout contributors](licenses/the-lounge.txt). See [adapted client files](client/src/lounge/README.md) and [server-side handling](server/irc.ts).
 - The static bundle includes dependency and IBM Plex license notices.
