@@ -1,14 +1,59 @@
 import type { Message } from '../../contract.ts'
 import { channelActivity } from '../../previews.ts'
-import { calendarDay } from './chat.ts'
+import { calendarDay, fold } from './chat.ts'
 
 interface Row {
   message: Message
   summary?: string
+  joined?: true
   open?: boolean
 }
 
 const kinds = ['join', 'part', 'quit', 'nick', 'mode'] as const
+
+// EPIC prints "Users on" only while syncing a channel we joined. The join
+// itself has no self flag and the current nick may differ from old history.
+function joinEnd(messages: Message[], start: number, unreadIndex: number) {
+  const first = messages[start]!
+  const join = /^\*\*\* (\S+) \(\S*\) has joined channel (\S+)/.exec(first.text)
+  const target = fold(first.target)
+  if (!join || fold(join[2]!) !== target || first.nick || first.lookup) return
+  const nick = fold(join[1]!)
+  let end = start + 1
+  function take(pattern: RegExp) {
+    const line = messages[end]
+    if (
+      !line ||
+      end === unreadIndex ||
+      line.kind !== 'output' ||
+      line.nick ||
+      line.highlight ||
+      line.lookup ||
+      line.networkId !== first.networkId ||
+      fold(line.target) !== target ||
+      line.time < first.time ||
+      line.time - first.time > 5000 ||
+      calendarDay(line.time) !== calendarDay(first.time)
+    )
+      return
+    const match = pattern.exec(line.text)
+    if (!match || (match[1] && fold(match[1]) !== target)) return
+    end++
+    return match
+  }
+
+  if (take(/^\*\*\* Topic for (\S+): /)) take(/^\*\*\* The topic was set by \S+ -?\d+ sec ago$/)
+  let listed = false
+  for (;;) {
+    const names = take(/^\*\*\* Users on (\S+): (.+)$/)
+    if (!names) break
+    listed ||= names[2]!.split(/\s+/).some((name) => fold(name.replace(/^[~&@%+]+/, '')) === nick)
+  }
+  if (!listed) return
+  take(/^\*\*\* Mode for channel (\S+) is ".*"$/)
+  take(/^\*\*\* Channel (\S+) was created at .+$/)
+  return end
+}
 
 // Group only the rendered timeline. History paging, read receipts and typed
 // input history continue to work from the complete, ordered message list.
@@ -42,8 +87,21 @@ export function activityRows(
     for (const kind of kinds) counts[kind] = 0
   }
 
-  for (const [index, message] of messages.entries()) {
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index]!
     const kind = channelActivity(message)
+    if (kind === 'join') {
+      const end = joinEnd(messages, index, unreadIndex)
+      if (end) {
+        flush()
+        const open = expanded.has(message.id)
+        rows.push({ message, summary: 'Joined ' + message.target, joined: true, open })
+        if (open)
+          for (const detail of messages.slice(index + 1, end)) rows.push({ message: detail })
+        index = end - 1
+        continue
+      }
+    }
     const first = pending[0]
     if (
       first &&

@@ -269,7 +269,7 @@ defineExpose({ keydown })
   border-radius: var(--round);
   box-shadow: var(--shadow);
   padding: 6px;
-  max-height: 45dvh;
+  max-height: min(45dvh, var(--popup-room));
   overflow: auto;
   container-type: inline-size;
 }
@@ -302,6 +302,7 @@ defineExpose({ keydown })
 }
 .swatches button {
   width: 100%;
+  min-height: 34px;
 }
 .swatches span {
   width: 21px;

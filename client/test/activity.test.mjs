@@ -85,3 +85,91 @@ test('activity groups stop at calendar and unread dividers, real chat, highlight
     ])
   }
 })
+
+function output(id, text, extra) {
+  return event(id, '*** ' + text, { kind: 'output', ...extra })
+}
+
+const users = output(2, 'Users on #RADIO: @Pilot +sKY Guest')
+const modes = output(3, 'Mode for channel #radio is "+nt"')
+const created = output(4, 'Channel #radio was created at Wed Dec 16 02:36:36 2026')
+
+test('each personal join gets its own expandable row, including in older history', () => {
+  const initial = [event(1, join), users, modes, created]
+  const again = [
+    event(100, join),
+    output(101, 'Topic for #radio: Now playing'),
+    output(102, 'The topic was set by Pilot 30 sec ago'),
+    output(103, 'Users on #radio: @Pilot Guest'),
+    output(104, 'Users on #radio: @+Sky'),
+    output(105, 'Mode for channel #radio is "+t"'),
+  ]
+  const input = [...initial, ...again, event(106, part), event(107, mode)]
+  const rows = activityRows(input, 4, new Set())
+  assert.deepEqual(
+    rows.map((row) => [row.message.id, row.summary, row.open]),
+    [
+      [1, 'Joined #radio', false],
+      [100, 'Joined #radio', false],
+      [106, '1 part · 1 mode change', false],
+    ],
+  )
+  const opened = activityRows(input, -1, new Set([1, 100, 106]))
+  assert.equal(opened[0].open, true)
+  assert.deepEqual(
+    opened.map((row) => row.message),
+    input,
+  )
+  assert.deepEqual(
+    activityRows(input, -1),
+    input.map((message) => ({ message })),
+  )
+})
+
+test('keep other joins, manual output, chat and unrelated channel activity visible', () => {
+  const first = event(1, join)
+  const summary = (messages, unread = -1) =>
+    activityRows(messages, unread, new Set()).map((row) => row.summary ?? row.message.id)
+  for (const changed of [
+    { kind: 'message' },
+    { kind: 'notice' },
+    { kind: 'event' },
+    { nick: 'Bot' },
+    { highlight: true },
+    { networkId: 'another' },
+    { target: '#other' },
+    { lookup: { type: 'whois', id: 'a' } },
+    { time: first.time + 60_000 },
+    { text: '*** Users on #radio: @SkyAway' },
+    { text: '*** Users on #other: @Sky' },
+  ]) {
+    assert.deepEqual(summary([first, { ...users, ...changed }, modes]), [1, 2, 3])
+  }
+  assert.deepEqual(summary([{ ...first, kind: 'message' }, users]), [1, 2])
+  assert.deepEqual(summary([event(1, join.replace('#radio', '#other')), users]), [1, 2])
+  assert.deepEqual(summary([first, modes, created]), [1, 3, 4])
+  assert.deepEqual(summary([first, users, modes], 1), [1, 2, 3])
+  assert.deepEqual(summary([first, users, modes], 2), ['Joined #radio', 3])
+  const midnight = new Date(2026, 3, 9, 0).getTime()
+  assert.deepEqual(
+    summary([
+      { ...first, time: midnight - 10 },
+      { ...users, time: midnight },
+    ]),
+    [1, 2],
+  )
+  assert.deepEqual(summary([first, users, modes, created, { ...modes, id: 5 }]), [
+    'Joined #radio',
+    5,
+  ])
+  assert.deepEqual(summary([first, users, { ...modes, kind: 'message' }, created]), [
+    'Joined #radio',
+    3,
+    4,
+  ])
+  assert.deepEqual(summary([event(0, quit), first, users, modes, event(4, part)]), [
+    0,
+    'Joined #radio',
+    4,
+  ])
+})

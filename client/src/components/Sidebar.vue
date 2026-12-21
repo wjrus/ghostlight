@@ -215,20 +215,24 @@ watch(
             @click.capture="guardClick"
             @click="select(network.id, '*')"
           >
-            <span class="status" :class="network.status"></span>
-            <span class="truncate">{{ network.name }}</span>
-            <span
-              v-if="network.epic?.badge"
-              class="badge truncate"
-              :title="'EPIC script · ' + network.epic.badge"
-              >{{ network.epic.badge }}</span
-            >
-            <span
-              v-if="draftKeys.has(chatKey({ networkId: network.id, target: '*' }))"
-              class="draft"
-              >Draft</span
-            >
-            <span v-if="unread(network)" class="badge">{{ unread(network) }}</span>
+            <span class="network-label row">
+              <span class="status" :class="network.status"></span>
+              <span class="truncate">{{ network.name }}</span>
+            </span>
+            <span class="network-extras row">
+              <span
+                v-if="network.epic?.badge"
+                class="badge truncate"
+                :title="'EPIC script · ' + network.epic.badge"
+                >{{ network.epic.badge }}</span
+              >
+              <span
+                v-if="draftKeys.has(chatKey({ networkId: network.id, target: '*' }))"
+                class="draft"
+                >Draft</span
+              >
+              <span v-if="unread(network)" class="badge">{{ unread(network) }}</span>
+            </span>
           </button>
           <button
             type="button"
@@ -408,7 +412,8 @@ watch(
   gap: 2px;
 }
 .activity .grow {
-  padding: 9px 6px;
+  padding: 9px 0 9px 6px;
+  gap: 8px;
   font-weight: 600;
 }
 .activity button:hover {
@@ -420,12 +425,8 @@ watch(
   color: var(--muted);
   font-weight: 600;
 }
-.room .pin {
-  width: 13px;
-  color: var(--mint);
-}
-
 .sidebar {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -443,7 +444,7 @@ header {
   width: 86px;
 }
 .network-title {
-  margin: 14px 17px 8px 21px;
+  margin: 10px 15px 4px 23px;
 }
 .network-list {
   position: relative;
@@ -532,17 +533,39 @@ header {
 }
 .network-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   min-height: 36px;
   border-radius: var(--round);
   padding-right: 4px;
 }
+.network-bar .icon {
+  margin-top: 4px;
+}
+.network-name,
+.network-extras {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
 .network-name {
   text-align: left;
-  gap: 8px;
+  align-content: center;
+  padding-block: 7px;
   color: var(--ink);
   font-weight: 600;
   min-height: 36px;
+}
+.network-label {
+  flex: 1 1 3.5em;
+  min-width: 0;
+  gap: 6px;
+}
+.network-extras:empty {
+  display: none;
+}
+.network-extras .truncate {
+  flex: 1 1 3.5em;
+  max-width: max-content;
 }
 .network-name:hover {
   color: var(--mint);
@@ -562,15 +585,21 @@ header {
   font-size: 15px;
   color: var(--subtle);
   border-radius: var(--round);
-  gap: 9px;
+  gap: 8px;
   min-height: calc(23px + 2 * var(--list-padding));
-  padding-inline: 17px 11px;
+  padding-inline: 12px 11px;
 }
 .room .lucide,
+.scripts .lucide,
 .amp {
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+.room .pin {
+  width: 13px;
+  height: 13px;
+  color: var(--mint);
 }
 .amp {
   font-family: var(--mono);
@@ -608,7 +637,7 @@ header {
   font-size: 12px;
 }
 .dm-title {
-  margin: 9px 4px 1px 17px;
+  margin: 9px 4px 1px 12px;
 }
 .dm-title .eyebrow {
   font-size: 10px;
@@ -633,6 +662,7 @@ footer {
   padding: 8px 11px var(--bottom);
   border-top: 1px solid var(--line-dim);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .account,
@@ -655,23 +685,61 @@ footer {
 }
 .scripts {
   color: var(--subtle);
-  padding-left: 16px;
+  gap: 8px;
+  padding-left: 12px;
   font-size: 14px;
   min-height: 37px;
 }
 .account .lucide {
   color: var(--muted);
 }
+@container (max-width: 230px) {
+  .room,
+  .activity .grow {
+    gap: 5px;
+  }
+  footer .row {
+    gap: 6px;
+  }
+  .activity .grow:has(.badge) .lucide {
+    display: none;
+  }
+  .network-move .quiet {
+    padding-inline: 3px;
+  }
+}
 @media (max-width: 800px) {
+  .network-name {
+    padding-block: 10px;
+  }
   .network-bar,
   .network-name,
   .room,
-  .scripts {
+  .scripts,
+  .quiet.draft {
     min-height: 42px;
   }
   .icon.small-icon {
     min-height: 35px;
     width: 35px;
+  }
+}
+@media (max-height: 460px) {
+  header {
+    min-height: 44px;
+  }
+  .activity {
+    margin-block: 4px 0;
+  }
+  .network-title {
+    margin-block: 2px;
+  }
+  footer {
+    padding-top: 2px;
+    gap: 0;
+  }
+  .account {
+    padding-block: 4px;
   }
 }
 </style>

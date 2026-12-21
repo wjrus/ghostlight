@@ -3,6 +3,54 @@
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 
+export async function exerciseJoin(page: Page, capture: (name: string) => Promise<void>) {
+  const viewport = page.viewportSize()!
+  const log = page.getByRole('log', { name: '#radio' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const joined = log.locator('.activity-group').filter({ hasText: 'Joined #radio' })
+  const show = button('Show join details for #radio')
+  const hide = button('Hide join details for #radio')
+  const original = log
+    .locator('.line')
+    .filter({ hasText: 'Alice (alice@example.org) has joined channel #radio' })
+  const details = ['Topic for #radio:', 'Users on #radio:', 'Mode for channel #radio is'].map(
+    (text) => log.locator('.line').filter({ hasText: text }),
+  )
+  assert.equal(await show.getAttribute('aria-expanded'), 'false')
+  for (const line of [original, ...details]) assert.equal(await line.count(), 0)
+  const stamp = await joined.locator('time').getAttribute('datetime')
+  try {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await joined.scrollIntoViewIfNeeded()
+    assert.ok(await joined.evaluate((row) => row.scrollWidth <= row.clientWidth))
+    const times = await log
+      .locator('time')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().right))
+    assert.ok(times.length > 1 && Math.max(...times) - Math.min(...times) < 1)
+    await capture('join-phone')
+    await show.click()
+    assert.equal(await hide.getAttribute('aria-expanded'), 'true')
+    assert.equal(await original.locator('time').getAttribute('datetime'), stamp)
+    for (const line of details) await line.waitFor()
+    await capture('join-expanded-phone')
+    await hide.press('Enter')
+    await show.waitFor()
+  } finally {
+    await page.setViewportSize(viewport)
+  }
+
+  // The summary and its first event share an ID. Context must reveal the event itself.
+  await button('Search messages').click()
+  await page.getByLabel('Search this chat').fill('has joined channel')
+  await button('Search').click()
+  await button('Show in context').click()
+  await original.waitFor()
+  assert.ok(await original.evaluate((node) => !!node.closest('[aria-current=location]')))
+  await hide.click()
+  await button('Return to reading').click()
+  await show.waitFor()
+}
+
 export async function exerciseActivity(
   page: Page,
   capture: (name: string) => Promise<void>,

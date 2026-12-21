@@ -29,7 +29,9 @@ export async function exerciseMobile(
       const controls = [...node.querySelectorAll('button,a,video,img')].map((n) =>
         n.getBoundingClientRect(),
       )
-      for (let y = rect.bottom - 110; y > rect.top + 50; y -= 15) {
+      // In a keyboard-sized pane a fixed 110px inset can leave only a summary button.
+      const start = rect.bottom - Math.min(110, rect.height / 3)
+      for (let y = start; y > rect.top + 40; y -= 15) {
         if (
           controls.some(
             (r) => x >= r.left - 26 && x <= r.right + 26 && y >= r.top - 26 && y <= r.bottom + 26,
@@ -52,24 +54,67 @@ export async function exerciseMobile(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
     )
   }
-  async function keyboard(show: boolean) {
-    await page.evaluate((show) => {
-      const viewport = window.visualViewport!
-      if (show)
-        Object.defineProperties(viewport, {
-          height: { configurable: true, value: 390 },
-          offsetTop: { configurable: true, value: 90 },
-        })
-      else {
-        Reflect.deleteProperty(viewport, 'height')
-        Reflect.deleteProperty(viewport, 'offsetTop')
-      }
-      viewport.dispatchEvent(new Event('resize'))
-    }, show)
+  async function keyboard(show: boolean, height = 390) {
+    await page.evaluate(
+      ({ show, height }) => {
+        const viewport = window.visualViewport!
+        if (show)
+          Object.defineProperties(viewport, {
+            height: { configurable: true, value: height },
+            offsetTop: { configurable: true, value: 90 },
+          })
+        else {
+          Reflect.deleteProperty(viewport, 'height')
+          Reflect.deleteProperty(viewport, 'offsetTop')
+        }
+        viewport.dispatchEvent(new Event('resize'))
+      },
+      { show, height },
+    )
   }
   try {
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 320, height: 640 })
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    const heading = page.locator('.chat-heading')
+    assert.ok(
+      await heading.locator('h1 .truncate').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    )
+    await button('Open networks').click()
+    const sidebar = page.locator('.sidebar')
+    assert.ok(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    const watch = (await sidebar.locator('.watch-sidebar .lucide').first().boundingBox())!
+    const room = (await sidebar.locator('.room .lucide').first().boundingBox())!
+    assert.ok(Math.abs(watch.x - room.x) <= 1)
+    await capture('networks-narrow')
+    await page.mouse.click(310, 250)
+    await button('Show members').click()
+    await page.getByLabel('Filter members').fill('Alice')
+    await keyboard(true, 260)
+    await page.waitForFunction(
+      () => document.querySelector('.workspace')?.getBoundingClientRect().height === 260,
+    )
+    const drawer = (await page.locator('.members').boundingBox())!
+    assert.ok(drawer.y >= 90 && drawer.y + drawer.height <= 350)
+    assert.ok((await page.locator('.member').first().boundingBox())!.height >= 42)
+    await capture('members-keyboard')
+    await keyboard(false)
+    await button('Close members').click()
+    await composer.fill('An unsent draft\nwith two lines')
+    await button('Formatting and templates').click()
+    await button('Text color').click()
+    await composer.focus()
+    await keyboard(true, 260)
+    await page.waitForFunction(
+      () => document.querySelector('.workspace')?.getBoundingClientRect().height === 260,
+    )
+    const editor = (await composer.boundingBox())!
+    const tools = (await page.getByRole('group', { name: 'Message formatting' }).boundingBox())!
+    assert.ok(editor.width > 250 && tools.y >= 90 && tools.y + tools.height <= editor.y)
+    await capture('formatting-keyboard')
+    await keyboard(false)
+    await composer.press('Escape')
+    await composer.clear()
+    await page.setViewportSize({ width: 390, height: 844 })
     await radio.focus()
     await swipe()
     assert.ok(await radio.isVisible(), 'off by default')
@@ -92,6 +137,8 @@ export async function exerciseMobile(
     )
     const box = await composer.boundingBox()
     assert.ok(box && box.y >= 90 && box.y + box.height <= 480)
+    assert.ok((await radio.boundingBox())!.height >= 160, 'Leave space for chat while typing')
+    await capture('typing-mobile')
     await swipe()
     assert.ok(await radio.isVisible(), 'typing guards navigation')
     await keyboard(false)

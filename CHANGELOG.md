@@ -51,6 +51,8 @@
 
 ### Changed
 
+- **Channel joins.** Select **Joined #channel** to expand the original join notice, topic, member list, modes and creation time, including in saved history. Turn off **Collapse channel activity** in Settings to keep all lines visible.
+
 - **Safer input.** Tab completion prioritizes recent participants. The composer warns about pasted commands and likely credentials. Multiline review blocks command fragments and preserves unsent lines if a send fails.
 
 - **Long conversations and reconnects.** Distant lines use measured placeholders, previews reserve space and search pages stay bounded. Compatible tabs share a live connection. Short interruptions can replay missed activity without fetching the entire conversation again.
@@ -62,6 +64,8 @@
 - **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
 
 ### Fixed
+
+- **Chat spacing.** Aligned message timestamps, sidebar badges, member rows and composer controls. Narrow screens now leave more room for channel names and multiline drafts. Member filtering, suggestions and formatting controls stay within the visible area above the phone keyboard.
 
 - Keep action labels and icons aligned across dialogs and menus. Keep the Settings header visible while scrolling and give controls room on narrow screens, including separate Save search and Refresh buttons in Catch up.
 

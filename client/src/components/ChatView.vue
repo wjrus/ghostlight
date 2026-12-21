@@ -271,22 +271,19 @@ function sent() {
         >
           <Search />
         </button>
-        <div
+        <button
           v-if="channel && !chat.history?.sensitive"
           class="member-toggle row"
           :class="{ active: membersOpen }"
+          type="button"
+          :aria-pressed="membersOpen"
+          title="Show members"
+          aria-label="Show members"
+          @click="emit('members')"
         >
-          <button
-            type="button"
-            :aria-pressed="membersOpen"
-            title="Show members"
-            aria-label="Show members"
-            @click="emit('members')"
-          >
-            <Users />
-          </button>
+          <Users />
           <span>{{ chat.members.length }}</span>
-        </div>
+        </button>
         <button
           v-if="isServer"
           type="button"
@@ -529,7 +526,6 @@ h1 .lucide {
   }
 }
 .member-toggle {
-  position: relative;
   justify-content: center;
   padding: 5px 9px;
   border-radius: var(--round);
@@ -540,11 +536,6 @@ h1 .lucide {
 }
 .member-toggle:hover {
   background-color: var(--hover);
-}
-.member-toggle button::after {
-  position: absolute;
-  inset: 0;
-  content: '';
 }
 .member-toggle.active {
   color: var(--mint);
@@ -567,6 +558,9 @@ h1 .lucide {
   margin: 12px 18px 0;
 }
 @media (max-width: 800px) {
+  .chat {
+    container: chat / size;
+  }
   .chat-heading {
     padding: 0 7px;
     gap: 5px;
@@ -587,9 +581,40 @@ h1 .lucide {
     font-size: 17px;
   }
 }
-@media (max-width: 460px) {
+@container chat (max-height: 460px) {
+  .chat-heading {
+    height: 50px;
+  }
+}
+@container (max-width: 450px) {
   .member-toggle span {
     display: none;
+  }
+}
+@media (max-width: 360px) {
+  .chat-heading {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .chat-heading .icon,
+  .shortcut,
+  .member-toggle {
+    min-width: 34px;
+    width: 34px;
+    padding-inline: 0;
+  }
+  h1 {
+    gap: 2px;
+  }
+}
+@media (max-width: 480px) {
+  .info {
+    flex-wrap: wrap;
+    padding: 7px 12px;
+    gap: 4px 8px;
+  }
+  .info:has(button + button) p {
+    flex-basis: 80%;
   }
 }
 </style>

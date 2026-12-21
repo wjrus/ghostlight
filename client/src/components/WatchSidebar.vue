@@ -43,6 +43,7 @@ const expanded = ref(false)
 button {
   color: var(--subtle);
   padding: 7px 12px;
+  gap: 8px;
   border-radius: var(--round);
   font-size: 14px;
   width: 100%;
@@ -52,14 +53,23 @@ button:hover {
   background: var(--raised);
   color: var(--ink);
 }
+button:focus-visible {
+  outline-offset: -2px;
+}
 .lucide {
   width: 16px;
+  height: 16px;
 }
 strong {
-  font: 12px var(--mono);
+  font: 600 12px/1.25 var(--mono);
   background: var(--mint);
   color: var(--mint-dark);
   border-radius: 15px;
-  padding: 3px 7px;
+  padding: 2px 6px;
+}
+@media (max-width: 800px) {
+  button {
+    min-height: 42px;
+  }
 }
 </style>

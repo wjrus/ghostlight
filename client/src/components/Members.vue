@@ -41,7 +41,7 @@ watch(filter, () => {
         type="search"
         class="control"
         aria-label="Filter members"
-        placeholder="Filter members"
+        placeholder="Filter"
         autocapitalize="none"
         spellcheck="false"
       />
@@ -89,7 +89,7 @@ watch(filter, () => {
 header {
   height: var(--header);
   flex: none;
-  padding: 0 17px;
+  padding: 0 12px 0 17px;
   border-bottom: 1px solid var(--line-dim);
 }
 .filter {
@@ -139,6 +139,7 @@ header {
   font: 14px var(--mono);
   color: var(--mint);
   min-width: 12px;
+  text-align: center;
 }
 .operator {
   color: var(--gold);
@@ -150,10 +151,13 @@ header {
   padding: 7px;
 }
 @media (max-width: 1050px) {
-  .member {
+  .member,
+  .list .quiet,
+  .filter .control {
     min-height: 42px;
+  }
+  .member {
     font-size: 15px;
-    min-height: 38px;
   }
   .filter .control {
     font-size: 16px;

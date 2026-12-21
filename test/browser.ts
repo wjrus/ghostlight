@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { exerciseScriptTools } from './script-tools-browser.ts'
 import { exerciseTrial, exerciseWebUI } from './trial-browser.ts'
-import { exerciseActivity } from './activity-browser.ts'
+import { exerciseActivity, exerciseJoin } from './activity-browser.ts'
 import { exercisePersonal } from './personal-browser.ts'
 import { exerciseWatches } from './watches-browser.ts'
 import { exerciseBackup } from './backup-browser.ts'
@@ -310,6 +310,7 @@ test(
     assert.equal(await box.inputValue(), 'bob: ')
     await box.clear()
     await capture('conversation')
+    await exerciseJoin(page, capture)
     const messageButton = page
       .getByRole('button', { name: 'Message actions', exact: true })
       .filter({ has: page.locator('svg.lucide-ellipsis') })

@@ -145,6 +145,7 @@ const timeline = computed(() => {
       message,
       open: undefined,
       summary: undefined,
+      joined: undefined,
       command: undefined,
     }))
   return timelineRows(messages.value, unreadIndex.value, group ? expanded : undefined, collapsed)
@@ -268,6 +269,11 @@ function save() {
     },
     origin.value,
   )
+}
+
+function activityLabel(open?: boolean, command?: string, joined?: boolean) {
+  const details = joined ? 'join details for ' + address.target : 'channel activity'
+  return (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : details)
 }
 
 async function toggleActivity(message: Message, event: MouseEvent) {
@@ -424,7 +430,7 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
     loading.value = false
     await nextTick()
     if (pending.signal.aborted) return
-    if (location && !row(location.id)) {
+    if (location && (page === 'jump' || !row(location.id))) {
       // An activity summary may otherwise hide a selected join or mode.
       const id = location.id
       const item = timeline.value.findLast((item) => item.message.id <= id)
@@ -714,7 +720,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
       </div>
       <div ref="rows" class="messages" @focusin="updateFocus" @focusout="updateFocus">
         <div
-          v-for="({ message, summary, open, command }, i) in timeline"
+          v-for="({ message, summary, open, command, joined }, i) in timeline"
           :key="message.id"
           :data-message-id="message.id"
           :style="reservation(i, message)"
@@ -756,25 +762,21 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               <time :datetime="new Date(message.time).toISOString()">{{
                 timestamp(message.time, preferences.seconds, appearance.clock === '12h')
               }}</time>
+              <span :id="'activity-' + message.id" class="activity-summary">
+                <template v-for="(part, index) in summary.split(' · ')" :key="part">
+                  {{ index ? ' · ' : '' }}<span>{{ part }}</span>
+                </template>
+              </span>
               <button
                 type="button"
-                :aria-label="
-                  (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
-                "
-                :title="
-                  (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
-                "
+                :aria-label="activityLabel(open, command, joined)"
+                :title="activityLabel(open, command, joined)"
                 :aria-expanded="open"
                 :aria-describedby="'activity-' + message.id"
                 @click="toggleActivity(message, $event)"
               >
                 <ChevronDown v-if="open" /><ChevronRight v-else />
               </button>
-              <span :id="'activity-' + message.id" class="activity-summary">
-                <template v-for="(count, index) in summary.split(' · ')" :key="count">
-                  {{ index ? ' · ' : '' }}<span>{{ count }}</span>
-                </template>
-              </span>
             </div>
             <div
               v-if="!summary || open"
@@ -955,6 +957,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
 .messages .line {
   position: relative;
   padding-right: 36px;
+  min-height: 24px;
 }
 .message-action {
   /* Leave room for a 24px target in dense rows. Stay near the first line on long messages. */
@@ -1037,24 +1040,25 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   display: flex;
   align-items: center;
   position: relative;
-  padding: var(--row-padding) 15px var(--row-padding) 18px;
-  min-height: 34px;
-  gap: 5px;
+  padding: var(--row-padding) 36px var(--row-padding) 18px;
+  min-height: 30px;
   color: var(--event);
   font-size: max(13px, var(--font-size) - 1px);
 }
 .activity-group time {
   flex: none;
-  width: var(--time-width);
-  margin-right: 5px;
 }
 .activity-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 .activity-summary span {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
 }
 .activity-group button {
+  margin-left: 4px;
   display: grid;
   place-items: center;
   flex: none;
@@ -1183,8 +1187,10 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   font-weight: 700;
 }
 @media (max-width: 800px) {
+  /* Floating over a short line on a phone can obscure most of the message. */
   .jumps {
-    right: 12px;
+    position: static;
+    padding: 4px 10px 0;
   }
   .jump {
     padding-inline: 10px;
@@ -1194,15 +1200,24 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
     display: none;
   }
 }
+@container chat (max-height: 460px) {
+  :global(.chat:has(.composer:focus-within) .jumps) {
+    display: none;
+  }
+  .date {
+    margin-block: 6px;
+  }
+  .scroll {
+    padding-block: 4px;
+  }
+}
 @media (max-width: 740px) {
   .activity-group {
     min-height: 40px;
-    padding-inline: 10px 14px;
+    padding-left: 13px;
   }
-  .activity-group time {
-    order: 1;
-    margin-left: auto;
-    margin-right: 0;
+  .messages .line {
+    min-height: 32px;
   }
   .search,
   .search-tools,

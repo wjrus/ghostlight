@@ -478,15 +478,15 @@ defineExpose({ focus, insertNick, insert })
         <span v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</span>
         <code :class="{ 'grow truncate': item.emoji }">{{ item.name }}</code>
         <template v-if="!item.emoji">
-          <span class="args grow truncate">{{ item.args }}</span>
-          <span class="small truncate">{{ item.detail }}</span>
+          <span class="args">{{ item.args }}</span>
+          <span class="small">{{ item.detail }}</span>
         </template>
-        <CornerDownLeft v-if="selected === index" />
+        <CornerDownLeft />
       </button>
     </div>
     <div class="compose-box" :class="{ dragging }">
       <ComposerImage v-if="attached" :draft="draft" @select="refocus" @remove="removeImage" />
-      <div class="compose-line row">
+      <div class="compose-line row" :class="{ multiline: needsReview }">
         <button
           v-if="!attached"
           type="button"
@@ -589,7 +589,10 @@ defineExpose({ focus, insertNick, insert })
   font-size: 13px;
 }
 .composer {
+  /* Absolute panels sit above the form. Reserve the form's full height, including attachments. */
+  --popup-room: calc(var(--mobile-height, 100dvh) - 100% - 6px);
   position: relative;
+  container-type: inline-size;
   padding: 8px 20px var(--bottom);
   flex: none;
 }
@@ -607,10 +610,14 @@ defineExpose({ focus, insertNick, insert })
   outline-offset: 3px;
 }
 .compose-line {
-  min-height: 51px;
-  padding: 8px 9px;
+  --control-size: max(34px, var(--font-size) * 1.5);
+  padding: 8px;
   gap: 8px;
   align-items: flex-end;
+}
+.compose-line > :deep(.icon) {
+  min-height: var(--control-size);
+  width: var(--control-size);
 }
 .compose-box:focus-within {
   border-color: color-mix(in srgb, var(--mint) 52%, var(--edge));
@@ -635,19 +642,27 @@ textarea {
   resize: none;
   min-width: 0;
   color: var(--ink);
-  padding: 5px 0;
+  padding: calc((var(--control-size) - 1lh) / 2) 0;
   flex: 1;
   outline: none;
-  min-height: 34px;
+  min-height: var(--control-size);
   max-height: min(150px, calc(var(--mobile-height, 100dvh) / 4));
   field-sizing: content;
-  font: var(--font-size)/1.6 var(--chat-font);
+  font: var(--font-size)/1.5 var(--chat-font);
+}
+textarea:placeholder-shown,
+textarea::placeholder {
+  text-overflow: ellipsis;
+}
+textarea::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
 }
 .attachment + .compose-line {
   padding-left: 14px;
 }
 .remaining {
-  font: 12px/34px var(--mono);
+  font: 12px/var(--control-size) var(--mono);
   color: var(--gold);
 }
 .remaining.danger {
@@ -656,8 +671,9 @@ textarea {
 .send {
   display: grid;
   place-items: center;
-  height: 34px;
-  width: 34px;
+  height: var(--control-size);
+  width: var(--control-size);
+  flex: none;
   border-radius: var(--round);
   background: var(--mint);
   color: var(--mint-dark);
@@ -666,6 +682,7 @@ textarea {
   width: auto;
   padding-inline: 9px;
   display: flex;
+  gap: 4px;
   font-weight: 600;
 }
 .send .lucide {
@@ -686,7 +703,7 @@ textarea {
   bottom: calc(100% - 2px);
   left: 20px;
   width: min(424px, calc(100% - 40px));
-  max-height: calc(var(--mobile-height, 100dvh) * 0.42);
+  max-height: min(calc(var(--mobile-height, 100dvh) * 0.42), var(--popup-room));
   overflow: auto;
   padding: 6px;
   background: var(--raised);
@@ -702,6 +719,15 @@ textarea {
   color: var(--ink);
   font-size: 14px;
 }
+.suggestions button:not(.active) .lucide {
+  visibility: hidden;
+}
+.suggestions .small {
+  margin-left: auto;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .emoji {
   font-size: 20px;
   line-height: 1.2;
@@ -715,20 +741,43 @@ textarea {
 code {
   color: var(--mint);
 }
+code:not(.grow) {
+  flex: none;
+  max-width: 60%;
+  overflow-wrap: anywhere;
+}
 .args {
+  flex: 1 0 auto;
   font: 12px var(--mono);
   color: var(--muted);
+}
+.args:empty {
+  display: none;
+}
+@container (max-width: 440px) {
+  .compose-line {
+    gap: 4px;
+    padding-left: 4px;
+  }
+  .multiline {
+    flex-wrap: wrap;
+  }
+  .multiline textarea {
+    order: -1;
+    flex-basis: 100%;
+    padding-inline: 8px 4px;
+  }
+  .multiline .attach,
+  .multiline:not(:has(.attach)) .send {
+    margin-left: auto;
+  }
 }
 @media (max-width: 740px) {
   .composer {
     padding-inline: 10px;
   }
   .compose-line {
-    gap: 4px;
-    padding-left: 2px;
-  }
-  .compose-line > :deep(.icon) {
-    min-height: 34px;
+    --control-size: 36px;
   }
   textarea {
     font-size: max(16px, var(--font-size));

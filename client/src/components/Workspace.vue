@@ -1456,14 +1456,19 @@ function mention(nick: string) {
     inset-inline: 0;
     top: var(--mobile-top, 0px);
     height: var(--mobile-height, 100dvh);
-    padding-top: max(0px, calc(env(safe-area-inset-top) - var(--mobile-top, 0px)));
+    --safe-top: max(0px, calc(env(safe-area-inset-top) - var(--mobile-top, 0px)));
+    padding-top: var(--safe-top);
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Keep drawers inside the visible workspace when filtering with a keyboard open. */
+  .nav,
+  .people {
+    position: absolute;
+    inset-block: var(--safe-top) 0;
+  }
   .nav {
-    position: fixed;
     z-index: 2;
     left: env(safe-area-inset-left);
-    inset-block: env(safe-area-inset-top) 0;
     width: min(300px, 84vw);
   }
   .setup {

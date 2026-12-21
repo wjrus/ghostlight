@@ -106,8 +106,9 @@ function finish(result?: PreparedImage) {
           </div>
           <div v-else-if="image.state === 'ready'" class="label">
             <b v-if="draft.gallery">Image {{ position + 1 }} · </b>
-            {{ image.type.slice(6).toUpperCase() }} · {{ image.width }} × {{ image.height }} ·
-            {{ imageSize(image.blob.size) }}
+            {{ image.type.slice(6).toUpperCase() }} ·
+            <span>{{ image.width }} × {{ image.height }}</span> ·
+            <span>{{ imageSize(image.blob.size) }}</span>
           </div>
         </div>
         <a
@@ -164,6 +165,8 @@ function finish(result?: PreparedImage) {
 </template>
 <style scoped>
 .attachment {
+  max-height: max(48px, calc(var(--mobile-height, 100dvh) * 0.75 - var(--header) - 40px));
+  overflow: auto;
   padding: 8px;
   border-bottom: 1px solid var(--edge);
   background: var(--panel);
@@ -216,6 +219,9 @@ function finish(result?: PreparedImage) {
   margin-bottom: 4px;
   gap: 6px;
 }
+.label span {
+  white-space: nowrap;
+}
 .expiry {
   display: flex;
   align-items: center;
@@ -243,18 +249,40 @@ function finish(result?: PreparedImage) {
     }
   }
 }
-@media (max-width: 480px) {
+@container (max-width: 510px) {
   .thumbnail {
     width: 55px;
     height: 48px;
   }
   .group .thumbnail {
-    width: min(13vw, 55px);
+    width: min(13cqw, 55px);
     height: 38px;
   }
-  .group,
-  .info {
+  .group {
     gap: 4px;
+  }
+  .info {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .info .grow {
+    display: contents;
+  }
+  .info [role='status'] {
+    flex: 1;
+  }
+  .label {
+    margin-bottom: 0;
+    text-wrap: balance;
+  }
+  .info .small {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .expiry select {
+    min-height: 36px;
+    font-size: 16px;
   }
   .label,
   .small {
