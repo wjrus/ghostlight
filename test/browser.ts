@@ -315,19 +315,29 @@ test(
       .filter({ has: page.locator('svg.lucide-ellipsis') })
       .last()
     await messageButton.hover()
-    const offset = await messageButton.evaluate((button) => {
+    const { offset, top, bottom } = await messageButton.evaluate((button) => {
       const outer = button.getBoundingClientRect()
       const icon = button.querySelector('svg')!.getBoundingClientRect()
-      return [
-        icon.x + icon.width / 2 - outer.x - outer.width / 2,
-        icon.y + icon.height / 2 - outer.y - outer.height / 2,
-      ]
+      const row = button.closest('.line')!.getBoundingClientRect()
+      return {
+        offset: [
+          icon.x + icon.width / 2 - outer.x - outer.width / 2,
+          icon.y + icon.height / 2 - outer.y - outer.height / 2,
+        ],
+        top: outer.top - row.top,
+        bottom: row.bottom - outer.bottom,
+      }
     })
+    assert.ok(
+      top >= 2 && top <= 4 && Math.abs(top - bottom) <= 0.5,
+      JSON.stringify({ top, bottom }),
+    )
     assert.ok(
       offset.every((value) => Math.abs(value) <= 0.5),
       'Message icon offset in pixels ' + JSON.stringify(offset),
     )
     await messageButton.screenshot({ path: 'test-results/message-button.png' })
+    await messageButton.locator('..').screenshot({ path: 'test-results/message-row.png' })
     await button('Connection details for Radio Room').click()
     const details = page.getByRole('dialog', { name: 'Radio Room · Connection details' })
     await details.getByText('CHANTYPES', { exact: true }).waitFor()

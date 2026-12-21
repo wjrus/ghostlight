@@ -82,6 +82,12 @@ export async function exerciseLayouts(
         return period && el.textContent?.includes(period.value)
       }),
     )
+    const action = continuation.getByRole('button', { name: 'Message actions' })
+    await action.hover()
+    const row = (await continuation.boundingBox())!
+    const target = (await action.boundingBox())!
+    assert.ok(target.height >= Math.min(24, row.height))
+    assert.ok(Math.abs(target.y + target.height / 2 - row.y - row.height / 2) <= 0.5)
     await capture('workspace-density')
     await button('Swap chats').click()
     await button('Close split view').click()

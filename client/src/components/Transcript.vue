@@ -954,13 +954,15 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   padding-right: 36px;
 }
 .message-action {
+  /* Leave room for a 24px target in dense rows. Stay near the first line on long messages. */
+  --inset: clamp(0px, 50% - 12px, 4px);
   position: absolute;
   right: 4px;
-  top: 0;
+  top: var(--inset);
   display: grid;
   place-items: center;
   width: 28px;
-  height: min(30px, 100%);
+  height: min(30px, 100% - 2 * var(--inset));
   color: var(--muted);
   border-radius: var(--round);
 }
