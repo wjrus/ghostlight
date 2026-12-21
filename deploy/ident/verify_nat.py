@@ -47,12 +47,21 @@ def verify(path: str) -> None:
         mapping.bind(path + "/map")
         mapping.listen()
         mapping.settimeout(1)
-        with closing(responder.Responder(control, EXTERNAL, mapper=path + "/map")) as service:
+        with closing(responder.Responder(
+            control, EXTERNAL, mapper=path + "/map", port_aliases=f"{PEER}:6697=7000"
+        )) as service:
             def advance(predicate):
                 deadline = time.monotonic() + 3
                 while not predicate():
                     assert time.monotonic() < deadline, "Timed out waiting for responder"
                     service.step(0.05)
+
+            def check_reply(source, port, remote, expected):
+                with socket.create_connection((EXTERNAL, 113), 2, (source, 0)) as query:
+                    query.sendall(f"{port},{remote}\r\n".encode())
+                    advance(lambda: bool(service.requests))
+                    advance(lambda: not service.requests)
+                    assert query.recv(128) == f"{port} , {remote} : {expected}\r\n".encode()
 
             with socket.socket(socket.AF_UNIX) as attempt:
                 attempt.settimeout(1)
@@ -73,19 +82,20 @@ def verify(path: str) -> None:
                             advance(lambda: bool(service.mappers))
                             with mapping.accept()[0] as request:
                                 request.settimeout(1)
-                                request.sendall(mapper.lookup(mapper.parse(request.recv(64))))
+                                facts = request.recv(64)
+                                assert facts == f"{INTERNAL} 44001 {PEER} 6697\n".encode()
+                                request.sendall(mapper.lookup(mapper.parse(facts)))
                             advance(lambda: not service.requests)
                             assert early.recv(128) == b"55001 , 6697 : USERID : UNIX :radio\r\n"
-                        for source, port in ((PEER, 44001), (INTERNAL, 55001)):
-                            with socket.create_connection((EXTERNAL, 113), 2, (source, 0)) as bad:
-                                bad.sendall(f"{port},6697\r\n".encode())
-                                service.step(0.5)
-                                advance(lambda: not service.requests)
-                                assert bad.recv(128).endswith(b"ERROR : NO-USER\r\n")
+                        for remote in (6697, 7000):
+                            check_reply(PEER, 55001, remote, "USERID : UNIX :radio")
+                            check_reply(PEER, 44001, remote, "ERROR : NO-USER")
+                            check_reply(INTERNAL, 55001, remote, "ERROR : NO-USER")
+                        check_reply(PEER, 55001, 7001, "ERROR : NO-USER")
             advance(lambda: service.listener is None)
             with socket.socket() as test:
                 assert test.connect_ex((EXTERNAL, 113)) != 0
-            print("Translated port, early query, peer check and listener shutdown passed.")
+            print("Translated port, early query, peer, alias and listener shutdown checks passed.")
 
 
 if __name__ == "__main__":

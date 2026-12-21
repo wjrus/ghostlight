@@ -17,6 +17,10 @@ QUERY = b"52222 , 6697\r\n"
 MAPPING = b"127.0.0.1 52222\n"
 FOUND = b"52222 , 6697 : USERID : UNIX :radio_1\r\n"
 MISSING = b"52222 , 6697 : ERROR : NO-USER\r\n"
+ALIASES = "127.0.0.1:6697=7000,127.0.0.2:6697=7001"
+ALIAS_QUERY = b"52222,7000\r\n"
+ALIAS_FOUND = b"52222 , 7000 : USERID : UNIX :radio_1\r\n"
+ALIAS_MISSING = b"52222 , 7000 : ERROR : NO-USER\r\n"
 
 
 def readable(stream):
@@ -138,7 +142,7 @@ class ResponderTests(unittest.TestCase):
 
     def test_public_ip_and_both_ports_must_match_not_the_private_port(self):
         app = self.register()
-        for ports in [b"41111,6697", b"6697,52222", b"52222,6667"]:
+        for ports in [b"41111,6697", b"6697,52222", b"52222,6667", b"52222,7000"]:
             reply = self.client(ports + b"\r\n").recv(100)
             self.assertTrue(reply.endswith(b" : ERROR : NO-USER\r\n"))
         self.assertFalse(readable(self.mapper))
@@ -150,6 +154,58 @@ class ResponderTests(unittest.TestCase):
         self.pump()
         self.register(reply=b"127.0.0.2 52222\n")
         self.assertEqual(self.client().recv(100), MISSING)
+
+    def test_port_aliases_are_explicit_and_unambiguous(self):
+        self.assertEqual(responder.parse_port_aliases(""), {})
+        self.assertEqual(responder.parse_port_aliases(ALIASES), {
+            (HOST, 6697): 7000, ("127.0.0.2", 6697): 7001,
+        })
+        for value in [
+            "*:6697=7000", "localhost:6697=7000", "0.0.0.0:6697=7000",
+            "127.0.0.1:6697", "127.0.0.1:6697=*", "127.0.0.1:6697=6697",
+            "127.0.0.1:0=7000", "127.0.0.1:65536=7000",
+            "127.0.0.1:6697=0", "127.0.0.1:6697=65536",
+            ALIASES + ",", ALIASES + ",127.0.0.1:6697=7000",
+            ALIASES + ",127.0.0.1:6697=7002",
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                responder.parse_port_aliases(value)
+
+    def test_port_alias_still_requires_peer_and_translated_source(self):
+        self.service.port_aliases = responder.parse_port_aliases(ALIASES)
+        app = self.begin()
+        early = self.client(ALIAS_QUERY)
+        mapper = self.mapping(app)  # Asserts the original 6697 tuple reaches conntrack.
+        self.assertFalse(readable(early))
+        mapper.sendall(MAPPING)
+        self.pump()
+        self.assertEqual(early.recv(100), ALIAS_FOUND)
+        self.assertEqual(self.client().recv(100), FOUND)
+        for query in (b"41111,7000\r\n", b"52223,7000\r\n", b"52222,7001\r\n"):
+            self.assertTrue(self.client(query).recv(100).endswith(b"ERROR : NO-USER\r\n"))
+        app.close()
+        self.pump()
+        self.register(facts=b"172.22.0.8 41111 127.0.0.2 6697")
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_MISSING)
+        self.assertTrue(self.client(b"52222,7001\r\n").recv(100).endswith(b"ERROR : NO-USER\r\n"))
+        self.assertFalse(readable(self.mapper))
+
+    def test_port_alias_and_direct_match_cannot_displace_each_other(self):
+        self.service.port_aliases = responder.parse_port_aliases(ALIASES)
+        first = self.register()
+        mapper = self.mapping(self.begin(), b"172.22.0.9 43333 127.0.0.1 7000", b"other")
+        waiting = self.client(ALIAS_QUERY)
+        self.assertFalse(readable(waiting))
+        mapper.sendall(MAPPING)
+        self.pump()
+        self.assertEqual(waiting.recv(100), ALIAS_MISSING)
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100), ALIAS_MISSING)
+        self.assertEqual(self.client().recv(100), FOUND)
+        first.close()
+        self.pump()
+        self.assertEqual(self.client().recv(100), MISSING)  # No reverse alias.
+        self.assertEqual(self.client(ALIAS_QUERY).recv(100),
+                         b"52222 , 7000 : USERID : UNIX :other\r\n")
 
     def test_ambiguity_disconnect_and_extra_registration_bytes(self):
         first = self.register()

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 MAPPER = "/run/epic-ident-map.sock"
 LIFETIME = 60
 MAP_TIMEOUT = 1.5
-READ_TIMEOUT = 1
+READ_TIMEOUT = 2
 MATCH_TIMEOUT = 2.5
 MAX_ATTEMPTS = 16
 MAX_REQUESTS = 32
@@ -34,6 +34,21 @@ def port(text: str) -> int:
     if not re.fullmatch(r"[1-9][0-9]{0,4}", text) or int(text) > 65535:
         raise ValueError("Invalid TCP port")
     return int(text)
+
+
+def parse_port_aliases(value: str) -> dict[tuple[str, int], int]:
+    """Optional per-peer aliases for servers querying an internal listener port."""
+    aliases = {}
+    if value:
+        for rule in value.split(","):
+            endpoint, reported = rule.split("=")
+            peer, actual = endpoint.split(":")
+            key = (ipv4(peer), port(actual))
+            alias = port(reported)
+            if key in aliases or key[1] == alias:
+                raise ValueError("Invalid ident port alias")
+            aliases[key] = alias
+    return aliases
 
 
 def line(stream: socket.socket, buffer: bytearray, limit: int) -> bytes | None:
@@ -85,12 +100,13 @@ class Request:
 
 class Responder:
     def __init__(self, control: socket.socket, address: str, *, tcp_port: int = 113,
-                 mapper: str = MAPPER):
+                 mapper: str = MAPPER, port_aliases: str = ""):
         if (control.family != socket.AF_UNIX
                 or control.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM
                 or not control.getsockname()):
             raise ValueError("Expected a bound Unix stream")
         self.address = ipv4(address)
+        self.port_aliases = parse_port_aliases(port_aliases)
         self.tcp_port = tcp_port
         self.mapper_path = mapper
         self.control = control
@@ -259,7 +275,11 @@ class Responder:
         for stream, attempt in self.attempts.items():
             if attempt.peer is None:
                 dialing |= stream in request.attempts
-            elif attempt.peer == (request.peer_ip, remote):
+            # Check direct and aliased candidates together. A translated
+            # listener port must never win over an ambiguous mapping.
+            elif attempt.peer[0] == request.peer_ip and (
+                attempt.peer[1] == remote or self.port_aliases.get(attempt.peer) == remote
+            ):
                 mapping |= attempt.mapper is not None
                 if attempt.public_port == local:
                     matches.append(stream)
@@ -344,7 +364,8 @@ def main() -> None:
             if not control.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
                 raise ValueError("Expected a listening socket")
             control.set_inheritable(False)
-            responder = Responder(control, os.getenv("IDENT_ADDRESS", ""))
+            responder = Responder(control, os.getenv("IDENT_ADDRESS", ""),
+                                  port_aliases=os.getenv("IDENT_PORT_ALIASES", ""))
             try:
                 while True:
                     responder.step()

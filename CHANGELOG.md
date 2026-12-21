@@ -65,7 +65,7 @@
 
 ### Fixed
 
-- **Ident replies.** The optional Linux helper now reports `UNIX` so ircu can accept the username. [Update the installed responder](deploy/ident/README.md#disable-upgrade-or-remove) separately. Existing connections are unchanged until they reconnect.
+- **Ident replies.** The optional Linux helper now reports `UNIX` so ircu can accept the username. Operators can [configure a per-server port alias](deploy/ident/README.md#server-port-aliases) for networks that query a different internal port. [Update the installed responder](deploy/ident/README.md#disable-upgrade-or-remove) separately. Existing connections are unchanged until they reconnect.
 
 - **Chat spacing.** Aligned message timestamps, sidebar badges, member rows and composer controls. Narrow screens now leave more room for channel names and multiline drafts. Member filtering, suggestions and formatting controls stay within the visible area above the phone keyboard.
 
