@@ -248,14 +248,33 @@ export async function previewPage(url: string, signal: AbortSignal): Promise<Lin
   return result.title || result.description ? result : undefined
 }
 
-export async function previewVideo(url: string, signal: AbortSignal): Promise<Blob | undefined> {
+export async function previewVideo(
+  url: string,
+  signal: AbortSignal,
+): Promise<Blob | string | undefined> {
   const response = await fetchPreview('preview', url, signal)
   if (response.status !== 200) return
+  const type = response.headers.get('content-type') ?? ''
+  const ticket = type.split(';', 1)[0]?.trim().toLowerCase() === 'application/json'
   if (
-    !videoTypes.includes(response.headers.get('content-type') ?? '') ||
+    (!ticket && !videoTypes.includes(type)) ||
     Number(response.headers.get('content-length')) > MAX_VIDEO_BYTES
   ) {
     await response.body?.cancel()
+    return
+  }
+  if (ticket) {
+    // Build the media URL here so the native player can only request our proxy.
+    const result: unknown = await response.json().catch(() => undefined)
+    if (
+      result &&
+      typeof result === 'object' &&
+      Object.keys(result).length === 1 &&
+      'video' in result &&
+      typeof result.video === 'string' &&
+      /^[A-Za-z0-9_-]{32}$/.test(result.video)
+    )
+      return '/api/preview?video=' + result.video
     return
   }
   const video = await response.blob()

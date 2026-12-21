@@ -65,6 +65,39 @@ test('video previews post only to the proxy and accept bounded video responses',
     assert.equal(await previewVideo(movie, signal), undefined)
 })
 
+test('video streams use only an opaque proxy ticket in a same-origin player URL', async (t) => {
+  const signal = new AbortController().signal
+  const token = 'Aa_1-B9c'.repeat(4)
+  let reply
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(path, '/api/preview')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.credentials, 'same-origin')
+    assert.deepEqual(JSON.parse(options.body), { url: movie })
+    return reply
+  })
+  const headers = { 'content-type': 'application/json; charset=utf-8' }
+  reply = Response.json({ video: token }, { headers })
+  assert.equal(await previewVideo(movie, signal), '/api/preview?video=' + token)
+  for (const invalid of [
+    null,
+    {},
+    { video: [token] },
+    { video: movie },
+    { video: token + '&url=' + movie },
+    { video: token, url: movie },
+    { video: token.slice(1) },
+    { video: token + 'A' },
+    { video: '/' + token.slice(1) },
+    { video: token.slice(1) + '\n' },
+  ]) {
+    reply = Response.json(invalid)
+    assert.equal(await previewVideo(movie, signal), undefined)
+  }
+  reply = new Response('{', { headers })
+  assert.equal(await previewVideo(movie, signal), undefined)
+})
+
 test('image previews use canonical IRC links and preserve the displayed caption and anchors', () => {
   const text = 'look (' + external + ') ' + upload + ' ' + cdn
   const runs = textRuns(text.replace('images.', 'ima\x02ges.\x02'))

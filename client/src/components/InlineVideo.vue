@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Video } from '@lucide/vue'
+import { ChevronDown, ChevronUp, RefreshCw, Video } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { previewVideo } from '../api.ts'
 import { usePreview, type PreviewProps } from '../usePreview.ts'
@@ -10,8 +10,14 @@ const player = ref<HTMLVideoElement>()
 const source = ref('')
 const failed = ref(false)
 
-watch(active, async (load, _, cleanup) => {
-  if (!load || failed.value) return
+function unavailable(event: Event) {
+  // Discard delayed errors from a player we released on collapse or scroll.
+  const video = player.value
+  if (video && event.target === video && video.hasAttribute('src')) failed.value = true
+}
+
+watch([active, failed], async ([load, error], _, cleanup) => {
+  if (!load || error) return
   const request = new AbortController()
   cleanup(() => {
     request.abort()
@@ -21,13 +27,13 @@ watch(active, async (load, _, cleanup) => {
       video.removeAttribute('src')
       video.load()
     }
-    if (source.value) URL.revokeObjectURL(source.value)
+    if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
     source.value = ''
   })
   try {
-    const blob = await previewVideo(props.preview.url, request.signal)
+    const media = await previewVideo(props.preview.url, request.signal)
     if (request.signal.aborted) return
-    if (blob) source.value = URL.createObjectURL(blob)
+    if (media) source.value = typeof media === 'string' ? media : URL.createObjectURL(media)
     else failed.value = true
   } catch {
     if (!request.signal.aborted) failed.value = true
@@ -36,8 +42,14 @@ watch(active, async (load, _, cleanup) => {
 </script>
 
 <template>
-  <figure v-if="!failed" ref="tile" class="inline-video" :class="{ collapsed }">
-    <div v-if="!collapsed" class="player">
+  <figure ref="tile" class="inline-video" :class="{ collapsed, unavailable: failed && !collapsed }">
+    <template v-if="failed && !collapsed">
+      <span class="grow" role="status">Video unavailable</span>
+      <button class="quiet" type="button" aria-label="Retry video preview" @click="failed = false">
+        <RefreshCw aria-hidden="true" /> Retry
+      </button>
+    </template>
+    <div v-else-if="!collapsed" class="player">
       <video
         v-if="source"
         ref="player"
@@ -46,11 +58,12 @@ watch(active, async (load, _, cleanup) => {
         controls
         playsinline
         preload="metadata"
-        @error="failed = true"
+        @error="unavailable"
       ></video>
       <Video v-else aria-hidden="true" />
     </div>
     <button
+      class="toggle"
       type="button"
       :aria-expanded="!collapsed"
       :aria-label="collapsed ? 'Show video preview' : 'Hide video preview'"
@@ -90,7 +103,7 @@ video {
   object-fit: contain;
   background: black;
 }
-button {
+.toggle {
   position: absolute;
   top: 5px;
   right: 5px;
@@ -104,7 +117,22 @@ button {
   width: 29px;
   height: 29px;
 }
-.collapsed button {
+.unavailable {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 5px 5px 12px;
+  border-radius: var(--round);
+  background: var(--input);
+  color: var(--subtle);
+  font: 14px/1.4 var(--ui-font);
+  overflow-wrap: anywhere;
+}
+.unavailable .toggle {
+  position: static;
+  flex: none;
+}
+.collapsed .toggle {
   position: static;
   width: auto;
   padding-inline: 8px;
@@ -114,7 +142,7 @@ button {
   background: var(--raised);
   box-shadow: none;
 }
-button:hover {
+.toggle:hover {
   color: var(--mint);
   background: var(--side-bg);
 }
@@ -123,7 +151,7 @@ button .lucide {
   height: 16px;
 }
 @media (pointer: coarse) {
-  button {
+  .toggle {
     width: 36px;
     height: 36px;
   }

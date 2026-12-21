@@ -169,6 +169,31 @@ async function exerciseChannelOverride(
   await video.waitFor()
   assert.equal(await coffee.locator('.link-card').count(), 0)
   assert.ok(await coffee.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const large = 'https://pictures.example.org/large.webm'
+  receive(':bob!test@example.org PRIVMSG #coffee :' + large)
+  const row = coffee.locator('.line .body').filter({ hasText: large })
+  const retry = row.getByRole('button', { name: 'Retry video preview' })
+  await retry.waitFor()
+  assert.equal(await row.getByRole('link').getAttribute('href'), large)
+  await capture('video-retry-phone')
+  await retry.click()
+  const stream = row.getByLabel('Shared video')
+  await stream.waitFor()
+  assert.match(
+    (await stream.getAttribute('src')) ?? '',
+    /^\/api\/preview\?video=[A-Za-z0-9_-]{32}$/,
+  )
+  await stream.evaluate(async (player: HTMLVideoElement) => {
+    if (!player.paused || player.autoplay || !player.controls) throw Error('Unexpected playback')
+    player.muted = true
+    await player.play()
+    player.pause()
+    if (player.videoWidth !== 320) throw Error('Stream did not decode')
+  })
+  await capture('video-stream-phone')
+  await row.getByRole('button', { name: 'Hide video preview' }).click()
+  await stream.waitFor({ state: 'detached' })
+  assert.equal(await row.getByText('Video unavailable').count(), 0)
   await page.setViewportSize(viewport)
   await choose('#coffee', 'Expand automatically')
   await thumbnail.waitFor()

@@ -8,7 +8,14 @@ import { checkServerIdentity } from 'node:tls'
 import { MIMEType } from 'node:util'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { MAX_UPLOAD_BYTES, previewHost } from '../contract.ts'
-import { externalLink, MAX_VIDEO_BYTES, pageLink, videoTypes } from '../previews.ts'
+import {
+  externalLink,
+  MAX_STREAM_VIDEO_BYTES,
+  MAX_VIDEO_BYTES,
+  pageLink,
+  VIDEO_CHUNK_BYTES,
+  videoTypes,
+} from '../previews.ts'
 import { publicAddress } from './transport.ts'
 import { HttpError } from './validation.ts'
 
@@ -16,6 +23,12 @@ const images = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const pages = ['text/html', 'application/xhtml+xml']
 const pageBytes = 256 * 1024
 const redirects = [301, 302, 303, 307, 308]
+
+interface VideoRange {
+  start: number
+  end: number
+  suffixTotal?: number
+}
 
 function unavailable(): never {
   throw new HttpError(404, 'Preview unavailable.')
@@ -41,7 +54,7 @@ async function addressFor(host: string, signal: AbortSignal) {
   }
 }
 
-async function request(url: URL, signal: AbortSignal, accept: string[]) {
+async function request(url: URL, signal: AbortSignal, accept: string[], range?: VideoRange) {
   signal.throwIfAborted()
   const secure = url.protocol === 'https:'
   // URL normalizes the matching default port to an empty string.
@@ -65,6 +78,11 @@ async function request(url: URL, signal: AbortSignal, accept: string[]) {
       Accept: accept.join(', '),
       'Accept-Encoding': 'identity',
       'User-Agent': 'LinkPreview/1.0',
+      ...(range && {
+        Range: range.suffixTotal
+          ? 'bytes=-' + (range.suffixTotal - range.start)
+          : 'bytes=' + range.start + '-' + range.end,
+      }),
     },
     ...(secure && {
       servername: isIP(host) ? '' : host,
@@ -80,7 +98,7 @@ async function request(url: URL, signal: AbortSignal, accept: string[]) {
   })
 }
 
-async function readMedia(response: IncomingMessage, types: string[], limit: number) {
+async function readMedia(response: IncomingMessage, types: string[], limit: number, take = limit) {
   const headers = response.headers
   const mime = headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
   if (
@@ -94,12 +112,49 @@ async function readMedia(response: IncomingMessage, types: string[], limit: numb
   let size = 0
   const chunks: Buffer[] = []
   for await (const chunk of response) {
+    if (take < limit && size + chunk.length >= take) {
+      // A suffix can include the rest of the file. Close it as soon as
+      // the requested chunk is complete, even for an unending body.
+      chunks.push(chunk.subarray(0, take - size))
+      return { data: Buffer.concat(chunks, take), mime }
+    }
     size += chunk.length
     if (size > limit) unavailable()
     chunks.push(chunk)
   }
   if (!size || !response.complete) unavailable()
   return { data: Buffer.concat(chunks, size), mime }
+}
+
+async function readVideoRange(response: IncomingMessage, range: VideoRange) {
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers['content-range'] ?? '')
+  if (!match) unavailable()
+  const start = Number(match[1])
+  const end = Number(match[2])
+  const total = Number(match[3])
+  if (
+    start !== range.start ||
+    total <= start ||
+    total > MAX_STREAM_VIDEO_BYTES ||
+    (range.suffixTotal !== undefined && total !== range.suffixTotal) ||
+    end !== (range.suffixTotal ? total - 1 : Math.min(range.end, total - 1))
+  )
+    unavailable()
+
+  const size = Math.min(end, range.end) - start + 1
+  if (
+    response.headers['content-length'] !== undefined &&
+    Number(response.headers['content-length']) !== end - start + 1
+  )
+    unavailable()
+  const media = await readMedia(response, videoTypes, end - start + 1, size)
+  if (media.data.length !== size) unavailable()
+  // A weak validator cannot establish that two ranges contain bytes from
+  // the same representation. Keep only one bounded strong tag, if present.
+  const tags = response.headersDistinct.etag
+  if (tags?.length === 1 && /^"[\x21\x23-\x7e\x80-\xff]{0,254}"$/.test(tags[0]))
+    return { ...media, total, etag: tags[0] }
+  return { ...media, total }
 }
 
 // Some origins compress HTML even when identity was requested. Bound the
@@ -160,18 +215,21 @@ async function retrieve<T>(
   accept: string[],
   read: (response: IncomingMessage, url: URL, signal: AbortSignal) => Promise<T>,
   origin?: string,
+  range?: VideoRange,
 ): Promise<T> {
   try {
     let target = new URL(url.href)
     for (let hops = 0; ; hops++) {
       target.hash = ''
-      const response = await request(target, signal, accept)
+      const response = await request(target, signal, accept, range)
       try {
-        if (response.statusCode === 200) {
+        if (response.statusCode === 200 || (range && response.statusCode === 206)) {
           if ((response.headers['transfer-encoding'] ?? 'chunked').toLowerCase() !== 'chunked')
             unavailable()
           return await read(response, target, signal)
         }
+        if (response.statusCode === 416 && range?.start && !range.suffixTotal)
+          throw new HttpError(416, 'Range unavailable.')
         if (!redirects.includes(response.statusCode ?? 0)) unavailable()
         if (hops >= 3 || !response.headers.location) unavailable()
         const next = new URL(response.headers.location, target)
@@ -186,7 +244,8 @@ async function retrieve<T>(
         response.destroy()
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 416) throw error
     // DNS, TLS and HTTP failures can include private URLs and addresses.
     signal.throwIfAborted()
     unavailable()
@@ -198,7 +257,40 @@ export async function fetchPreview(
   signal: AbortSignal,
   origin?: string,
   kind: 'image' | 'video' = 'image',
-): Promise<{ data: Buffer; mime: string }> {
+  range?: VideoRange,
+): Promise<{ data: Buffer; mime: string; total?: number; etag?: string }> {
+  if (range) {
+    const { start, end, suffixTotal } = range
+    if (
+      kind !== 'video' ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end < start ||
+      end >= MAX_STREAM_VIDEO_BYTES ||
+      end - start >= VIDEO_CHUNK_BYTES ||
+      (suffixTotal !== undefined &&
+        (!Number.isSafeInteger(suffixTotal) ||
+          suffixTotal <= end ||
+          suffixTotal > MAX_STREAM_VIDEO_BYTES ||
+          start === 0))
+    )
+      unavailable()
+    return retrieve(
+      url,
+      signal,
+      videoTypes,
+      (response) => {
+        if (response.statusCode === 206)
+          return readVideoRange(response, { start, end, suffixTotal })
+        // A server ignoring Range can still supply a small, complete video.
+        if (start !== 0 || response.headers['content-range'] !== undefined) unavailable()
+        return readMedia(response, videoTypes, MAX_VIDEO_BYTES)
+      },
+      origin,
+      { start, end, suffixTotal },
+    )
+  }
   const types = kind === 'video' ? videoTypes : images
   const limit = kind === 'video' ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES
   return retrieve(url, signal, types, (response) => readMedia(response, types, limit), origin)

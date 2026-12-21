@@ -32,7 +32,7 @@ function headers(response: ServerResponse) {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'",
+    "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'",
   )
   response.setHeader('X-Content-Type-Options', 'nosniff')
   response.setHeader('X-Frame-Options', 'DENY')
@@ -104,7 +104,11 @@ export function createHttp(
       403,
     )
 
-    if (!get && ['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path)) {
+    const video = get && path === '/api/preview' ? url.searchParams.get('video') : null
+    if (
+      video !== null ||
+      (!get && ['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path))
+    ) {
       const active = async () =>
         !closing &&
         !response.destroyed &&
@@ -112,13 +116,14 @@ export function createHttp(
         !closing &&
         !response.destroyed
       check(await active(), 'Sign in to continue.', 401)
+      if (video !== null) return previews.videos.serve(video, request, response, active)
       const { url: raw } = await bodyOf(request, 32 * 1024)
       const result =
         path === '/api/link-preview'
           ? await previews.page(raw, active)
           : path === '/api/link-thumbnail'
             ? await previews.thumbnail(raw, active)
-            : await previews.get(raw, active)
+            : await previews.get(raw, active, request.headers.cookie)
       check(await active(), 'Sign in to continue.', 401)
       if (!result) {
         response.writeHead(204).end()

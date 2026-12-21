@@ -11,7 +11,7 @@ import { test, type TestContext } from 'node:test'
 import { TLSSocket } from 'node:tls'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { MAX_UPLOAD_BYTES } from '../contract.ts'
-import { MAX_VIDEO_BYTES } from '../previews.ts'
+import { MAX_STREAM_VIDEO_BYTES, MAX_VIDEO_BYTES, VIDEO_CHUNK_BYTES } from '../previews.ts'
 import { fetchPage, fetchPreview } from '../server/preview-fetch.ts'
 
 const unavailable = { status: 404, message: 'Preview unavailable.' }
@@ -21,6 +21,17 @@ const preview = (url: string, signal = AbortSignal.timeout(3000)) =>
   fetchPreview(new URL(url), signal)
 const video = (url: string, signal = AbortSignal.timeout(3000)) =>
   fetchPreview(new URL(url), signal, 'https://epic.example.org', 'video')
+const segment = (path: string, start: number, end: number) =>
+  fetchPreview(
+    new URL(path, origin),
+    AbortSignal.timeout(3000),
+    'https://epic.example.org',
+    'video',
+    {
+      start,
+      end,
+    },
+  )
 const page = (url: string, signal = AbortSignal.timeout(3000)) => fetchPage(new URL(url), signal)
 
 // Only test fixtures can map a validated public address to a local socket.
@@ -269,6 +280,154 @@ for (const [fetch, mime, other, limit] of [
     assert.ok(!String(headers.Accept).includes(other))
   })
 }
+
+test('video range requests have bounded integer offsets before resolving any address', async (t) => {
+  const { names, calls } = await loopback(t, (_req, res) => res.end())
+  for (const [start, end] of [
+    [-1, 0],
+    [2, 1],
+    [0.5, 1],
+    [0, NaN],
+    [0, VIDEO_CHUNK_BYTES],
+    [MAX_STREAM_VIDEO_BYTES - 1, MAX_STREAM_VIDEO_BYTES],
+  ])
+    await assert.rejects(segment('/clip.mp4', start, end), unavailable)
+  await assert.rejects(
+    fetchPreview(new URL(origin), AbortSignal.timeout(3000), undefined, 'image', {
+      start: 0,
+      end: 1,
+    }),
+    unavailable,
+  )
+  assert.deepEqual(names, [])
+  assert.deepEqual(calls, [])
+})
+
+test('video ranges survive checked redirects and preserve only a bounded strong ETag', async (t) => {
+  const received: IncomingMessage[] = []
+  const { names } = await loopback(t, (req, res) => {
+    received.push(req)
+    if (req.url === '/clip.mp4') {
+      res.writeHead(302, { location: '/part', 'Set-Cookie': 'sample=one' }).end()
+      return
+    }
+    if (req.url === '/private.mp4') {
+      res.writeHead(302, { location: '//private.example.org/file' }).end()
+      return
+    }
+    res
+      .writeHead(206, {
+        'Content-Type': 'video/mp4',
+        'Content-Range': `bytes 10-13/${MAX_STREAM_VIDEO_BYTES}`,
+        ETag: '"version-1"',
+      })
+      .end('abcd')
+  })
+  assert.deepEqual(await segment('/clip.mp4', 10, 13), {
+    data: Buffer.from('abcd'),
+    mime: 'video/mp4',
+    total: MAX_STREAM_VIDEO_BYTES,
+    etag: '"version-1"',
+  })
+  assert.deepEqual(names, ['images.example.org', 'images.example.org'])
+  for (const req of received) {
+    assert.equal(req.headers.range, 'bytes=10-13')
+    assert.equal(req.headers['accept-encoding'], 'identity')
+    assert.equal(req.headers.cookie, undefined)
+  }
+  await assert.rejects(segment('/private.mp4', 0, 3), unavailable)
+  assert.equal(received.length, 3)
+})
+
+test('a final video range may be shorter at EOF and omit its validator', async (t) => {
+  let etag: string
+  await loopback(t, (_req, res) => {
+    res
+      .writeHead(206, {
+        'Content-Type': 'video/webm',
+        'Content-Range': 'bytes 8-9/10',
+        ETag: etag,
+      })
+      .end('ab')
+  })
+  for (etag of ['W/"weak"', 'unquoted', '"' + 'x'.repeat(255) + '"'])
+    assert.deepEqual(await segment('/clip.webm', 8, 8 + VIDEO_CHUNK_BYTES - 1), {
+      data: Buffer.from('ab'),
+      mime: 'video/webm',
+      total: 10,
+    })
+})
+
+test('a server ignoring a range must supply a complete small video from the start', async (t) => {
+  await loopback(t, (req, res) => {
+    res.setHeader('Content-Type', 'video/mp4')
+    if (req.url === '/large') res.setHeader('Content-Length', MAX_VIDEO_BYTES + 1)
+    if (req.url === '/partial') res.setHeader('Content-Range', 'bytes 0-4/6')
+    res.end('video')
+  })
+  assert.deepEqual(await segment('/small', 0, 2), { mime: 'video/mp4', data: Buffer.from('video') })
+  await assert.rejects(segment('/small', 1, 2), unavailable)
+  await assert.rejects(segment('/large', 0, 2), unavailable)
+  await assert.rejects(segment('/partial', 0, 2), unavailable)
+})
+
+test('video segments must match the requested bytes, total limit, type and encoding', async (t) => {
+  let contentRange: string
+  await loopback(t, (req, res) => {
+    res.statusCode = 206
+    res.setHeader('Content-Type', req.url === '/image' ? 'image/png' : 'video/mp4')
+    if (req.url === '/compressed') res.setHeader('Content-Encoding', 'gzip')
+    if (contentRange) res.setHeader('Content-Range', contentRange)
+    res.write('abc')
+    res.end(req.url === '/short' ? '' : req.url === '/long' ? 'de' : 'd')
+  })
+  for (contentRange of [
+    '',
+    'bytes 1-4/*',
+    'bytes 0-3/10',
+    'bytes 1-3/10',
+    'bytes 1-5/10',
+    'bytes 1-4/4',
+    'bytes 1-4/10, bytes 2-5/10',
+    `bytes 1-4/${MAX_STREAM_VIDEO_BYTES + 1}`,
+  ])
+    await assert.rejects(segment('/clip', 1, 4), unavailable)
+  contentRange = 'bytes 1-4/10'
+  for (const path of ['/short', '/long', '/image', '/compressed'])
+    await assert.rejects(segment(path, 1, 4), unavailable)
+})
+
+test('suffix reads verify the original offset and stop once the requested chunk is ready', async (t) => {
+  const { calls } = await loopback(t, (req, res) => {
+    if (req.headers.range !== 'bytes=-16') {
+      res.writeHead(416, { 'Content-Range': 'bytes */4' }).end()
+      return
+    }
+    res.writeHead(206, {
+      'Content-Type': 'video/mp4',
+      'Content-Range': req.url === '/wrong' ? 'bytes 8-23/24' : 'bytes 32-47/48',
+      'Content-Length': 16,
+    })
+    // The caller only needs four bytes. Never wait for the rest of the suffix.
+    res.write('abcdef')
+  })
+  const suffix = (path: string, suffixTotal = 48) =>
+    fetchPreview(new URL(path, origin), AbortSignal.timeout(2000), undefined, 'video', {
+      start: 32,
+      end: 35,
+      suffixTotal,
+    })
+  await assert.rejects(segment('/video', 32, 35), { status: 416 })
+  assert.deepEqual(await suffix('/video'), {
+    data: Buffer.from('abcd'),
+    mime: 'video/mp4',
+    total: 48,
+  })
+  await assert.rejects(suffix('/wrong'), unavailable)
+  for (const total of [35, Number.NaN, MAX_STREAM_VIDEO_BYTES + 1])
+    await assert.rejects(suffix('/video', total), unavailable)
+  assert.equal(calls.length, 3)
+})
 
 test('aborting cancels outstanding DNS and never issues a request', async (t) => {
   const pending = Promise.withResolvers<string[]>()

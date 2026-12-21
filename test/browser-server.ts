@@ -23,13 +23,25 @@ const sessions = await startSessions(store, sessionSocket, {
   inspectCertificate: irc.inspectCertificate,
 })
 const pasteDirectory = mkdtempSync('/tmp/epic-pastes-')
+let videoUnavailable = true
 const app = createWeb(store, {
   sessionSocket,
   origin: process.env.TEST_ORIGIN ?? '',
   publicDir: '/app/public',
   uploads: new Uploads('/tmp/images'),
   pastes: new Pastes(pasteDirectory),
-  fetchPreview: async (url) => {
+  fetchPreview: async (url, _signal, _origin, _kind, range) => {
+    if (url.href === 'https://pictures.example.org/large.webm' && range) {
+      if (videoUnavailable) {
+        videoUnavailable = false
+        throw Error('Temporary failure')
+      }
+      // Pad the synthetic clip to exercise native playback through a stream.
+      const total = 18 * 1024 * 1024
+      const data = Buffer.alloc(Math.min(total, range.end + 1) - range.start)
+      if (range.start < clip.length) clip.copy(data, 0, range.start)
+      return { mime: 'video/webm', data, total }
+    }
     if (url.href === 'https://pictures.example.org/clip.webm')
       return { mime: 'video/webm', data: clip }
     if (

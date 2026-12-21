@@ -1,5 +1,14 @@
 import { MAX_UPLOAD_BYTES, previewLink } from '../contract.ts'
-import { MAX_VIDEO_BYTES, pageLink, videoLink, videoTypes, type LinkCard } from '../previews.ts'
+import { VideoStreams } from './frontend-video.ts'
+import {
+  MAX_STREAM_VIDEO_BYTES,
+  MAX_VIDEO_BYTES,
+  VIDEO_PREFIX_BYTES,
+  pageLink,
+  videoLink,
+  videoTypes,
+  type LinkCard,
+} from '../previews.ts'
 import { fetchPage, fetchPreview } from './preview-fetch.ts'
 import { parsePage, type PagePreview } from './link-card.ts'
 import { validPreviewImage } from './raster.ts'
@@ -23,7 +32,14 @@ function pageUrl(raw: unknown, origin: string) {
 
 // Check the container signature as well as the declared type. The browser
 // determines whether the codecs inside that container are playable.
-function videoContainer({ data, mime }: Media) {
+function videoContainer({ data, mime, total }: Media) {
+  if (
+    total !== undefined &&
+    (!Number.isSafeInteger(total) ||
+      total > MAX_STREAM_VIDEO_BYTES ||
+      data.length !== Math.min(total, VIDEO_PREFIX_BYTES))
+  )
+    return false
   if (!videoTypes.includes(mime) || data.length < 16 || data.length > MAX_VIDEO_BYTES) return false
   if (mime === 'video/webm')
     return data.readUInt32BE() === 0x1a45dfa3 && data.subarray(4, 128).includes('webm')
@@ -35,6 +51,7 @@ function videoContainer({ data, mime }: Media) {
 // One owner can have several browser tabs viewing the same history. Share one
 // budget across pages, thumbnails and direct media. Never persist requests.
 export class Previews {
+  readonly videos: VideoStreams
   readonly #origin: string
   readonly #fetch: typeof fetchPreview
   readonly #fetchPage: typeof fetchPage
@@ -46,22 +63,33 @@ export class Previews {
   #bytes = 0
 
   constructor(origin: string, fetchMedia = fetchPreview, fetchHtml = fetchPage) {
+    this.videos = new VideoStreams(origin, fetchMedia)
     this.#origin = origin
     this.#fetch = fetchMedia
     this.#fetchPage = fetchHtml
   }
 
-  async get(raw: unknown, active: Active): Promise<Media | undefined> {
+  async get(raw: unknown, active: Active, cookie = '') {
     if (typeof raw !== 'string') return
     if (previewLink(raw, this.#origin) === 'external') return this.#image(new URL(raw), active)
     if (!videoLink(raw, this.#origin)) return
     const url = new URL(raw)
     url.hash = ''
-    const result = await this.#run('video:' + url.href, active, async (signal) => {
-      const video = await this.#fetch(url, signal, this.#origin, 'video')
+    const key = 'video:' + url.href
+    const result = await this.#run(key, active, async (signal) => {
+      const video = await this.#fetch(url, signal, this.#origin, 'video', {
+        start: 0,
+        end: VIDEO_PREFIX_BYTES - 1,
+      })
       if (videoContainer(video)) return video
     })
-    return result && 'data' in result ? result : undefined
+    if (!result || !('data' in result)) return
+    if (result.total && result.total > result.data.length)
+      return this.videos.open(url, result, result.total, cookie, () => {
+        // A retry after the original changed needs a fresh header.
+        if (this.#cache.get(key)?.result === result) this.#remove(key)
+      })
+    return result
   }
 
   async page(raw: unknown, active: Active): Promise<LinkCard | undefined> {
@@ -116,7 +144,8 @@ export class Previews {
       const allowed = active()
       if (!(typeof allowed === 'boolean' ? allowed : await allowed) || signal.aborted) return
       const result = await load(signal).catch(() => undefined)
-      this.#remember(key, result)
+      // Let the player retry failed video probes immediately, still subject to rate limits.
+      if (result || !key.startsWith('video:')) this.#remember(key, result)
       return result
     } finally {
       const next = this.#waiting.shift()

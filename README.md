@@ -176,7 +176,7 @@ EPIC Web previews up to three distinct links per message. A web page can supply 
 
 Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
 
-Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB can play inline with browser controls. Videos start paused. Larger files and unsupported formats remain clickable links. Pasting a file into the composer still supports images only.
+Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused. EPIC streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. If loading or playback fails, select **Retry** or use the original link. Pasting a file into the composer still supports images only.
 
 **Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
 

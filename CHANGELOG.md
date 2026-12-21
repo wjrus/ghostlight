@@ -47,7 +47,7 @@
 - **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
 - **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
 - **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.
-- **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
+- **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links open in a paused player when the browser supports the format. The authenticated preview proxy streams videos up to 128 MiB from hosts supporting byte ranges. Whole-file previews remain limited to 16 MiB. Failed previews now offer **Retry**.
 
 ### Changed
 

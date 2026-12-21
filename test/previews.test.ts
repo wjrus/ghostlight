@@ -134,7 +134,7 @@ test('authenticated video bytes cannot be reused as a page thumbnail or accessed
   assert.match(response.headers['content-security-policy'], /sandbox/)
   assert.deepEqual(response.bytes, webm.data)
   const card = await app.http('link-preview', page, cookie)
-  assert.match(card.headers['content-security-policy'], /media-src blob:;/)
+  assert.match(card.headers['content-security-policy'], /media-src 'self' blob:;/)
   assert.equal((await app.http('link-thumbnail', page, cookie)).status, 204)
   assert.deepEqual(requests, ['video ' + movie, 'image ' + movie])
   await app.http('logout', {}, cookie)

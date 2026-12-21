@@ -22,9 +22,12 @@ export function externalLink(raw: string, origin: string): URL | undefined {
   return url
 }
 
-// Only explicit video links go through the media proxy. Keep the budget
-// independent of the smaller limit on image uploads.
+// Whole-file fallback for origins without range support. Seekable clips
+// only need a small container probe and bounded reads during playback.
 export const MAX_VIDEO_BYTES = 16 * 1024 * 1024
+export const MAX_STREAM_VIDEO_BYTES = 128 * 1024 * 1024
+export const VIDEO_PREFIX_BYTES = 256 * 1024
+export const VIDEO_CHUNK_BYTES = 2 * 1024 * 1024
 export const videoTypes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-m4v']
 const videoFormat = /^(?:mp4|m4v|mov|webm|ogv)$/i
 
