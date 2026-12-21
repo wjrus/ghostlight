@@ -248,6 +248,10 @@ export class Events {
     for (const feed of this.#feeds) this.#publish(feed, name, data)
   }
 
+  watchesChanged() {
+    this.#broadcast('watches', '{}')
+  }
+
   readingChanged() {
     this.#broadcast('reading', '{}')
   }

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { request } from 'node:https'
 import {
@@ -8,6 +8,7 @@ import {
   type VapidKeys,
 } from 'web-push'
 import type { Database } from './database.ts'
+import type { Blocked } from './watches.ts'
 import { open, seal } from './seal.ts'
 import { onPublicAddress } from './transport.ts'
 import { check, object, string } from './validation.ts'
@@ -47,7 +48,7 @@ function subscription(value: unknown): PushSubscription {
   return { endpoint: url.href, keys: { p256dh: key('p256dh', 65), auth: key('auth', 16) } }
 }
 
-type Alert = { id: number; kind: 'message' | 'reminder' }
+type Alert = { id: number; kind: 'message' | 'reminder' | 'watch' }
 export function pushRequest(details: VapidDetails, sub: PushSubscription, alert: Alert) {
   return generateRequestDetails(sub, JSON.stringify(alert), {
     TTL: 300,
@@ -86,32 +87,65 @@ async function send(details: VapidDetails, sub: PushSubscription, alert: Alert) 
   )
 }
 
-// The web volume only holds the push identity. A session deletion cascades
-// through subscriptions even while the web process is stopped.
+function identity(path: string) {
+  if (!existsSync(path))
+    writeFileSync(
+      path,
+      JSON.stringify({ ...generateVAPIDKeys(), key: randomBytes(32).toString('base64url') }),
+      { flag: 'wx', mode: 0o600 },
+    )
+  return JSON.parse(readFileSync(path, 'utf8'))
+}
+
+// Domain-separate saved rules from subscriptions. Production also supplies
+// this file for local HTTP deployments with push delivery disabled.
+export function webKey(path: string | undefined, purpose: string) {
+  if (!path) return randomBytes(32)
+  const key = Buffer.from(identity(path).key, 'base64url')
+  if (key.length !== 32) throw new Error('Invalid web notification key.')
+  return createHmac('sha256', key)
+    .update('epicweb:' + purpose + ':v1')
+    .digest()
+}
+
+function watchThrough(database: Database) {
+  const { sql } = database
+  return sql.get`SELECT 1 FROM sqlite_schema WHERE name='watch_alerts'`
+    ? Number(sql.get`SELECT coalesce(max(id),0) AS id FROM watch_alerts`?.id)
+    : 0
+}
+
+// A session deletion cascades through subscriptions even while the web process is stopped.
 export class PushService {
   readonly #database: Database
   readonly #details: VapidDetails
   readonly #key: Buffer
   readonly #deliver: typeof send
+  readonly #blocked: Blocked
   readonly #timer: NodeJS.Timeout
   #stopped = false
   #busy = false
 
-  constructor(database: Database, origin: string, path: string, deliver = send) {
+  constructor(
+    database: Database,
+    origin: string,
+    path: string,
+    deliver = send,
+    blocked: Blocked = () => false,
+  ) {
     this.#database = database
     this.#deliver = deliver
-    if (!existsSync(path))
-      writeFileSync(
-        path,
-        JSON.stringify({ ...generateVAPIDKeys(), key: randomBytes(32).toString('base64url') }),
-        { flag: 'wx', mode: 0o600 },
-      )
-    const { publicKey, privateKey, key } = JSON.parse(readFileSync(path, 'utf8'))
+    this.#blocked = blocked
+    const { publicKey, privateKey, key } = identity(path)
     this.#details = { subject: origin, publicKey, privateKey }
     this.#key = Buffer.from(key, 'base64url')
     database.db.exec(`CREATE TABLE IF NOT EXISTS subscriptions(
       session TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE,
       endpoint_hash TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, through INTEGER NOT NULL, checked INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS watch_delivery (
+      session TEXT PRIMARY KEY REFERENCES subscriptions(session) ON DELETE CASCADE,
+      through INTEGER NOT NULL
     ) STRICT`)
     this.#timer = setInterval(
       () => void this.poll().catch(() => console.error('Push delivery paused.')),
@@ -160,8 +194,15 @@ export class PushService {
         'Too many push subscriptions.',
       )
       sql.run`INSERT INTO subscriptions VALUES(${session},${hash},${payload},(SELECT coalesce(max(id),0) FROM messages),${Date.now()})`
+      sql.run`INSERT INTO watch_delivery VALUES(${session},${watchThrough(this.#database)})`
     })
     return { enabled: true }
+  }
+
+  #acknowledge(session: string, payload: Uint8Array, through: number) {
+    this.#database.sql.run`INSERT INTO watch_delivery(session,through)
+      SELECT session,${through} FROM subscriptions WHERE session=${session} AND payload=${payload}
+      ON CONFLICT(session) DO UPDATE SET through=excluded.through`
   }
 
   async poll() {
@@ -170,9 +211,11 @@ export class PushService {
     try {
       const { sql } = this.#database
       const now = Date.now()
-      const clients = sql.all`SELECT subscriptions.* FROM subscriptions JOIN sessions ON hash=session WHERE expires>${now}`
+      const clients = sql.all`SELECT subscriptions.*,coalesce(w.through,0) AS watched FROM subscriptions JOIN sessions ON sessions.hash=subscriptions.session
+        LEFT JOIN watch_delivery w ON w.session=subscriptions.session WHERE expires>${now}`
       if (!clients.length) return
       const through = Number(sql.get`SELECT coalesce(max(id),0) AS id FROM messages`?.id)
+      const latestWatch = watchThrough(this.#database)
       const alerts = sql.get`SELECT 1 FROM sqlite_schema WHERE name='message_alerts'`
       const reminders = sql.get`SELECT 1 FROM sqlite_schema WHERE name='reading_list'`
       await Promise.allSettled(
@@ -184,7 +227,7 @@ export class PushService {
           const since = Math.max(Number(client.checked), now - 300000)
           const message =
             alerts && through > Number(client.through)
-              ? sql.get`SELECT m.id FROM message_alerts a
+              ? sql.get`SELECT m.id,m.network,c.target FROM message_alerts a
           JOIN messages m ON m.id=a.id JOIN chats c ON c.network=m.network AND c.key=m.key
           WHERE a.id>${Number(client.through)} AND a.id<=${through} AND m.time>${now - 300000} AND c.hidden=0 AND m.id>c.read_through
           ORDER BY a.id DESC LIMIT 1`
@@ -192,12 +235,40 @@ export class PushService {
           const reminder =
             reminders &&
             sql.get`SELECT id FROM reading_list WHERE due>${since} AND due<=${now} ORDER BY due DESC LIMIT 1`
-          if (!message && !reminder && through === Number(client.through)) return
+          const watch =
+            latestWatch > Number(client.watched)
+              ? sql.get`SELECT a.id,a.message,a.network,c.target FROM watch_alerts a
+              JOIN chats c ON c.network=a.network AND c.key=a.key
+              WHERE a.id>${Number(client.watched)} AND a.id<=${latestWatch} AND a.time>${now - 300000}
+                AND c.hidden=0 AND (a.message IS NULL OR a.message>c.read_through)
+              ORDER BY a.id DESC LIMIT 1`
+              : undefined
+          if (
+            !reminder &&
+            through === Number(client.through) &&
+            latestWatch <= Number(client.watched)
+          )
+            return
+          const alreadySent =
+            watch?.message &&
+            alerts &&
+            Number(watch.message) <= Number(client.through) &&
+            sql.get`SELECT 1 FROM message_alerts WHERE id=${watch.message}`
           for (const [kind, row] of [
             ['reminder', reminder],
-            ['message', message],
+            ['watch', alreadySent ? undefined : watch],
+            ['message', message?.id === watch?.message ? undefined : message],
           ] as const) {
+            if (kind === 'watch' && !row && latestWatch > Number(client.watched))
+              this.#acknowledge(session, payload, latestWatch)
             if (!row) continue
+            if (
+              kind !== 'reminder' &&
+              this.#blocked(String(row.network), String(row.target), Date.now())
+            ) {
+              if (kind === 'watch') this.#acknowledge(session, payload, latestWatch)
+              continue
+            }
             if (
               this.#stopped ||
               !this.#database.active(session) ||
@@ -212,6 +283,7 @@ export class PushService {
               return
             }
             if (status >= 500 || status === 429) return
+            if (kind === 'watch') this.#acknowledge(session, payload, latestWatch)
             if (kind === 'reminder')
               sql.run`UPDATE subscriptions SET checked=${now} WHERE session=${session} AND payload=${payload}`
           }

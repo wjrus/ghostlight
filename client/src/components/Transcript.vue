@@ -5,6 +5,8 @@ import {
   ArrowUp,
   Bell,
   Bookmark,
+  CalendarDays,
+  Images,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -26,6 +28,7 @@ import {
   shallowRef,
   watch,
 } from 'vue'
+import PrivateNote from './PrivateNote.vue'
 import { validNick, type Chat, type Message } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { calendarDay, chatKey, mergedMessages, plainText, timestamp } from '../chat.ts'
@@ -43,11 +46,15 @@ import { expiredPreview } from '../usePreview.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
+import ActivityCalendar from './ActivityCalendar.vue'
+import SharedLinks from './SharedLinks.vue'
+import { inConversation } from '../history-tools.ts'
 
 const props = defineProps<{
   chat: Chat
   networkId: string
   networkName: string
+  ownNick?: string
   revision: number
   readable: boolean
   preferences: Preferences
@@ -72,6 +79,11 @@ const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
 const recent = shallowRef(saved.cached?.hasNewer ? [] : recentSpeakers(messages.value))
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
+const browse = ref<'calendar' | 'links'>()
+const focusedNick = ref('')
+function focusOn(nick: string) {
+  focusedNick.value = nick
+}
 const query = ref('')
 // Local search uses the same bounded cursor paging as Catch up.
 const searchPages = shallowRef<number[]>([])
@@ -161,6 +173,7 @@ const readableNow = computed(
     !loading.value &&
     !failed.value &&
     !viewer.value &&
+    !browse.value &&
     !selected.value,
 )
 const live = computed(() => readableNow.value && atBottom.value && !hasNewer.value)
@@ -417,6 +430,7 @@ function newest() {
 }
 
 function jump(id: number) {
+  browse.value = undefined
   // Preserve the first origin across several jumps. Local search results
   // have their own scroll position and must not replace the chat's anchor.
   origin.value ??= (query.value ? beforeSearch : position()) ?? 'live'
@@ -541,7 +555,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
 })
-defineExpose({ append, newest, jump, firstUnread, live, recent })
+defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
 </script>
 
 <template>
@@ -568,6 +582,20 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
         <X />
       </button>
     </form>
+    <div v-if="search" class="search-tools row">
+      <button type="button" class="quiet" @click="browse = 'calendar'">
+        <CalendarDays /> Go to date
+      </button>
+      <button type="button" class="quiet" @click="browse = 'links'">
+        <Images /> Links &amp; media
+      </button>
+    </div>
+    <div v-if="focusedNick && !query" class="results row">
+      <span class="grow truncate" role="status"
+        >Focusing on <strong>{{ focusedNick }}</strong>, you and mentions</span
+      >
+      <button type="button" class="quiet" @click="focusOn('')">Clear focus</button>
+    </div>
     <div v-if="origin && !query && !search" class="reading-return row">
       <button
         type="button"
@@ -661,6 +689,8 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
           :aria-current="message.id === highlight ? 'location' : undefined"
           v-memo="[
             message.id,
+            focusedNick,
+            ownNick,
             rendered(i, message.id),
             preferences.seconds,
             preferences.imagePreviews,
@@ -687,7 +717,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
               {{ calendarDay(message.time) }}
             </div>
             <div v-if="message.id === divider && !query" class="date unread">New messages</div>
-            <div v-if="summary" class="activity-group">
+            <div v-if="summary" class="activity-group" :class="{ dimmed: focusedNick && !query }">
               <time :datetime="new Date(message.time).toISOString()">{{
                 timestamp(message.time, preferences.seconds)
               }}</time>
@@ -718,6 +748,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
                 message.kind,
                 {
                   own: message.self,
+                  dimmed: !query && !inConversation(message, focusedNick, ownNick),
                   highlight: message.highlight && !message.self,
                   'no-nick': !message.nick,
                 },
@@ -786,6 +817,22 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
     <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
       <ArrowDown /> {{ below ? below + ' new' : 'Jump to latest' }}
     </button>
+    <ActivityCalendar
+      v-if="browse === 'calendar'"
+      :address="address"
+      @close="browse = undefined"
+      @jump="jump"
+      @keydown.esc.stop
+    />
+    <SharedLinks
+      v-else-if="browse === 'links'"
+      :address="address"
+      :preferences="preferences"
+      @close="browse = undefined"
+      @jump="jump"
+      @view="viewer = $event"
+      @keydown.esc.stop
+    />
     <Modal v-if="viewer" title="Image viewer" size="large" @keydown.esc.stop @close="viewer = ''">
       <img class="full-image" :src="viewer" alt="Full-size image" referrerpolicy="no-referrer" />
     </Modal>
@@ -806,6 +853,14 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
         <button type="button" class="button" @click="action('bookmark')">
           <Bookmark /> {{ bookmarks?.has(selected.id) ? 'Remove bookmark' : 'Bookmark message' }}
         </button>
+        <PrivateNote
+          :item="{
+            kind: 'message',
+            target: selected.target,
+            networkId: selected.networkId,
+            messageId: selected.id,
+          }"
+        />
         <button type="button" class="button" @click="action('remind')">
           <Bell /> {{ reminders?.has(selected.id) ? 'Edit reminder' : 'Remind me' }}
         </button>
@@ -821,6 +876,15 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.messages > :not(.destination) > .dimmed:not(:hover, :focus-within) {
+  opacity: 0.5;
+}
+.search-tools {
+  flex-wrap: wrap;
+}
+.search-tools .lucide {
+  width: 16px;
 }
 .destination .line {
   outline: 2px solid var(--mint);
@@ -960,11 +1024,13 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
   outline-offset: -3px;
 }
 .search,
+.search-tools,
 .results {
   padding: 10px 18px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
+.search-tools,
 .results {
   font-size: 14px;
   color: var(--subtle);
@@ -1037,6 +1103,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent })
     margin-right: 0;
   }
   .search,
+  .search-tools,
   .results {
     padding: 7px 10px;
     gap: 6px;

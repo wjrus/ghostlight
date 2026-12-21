@@ -55,7 +55,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     const runtime = (source: string) => stripTypeScriptTypes(source, { mode: 'transform' })
     if (runtime(before) === runtime(after)) return []
   }
-  if (path === 'contract.ts') return ['web', 'frontend']
+  if (path === 'contract.ts' || path === 'roster.ts') return ['web', 'frontend']
   if (path === 'irc-rules.ts' || path === 'server/validation.ts') return services
   if (path === 'protocol.ts') return ['engine', 'irc']
   if (path === 'themes.ts') return ['irc', 'frontend']

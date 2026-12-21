@@ -67,7 +67,10 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
       else {
         // A fresh snapshot means the cursor was unavailable. Reload
         // history and saved items only when the replay window was missed.
-        if (revision.value) window.dispatchEvent(new Event('epic-reading'))
+        if (revision.value) {
+          window.dispatchEvent(new Event('epic-reading'))
+          window.dispatchEvent(new Event('epic-watches'))
+        }
         revision.value++
       }
     }
@@ -117,6 +120,9 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
           return onMessage(JSON.parse(data))
         case 'upload-expired':
           expirePreview(JSON.parse(data).name)
+          return
+        case 'watches':
+          window.dispatchEvent(new Event('epic-watches'))
           return
         case 'reading':
           window.dispatchEvent(new Event('epic-reading'))

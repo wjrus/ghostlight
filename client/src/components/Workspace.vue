@@ -5,6 +5,7 @@ import {
   Bell,
   BellOff,
   FileCode2,
+  Focus,
   Menu,
   MessageCircle,
   Palette,
@@ -19,6 +20,13 @@ import { measureFrame, clearFrames } from '../performance.ts'
 import { adjacentChat, restoredChat } from '../navigation.ts'
 import { refreshPush, useDesktopAlerts } from '../push.ts'
 import CatchUp from './CatchUp.vue'
+import { useWatches, type WatchView } from '../useWatches.ts'
+import WatchPanel from './WatchPanel.vue'
+import WatchSidebar from './WatchSidebar.vue'
+import { providePersonal } from '../usePersonal.ts'
+import PrivateNote from './PrivateNote.vue'
+import PrivateNotes from './PrivateNotes.vue'
+import AwaySummary from './AwaySummary.vue'
 import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
@@ -49,10 +57,11 @@ import UploadedMedia from './UploadedMedia.vue'
 import Wordmark from './Wordmark.vue'
 
 type Panel =
+  | { type: 'watches'; view?: WatchView }
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
-  | { type: 'room' | 'split' | 'catchup' | 'search' }
+  | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' }
   | {
       type:
         | 'scripts'
@@ -78,6 +87,9 @@ const nav = ref<HTMLElement>()
 const members = ref<HTMLElement>()
 const view = ref<InstanceType<typeof ChatView>>()
 const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
+const personal = providePersonal()
+const watches = useWatches(revision)
+const watchPanel = ref<InstanceType<typeof WatchPanel>>()
 const { applied, style, dark, library, preview, loading, problem, safe, refresh, save } = useThemes(
   state,
   connected,
@@ -222,6 +234,16 @@ function saveRoom(options: RoomOptions) {
   close()
 }
 const reminder = shallowRef<Message>()
+watch(
+  [() => watches.pending, () => !!state.value, panel, reminder],
+  ([id, ready]) => {
+    if (id && ready && !panel.value && !reminder.value && !document.querySelector('dialog[open]')) {
+      watches.pending = undefined
+      show({ type: 'watches', view: { alertId: id } })
+    }
+  },
+  { flush: 'post' },
+)
 const reminderTime = computed(
   () => list.value.reminders.find((item) => item.id === reminder.value?.id)?.due,
 )
@@ -371,7 +393,8 @@ function received(message: Message) {
   view.value?.append(message)
   watchView.value?.append(message)
   catchUp.value?.append(message)
-  if (preferences.notify)
+  watchPanel.value?.append(message)
+  if (preferences.notify && (personal.until(message) ?? 0) <= Date.now())
     alertMessage(
       message,
       () => {
@@ -558,6 +581,11 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', resumeTyping)
 })
 
+function focusOn(nick: string) {
+  view.value?.focusOn(nick)
+  close()
+}
+
 function mention(nick: string) {
   view.value?.mention(nick)
   close()
@@ -609,7 +637,11 @@ function mention(nick: string) {
         @settings="show({ type: 'settings' })"
         @scripts="show({ type: 'scripts' })"
         @jump="show({ type: 'switch' })"
-      />
+        ><template #watches
+          ><WatchSidebar
+            :source="watches"
+            @open="show({ type: 'watches', view: $event })" /></template
+      ></Sidebar>
     </div>
     <div class="stage" :inert="!!drawer">
       <div v-if="readingProblem && !panel" class="connection row" role="alert">
@@ -816,7 +848,39 @@ function mention(nick: string) {
         @close="close"
       />
     </Teleport>
+    <PrivateNotes
+      v-else-if="panel?.type === 'notes'"
+      :networks="networks"
+      @close="close"
+      @open="
+        (note) => {
+          navigate({ networkId: note.networkId, target: note.target })
+          if (note.messageId) void openMessage(note.messageId)
+        }
+      "
+    />
+    <AwaySummary
+      v-else-if="panel?.type === 'summary'"
+      :networks="networks"
+      @choose="navigate"
+      @jump="jump"
+      @close="close"
+    />
+    <WatchPanel
+      v-else-if="panel?.type === 'watches'"
+      ref="watchPanel"
+      :source="watches"
+      :networks="networks"
+      :active="active"
+      :view="panel.view"
+      @close="close"
+      @jump="jump"
+      @choose="navigate"
+    />
     <CatchUp
+      @summary="show({ type: 'summary' })"
+      @notes="show({ type: 'notes' })"
+      @save-search="show({ type: 'watches', view: { search: $event } })"
       v-else-if="panel?.type === 'catchup' || panel?.type === 'search'"
       :networks="networks"
       :list="list"
@@ -833,6 +897,7 @@ function mention(nick: string) {
     />
     <RoomSettings
       v-else-if="panel?.type === 'room' && active && network"
+      :address="active"
       :name="active.target === '*' ? network.name : active.target"
       :options="rooms[chatKey(active)]"
       :epic="network.epic"
@@ -954,6 +1019,10 @@ function mention(nick: string) {
           <div class="grow truncate">{{ modalNetwork.name }}</div>
         </div>
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
+        <PrivateNote :item="{ networkId: panel.id, target: panel.nick, kind: 'nick' }" />
+        <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
+          <Focus /> Focus conversation
+        </button>
         <button type="button" class="button" @click="mute(panel.id, panel.nick, !memberMuted)">
           <Bell v-if="memberMuted" /><BellOff v-else />
           {{ memberMuted ? 'Unmute notifications' : 'Mute notifications' }}

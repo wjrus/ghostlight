@@ -50,7 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY server/ server/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY contract.ts themes.ts previews.ts ./
+COPY contract.ts themes.ts previews.ts roster.ts ./
 COPY test/ test/
 COPY engine/verify.mjs engine/
 COPY epic/custom.epic epic/
@@ -61,7 +61,7 @@ FROM ${NODE_IMAGE} AS client-build
 WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY contract.ts irc-rules.ts themes.ts previews.ts /build/
+COPY contract.ts irc-rules.ts themes.ts previews.ts roster.ts /build/
 COPY client/ ./
 RUN npm run build
 
@@ -70,8 +70,8 @@ WORKDIR /app
 RUN install -d -o node -g node -m 0700 /data /run/sessions /run/notifications
 COPY --from=client-build /build/client/dist/ public/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY package.json contract.ts irc-rules.ts previews.ts ./
-COPY server/reading-list.ts server/history*.ts server/push.ts server/seal.ts server/
+COPY package.json contract.ts irc-rules.ts previews.ts roster.ts ./
+COPY server/reading-list.ts server/personal.ts server/watch*.ts server/history*.ts server/push.ts server/seal.ts server/
 COPY server/app.ts server/health.ts server/auth.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/pastes.ts server/
 COPY server/http.ts server/irc.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
 COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/

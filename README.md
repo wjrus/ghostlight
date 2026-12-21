@@ -56,6 +56,14 @@ The update button warns if anything cannot be saved. This includes slash command
 
 ## Catch up and find a message
 
+**Catch up → While you were away** groups unread counts by conversation and samples recent activity, links, direct messages and highlights. It checks the newest 100 unread lines and 100 unread highlights or direct messages. Possible replies begin with your current nickname. Open a line to see its context. The summary does not mark it read.
+
+Use **Search → Save search** to give a query a name in the sidebar. Its live view collects matching lines across open chats. **Watches** can alert you when a nick speaks, a phrase appears, someone joins, a topic changes or you receive operator status. Choose a one-time or recurring watch and an optional end time. The server follows EPIC’s roster while at least one sign-in remains valid, even with no open tabs. A new nickname can look like an arrival. Roster and topic changes during disconnection can be missed. Message watches catch up from retained history.
+
+Use **Chat options** to snooze alerts for an hour, until 9 tomorrow morning or until a local date and time. Unread counts continue. Add a note from **Chat options**, a person's nickname or **Message actions**. **Catch up → Private notes** lists them across devices. Notes stay off IRC. They follow the nickname on that network regardless of who uses it. Message notes expire with the message. Keep the server’s `notifications` volume for the encryption key, including on local HTTP installations.
+
+Click a nickname and choose **Focus conversation** to dim unrelated lines. From a chat's search controls, **Go to date** shows activity by local day and **Links & media** browses retained links with the chat's preview settings.
+
 **Catch up** collects unread mentions, custom highlights and direct messages across networks. Switch to **All unread** to include ordinary channel messages. Select a result to read nearby lines without marking them as read. Use ↑/↓ to move through matches, including older pages. When messages arrive in an unfiltered view, choose the new message count to refresh without losing your place unexpectedly. For a text search, use the refresh button.
 
 **Done** hides one item from the unread inbox and offers **Undo**. The message stays in **All unread** and counts toward the chat’s unread badge. **Read to here** marks the conversation read through the selected line. Turn off **Unread** in the inbox to revisit earlier results. **Open chat** jumps to the original message. Choose **Return to reading** to go back to your previous spot in that chat or resume following live messages.

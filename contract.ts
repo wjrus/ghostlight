@@ -239,6 +239,58 @@ export interface RoomOptions {
   notifications: 'default' | 'all' | 'none'
   highlights: string[]
 }
+export interface PrivateNote {
+  networkId: string
+  target: string
+  kind: 'chat' | 'nick' | 'message'
+  messageId?: number
+  text: string
+  updated: number
+  version: string
+}
+export interface Personal {
+  notes: PrivateNote[]
+  snoozes: { networkId: string; target: string; until: number }[]
+}
+export interface Watch {
+  id: number
+  kind: 'speaker' | 'phrase' | 'join' | 'topic' | 'op'
+  value: string // Nick for speaker or join, literal phrase, empty for topic or op.
+  networkId?: string
+  target?: string // Requires a network. Join, op and topic require a channel.
+  once: boolean
+  expiresAt: number // Unix milliseconds, zero for no expiration.
+}
+
+export interface SavedSearch {
+  id: number
+  name: string
+  query: string
+  networkId?: string
+}
+
+export interface WatchAlert {
+  id: number
+  watch: Watch
+  networkId: string
+  target: string
+  messageId?: number
+  time: number
+}
+
+export interface WatchList {
+  watches: Watch[]
+  searches: SavedSearch[]
+  alerts: WatchAlert[]
+}
+
+export type WatchChange =
+  | { watch: Omit<Watch, 'id'> }
+  | { search: Omit<SavedSearch, 'id'> }
+  | { removeWatch: number }
+  | { removeSearch: number }
+  | { dismiss: number }
+
 export interface ReadingList {
   bookmarks: number[]
   reminders: { id: number; due: number }[]
@@ -305,6 +357,7 @@ export interface Counts extends Pick<
 // GET /api/events -> EventSource. Named events with JSON data
 //   With ?sync=1 a full initial state is followed by sync -> SyncState.
 //   An omitted roster or runtime retains the previous value. Null clears runtime.
+//   watches -> {} when watches, saved searches or watch matches change.
 //   reading -> {} when saved messages, inbox dismissals or reminders change.
 //   upload-expired -> {name:string} when the owner expires an image link
 //   state -> State, sent immediately upon (re)connect and whenever changed.
@@ -314,13 +367,23 @@ export interface Counts extends Pick<
 // GET /api/history?networkId=...&target=...[&before=ID][&q=...] -> History
 //   Newest 100 matches before ID (exclusive), ascending order. q searches text.
 //   around=ID centers a page, after=ID requests the next page.
+//   calendar=local midnight boundaries (Unix ms, comma-separated, max 31 days)
+//   returns counts and first message IDs. links=1 selects messages containing ://.
 // GET /api/search?q=...&mode=all|attention|mentions|dm -> History, newest first.
 //   Optional networkId, ids (comma-separated), unread=1, unhandled=1 and before=ID.
+// GET /api/watches or POST WatchChange -> WatchList. Newest matches first.
+// GET /api/personal or POST note with expected version (empty when new) or snooze -> Personal.
 // GET /api/reading or POST {id, bookmark:boolean | handled:boolean | due:number} -> ReadingList.
 //   Reminder timestamps use Unix milliseconds, zero clears the reminder.
 // GET /api/push -> {publicKey,enabled}. POST {subscription} or {enabled:false}.
 // POST /api/upload accepts X-Epic-Lifetime in hours (1, 24, 168, 720).
+export interface ActivityDay {
+  day: number
+  count: number
+  firstId: number
+}
 export interface History {
+  activity?: ActivityDay[]
   hasNewer?: boolean
   firstUnread?: number
   messages: Message[]

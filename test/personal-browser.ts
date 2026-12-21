@@ -1,0 +1,35 @@
+/// <reference lib="dom" />
+import { type Page } from 'playwright-core'
+import assert from 'node:assert/strict'
+export async function exercisePersonal(page: Page, capture: (name: string) => Promise<void>) {
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
+  await button('Chat options').click()
+  await page.getByText('Snooze notifications', { exact: true }).click()
+  await button('1 hour').click()
+  await page.getByText(/Snoozed until /).waitFor()
+  await button('Resume').click()
+  await page.getByText('Snooze notifications', { exact: true }).waitFor()
+  await button('Add private note').click()
+  const text = 'Remember to bring the spare antenna'
+  await page.getByLabel('Note for this chat').fill(text)
+  await button('Save note').click()
+  await button('Edit private note').waitFor()
+  await button('Close dialog').click()
+  await page.reload()
+  await button(/^Catch up/).click()
+  await button('Private notes').click()
+  await page.getByText(text, { exact: true }).waitFor()
+  await capture('private-notes')
+  await button('Edit private note').click()
+  assert.equal(await page.getByLabel('Note for this chat').inputValue(), text)
+  await button('Delete note').click()
+  await button('Confirm deletion').click()
+  await page.getByText(/Add a private note from/).waitFor()
+  await button('Close dialog').click()
+  await button(/^Catch up/).click()
+  await button('While you were away').click()
+  await page.getByRole('dialog', { name: 'While you were away' }).waitFor()
+  await page.getByText('Checking unread messages…').waitFor({ state: 'detached' })
+  await capture('away-summary')
+  await button('Close dialog').click()
+}

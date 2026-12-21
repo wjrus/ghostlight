@@ -12,6 +12,41 @@ function positiveId(value: string | null) {
   return integer(Number(value), 1)
 }
 
+// Local days may be shorter or longer at daylight saving transitions. Use
+// the browser's boundaries so calendar days and transcript headings agree.
+// Only the bounded number of placeholders is interpolated into this query.
+function calendar(db: DatabaseSync, filters: Filter, raw: string): History {
+  check(raw.length <= 512, 'Invalid calendar range.')
+  const edges = raw.split(',').map((part) => {
+    check(/^\d{1,15}$/.test(part), 'Invalid calendar date.')
+    return Number(part)
+  })
+  check(edges.length >= 2 && edges.length <= 32, 'Choose up to 31 days.')
+  for (let i = 1; i < edges.length; i++) {
+    const hours = (edges[i]! - edges[i - 1]!) / 3600000
+    check(hours >= 20 && hours <= 28, 'Use consecutive local days.')
+  }
+  filters.add('m.time>=? AND m.time<?', edges[0]!, edges.at(-1)!)
+  const thresholds = edges.slice(1)
+  const day = thresholds.map((_, i) => 'WHEN m.time<? THEN ' + (i + 1)).join(' ')
+  const rows = db
+    .prepare(
+      `SELECT CASE ${day} END AS day, count(*) AS count, min(id) AS firstId
+       FROM messages m WHERE ${filters.clauses.join(' AND ')}
+       GROUP BY day ORDER BY day`,
+    )
+    .all(...thresholds, ...filters.values)
+  return {
+    activity: rows.map(({ day, count, firstId }) => ({
+      day: Number(day),
+      count: Number(count),
+      firstId: Number(firstId),
+    })),
+    messages: [],
+    hasMore: false,
+  }
+}
+
 function imageLink(text: string) {
   // Only inspect URLs in the message. Never resolve a hostname or fetch a link.
   for (const [url] of text.matchAll(/https?:\/\/[^\s<>\x00-\x1f]+/gi)) {
@@ -74,6 +109,10 @@ class Filter {
     )
     return literal.trim().replace(/ {2,}/g, ' ')
   }
+}
+
+export function validateSearch(query: string) {
+  new Filter().parse(query)
 }
 
 function message(row: Record<string, unknown>): Message {
@@ -193,6 +232,17 @@ export class HistoryQuery {
       filters.add('m.network=?', network)
     }
     let text = string(params.get('q') ?? '', 'search text', 256, 0)
+    const links = params.has('links')
+    const cursors = ['before', 'around', 'after'].filter((name) => params.has(name))
+    check(
+      cursors.length <= 1 && ((!global && !links) || !cursors.length || cursors[0] === 'before'),
+      'Invalid history range.',
+    )
+    check(!links || (!global && params.get('links') === '1'), 'Invalid links filter.')
+    check(
+      !params.has('calendar') || (!global && !links && !text && !cursors.length),
+      'Invalid calendar filter.',
+    )
     let firstUnread: number | undefined
     if (global) {
       if (params.has('ids')) {
@@ -216,19 +266,21 @@ export class HistoryQuery {
       text = filters.parse(text)
     } else {
       filters.add('m.key=?', fold(targetName(params.get('target')), 'ascii'))
-      const row = db
-        .prepare(
-          `SELECT m.id ${from} WHERE ${filters.clauses.join(' AND ')}
+      if (params.has('calendar')) return calendar(db, filters, params.get('calendar')!)
+      if (links) {
+        // Narrow the candidate set using the existing trigram index. Let
+        // the renderer handle URL syntax and media types on a single page.
+        filters.add("m.kind IN ('message','notice','action') AND instr(m.text,'://')>0")
+      } else {
+        const row = db
+          .prepare(
+            `SELECT m.id ${from} WHERE ${filters.clauses.join(' AND ')}
         AND c.unread>0 AND m.id>c.read_through AND ${incoming} AND NOT (${muted}) ORDER BY m.id LIMIT 1`,
-        )
-        .get(...filters.values)
-      if (row) firstUnread = Number(row.id)
+          )
+          .get(...filters.values)
+        if (row) firstUnread = Number(row.id)
+      }
     }
-    const cursors = ['before', 'around', 'after'].filter((name) => params.has(name))
-    check(
-      cursors.length <= 1 && (!global || !cursors.length || cursors[0] === 'before'),
-      'Invalid history range.',
-    )
     const before = params.has('before') ? positiveId(params.get('before')) : Number.MAX_SAFE_INTEGER
     if (text) filters.add('instr(lower(m.text),lower(?))>0', text)
     const where = filters.clauses.join(' AND ')
@@ -286,9 +338,14 @@ export class HistoryQuery {
     // Trigrams select candidates only. instr() above verifies the entire
     // literal, including punctuation, against the live row.
     const chars = [...text]
-    if (this.#high && chars.length >= 3) {
+    if (this.#high && (links || chars.length >= 3)) {
       const quote = (part: string[]) => '"' + part.join('').replaceAll('"', '""') + '"'
-      const terms = new Set([quote(chars.slice(0, 3)), quote(chars.slice(-3))])
+      const terms = new Set<string>()
+      if (links) terms.add('"://"')
+      if (chars.length >= 3) {
+        terms.add(quote(chars.slice(0, 3)))
+        terms.add(quote(chars.slice(-3)))
+      }
       if (before > this.#high) fetch('m.id>? AND m.id<?', [this.#high, before])
       if (before > this.#low)
         fetch(

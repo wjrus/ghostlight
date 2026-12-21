@@ -10,12 +10,15 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { exerciseActivity } from './activity-browser.ts'
+import { exercisePersonal } from './personal-browser.ts'
+import { exerciseWatches } from './watches-browser.ts'
 import { exerciseDrafts } from './drafts-browser.ts'
 import { exerciseGallery } from './gallery-browser.ts'
 import { exerciseComposeTools } from './compose-tools-browser.ts'
 import { exerciseMessagePlan } from './message-plan-browser.ts'
 import { exercisePaste } from './paste-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
+import { exerciseChatHistory } from './chat-history-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
 import { exerciseNotifications } from './notifications-browser.ts'
@@ -307,6 +310,8 @@ test(
     await exerciseComposer(page, capture)
     await exerciseComposeTools(page, capture)
     await exerciseDrafts(page, capture)
+    await exercisePersonal(page, capture)
+    await exerciseWatches(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exercisePaste(page, capture)
     await exerciseMessagePlan(page, capture)
     await exerciseUpdate(page, capture)
@@ -316,6 +321,7 @@ test(
     await exerciseThemes(page, capture)
     await exerciseActivity(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))
+    await exerciseChatHistory(page, capture)
     await exerciseLinks(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await button('Search messages').click()
     await label('Search this chat').fill('literal')

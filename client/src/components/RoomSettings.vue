@@ -2,8 +2,12 @@
 import { ref } from 'vue'
 import type { RoomOptions, EpicRuntime } from '../../../contract.ts'
 import Modal from './Modal.vue'
+import type { Address } from '../chat.ts'
+import PrivateNote from './PrivateNote.vue'
+import SnoozeChat from './SnoozeChat.vue'
 import EpicTools from './EpicTools.vue'
 const props = defineProps<{
+  address: Address
   name: string
   options?: RoomOptions
   epic?: EpicRuntime
@@ -73,6 +77,8 @@ function submit() {
         <button class="button primary" type="submit">Save options</button>
       </div>
     </form>
+    <SnoozeChat :address="address" />
+    <PrivateNote :item="{ networkId: address.networkId, target: address.target, kind: 'chat' }" />
     <EpicTools v-if="epic" :epic="epic" @insert="emit('insert', $event)" />
   </Modal>
 </template>

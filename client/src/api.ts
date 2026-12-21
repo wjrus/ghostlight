@@ -8,6 +8,8 @@ import type {
   History,
   Network,
   ReadingList,
+  Personal,
+  WatchList,
   ScriptFile,
   ScriptInfo,
   Session,
@@ -23,6 +25,8 @@ type Get = {
   themes: ThemeLibrary
   history: History
   search: History
+  watches: WatchList
+  personal: Personal
   reading: ReadingList
   'script-versions': { versions: ScriptInfo[] }
   'input-status': { accepted: boolean }
@@ -33,6 +37,8 @@ type Get = {
 }
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
+  watches: WatchList
+  personal: Personal
   reading: ReadingList
   push: { enabled: boolean }
   preferences: AccountPreferences

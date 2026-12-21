@@ -6,6 +6,9 @@
 
 ### Added
 
+- **Find and follow conversations.** Save searches as live views, watch phrases, nicknames and channel activity, and review unread chats grouped by conversation. Focus on a participant, jump to a date or browse shared links and media.
+- **Private notes and snoozes.** Keep a note on a message, chat or nickname. Pause notifications for a chat across devices. Preserve the `notifications` volume on HTTP and HTTPS installations for encrypted notes, saved searches and watches.
+
 - **Compose and review.** Preview multiline messages, create expiring plain-text pastes, format text and insert personal templates. Add a short cancel window in Settings. Review unsent drafts and resume a conversation from one list.
 - **Image groups and editing.** Attach up to four images with individual captions and lifetimes. Reorder, crop, draw, highlight and redact before uploading. Reload recovery keeps eligible groups together.
 

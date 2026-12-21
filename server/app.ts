@@ -11,7 +11,10 @@ import { createHttp, type WebOptions } from './http.ts'
 import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
 import { publicOrigin } from './origin.ts'
 import { readingList, changeReading } from './reading-list.ts'
-import { PushService } from './push.ts'
+import { PushService, webKey } from './push.ts'
+import { PersonalStore } from './personal.ts'
+import { Watches } from './watches.ts'
+import { WatchService } from './watch-service.ts'
 import { SessionClient } from './session-client.ts'
 import type { Pastes } from './pastes.ts'
 import type { Uploads } from './uploads.ts'
@@ -30,11 +33,14 @@ export function createWeb(database: Database, options: Options) {
   const auth = new Auth(database, secure)
   const events = new Events(auth)
   const history = new HistoryReader(database)
+  const personal = new PersonalStore(database, webKey(options.pushKeyFile, 'personal'))
   const push =
     secure && options.pushKeyFile
-      ? new PushService(database, origin.origin, options.pushKeyFile)
+      ? new PushService(database, origin.origin, options.pushKeyFile, undefined, personal.blocked)
       : undefined
   const sessions = new SessionClient(options.sessionSocket)
+  const watches = new Watches(database, webKey(options.pushKeyFile, 'watches'), personal.blocked)
+  const monitor = new WatchService(database, sessions, watches, () => events.watchesChanged())
   const { uploads, pastes } = options
   let uploading = false
   let closing = false
@@ -69,6 +75,10 @@ export function createWeb(database: Database, options: Options) {
       throw new HttpError(401, 'Sign in to continue.')
     }
     if (stream) return events.open(response, session, reply, new URL(path, origin).searchParams)
+    if (path === '/api/remove' && reply.statusCode === 200 && body) {
+      monitor.refresh()
+      events.watchesChanged()
+    }
     response.writeHead(reply.statusCode ?? 502, {
       'Content-Type': 'application/json; charset=utf-8',
     })
@@ -114,6 +124,8 @@ export function createWeb(database: Database, options: Options) {
         return json(response, result)
       }
       if (path === '/api/stream-key') return json(response, { key: events.key(session) })
+      if (path === '/api/watches') return json(response, watches.list())
+      if (path === '/api/personal') return json(response, personal.list())
       if (path === '/api/reading') return json(response, readingList(database))
       if (path === '/api/push')
         return json(response, push?.status(session) ?? { publicKey: '', enabled: false })
@@ -182,6 +194,17 @@ export function createWeb(database: Database, options: Options) {
           'Invalid display setting.',
         )
     }
+    if (path === '/api/watches') {
+      const result = watches.change(body)
+      monitor.refresh()
+      events.watchesChanged()
+      return json(response, result)
+    }
+    if (path === '/api/personal') {
+      const result = personal.change(body)
+      events.readingChanged()
+      return json(response, result)
+    }
     if (path === '/api/reading') {
       const result = changeReading(database, body)
       events.readingChanged()
@@ -216,11 +239,13 @@ export function createWeb(database: Database, options: Options) {
       const next = await auth.authenticate(action, body, session, address, response)
       json(response, next)
       events.expire(action === 'password' ? session : undefined)
+      monitor.refresh()
       return
     }
     if (path === '/api/logout') {
       json(response, auth.logout(session, response))
       events.expire()
+      monitor.refresh()
       return
     }
     return forward(response, session, path, body)
@@ -237,6 +262,7 @@ export function createWeb(database: Database, options: Options) {
   )
   async function stop() {
     closing = true
+    monitor.stop()
     push?.stop()
     events.stop()
     await close()

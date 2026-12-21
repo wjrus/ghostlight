@@ -7,6 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { PushService, pushRequest } from '../server/push.ts'
 import { changeReading } from '../server/reading-list.ts'
 import { Store } from '../server/store.ts'
+import { Watches } from '../server/watches.ts'
 import { HttpError } from '../server/validation.ts'
 import { fixture, network, origin } from './fixture.ts'
 
@@ -28,12 +29,16 @@ function directory(t: TestContext) {
   return path
 }
 
-function setup(t: TestContext, deliver: Deliver) {
+function setup(
+  t: TestContext,
+  deliver: Deliver,
+  blocked?: ConstructorParameters<typeof PushService>[4],
+) {
   const path = directory(t)
   const keyFile = join(path, 'identity.json')
   const store = new Store(join(path, 'test.sqlite'), randomBytes(32))
   store.saveNetwork('network', network)
-  const push = new PushService(store, origin, keyFile, deliver)
+  const push = new PushService(store, origin, keyFile, deliver, blocked)
   t.after(() => {
     push.stop()
     store.close()
@@ -278,4 +283,66 @@ test('a late gone response cannot remove a replacement subscription at the same 
   late.resolve(410)
   await request
   assert.equal(push.status(session).enabled, true)
+})
+
+test('watch push coalesces duplicates, retries, respects snooze and only sends the alert ID', async (t) => {
+  const sent: unknown[] = []
+  let quiet = false,
+    status = 503
+  const { store, push, mention, addSession } = setup(
+    t,
+    async (_details, _sub, alert) => {
+      sent.push(alert)
+      return status
+    },
+    (networkId, target) => quiet && networkId === 'network' && target === '#fixture',
+  )
+  const watches = new Watches(store, randomBytes(32))
+  watches.change({ watch: { kind: 'speaker', value: 'Bob', once: false, expiresAt: 0 } })
+  const match = () => {
+    watches.scan(store.preferences())
+    return { kind: 'watch', id: watches.list().alerts[0].id }
+  }
+  mention()
+  match()
+  const session = addSession()
+  push.configure(session, { subscription: subscription() })
+  await push.poll()
+  assert.deepEqual(sent, [], 'Enabling push does not deliver pre-existing watches.')
+  mention()
+  mention()
+  const latest = match()
+  await push.poll()
+  status = 201
+  await push.poll()
+  await push.poll()
+  assert.deepEqual(sent, [latest, latest])
+  quiet = true
+  mention()
+  match()
+  await push.poll()
+  quiet = false
+  await push.poll()
+  assert.equal(sent.length, 2, 'Snoozed matches remain suppressed.')
+  const id = mention()
+  await push.poll()
+  match()
+  await push.poll()
+  assert.deepEqual(sent.at(-1), { kind: 'message', id })
+  assert.equal(sent.length, 3, 'Matching an already pushed message must not notify twice.')
+  const extra = store.append({
+    networkId: 'network',
+    target: '#fixture',
+    kind: 'action',
+    nick: 'Bob',
+    text: 'waves',
+    self: false,
+    highlight: false,
+  }).message
+  assert.ok(!extra.highlight)
+  const alone = match()
+  await push.poll()
+  assert.deepEqual(sent.at(-1), alone)
+  store.sql.run`DELETE FROM sessions WHERE hash=${session}`
+  assert.equal(store.sql.get`SELECT count(*) AS n FROM watch_delivery`?.n, 0)
 })

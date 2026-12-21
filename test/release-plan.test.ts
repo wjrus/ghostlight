@@ -31,12 +31,14 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'server/history-query.ts',
     'server/history-worker.ts',
     'server/reading-list.ts',
+    'server/watches.ts',
+    'server/watch-service.ts',
     'server/push.ts',
     'server/owner.ts',
     'server/setup.ts',
   ])
     assert.deepEqual(affected(path), ['web'], path)
-  for (const path of ['server/http.ts', 'server/origin.ts', 'server/raster.ts'])
+  for (const path of ['server/http.ts', 'server/origin.ts', 'server/raster.ts', 'roster.ts'])
     assert.deepEqual(affected(path), ['web', 'frontend'], path)
   for (const path of [
     'engine/README.md',

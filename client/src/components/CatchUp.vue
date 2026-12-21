@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowRight,
+  ListPlus,
   Quote,
   SlidersHorizontal,
   ArrowUp,
@@ -31,7 +32,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   close: []
+  summary: []
+  notes: []
   quote: [message: Message]
+  saveSearch: [value: { query: string; networkId?: string }]
   jump: [message: Message]
   bookmark: [message: Message]
   remind: [message: Message]
@@ -158,6 +162,8 @@ function keyboard(event: KeyboardEvent) {
         >
           {{ label }}
         </button>
+        <button type="button" class="quiet" @click="emit('summary')">While you were away</button>
+        <button type="button" class="quiet" @click="emit('notes')">Private notes</button>
       </div>
       <div class="filters row">
         <div class="search row grow">
@@ -185,6 +191,17 @@ function keyboard(event: KeyboardEvent) {
           <option v-for="net in networks" :key="net.id" :value="net.id">{{ net.name }}</option>
         </select>
         <label v-if="inbox" class="check"><input type="checkbox" v-model="unread" />Unread</label>
+        <button
+          type="button"
+          class="icon"
+          v-if="mode === 'all'"
+          aria-label="Save search"
+          title="Save search"
+          :disabled="!query.trim()"
+          @click="emit('saveSearch', { query: query.trim(), networkId: network || undefined })"
+        >
+          <ListPlus />
+        </button>
         <button
           class="icon"
           type="button"

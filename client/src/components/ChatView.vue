@@ -135,6 +135,7 @@ defineExpose({
   mention,
   quote,
   insert,
+  focusOn: (nick: string) => transcript.value?.focusOn(nick),
   jump: (id: number) => transcript.value?.jump(id),
   firstUnread: () => transcript.value?.firstUnread(),
   newest: () => transcript.value?.newest(),
@@ -346,6 +347,7 @@ function sent() {
       :chat="chat"
       :network-id="network.id"
       :network-name="network.name"
+      :own-nick="nick"
       :readable="readable && !showTopic && !leaving"
       :revision="revision"
       :preferences="preferences"

@@ -25,6 +25,8 @@ import { chatAt, chatKey, fold, type Address } from '../chat.ts'
 import { chatRows } from '../navigation.ts'
 import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
+import { usePersonal } from '../usePersonal.ts'
+const personal = usePersonal()
 import Wordmark from './Wordmark.vue'
 
 const props = defineProps<{
@@ -179,6 +181,7 @@ watch(
       @lostpointercapture="cancel"
       @keydown.esc="escape"
     >
+      <slot name="watches" />
       <section
         v-for="(network, i) in networks"
         :key="network.id"
@@ -290,7 +293,11 @@ watch(
                 @click="select(network.id, chat.target)"
               >
                 <BellOff
-                  v-if="quiet || (query && nickMuted(mutedNicks[network.id], chat.target))"
+                  v-if="
+                    personal.until({ networkId: network.id, target: chat.target }) ||
+                    quiet ||
+                    (query && nickMuted(mutedNicks[network.id], chat.target))
+                  "
                   aria-label="Muted"
                 />
                 <MessageCircle v-else-if="query" />
