@@ -1,15 +1,50 @@
 /// <reference lib="dom" />
 
 import assert from 'node:assert/strict'
-import type { Page, Request } from 'playwright-core'
+import type { Locator, Page, Request } from 'playwright-core'
 
-export async function exerciseImages(page: Page, capture: (name: string) => Promise<void>) {
+async function decoded(image: Locator) {
+  await image.waitFor()
+  return image.evaluate(async (el: HTMLImageElement) => {
+    await el.decode()
+    return el.currentSrc
+  })
+}
+
+async function incomingImage(
+  page: Page,
+  receive: (line: string) => void,
+  url: string,
+  status: number,
+) {
+  const endpoint = new URL('/api/preview', page.url()).href
+  const response = page.waitForResponse(
+    (reply) =>
+      reply.url() === endpoint &&
+      reply.request().method() === 'POST' &&
+      reply.request().postDataJSON().url === url,
+  )
+  receive(':bob!test@example.org PRIVMSG #radio :' + url)
+  const row = page.locator('.transcript .line').filter({ hasText: url })
+  const link = row.locator('.formatted').getByRole('link', { name: url, exact: true })
+  const [reply] = await Promise.all([response, link.scrollIntoViewIfNeeded()])
+  assert.equal(reply.status(), status)
+  assert.equal(await link.getAttribute('href'), url)
+  return row
+}
+
+export async function exerciseImages(
+  page: Page,
+  capture: (name: string) => Promise<void>,
+  receive: (line: string) => void,
+) {
   const box = page.getByLabel('Compose as Alice', { exact: true })
   const preview = page.getByAltText('Image preview')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const draft = await box.inputValue()
   const caption = 'Sunset at the radio station'
-  const message = page.locator('.transcript .line.own .body').filter({ hasText: caption })
+  const own = page.locator('.transcript .line.own').filter({ hasText: caption })
+  const message = own.locator('.formatted')
   const requests: Request[] = []
   const track = (request: Request) => {
     if (request.method() === 'POST' && /\/api\/(upload|input)$/.test(request.url()))
@@ -41,8 +76,7 @@ export async function exerciseImages(page: Page, capture: (name: string) => Prom
       )
     })
     assert.ok(handled)
-    await preview.waitFor()
-    await preview.evaluate((image: HTMLImageElement) => image.decode())
+    await decoded(preview)
   }
 
   page.on('request', track)
@@ -72,6 +106,20 @@ export async function exerciseImages(page: Page, capture: (name: string) => Prom
     await preview.waitFor({ state: 'hidden' })
     assert.equal(await box.inputValue(), '')
 
+    const shared = own.getByAltText('Shared image')
+    assert.equal(await decoded(shared), href)
+    await button('View full image').click()
+    const dialog = page.getByRole('dialog', { name: 'Image viewer' })
+    assert.equal(await decoded(dialog.getByAltText('Full-size image')), href)
+    await capture('image-viewer')
+    await button('Close dialog').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await button('Hide image preview').click()
+    await shared.waitFor({ state: 'hidden' })
+    assert.equal(await link.getAttribute('href'), href)
+    await button('Show image preview').click()
+    assert.equal(await decoded(shared), href)
+
     // Node fetch has no access to the signed-in browser's cookies.
     const head = await fetch(url, { method: 'HEAD', redirect: 'error' })
     assert.equal(head.status, 200)
@@ -96,6 +144,47 @@ export async function exerciseImages(page: Page, capture: (name: string) => Prom
       )
     } finally {
       await viewer.close()
+    }
+
+    const viewport = page.viewportSize()
+    assert.ok(viewport)
+    const pictures = 'https://pictures.example.org/'
+    let direct = 0
+    await page.route(pictures + '**', (route) => {
+      direct++
+      return route.abort()
+    })
+    try {
+      const remote = await incomingImage(page, receive, pictures + 'sunset.png?variant=small', 200)
+      const photo = remote.getByAltText('Shared image')
+      assert.match(await decoded(photo), /^blob:/)
+      const blocked = await incomingImage(page, receive, pictures + 'unavailable.png', 204)
+      await blocked.locator('.inline-image').waitFor({ state: 'detached' })
+      assert.equal(await blocked.locator('.body img, .body button').count(), 0)
+      await capture('inline-images')
+
+      const external = page.getByRole('checkbox', { name: 'Preview external images' })
+      await button('Settings').click()
+      await external.uncheck()
+      await button('Close dialog').click()
+      await photo.waitFor({ state: 'hidden' })
+      assert.ok(await remote.locator('.formatted a').isVisible())
+      assert.ok(await shared.isVisible())
+      await button('Settings').click()
+      await external.check()
+      await button('Close dialog').click()
+      assert.match(await decoded(photo), /^blob:/)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await photo.scrollIntoViewIfNeeded()
+      await capture('inline-images-phone')
+      const bounds = await photo.boundingBox()
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
+      assert.ok(await page.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth))
+      assert.equal(direct, 0, 'The browser must not fetch third-party images directly')
+    } finally {
+      await page.setViewportSize(viewport)
+      await page.unroute(pictures + '**')
     }
   } finally {
     page.off('request', track)

@@ -8,6 +8,8 @@ import { Auth } from './auth.ts'
 import type { BridgeOptions } from './bridge.ts'
 import { Events } from './events.ts'
 import { Networks } from './network.ts'
+import type { fetchPreview } from './preview-fetch.ts'
+import { Previews } from './previews.ts'
 import type { Store } from './store.ts'
 import type { Uploads } from './uploads.ts'
 import {
@@ -108,6 +110,7 @@ export interface Options extends BridgeOptions {
   origin: string
   publicDir?: string
   uploads?: Uploads
+  fetchPreview?: typeof fetchPreview
 }
 
 export function createApp(store: Store, options: Options) {
@@ -120,6 +123,7 @@ export function createApp(store: Store, options: Options) {
   const events: Events = new Events(auth, () => networks.state())
   const networks: Networks = new Networks(store, events, options)
   const uploads = options.uploads
+  const previews = new Previews(origin.origin, options.fetchPreview)
   let uploading = false
   let closing = false
 
@@ -278,6 +282,20 @@ export function createApp(store: Store, options: Options) {
     const body = await bodyOf(request, limit)
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/preview') {
+      const active = () => !closing && !response.destroyed && auth.active(session)
+      const image = await previews.get(body.url, active)
+      check(active(), 'Sign in to continue.', 401)
+      if (!image) {
+        response.writeHead(204).end()
+        return
+      }
+      response.setHeader('Content-Type', image.mime)
+      response.setHeader('Content-Length', image.data.length)
+      response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+      response.end(image.data)
+      return
+    }
     if (path === '/api/certificate') {
       const certificate = await networks.certificates.review(body)
       check(!closing && auth.active(session), 'Sign in to continue.', 401)

@@ -52,7 +52,7 @@ export function errorText(error: unknown): string {
     : 'Couldn’t reach EPIC. Check your connection and try again.'
 }
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
+async function fetchApi(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch('/api/' + path, {
     cache: 'no-store',
     credentials: 'same-origin',
@@ -73,7 +73,11 @@ async function request<T>(path: string, options: RequestInit): Promise<T> {
         : 'EPIC couldn’t complete this request. Try again.'
     throw new ApiError(response.status, reason)
   }
-  return response.json()
+  return response
+}
+
+async function request<T>(path: string, options: RequestInit): Promise<T> {
+  return (await fetchApi(path, options)).json()
 }
 
 export function get<K extends keyof Get>(
@@ -104,4 +108,17 @@ export async function uploadImage(image: Blob) {
   if (!validUploadUrl(result?.url, location.origin))
     throw new ApiError(502, 'The upload returned an invalid image link.')
   return result.url
+}
+
+export async function previewImage(url: string, signal: AbortSignal): Promise<Blob | undefined> {
+  const response = await fetchApi('preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
+  })
+  if (response.status !== 200) return
+  const image = await response.blob()
+  if (image.size && /^image\/(png|jpeg|webp|gif)$/.test(image.type)) return image
+  return undefined
 }

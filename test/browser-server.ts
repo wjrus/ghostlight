@@ -6,6 +6,7 @@ import { createApp } from '../server/app.ts'
 import { Store } from '../server/store.ts'
 import { Uploads } from '../server/uploads.ts'
 import { syntheticIRC } from './irc-server.ts'
+import { sunset } from './preview-sample.ts'
 
 const irc = await syntheticIRC()
 const store = new Store(':memory:', randomBytes(32))
@@ -17,6 +18,11 @@ const app = createApp(store, {
   origin: process.env.TEST_ORIGIN ?? '',
   publicDir: '/app/public',
   uploads: new Uploads('/tmp/images'),
+  fetchPreview: async (url) => {
+    if (url.href !== 'https://pictures.example.org/sunset.png?variant=small')
+      throw new Error('No image at this address')
+    return { mime: 'image/png', data: sunset }
+  },
   dial: irc.dial,
   inspectCertificate: irc.inspectCertificate,
 })

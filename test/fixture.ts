@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { buffer } from 'node:stream/consumers'
 import type { NetworkInput } from '../contract.ts'
 import { createApp, type Options } from '../server/app.ts'
 import { Store } from '../server/store.ts'
@@ -62,14 +63,15 @@ export function api(server: Server) {
     })
     req.end(Buffer.isBuffer(body) ? body : body ? JSON.stringify(body) : undefined)
     const [res] = await once(req, 'response')
-    let raw = ''
-    for await (const chunk of res) raw += chunk.toString()
-    const json: unknown = JSON.parse(raw)
+    const bytes = await buffer(res)
+    const raw = res.headers['content-type']?.startsWith('application/json') ? bytes.toString() : ''
+    const json: unknown = raw ? JSON.parse(raw) : undefined
     const setCookie: string = res.headers['set-cookie']?.[0] ?? ''
     return {
       status: Number(res.statusCode),
       json,
       raw,
+      bytes,
       setCookie,
       cookie: setCookie.split(';', 1)[0],
       headers: res.headers,

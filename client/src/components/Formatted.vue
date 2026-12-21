@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { textRuns } from '../chat.ts'
+import { previewSources } from '../previews.ts'
+import InlineImage from './InlineImage.vue'
 
-const props = defineProps<{ text: string }>()
-const emit = defineEmits<{ channel: [value: string] }>()
+const props = defineProps<{ text: string; images?: boolean; external?: boolean }>()
+const emit = defineEmits<{ channel: [value: string]; view: [src: string] }>()
 const runs = computed(() => textRuns(props.text))
+const previews = computed(() =>
+  props.images ? previewSources(runs.value, location.origin, !!props.external) : [],
+)
 </script>
 
 <template>
@@ -34,6 +39,14 @@ const runs = computed(() => textRuns(props.text))
       ></component
     >
   </span>
+  <div v-if="previews.length" class="image-list">
+    <InlineImage
+      v-for="image in previews"
+      :key="image.url"
+      :image="image"
+      @view="emit('view', $event)"
+    />
+  </div>
 </template>
 
 <style scoped>
@@ -53,5 +66,11 @@ const runs = computed(() => textRuns(props.text))
 .formatted button:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+.image-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 9px;
 }
 </style>

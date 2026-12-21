@@ -6,6 +6,8 @@ export interface Preferences {
   monospace: boolean
   notify: boolean
   members: boolean
+  imagePreviews: boolean
+  externalPreviews: boolean
 }
 
 export function usePreferences() {
@@ -14,6 +16,8 @@ export function usePreferences() {
     monospace: false,
     notify: false,
     members: true,
+    imagePreviews: true,
+    externalPreviews: true,
   })
   const key = 'epic-display'
   try {

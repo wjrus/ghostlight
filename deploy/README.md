@@ -54,6 +54,12 @@ docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
   ln -s "$previous" .rollback && mv -Tf .rollback current
 ```
 
+## External image previews
+
+The web container fetches direct external images for signed-in clients. It needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. Requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private image URLs.
+
+Remote previews have an 8 MiB limit and a ten-second deadline. Up to four downloads can run at once, with at most 48 new requests per minute. Each instance keeps a short in-memory cache of at most 24 MiB. If outbound requests are blocked, users can still follow the original links and view local uploads.
+
 ## Data and credentials
 
 - `epicweb_data` contains `/data/epic.sqlite` and its WAL. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, theme libraries and script source use AES-256-GCM with a separate key.

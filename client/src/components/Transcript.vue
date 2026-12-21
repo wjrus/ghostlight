@@ -5,7 +5,9 @@ import { validNick, type Chat, type Message } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { calendarDay, chatKey, mergedMessages, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
+import type { Preferences } from '../preferences.ts'
 import Formatted from './Formatted.vue'
+import Modal from './Modal.vue'
 
 const props = defineProps<{
   chat: Chat
@@ -13,8 +15,7 @@ const props = defineProps<{
   networkName: string
   revision: number
   readable: boolean
-  seconds: boolean
-  monospace: boolean
+  preferences: Preferences
 }>()
 const search = defineModel<boolean>('search', { required: true })
 const emit = defineEmits<{
@@ -38,6 +39,7 @@ const below = ref(0)
 const failed = ref('')
 const loading = ref(false)
 const hasMore = ref(false)
+const viewer = ref('')
 const unreadIndex = computed(() =>
   unreadAfter < 0 || query.value
     ? -1
@@ -52,6 +54,7 @@ let request: AbortController | undefined
 let readTimer: number | undefined
 let readThrough = props.chat.readThrough
 let observer: ResizeObserver | undefined
+let anchor: { row: Element; offset: number } | undefined
 let batch: Message[] = []
 let batchTimer: number | undefined
 let deferred = false
@@ -59,6 +62,7 @@ let deferred = false
 function markRead() {
   if (
     readTimer !== undefined ||
+    viewer.value ||
     query.value ||
     loading.value ||
     failed.value ||
@@ -74,6 +78,7 @@ function markRead() {
     readTimer = undefined
     if (
       !props.readable ||
+      viewer.value ||
       !atBottom.value ||
       document.hidden ||
       !document.hasFocus() ||
@@ -97,15 +102,35 @@ function newest() {
   const node = viewport.value
   if (!node) return
   node.scrollTop = node.scrollHeight
+  anchor = undefined
   below.value = 0
   atBottom.value = true
   markRead()
+}
+
+// Keep the first visible message at the same offset as offscreen images
+// acquire dimensions, fail to load or are disabled in Settings.
+function rememberPosition(node: HTMLElement) {
+  anchor = undefined
+  const children = rows.value?.children
+  if (!children?.length || atBottom.value) return
+  const top = node.getBoundingClientRect().top
+  let start = 0
+  let end = children.length
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2)
+    if (children[mid]!.getBoundingClientRect().bottom <= top) start = mid + 1
+    else end = mid
+  }
+  const row = children[start]
+  if (row) anchor = { row, offset: row.getBoundingClientRect().top - top }
 }
 
 function onScroll() {
   const node = viewport.value
   if (!node) return
   atBottom.value = node.scrollHeight - node.clientHeight - node.scrollTop <= 20
+  rememberPosition(node)
   if (atBottom.value) {
     if (deferred) {
       void fetchPage()
@@ -200,6 +225,12 @@ function applySearch() {
 
 function resize() {
   if (atBottom.value) newest()
+  else if (anchor?.row.isConnected && viewport.value) {
+    const node = viewport.value
+    const offset = anchor.row.getBoundingClientRect().top - node.getBoundingClientRect().top
+    const change = offset - anchor.offset
+    if (Math.abs(change) > 0.5) node.scrollTop += change
+  }
 }
 
 watch(
@@ -207,6 +238,7 @@ watch(
   () => void fetchPage(),
 )
 watch(() => props.readable, markRead)
+watch(viewer, markRead)
 watch(search, (open) => {
   if (open) void nextTick(() => searchBox.value?.focus())
   else {
@@ -267,7 +299,7 @@ defineExpose({ append, newest })
     <div
       ref="viewport"
       class="scroll"
-      :class="{ seconds, monospace }"
+      :class="{ seconds: preferences.seconds, monospace: preferences.monospace }"
       role="log"
       tabindex="0"
       :aria-label="chat.kind === 'server' ? networkName : chat.target"
@@ -308,7 +340,14 @@ defineExpose({ append, newest })
         <div
           v-for="(message, i) in messages"
           :key="message.id"
-          v-memo="[message.id, seconds, messages[i - 1]?.id, i === unreadIndex]"
+          v-memo="[
+            message.id,
+            preferences.seconds,
+            preferences.imagePreviews,
+            preferences.externalPreviews,
+            messages[i - 1]?.id,
+            i === unreadIndex,
+          ]"
         >
           <div
             v-if="!i || calendarDay(message.time) !== calendarDay(messages[i - 1]?.time ?? 0)"
@@ -331,7 +370,7 @@ defineExpose({ append, newest })
             <time
               :datetime="new Date(message.time).toISOString()"
               :title="new Date(message.time).toLocaleString()"
-              >{{ timestamp(message.time, seconds) }}</time
+              >{{ timestamp(message.time, preferences.seconds) }}</time
             >
             <button
               v-if="message.nick && validNick(message.nick)"
@@ -347,7 +386,16 @@ defineExpose({ append, newest })
               message.nick
             }}</span>
             <div class="body">
-              <Formatted :text="message.text" @channel="emit('channel', $event)" />
+              <Formatted
+                :text="message.text"
+                :images="
+                  preferences.imagePreviews &&
+                  ['message', 'action', 'notice'].includes(message.kind)
+                "
+                :external="preferences.externalPreviews"
+                @channel="emit('channel', $event)"
+                @view="viewer = $event"
+              />
             </div>
           </div>
         </div>
@@ -356,6 +404,9 @@ defineExpose({ append, newest })
     <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
       <ArrowDown /> {{ below ? below + ' new' : 'Jump to latest' }}
     </button>
+    <Modal v-if="viewer" title="Image viewer" size="large" @keydown.esc.stop @close="viewer = ''">
+      <img class="full-image" :src="viewer" alt="Full-size image" referrerpolicy="no-referrer" />
+    </Modal>
   </div>
 </template>
 
@@ -366,6 +417,12 @@ defineExpose({ append, newest })
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.full-image {
+  display: block;
+  width: 100%;
+  max-height: calc(100dvh - 160px);
+  object-fit: contain;
 }
 .scroll {
   overflow-y: auto;

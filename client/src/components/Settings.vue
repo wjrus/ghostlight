@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Bell, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import type { Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
 import type { Preferences } from '../preferences.ts'
@@ -16,6 +16,7 @@ const confirmation = ref('')
 const busy = ref(false)
 const error = ref('')
 const changed = ref(false)
+const privacyNote = useId()
 const notifications = 'Notification' in window
 
 async function enableAlerts() {
@@ -76,6 +77,23 @@ async function submit(logout: boolean) {
       <label class="check"
         ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
       >
+      <div class="previews">
+        <label class="check">
+          <input v-model="preferences.imagePreviews" type="checkbox" /> Show image previews
+        </label>
+        <label class="check">
+          <input
+            v-model="preferences.externalPreviews"
+            type="checkbox"
+            :disabled="!preferences.imagePreviews"
+            :aria-describedby="privacyNote"
+          />
+          Preview external images
+        </label>
+        <p :id="privacyNote" class="small">
+          External image hosts see the EPIC server’s IP address.
+        </p>
+      </div>
       <div v-if="notifications" class="row">
         <Bell />
         <div class="grow">
@@ -155,6 +173,16 @@ async function submit(logout: boolean) {
 <style scoped>
 .preferences {
   gap: 17px;
+}
+.previews {
+  display: grid;
+  gap: 10px;
+}
+.previews .check + .check {
+  margin-left: 26px;
+}
+.previews p {
+  margin: -5px 0 0 52px;
 }
 details {
   border-top: 1px solid var(--line);

@@ -1,5 +1,5 @@
 // Shared API. Timestamps are milliseconds since Unix epoch. JSON errors have
-// {error: string}. Send JSON with Content-Type: application/json for all POSTs.
+// {error: string}. Send JSON with Content-Type: application/json except for raw uploads.
 // No auth headers. The browser sends the HttpOnly session cookie.
 // GET /api/session -> Session. Unauthenticated protected requests return 401.
 // POST /api/setup {code,password}, /api/login {password}, /api/logout {},
@@ -14,6 +14,39 @@ export interface Session {
 // POST /api/upload raw PNG, JPEG or WebP with matching Content-Type.
 // Returns {url: string}. Anyone with this URL can GET or HEAD it for 30 days.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+// POST /api/preview {url:string} returns remote raster bytes, or 204 when
+// unavailable. Never retrieve arbitrary chat links just to discover their type.
+const previewFormat = /^(?:png|jpe?g|gif|webp)$/i
+export function previewLink(raw: string, origin: string): 'upload' | 'external' | undefined {
+  if (raw.length > 4096 || !/^https?:\/\//i.test(raw) || /[\s\\\x00-\x1f\x7f]/u.test(raw)) return
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return
+  }
+  if (url.username || url.password) return
+  if (url.origin === origin) {
+    if (/^\/uploads\/[a-zA-Z0-9_-]{32}\.(?:png|jpg|webp)$/.test(url.pathname)) return 'upload'
+    return
+  }
+  if (url.port || !previewHost(url.hostname)) return
+  const extension = url.pathname.split('.').at(-1) ?? ''
+  if (
+    previewFormat.test(extension) ||
+    previewFormat.test(url.searchParams.get('format') ?? '') ||
+    previewFormat.test(url.searchParams.get('fm') ?? '')
+  )
+    return 'external'
+  return undefined
+}
+
+export function previewHost(host: string) {
+  return (
+    validHost(host) && !/\.(?:local|localhost|internal|lan|onion|arpa|invalid|test)$/i.test(host)
+  )
+}
 
 export interface NetworkInput {
   name: string

@@ -121,7 +121,7 @@ test(
     await box.clear()
     await capture('conversation')
     await exerciseThemes(page, capture)
-    await exerciseImages(page, capture)
+    await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await button('Search messages').click()
     await label('Search this chat').fill('literal')
     await button('Search').click()
@@ -212,6 +212,9 @@ test(
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(origin)
     await shown('Still here while you were away.')
+    // Both uploaded images and other people's links also render in scrollback.
+    await page.getByAltText('Shared image').nth(1).waitFor()
+    assert.equal(await page.getByAltText('Shared image').count(), 2)
     await capture('phone')
     assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
     await button('Show members').click()

@@ -44,6 +44,14 @@ EPIC Web stores the image on your server and sends a regular IRC message with a 
 
 Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 
+### View images in chat
+
+Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
+
+EPIC Web previews up to three distinct images per message. It recognizes direct PNG, JPEG, WebP and GIF links, including common `format` and `fm` query parameters. Links to ordinary web pages, unsupported files and unavailable images stay clickable.
+
+Previews load as you scroll. External sites see the EPIC server's IP address when it fetches a preview. Opening the original link visits the site directly in your browser. In **Settings**, turn off **Preview external images** to show only uploads from this instance, or turn off **Show image previews** for text links only. These settings apply to the current browser.
+
 ## Make a theme
 
 Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
@@ -114,7 +122,7 @@ npm --prefix client run lint && npm --prefix client test && npm --prefix client 
 scripts/verify-engine --browser
 ```
 
-The last command needs local Chrome, Docker and OpenSSL. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It also checks setup, certificate review and rotation, scripts, chat, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.
+The tests need OpenSSL. The last command also needs local Chrome and Docker. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It also checks setup, certificate review and rotation, scripts, chat, image uploads and previews, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.
 
 ## Upstream notices
 
