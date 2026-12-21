@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Run by scripts/deploy under the deployment account, in /srv/epicweb.
+set -euo pipefail
+umask 077
+revision=$1
+suffix=$2
+previous=$3
+plan=$4
+[[ $revision =~ ^[0-9a-f]{40}$ && $suffix =~ ^[0-9a-f]{16}$ ]]
+[[ $previous == none || $previous =~ ^releases/[0-9a-f]{40}$ ]]
+dir="releases/$revision"
+upload=".upload-$suffix.tar"
+candidate=".env-$suffix"
+link=".current-$suffix"
+stage=
+services=(engine web frontend)
+changed=()
+attempted=()
+declare -A prior pinned preserved
+unset EPIC_RELEASE EPIC_ENGINE_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
+up=(up --no-deps --pull never --no-build --detach --wait --wait-timeout 90)
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+compose() {
+  local source=$1 env_file=$2
+  shift 2
+  docker compose -p epicweb --profile frontend --env-file app.env --env-file "$env_file" \
+    -f "$source/compose.yaml" "$@"
+}
+next() { compose "$dir" "$candidate" "$@"; }
+old() { compose "$previous" "$previous/.release" "$@"; }
+
+cleanup() {
+  local status=$? service failed=0
+  trap - EXIT
+  set +e
+  if (( status && ${#attempted[@]} )); then
+    printf 'Release failed. Rolling back affected services only.\n' >&2
+    for service in "${attempted[@]}"; do
+      if [[ ${prior[$service]:-} ]]; then
+        old "${up[@]}" "$service" || failed=1
+      else
+        next rm --stop --force "$service" || failed=1
+      fi
+    done
+    if (( failed )); then
+      printf 'Rollback incomplete. Check Compose service health.\n' >&2
+    else
+      printf 'Rollback complete.\n' >&2
+    fi
+  fi
+  [[ -z $stage ]] || rm -rf -- "$stage"
+  rm -f -- "$upload" "$candidate" "$link"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+exec 9>.deploy.lock
+flock -n 9 || fail 'Another release is running.'
+current=none
+if [[ -L current ]]; then current=$(readlink current); else [[ ! -e current ]]; fi
+[[ $current == "$previous" ]] || fail 'The active release changed during upload. Retry deployment.'
+if [[ ! -d $dir ]]; then
+  stage=$(mktemp -d releases/.staging.XXXXXXXX)
+  # Runtime source must be readable by the unprivileged container user.
+  (umask 022; tar -xf "$upload" -C "$stage")
+  mv -T "$stage" "$dir"
+  stage=
+fi
+
+# Require the actual tagged image, health, ID and start time. Identical IDs
+# alone would miss an in-place restart and the resulting loss of IRC sockets.
+snapshot() {
+  local id image state
+  id=$(next ps --quiet "$1") || return 1
+  [[ -n $id && $id != *$'\n'* ]] || return 1
+  image=$(docker image inspect --format '{{.Id}}' "epicweb-$1:$2") || return 1
+  state=$(docker container inspect --format '{{.Id}} {{.State.StartedAt}} {{.State.Health.Status}} {{.Image}}' "$id") || return 1
+  [[ $state == *" healthy $image" ]] || return 1
+  printf '%s\n' "$state"
+}
+
+printf 'EPIC_RELEASE=%s\nCOMPOSE_PROFILES=frontend\n' "$revision" >"$candidate"
+next config --quiet
+old_hashes=
+new_hashes=
+if [[ $previous != none ]]; then
+  # Compare effective service definitions with the same image tags, ignoring
+  # checkout paths and changes to unrelated services.
+  old_hashes=$(old config --hash '*')
+  new_hashes=$(compose "$dir" "$previous/.release" config --hash '*')
+fi
+
+for service in "${services[@]}"; do
+  hash=$(awk -v name="$service" '$1 == name {print $2}' <<< "$old_hashes")
+  pinned[$service]=$revision
+  if [[ -n $hash ]]; then
+    key="EPIC_${service^^}_RELEASE"
+    tag=$(awk -F= -v key="$key" '$1 == key {print $2}' "$previous/.release")
+    tag=${tag:-${previous#releases/}}
+    [[ $tag =~ ^[0-9a-f]{40}$ ]] || fail "Invalid previous $service image tag."
+    prior[$service]=$tag
+    state=$(snapshot "$service" "$tag") || fail "Expected a healthy $service running the previous image."
+    config=$(awk -v name="$service" '$1 == name {print $2}' <<< "$new_hashes")
+    [[ -n $config ]] || fail "Missing Compose definition for $service."
+    if [[ ,$plan, != *,"$service",* && $hash == "$config" ]]; then
+      pinned[$service]=$tag
+      preserved[$service]=$state
+    fi
+  else
+    [[ $previous == none || $service == frontend ]] || fail "Missing previous $service definition."
+    id=$(next ps --all --quiet "$service")
+    [[ -z $id ]] || fail "Unexpected existing $service container."
+  fi
+  printf 'EPIC_%s_RELEASE=%s\n' "${service^^}" "${pinned[$service]}" >>"$candidate"
+  if [[ ${preserved[$service]:-} ]]; then
+    printf 'Keeping healthy %s at %s.\n' "$service" "${pinned[$service]}"
+  else
+    changed+=("$service")
+  fi
+done
+
+next config --quiet
+if (( ${#changed[@]} )); then
+  printf 'Building %s.\n' "${changed[*]}"
+  next build "${changed[@]}"
+  if [[ $previous != none && ( ! ${preserved[engine]:-} || ! ${preserved[web]:-} ) ]]; then
+    printf 'IRC connections will reconnect after this runtime update.\n'
+  fi
+  for service in "${changed[@]}"; do
+    attempted+=("$service")
+    next "${up[@]}" "$service"
+  done
+fi
+for service in "${services[@]}"; do
+  state=$(snapshot "$service" "${pinned[$service]}") || fail "Health or image check failed for $service."
+  if [[ ${preserved[$service]:-} ]]; then
+    [[ $state == "${preserved[$service]}" ]] || fail "$service changed during deployment."
+    printf 'Verified %s container and start time unchanged.\n' "$service"
+  fi
+done
+
+ln -s "$dir" "$link"
+cp "$candidate" "$dir/.release-$suffix"
+mv -Tf "$dir/.release-$suffix" "$dir/.release"
+mv -Tf "$link" current
+attempted=()
+printf 'Healthy release %s\n' "$revision"

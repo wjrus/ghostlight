@@ -15,7 +15,7 @@ x-restricted: &restricted
 services:
   engine:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-engine:${EPIC_RELEASE:-local}
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-engine:${EPIC_ENGINE_RELEASE:-${EPIC_RELEASE:-local}}
     build:
       context: .
       target: engine
@@ -39,7 +39,7 @@ services:
 
   web:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-web:${EPIC_RELEASE:-local}
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-web:${EPIC_WEB_RELEASE:-${EPIC_RELEASE:-local}}
     build:
       context: .
       target: web
@@ -58,6 +58,29 @@ services:
       - keys:/keys
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  frontend:
+    <<: *restricted
+    profiles: [frontend]
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-frontend:${EPIC_FRONTEND_RELEASE:-${EPIC_RELEASE:-local}}
+    build:
+      context: .
+      target: frontend
+    depends_on:
+      web:
+        condition: service_healthy
+    mem_limit: 384m
+    pids_limit: 48
+    environment:
+      ORIGIN: ${ORIGIN:-http://localhost:8787}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8788}:8080"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 30s

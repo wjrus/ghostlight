@@ -4,11 +4,12 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
 
 ## Provision
 
-1. Create `/srv/epicweb` owned by the deployment account with mode 0700. In that directory create a private `app.env` with the exact public origin, no trailing slash, and an unused loopback port.
+1. Create `/srv/epicweb` owned by the deployment account with mode 0700. In that directory create a private `app.env` with the exact public origin, no trailing slash, and two unused loopback ports.
 
    ```dotenv
    ORIGIN=https://irc.example.org
    WEB_PORT=8787
+   FRONTEND_PORT=8788
    ```
 
 2. Point the DNS records at the host. Adapt [the nginx example](nginx.conf.example) to the hostname and port. Use a dedicated certificate webroot. Its parent directories must be searchable by the nginx worker. Install just the HTTP server block for initial issuance and verify a test file under `/.well-known/acme-challenge/` before requesting a certificate. Validate nginx configuration before each reload.
@@ -18,8 +19,8 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
      --cert-name irc.example.org -d irc.example.org --deploy-hook 'systemctl reload nginx'
    ```
 
-3. From a verified local Git checkout, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds both images on the destination, then starts Compose project `epicweb` and waits for health checks. It updates `/srv/epicweb/current` only after success. A failed health check attempts to restore the prior release. Replacing the running application disconnects its IRC sessions until auto-connect finishes.
-4. Install the complete HTTPS virtual host, test nginx and reload. Keep the Docker port bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Allow 8 MiB request bodies for image uploads and turn off request buffering. Keep access logs off to avoid recording chat searches or private image links. Check the certificate renewal timer.
+3. From a verified local Git checkout with Node 24.12+ and the previously deployed commit available, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds the required images on the destination, starts Compose project `epicweb` and waits for health checks. It updates `/srv/epicweb/current` only after success. A failed health check attempts to restore affected services to their prior images.
+4. Install the complete HTTPS virtual host, test nginx and reload. Keep both Docker ports bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Allow 8 MiB request bodies for image uploads and turn off request buffering. Keep access logs off to avoid recording chat searches or private links. Check the certificate renewal timer.
 5. From the local machine, generate a private setup file. Replace both example hostnames.
 
    ```sh
@@ -30,6 +31,14 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
    ```
 
    Keep the file off shared storage. It contains a one-use bearer secret in the URL fragment. The application removes the fragment on arrival. A visitor without the code cannot create the owner account. Delete the file after activation.
+
+## Updates without interrupting IRC
+
+The `web` service holds the IRC sockets, owner sessions, history and connection to the sandboxed `engine`. Closing either service interrupts IRC. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes or EPIC control socket. Local Compose still runs the UI and API together unless you enable the `frontend` profile.
+
+**Upgrading a two-service installation** requires a one-time proxy change. After the first deployment, apply the updated [nginx routes](nginx.conf.example), test the configuration and reload nginx. Direct the browser assets, `/healthz`, `/api/preview`, `/api/link-preview` and `/api/link-thumbnail` to the frontend port. Keep uploads and all other API requests on the web port. Leaving everything pointed at the old port would serve stale assets after the next UI update.
+
+Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](../epic/README.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
 
 ## Health and rollback
 
@@ -44,9 +53,9 @@ epic_compose ps
 curl --fail --silent --show-error https://irc.example.org/healthz
 ```
 
-Both services should report healthy. The HTTP endpoint checks the web process and SQLite. The engine probe checks its private socket. Check `/api/session` for an anonymous response and `/api/state` for a 401 without a cookie. No application logs are needed for normal operation.
+All three services should report healthy. The frontend checks the session service, web checks SQLite and the engine probe checks its private socket. Check `/api/session` for an anonymous response and `/api/state` for a 401 without a cookie. No application logs are needed for normal operation.
 
-For manual rollback, choose an existing compatible release under `releases/`. Verify that its two image tags are present and that it can read the current schema. Run the following from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes. Only change the symlink after the health checks succeed.
+For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Run the following from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes. Only change the symlink after the health checks succeed. For a frontend-only rollback, append `--no-deps frontend` to the Compose command before `&&`. Restore the two-service proxy configuration if reverting to an older installation.
 
 ```sh
 docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
@@ -54,11 +63,11 @@ docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
   ln -s "$previous" .rollback && mv -Tf .rollback current
 ```
 
-## External image previews
+## External previews
 
-The web container fetches direct external images for signed-in clients. It needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. Requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private image URLs.
+The frontend fetches page metadata and images for signed-in clients. It needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
 
-Remote previews have an 8 MiB limit and a ten-second deadline. Up to four downloads can run at once, with at most 48 new requests per minute. Each instance keeps a short in-memory cache of at most 24 MiB. If outbound requests are blocked, users can still follow the original links and view local uploads.
+Each fetch has a ten-second deadline. The service reads at most 256 KiB of decoded HTML and validates each raster image up to 8 MiB. Thumbnails require a separate request for the original page. Up to four downloads can run at once, with at most 48 new requests per minute. Each instance caches up to 128 results and 24 MiB of image data in memory. If outbound requests are blocked, users can still follow the original links and view local uploads.
 
 ## Data and credentials
 

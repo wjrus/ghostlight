@@ -9,8 +9,8 @@
     "start": "node server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "format": "prettier --write contract.ts protocol.ts themes.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
-    "lint": "prettier --check contract.ts protocol.ts themes.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
+    "format": "prettier --write contract.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
+    "lint": "prettier --check contract.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
   },
   "prettier": {
     "singleQuote": true,
@@ -22,5 +22,8 @@
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "parse5-sax-parser": "8.0.1"
   }
 }

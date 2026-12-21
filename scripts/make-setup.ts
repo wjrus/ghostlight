@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
-import { publicOrigin } from '../server/app.ts'
+import { publicOrigin } from '../server/origin.ts'
 
 const [, , url, file] = process.argv
 if (!url || !file || process.stdout.isTTY) {

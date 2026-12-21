@@ -28,12 +28,18 @@ COPY licenses/ licenses/
 USER node
 CMD ["node", "runner/main.ts"]
 
+FROM ${NODE_IMAGE} AS server-deps
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM engine AS verify
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY server/ server/
-COPY themes.ts ./
+COPY --from=server-deps /build/node_modules/ node_modules/
+COPY themes.ts previews.ts ./
 COPY test/ test/
 COPY engine/verify.mjs engine/
 COPY epic/custom.epic epic/
@@ -44,7 +50,7 @@ FROM ${NODE_IMAGE} AS client-build
 WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY contract.ts themes.ts /build/
+COPY contract.ts themes.ts previews.ts /build/
 COPY client/ ./
 RUN npm run build
 
@@ -52,9 +58,17 @@ FROM ${NODE_IMAGE} AS web
 WORKDIR /app
 RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb
 COPY --from=client-build /build/client/dist/ public/
-COPY package.json contract.ts protocol.ts themes.ts ./
+COPY --from=server-deps /build/node_modules/ node_modules/
+COPY package.json contract.ts protocol.ts themes.ts previews.ts ./
 COPY server/ server/
 COPY licenses/ licenses/
 USER node
 EXPOSE 8080
 CMD ["node", "server/main.ts"]
+
+# The separately deployed browser and preview service has no mounted data,
+# storage key or access to the socket that controls EPIC.
+FROM web AS frontend
+CMD ["node", "server/frontend-main.ts"]
+
+FROM web AS default

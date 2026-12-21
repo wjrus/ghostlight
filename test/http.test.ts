@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { MAX_UPLOAD_BYTES } from '../contract.ts'
-import { publicOrigin } from '../server/app.ts'
+import { publicOrigin } from '../server/origin.ts'
 import { Uploads } from '../server/uploads.ts'
 import { fixture, network, origin } from './fixture.ts'
 

@@ -20,6 +20,26 @@ export interface Updates {
   counts: (counts: Counts) => void
 }
 
+// Compare validated settings, including retained secrets. Older saved
+// profiles can omit the default verification flag and empty passwords.
+function sameConnection(a: SavedNetwork, b: SavedNetwork) {
+  return (
+    a.host === b.host &&
+    a.port === b.port &&
+    a.tls === b.tls &&
+    (a.skipCertificateVerification ?? false) === (b.skipCertificateVerification ?? false) &&
+    a.tlsFingerprint === b.tlsFingerprint &&
+    a.pinnedCertificate === b.pinnedCertificate &&
+    a.nick === b.nick &&
+    a.username === b.username &&
+    a.realname === b.realname &&
+    a.saslUsername === b.saslUsername &&
+    (a.saslPassword ?? '') === (b.saslPassword ?? '') &&
+    (a.serverPassword ?? '') === (b.serverPassword ?? '') &&
+    a.autoConnect === b.autoConnect
+  )
+}
+
 export class NetworkSession {
   readonly id: string
   readonly #store: Store
@@ -33,6 +53,9 @@ export class NetworkSession {
   #retry?: NodeJS.Timeout
   #joinTimer?: NodeJS.Timeout
   #joinPending = false
+  // A second channel-list edit can arrive before the server confirms the
+  // first one. Match short-lived automatic changes against the latest list.
+  readonly #channelChanges = new Map<string, { joined: boolean; expires: number }>()
   #attempts = 0
   #connectedAt = 0
 
@@ -79,8 +102,43 @@ export class NetworkSession {
     this.#config = config
   }
 
+  // POST /api/rename {networkId, previousName, name} -> Network. Merge only
+  // the label so a stale editor can't overwrite newer channels or credentials.
+  rename(body: Record<string, unknown>) {
+    const name = string(body.name, 'network name', 48).trim()
+    check(name, 'Enter a network name.')
+    check(
+      body.previousName === this.#config.name,
+      'Network name changed elsewhere. Reopen network settings.',
+      409,
+    )
+    if (name !== this.#config.name) {
+      this.#save({ ...this.#config, name })
+      this.#updates.changed()
+    }
+    return this.snapshot()
+  }
+
   configure(body: Record<string, unknown>, certificates: Certificates) {
-    const config = certificates.settings(body, this.#config)
+    const previous = this.#config
+    const config = certificates.settings(body, previous)
+    if (sameConnection(previous, config)) {
+      const changed =
+        previous.channels.length !== config.channels.length ||
+        previous.channels.some((channel, i) => channel !== config.channels[i])
+      if (!changed && previous.name === config.name) return
+      this.#save(config)
+      if (changed && this.#status === 'online') {
+        const wanted = new Set(config.channels.map((channel) => this.#irc.fold(channel)))
+        for (const channel of previous.channels) {
+          if (!wanted.has(this.#irc.fold(channel)) && this.#joined(channel))
+            this.#applyChannel(channel, false)
+        }
+        if (!this.#joinPending) this.#autojoin()
+      }
+      this.#updates.changed()
+      return
+    }
     this.#save(config)
     this.stop()
     this.start()
@@ -133,7 +191,22 @@ export class NetworkSession {
     }
     if (change.joined || change.parted || change.kicked) {
       const target = change.joined ?? change.parted ?? change.kicked
-      if (target) this.#membership(target, Boolean(change.joined))
+      if (target) {
+        const key = this.#irc.fold(target)
+        const pending = this.#channelChanges.get(key)
+        this.#channelChanges.delete(key)
+        const joined = Boolean(change.joined)
+        const wanted = this.#config.channels.some((channel) => this.#irc.fold(channel) === key)
+        if (
+          !change.kicked &&
+          pending &&
+          pending.expires > Date.now() &&
+          pending.joined === joined &&
+          wanted !== joined
+        )
+          this.#applyChannel(target, wanted)
+        else this.#membership(target, joined)
+      }
     }
     // A DM is addressed to a nickname, which could be reused by another
     // person. Warn in the original conversation without merging identities.
@@ -162,10 +235,20 @@ export class NetworkSession {
       const target = queue.shift()
       if (!target || !this.#bridge) return
       if (this.#config.channels.includes(target) && !this.#joined(target))
-        this.#bridge.channel('JOIN', target)
+        this.#applyChannel(target, true)
       if (queue.length) this.#joinTimer = setTimeout(next, 700)
     }
     next()
+  }
+
+  #applyChannel(target: string, joined: boolean) {
+    const now = Date.now()
+    for (const [key, pending] of this.#channelChanges)
+      if (pending.expires <= now) this.#channelChanges.delete(key)
+    const key = this.#irc.fold(target)
+    if (this.#channelChanges.get(key)?.joined === joined) return
+    this.#channelChanges.set(key, { joined, expires: now + 30_000 })
+    this.#bridge?.channel(joined ? 'JOIN' : 'PART', target)
   }
 
   #joined(target: string) {
@@ -226,6 +309,7 @@ export class NetworkSession {
     this.#status = 'offline'
     this.#bridge = undefined
     this.#irc.reset(this.#config.nick)
+    this.#channelChanges.clear()
     this.#connectedAt = 0
     this.#joinPending = false
     clearTimeout(this.#joinTimer)

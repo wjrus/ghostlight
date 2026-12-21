@@ -1,6 +1,8 @@
 *
 !package.json
+!package-lock.json
 !contract.ts
+!previews.ts
 !themes.ts
 !protocol.ts
 !server/

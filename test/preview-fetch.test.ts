@@ -9,14 +9,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { TLSSocket } from 'node:tls'
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { MAX_UPLOAD_BYTES } from '../contract.ts'
-import { fetchPreview } from '../server/preview-fetch.ts'
+import { fetchPage, fetchPreview } from '../server/preview-fetch.ts'
 
 const unavailable = { status: 404, message: 'Preview unavailable.' }
 const address = '1.1.1.1'
 const origin = 'http://images.example.org'
 const preview = (url: string, signal = AbortSignal.timeout(3000)) =>
   fetchPreview(new URL(url), signal)
+const page = (url: string, signal = AbortSignal.timeout(3000)) => fetchPage(new URL(url), signal)
 
 // Only test fixtures can map a validated public address to a local socket.
 // Capture what would have gone on the wire before replacing the destination.
@@ -159,6 +161,7 @@ test('three checked redirects preserve TLS identity and send no ambient headers'
   for (const req of received) {
     assert.equal(req.headers.host, 'images.example.org')
     assert.equal(req.headers['accept-encoding'], 'identity')
+    assert.equal(req.headers['user-agent'], 'LinkPreview/1.0')
     assert.equal(req.headers.connection, 'close')
     for (const h of ['authorization', 'cookie', 'referer', 'proxy-authorization'])
       assert.equal(req.headers[h], undefined)
@@ -182,12 +185,27 @@ test('each redirect checks scheme, destination, credentials, port and hop limit'
   ]) {
     const count = calls.length
     await assert.rejects(preview('https://images.example.org/one'), unavailable)
-    assert.equal(calls.length, count + 1)
+    await assert.rejects(page('https://images.example.org/one'), unavailable)
+    assert.equal(calls.length, count + 2)
   }
   location = '/loop'
   const count = calls.length
   await assert.rejects(preview(origin), unavailable)
   assert.equal(calls.length, count + 4)
+})
+
+test('page redirects cannot bypass application and action link exclusions', async (t) => {
+  let location = ''
+  const { calls } = await loopback(t, (_req, res) => res.writeHead(302, { location }).end())
+  const appOrigin = 'https://epic.example.org'
+  for (location of [appOrigin, '/unsubscribe', '/story?token=test', '/report.pdf']) {
+    const before = calls.length
+    await assert.rejects(
+      fetchPage(new URL(origin), AbortSignal.timeout(3000), appOrigin),
+      unavailable,
+    )
+    assert.equal(calls.length, before + 1)
+  }
 })
 
 test('re-resolves a hostname on a relative redirect and refuses its changed private answer', async (t) => {
@@ -249,4 +267,109 @@ test('abort destroys a partially read response', { timeout: 3000 }, async (t) =>
   })
   await assert.rejects(preview(origin, controller.signal), { name: 'AbortError' })
   await closed.promise
+})
+
+test('pages return raw markup, HTTP charset and the final checked URL', async (t) => {
+  const html = Buffer.from('<title>Example \x80</title>', 'latin1')
+  const { calls } = await loopback(
+    t,
+    (req, res) => {
+      if (req.url === '/one') {
+        res.writeHead(301, { location: 'https://images.example.org/posts/two?x=1#fragment' }).end()
+      } else {
+        res
+          .writeHead(200, { 'Content-Type': 'Application/XHTML+xml; charset="Windows-1252"' })
+          .end(html)
+      }
+    },
+    true,
+  )
+  const result = await page(origin + '/one')
+  assert.deepEqual(result.data, html)
+  assert.equal(result.url.href, 'https://images.example.org/posts/two?x=1')
+  assert.equal(result.mime, 'application/xhtml+xml')
+  assert.equal(result.charset, 'windows-1252')
+  for (const { headers } of calls) {
+    assert.ok(headers && 'Accept' in headers)
+    assert.equal(headers.Accept, 'text/html, application/xhtml+xml')
+    assert.equal(headers['Accept-Encoding'], 'identity')
+    assert.equal(headers['User-Agent'], 'LinkPreview/1.0')
+  }
+})
+
+test(
+  'compressed HTML can complete normally or be cancelled mid-stream',
+  { timeout: 3000 },
+  async (t) => {
+    const controller = new AbortController()
+    const closed = Promise.withResolvers<void>()
+    const html = Buffer.from('<title>Sample</title>')
+    await loopback(t, (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' })
+      if (req.url === '/complete') return res.end(gzipSync(html))
+      res.on('close', () => closed.resolve())
+      res.write(gzipSync(html).subarray(0, 12))
+      setImmediate(() => controller.abort())
+    })
+    assert.deepEqual((await page(origin + '/complete')).data, html)
+    await assert.rejects(page(origin, controller.signal), { name: 'AbortError' })
+    await closed.promise
+  },
+)
+
+test(
+  'a 256 KiB decoded prefix closes large or unfinished HTML streams',
+  { timeout: 10_000 },
+  async (t) => {
+    const size = 256 * 1024
+    const html = Buffer.alloc(size * 2, 0x61)
+    html.write('<title>First</title>')
+    const bodies = new Map([
+      ['identity', html],
+      ['gzip', gzipSync(html)],
+      ['br', brotliCompressSync(html)],
+      ['deflate', deflateSync(html)],
+    ])
+    const closed: Promise<unknown>[] = []
+    await loopback(t, (req, res) => {
+      const encoding = req.url!.slice(1)
+      const body = bodies.get(encoding)!
+      closed.push(once(res, 'close'))
+      res.writeHead(200, {
+        'Content-Type': 'text/html',
+        'Content-Encoding': encoding,
+        'Content-Length': body.length + 1,
+      })
+      res.write(body) // The server deliberately withholds the final byte.
+    })
+    for (const encoding of bodies.keys()) {
+      const result = await page(origin + '/' + encoding)
+      assert.equal(result.charset, undefined)
+      assert.deepEqual(result.data, html.subarray(0, size))
+    }
+    await Promise.all(closed)
+    assert.equal(closed.length, bodies.size)
+  },
+)
+
+test('pages reject non-HTML, incomplete bodies, corrupt or unbounded compressed input', async (t) => {
+  await loopback(t, (req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    if (req.url === '/image') res.setHeader('Content-Type', 'image/png')
+    if (req.url === '/truncated') res.setHeader('Content-Length', 100)
+    if (req.url === '/stacked') res.setHeader('Content-Encoding', 'gzip, br')
+    if (req.url === '/corrupt') res.setHeader('Content-Encoding', 'gzip')
+    if (req.url === '/long') {
+      // A gzip filename field can consume input while producing no page bytes.
+      const header = gzipSync('sample').subarray(0, 10)
+      header[3] |= 0x08
+      res.setHeader('Content-Encoding', 'gzip')
+      res.write(header)
+      res.write(Buffer.alloc(512 * 1024, 0x61))
+      return
+    }
+    res.end(req.url === '/empty' ? '' : 'hello')
+  })
+  for (const path of ['image', 'truncated', 'stacked', 'corrupt', 'long', 'empty'])
+    await assert.rejects(page(origin + '/' + path), unavailable)
 })

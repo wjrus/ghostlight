@@ -2,12 +2,19 @@ import { Resolver } from 'node:dns/promises'
 import http, { type IncomingMessage } from 'node:http'
 import https from 'node:https'
 import { isIP } from 'node:net'
+import { Writable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { checkServerIdentity } from 'node:tls'
+import { MIMEType } from 'node:util'
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { MAX_UPLOAD_BYTES, previewHost } from '../contract.ts'
+import { externalLink, pageLink } from '../previews.ts'
 import { publicAddress } from './transport.ts'
 import { HttpError } from './validation.ts'
 
 const images = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const pages = ['text/html', 'application/xhtml+xml']
+const pageBytes = 256 * 1024
 const redirects = [301, 302, 303, 307, 308]
 
 function unavailable(): never {
@@ -34,7 +41,7 @@ async function addressFor(host: string, signal: AbortSignal) {
   }
 }
 
-async function request(url: URL, signal: AbortSignal) {
+async function request(url: URL, signal: AbortSignal, accept: string[]) {
   signal.throwIfAborted()
   const secure = url.protocol === 'https:'
   // URL normalizes the matching default port to an empty string.
@@ -53,7 +60,12 @@ async function request(url: URL, signal: AbortSignal) {
     path: url.pathname + url.search,
     agent: new client.Agent({ keepAlive: false, proxyEnv: {} }),
     signal,
-    headers: { Host: url.host, Accept: images.join(', '), 'Accept-Encoding': 'identity' },
+    headers: {
+      Host: url.host,
+      Accept: accept.join(', '),
+      'Accept-Encoding': 'identity',
+      'User-Agent': 'LinkPreview/1.0',
+    },
     ...(secure && {
       servername: isIP(host) ? '' : host,
       rejectUnauthorized: true,
@@ -72,11 +84,9 @@ async function readImage(response: IncomingMessage) {
   const headers = response.headers
   const mime = headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
   if (
-    response.statusCode !== 200 ||
     !mime ||
     !images.includes(mime) ||
     (headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity' ||
-    (headers['transfer-encoding'] ?? 'chunked').toLowerCase() !== 'chunked' ||
     Number(headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES
   )
     unavailable()
@@ -92,19 +102,85 @@ async function readImage(response: IncomingMessage) {
   return { data: Buffer.concat(chunks, size), mime }
 }
 
-export async function fetchPreview(
+// Some origins compress HTML even when identity was requested. Bound the
+// compressed input too, since a stream can consume bytes without yielding text.
+async function* boundedInput(source: AsyncIterable<Buffer>) {
+  let size = 0
+  for await (const chunk of source) {
+    size += chunk.length
+    if (size > 512 * 1024) unavailable()
+    yield chunk
+  }
+}
+
+function pageDecoder(encoding = 'identity') {
+  switch (encoding.toLowerCase()) {
+    case 'identity':
+      return
+    case 'gzip':
+      return createGunzip()
+    case 'deflate':
+      return createInflate()
+    case 'br':
+      return createBrotliDecompress()
+    default:
+      unavailable()
+  }
+}
+
+async function readPage(response: IncomingMessage, url: URL, signal: AbortSignal) {
+  const type = new MIMEType(response.headers['content-type'] ?? '')
+  if (!pages.includes(type.essence)) unavailable()
+  const charset = type.params.get('charset')?.trim().toLowerCase()
+  const decoder = pageDecoder(response.headers['content-encoding'])
+  const full = new Error('Page prefix complete')
+  const data = Buffer.alloc(pageBytes)
+  let size = 0
+  const sink = new Writable({
+    write(chunk: Buffer, _, done) {
+      size += chunk.copy(data, size)
+      // Stop the entire pipeline, including the socket, at the decoded limit.
+      done(size === pageBytes ? full : null)
+    },
+  })
+  try {
+    if (decoder) await pipeline(response, boundedInput, decoder, sink, { signal })
+    else await pipeline(response, sink, { signal })
+  } catch (error) {
+    if (error !== full) throw error
+  }
+  signal.throwIfAborted()
+  if (!size) unavailable()
+  return { data: data.subarray(0, size), mime: type.essence, url, ...(charset && { charset }) }
+}
+
+async function retrieve<T>(
   url: URL,
   signal: AbortSignal,
-): Promise<{ data: Buffer; mime: string }> {
+  accept: string[],
+  read: (response: IncomingMessage, url: URL, signal: AbortSignal) => Promise<T>,
+  origin?: string,
+): Promise<T> {
   try {
     let target = new URL(url.href)
     for (let hops = 0; ; hops++) {
-      const response = await request(target, signal)
+      target.hash = ''
+      const response = await request(target, signal, accept)
       try {
-        if (!redirects.includes(response.statusCode ?? 0)) return await readImage(response)
+        if (response.statusCode === 200) {
+          if ((response.headers['transfer-encoding'] ?? 'chunked').toLowerCase() !== 'chunked')
+            unavailable()
+          return await read(response, target, signal)
+        }
+        if (!redirects.includes(response.statusCode ?? 0)) unavailable()
         if (hops >= 3 || !response.headers.location) unavailable()
         const next = new URL(response.headers.location, target)
         if (target.protocol === 'https:' && next.protocol !== 'https:') unavailable()
+        if (
+          origin &&
+          !(accept === pages ? pageLink(next.href, origin) : externalLink(next.href, origin))
+        )
+          unavailable()
         target = next
       } finally {
         response.destroy()
@@ -115,4 +191,20 @@ export async function fetchPreview(
     signal.throwIfAborted()
     unavailable()
   }
+}
+
+export async function fetchPreview(
+  url: URL,
+  signal: AbortSignal,
+  origin?: string,
+): Promise<{ data: Buffer; mime: string }> {
+  return retrieve(url, signal, images, readImage, origin)
+}
+
+export async function fetchPage(
+  url: URL,
+  signal: AbortSignal,
+  origin?: string,
+): Promise<{ data: Buffer; mime: string; url: URL; charset?: string }> {
+  return retrieve(url, signal, pages, readPage, origin)
 }

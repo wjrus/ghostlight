@@ -1,52 +1,25 @@
 #!/usr/bin/env bash
-# Send only the selected commit. The target owns its origin, port and volumes.
+# Send only the selected commit. The target owns its origin, ports and volumes.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 if [[ $# -ne 1 || ! $1 =~ ^[[:alnum:]][[:alnum:]_.@-]*$ ]]; then
   printf 'Usage: scripts/deploy [user@]host\n' >&2
   exit 2
 fi
-target=$1
+remote=(ssh -o BatchMode=yes "$1")
 revision=$(git rev-parse --verify 'HEAD^{commit}')
-suffix=$(openssl rand -hex 8)
-printf 'Uploading %s\n' "$revision"
-git archive --format=tar "$revision" | ssh -o BatchMode=yes "$target" \
-  "set -eu; umask 077; cd /srv/epicweb; test -f app.env; mkdir -p releases; cat > .upload-$suffix.tar"
-
-ssh -o BatchMode=yes "$target" bash -s -- "$revision" "$suffix" <<'REMOTE'
-set -euo pipefail
-cd /srv/epicweb
-umask 077
-revision=$1
-upload=".upload-$2.tar"
-trap 'rm -f -- "$upload"' EXIT
-exec 9>.deploy.lock
-flock -n 9 || { printf 'Another release is running.\n' >&2; exit 1; }
-dir="releases/$revision"
-if [[ ! -d $dir ]]; then
-  stage=$(mktemp -d releases/.staging.XXXXXXXX)
-  # The release directory stays private. Image COPY must leave the application
-  # sources readable by the unprivileged runtime user.
-  (umask 022; tar -xf "$upload" -C "$stage")
-  printf 'EPIC_RELEASE=%s\n' "$revision" >"$stage/.release"
-  mv -T "$stage" "$dir"
-fi
-previous=$(readlink current || true)
-run_compose() {
-  local release=$1
-  shift
-  docker compose -p epicweb --env-file app.env --env-file "$release/.release" -f "$release/compose.yaml" "$@"
-}
-run_compose "$dir" config --quiet
-run_compose "$dir" build
-if ! run_compose "$dir" up --pull never --no-build --detach --wait --wait-timeout 90; then
-  if [[ -n $previous && -f $previous/.release ]]; then
-    printf 'Health check failed. Returning to the previous release.\n' >&2
-    run_compose "$previous" up --pull never --no-build --detach --wait --wait-timeout 90
-  fi
+previous=$("${remote[@]}" 'set -eu; cd /srv/epicweb; test -f app.env
+  if test -L current; then readlink current; else test ! -e current; echo none; fi')
+if [[ $previous != none && ! $previous =~ ^releases/[0-9a-f]{40}$ ]]; then
+  printf 'Unexpected current release path. Check the deployment directory.\n' >&2
   exit 1
 fi
-ln -s "$dir" ".current-$2"
-mv -Tf ".current-$2" current
-printf 'Healthy release %s\n' "$revision"
-REMOTE
+plan=$(node scripts/release-plan.ts "${previous#releases/}" "$revision")
+[[ $plan =~ ^(none|(engine|web|frontend)(,(engine|web|frontend))*)$ ]]
+suffix=$(openssl rand -hex 8)
+printf 'Uploading %s\n' "$revision"
+git archive --format=tar "$revision" | "${remote[@]}" \
+  "set -eu; umask 077; cd /srv/epicweb; mkdir -p releases; cat > .upload-$suffix.tar"
+
+"${remote[@]}" "cd /srv/epicweb && bash -s -- $revision $suffix $previous $plan" \
+  < scripts/activate-release

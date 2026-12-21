@@ -98,6 +98,42 @@ test(
       autoload: false,
     })
     await call('load', { networkId, name: 'live.epic' })
+    // Renaming must preserve even the aliases which are not autoloaded.
+    const live = irc.received.length
+    const rename = { networkId, previousName: settings.name, name: '  Test radio  ' }
+    const renamed = (await call('rename', rename)) as Network
+    assert.equal(renamed.name, 'Test radio')
+    assert.equal(renamed.status, 'online')
+    assert.equal(renamed.hasSaslPassword && renamed.hasServerPassword, true)
+    assert.equal(app.store.networks()[0].config.name, renamed.name)
+    assert.equal((await app.http('rename', rename, cookie)).status, 409)
+    assert.equal((await app.http('rename', { ...rename, name: ' ' }, cookie)).status, 400)
+    assert.equal((await app.http('rename', rename)).status, 401)
+    const edit = {
+      ...settings,
+      id: networkId,
+      name: renamed.name,
+      serverPassword: undefined,
+      saslPassword: undefined,
+    }
+    await call('network', edit)
+    await call('network', { ...edit, name: settings.name })
+    assert.equal((await state()).status, 'online')
+    assert.deepEqual(irc.received.slice(live), [])
+    await call('network', { ...edit, channels: ['#fixture', '#second'] })
+    await until(
+      async () => (await state()).chats.some((chat) => chat.target === '#second' && chat.joined),
+      'live autojoin edit',
+    )
+    await call('network', edit)
+    await until(() => irc.received.includes('PART #second'), 'live autojoin removal')
+    assert.deepEqual(
+      irc.received
+        .slice(live)
+        .filter((line) => /^(?:JOIN|PART|NICK|USER |QUIT|PASS|CAP |AUTHENTICATE)/.test(line)),
+      ['JOIN #second', 'PART #second'],
+    )
+    assert.equal((await channel())?.joined, true)
     await say('#fixture', '/wave Bob')
     await until(
       () => irc.received.includes('PRIVMSG #fixture :\x01ACTION waves at Bob\x01'),

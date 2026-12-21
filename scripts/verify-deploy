@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Exercise the Linux release script with synthetic service state and a fake CLI.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+if [[ $(uname -s) != Linux ]]; then
+  image=$(sed -n 's/^ARG NODE_IMAGE=//p' Dockerfile)
+  exec docker run --rm --network none --read-only --cap-drop ALL --user node \
+    --security-opt no-new-privileges --tmpfs /tmp:nosuid,nodev,noexec,size=16m \
+    --mount "type=bind,src=$PWD/scripts,dst=/scripts,readonly" \
+    "$image" bash /scripts/verify-deploy
+fi
+activate="$PWD/scripts/activate-release"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir releases source
+touch app.env
+docker() (
+set -euo pipefail
+if [[ $1 == image ]]; then echo "${!#}"; exit; fi
+if [[ $1 == container ]]; then cat "running-${!#}"; exit; fi
+[[ $1 == compose && $2 == -p && $3 == epicweb && $4 == --profile && $5 == frontend ]]
+env_file=$9
+file=${11}
+shift 11
+service=${!#}
+case $1 in
+  config) if [[ $2 == --hash ]]; then cat "$file"; fi ;;
+  ps) if [[ -f running-$service ]]; then printf '%s\n' "$service"; fi ;;
+  build) printf '%s\n' "$*" >>actions ;;
+  up)
+    [[ $2 == --no-deps && $* == *--wait* ]]
+    tag=$(awk -F= -v key="EPIC_${service^^}_RELEASE" '$1=="EPIC_RELEASE" || $1==key {tag=$2} END {print tag}' "$env_file")
+    echo "up $service $tag" >>actions
+    echo "$service now healthy epicweb-$service:$tag" >"running-$service"
+    [[ ${FAIL_SERVICE:-} != "$service:$tag" ]]
+    ;;
+  rm) echo "rm $service" >>actions; rm -f "running-$service" ;;
+  *) exit 2 ;;
+esac
+)
+export -f docker
+
+release() { printf '%040x' "$1"; }
+deploy() {
+  local tag previous status=0
+  tag=$(release "$1")
+  previous=$(readlink current || echo none)
+  tar -cf .upload-0123456789abcdef.tar -C source compose.yaml
+  : >actions
+  bash "$activate" "$tag" 0123456789abcdef "$previous" "$2" >report 2>&1 || status=$?
+  if [[ ${3:-success} == success ]]; then
+    if (( status )) || [[ $(readlink current) != "releases/$tag" ]]; then cat report; exit 1; fi
+  else
+    if (( !status )) || [[ $(readlink current) != "$previous" ]]; then cat report; exit 1; fi
+  fi
+}
+expect() { printf '%s\n' "$@" | diff -u - actions || { cat report; exit 1; }; }
+
+# Start from the legacy .release format with no frontend or per-service pins.
+legacy=$(release 1)
+mkdir "releases/$legacy"
+ln -s "releases/$legacy" current
+echo "EPIC_RELEASE=$legacy" >current/.release
+printf 'engine a\nweb b\n' >current/compose.yaml
+for name in engine web; do echo "$name initial healthy epicweb-$name:$legacy" >"running-$name"; done
+printf 'engine a\nweb b\nfrontend c\n' >source/compose.yaml
+
+FAIL_SERVICE="frontend:$(release 2)" deploy 2 web,frontend failure
+expect 'build web frontend' "up web $(release 2)" "up frontend $(release 2)" "up web $legacy" 'rm frontend'
+[[ ! -e running-frontend ]]
+deploy 2 web,frontend
+expect 'build web frontend' "up web $(release 2)" "up frontend $(release 2)"
+grep -q "^EPIC_ENGINE_RELEASE=$legacy$" current/.release
+grep -q 'Verified engine container and start time unchanged' report
+
+# Frontend-only failure and recovery must never touch either session service.
+FAIL_SERVICE="frontend:$(release 3)" deploy 3 frontend failure
+expect 'build frontend' "up frontend $(release 3)" "up frontend $(release 2)"
+deploy 3 frontend
+expect 'build frontend' "up frontend $(release 3)"
+grep -q 'Verified web container and start time unchanged' report
+grep -q 'Verified engine container and start time unchanged' report
+deploy 4 none
+[[ ! -s actions ]]
+grep -q "^EPIC_WEB_RELEASE=$(release 2)$" current/.release
+grep -q "^EPIC_FRONTEND_RELEASE=$(release 3)$" current/.release
+
+# A changed effective Compose setting must still update the affected service.
+printf 'engine a\nweb b\nfrontend d\n' >source/compose.yaml
+deploy 5 none
+expect 'build frontend' "up frontend $(release 5)"
+deploy 6 engine
+expect 'build engine' "up engine $(release 6)"
+echo 'Selective deployment, image pinning and rollback passed.'
