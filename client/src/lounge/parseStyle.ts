@@ -2,6 +2,7 @@
 const BOLD = '\x02'
 const COLOR = '\x03'
 const HEX_COLOR = '\x04'
+const EPIC_COLOR = '\x18'
 const RESET = '\x0f'
 const REVERSE = '\x16'
 const ITALIC = '\x1d'
@@ -11,6 +12,7 @@ const MONOSPACE = '\x11'
 
 const colorRx = /^(\d{1,2})(?:,(\d{1,2}))?/
 const hexColorRx = /^([0-9a-f]{6})(?:,([0-9a-f]{6}))?/i
+const epicColorRx = /^\{#([0-9a-f]{6})?,([0-9a-f]{6})?\}/i
 const controlCodesRx = /[\u0000-\u0009\u000B-\u001F\u007F]/g
 const toggles = new Map<string, string>([
   [BOLD, 'bold'],
@@ -95,6 +97,14 @@ export default function parseStyle(text: string): Fragment[] {
     } else if (char === REVERSE) {
       emitFragment()
       ;[fg, bg] = [bg ?? 'var(--chat-bg)', fg ?? 'var(--text)']
+    } else if (char === EPIC_COLOR) {
+      const values = text.slice(position + 1, position + 17).match(epicColorRx)
+      if (!values) continue
+      emitFragment()
+      fg = values[1] && '#' + values[1]
+      bg = values[2] && '#' + values[2]
+      position += values[0].length
+      start = position + 1
     } else if (char === COLOR || char === HEX_COLOR) {
       emitFragment()
       const hex = char === HEX_COLOR

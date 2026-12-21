@@ -21,7 +21,9 @@ alias wave { me waves at $* }
 on -connect "*" { echo Connected to $0 on $1 }
 ```
 
-Use `/load hello.epic` or the editor's **Load** button to reload a saved file without interrupting the IRC connection. Check the editor for the last load report on the selected network and jump to the first reported line. **Revision history** keeps ten earlier encrypted copies per script. Restoring one opens a draft. Save and load it explicitly. Deleting the script deletes its revision history. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them. See [custom.epic](epic/custom.epic) for `/shrug` and `/webinfo`. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
+Use `/load hello.epic` or the editor's **Load** button to reload a saved file without interrupting the IRC connection. Check the editor for the last load report on the selected network and jump to the first reported line. **Revision history** keeps ten earlier encrypted copies per script. Restoring one opens a draft. Save and load it explicitly. Deleting the script deletes its revision history. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them. See [custom.epic](epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
+
+Chat, script output and server messages of the day can use ANSI and EPIC `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](epic/README.md) and try `/rainbow Hello` in a joined channel or private chat.
 
 | Action | How |
 | --- | --- |

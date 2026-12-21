@@ -11,7 +11,7 @@ import type {
 import { validChannel, validNick } from '../irc-rules.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
-import { IrcState, parseIrcLine, type EpicDisplay } from './irc.ts'
+import { IrcState, parseIrcLine, plainText, type EpicDisplay } from './irc.ts'
 import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
 import { check, inputText, string } from './validation.ts'
@@ -406,8 +406,11 @@ export class NetworkSession {
     const message = this.#irc.display(event)
     if (!message) return
     for (const password of [this.#config.saslPassword, this.#config.serverPassword]) {
-      if (password && message.text.includes(password))
-        message.text = message.text.replaceAll(password, '[redacted]')
+      if (!password) continue
+      // Colors can split a credential across several styled fragments.
+      const plain = plainText(message.text)
+      if (plain.includes(password) || message.text.includes(password))
+        message.text = plain.replaceAll(password, '[redacted]')
     }
     this.#history.record(message)
   }

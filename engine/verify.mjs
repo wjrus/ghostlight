@@ -307,6 +307,45 @@ test(
   },
 )
 
+test(
+  'rainbow sends matching EPIC and ANSI colors only to the selected channel or query',
+  { timeout: 5000 },
+  async (t) => {
+    const { home, wire, display, input, receive, quit } = await fixture(t)
+    writeFileSync(home + '/custom.epic', customScript)
+    receive(':alice!user@example.org JOIN :#one', ':alice!user@example.org JOIN :#gone')
+    await display.until((row) => row.level === 'JOINS' && row.target === '#gone')
+    receive(':alice!user@example.org PART #gone')
+    await display.until((row) => row.level === 'PARTS')
+
+    input('*', '/load custom.epic')
+    input('#one', '/rainbow $N;  /quit')
+    input('bob', '/rainbow é🌈')
+    input('#one', '/rainbow 0')
+    input('#one', '/rainbow')
+    input('bob', '/rainbow    ')
+    input('#one', '/rainbow ' + 'x'.repeat(40))
+    input('*', '/rainbow no target')
+    input('#gone', '/rainbow left')
+    input('*', '/quote PING :done')
+    await wire.until((line) => line === 'PING :done')
+
+    const [red, orange, yellow, green, blue, indigo, violet] = [196, 208, 226, 46, 33, 63, 129].map(
+      (index) => `\x18${index.toString(16).toUpperCase()}\x1b[38;5;${index}m`,
+    )
+    const reset = '\x1b[0m\x0f'
+    assert.deepEqual(
+      wire.seen.filter((line) => /^(PRIVMSG|NOTICE) /.test(line)),
+      [
+        `PRIVMSG #one :${red}$${orange}N${yellow};  ${green}/${blue}q${indigo}u${violet}i${red}t${reset}`,
+        `PRIVMSG bob :${red}é${orange}🌈${reset}`,
+        `PRIVMSG #one :${red}0${reset}`,
+      ],
+    )
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
+
 test('webinfo stays local on load, use and reload', { timeout: 5000 }, async (t) => {
   const { home, wire, display, input, receive, quit } = await fixture(t)
   writeFileSync(home + '/custom.epic', customScript)

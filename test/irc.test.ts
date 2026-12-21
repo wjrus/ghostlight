@@ -288,6 +288,39 @@ test('only EPIC output supplies chat, preserving script formatting, suppression 
   assert.equal(state.display({ level: 'OTHER', target: '#room', text: '\x02 \x03' }), null)
 })
 
+test('EPIC and ANSI colors share a palette and leave visible words intact', () => {
+  const state = online()
+  const message = '\x18C4\x1b[38;5;196mAl\x18D0ice\x18-1,abcdef'
+  const result = state.display(chat({ message }))
+  assert.equal(result?.text, '\x18{#ff0000,}Al\x18{#ff8700,}ice\x18{#,},abcdef')
+  assert.equal(result?.highlight, true)
+  assert.equal(
+    state.display(chat({ message: '\x18{#112233,abcdef}X\x18,FFY\x0fZ' }))?.text,
+    '\x18{#112233,abcdef}X\x18{#112233,eeeeee}Y\x0fZ',
+  )
+  assert.equal(
+    state.display(chat({ self: true, target: 'NickServ', message: 'ID\x1b[32mENTIFY example' })),
+    null,
+  )
+})
+
+test('ANSI MOTD colors reset independently and never forward terminal commands', () => {
+  const state = online()
+  const motd = (text: string) => state.display({ target: '*', level: 'OTHER', text })?.text
+  assert.equal(
+    motd('\x1b[1;31;48;2;1;2;3mRed\x1b[49m!\x1b[m Plain'),
+    '\x18{#ff0000,010203}Red\x18{#ff0000,}!\x18{#,} Plain',
+  )
+  assert.equal(
+    motd('\x1b[94;40mA\x1b[39mB\x1b[38;5;232mC'),
+    '\x18{#5c5cff,000000}A\x18{#,000000}B\x18{#080808,000000}C',
+  )
+  assert.equal(motd('\x1b[2J\x1b[H\x1b[31M\x1b]0;title\x07Hello\x1b[?25l'), 'Hello')
+  assert.equal(motd('\x1b[38;5;256mA\x1b[48;2;0;1;256mB\x18!'), 'AB!')
+  assert.equal(motd('\x1b[31m\x1b[0m'), undefined)
+  assert.equal(motd('\x18C4a\x18D0b'.repeat(2000)), 'ab'.repeat(2000))
+})
+
 test('multi-recipient sends preserve the native recipient list without creating a bogus DM', () => {
   const state = online()
   const grouped = chat({

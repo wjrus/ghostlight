@@ -7,3 +7,28 @@ alias shrug {
         //echo Use /shrug in a joined channel.
     }
 }
+
+# Send the same palette index as EPIC ^X (hex) and ANSI SGR (decimal).
+alias rainbow {
+    if (!strlen($T)) {
+        //echo Use /rainbow in a joined channel or private chat.
+        return
+    }
+    @ :ansi = [196 208 226 46 33 63 129]
+    @ :csi = chr(27 91)
+    @ :count = 0
+    @ :out = []
+    fec ($stripcrap(ALL,ALL_OFF $*)) letter {
+        if (letter != [ ] && printlen($letter)) {
+            @ :color = word(${count % 7} $ansi)
+            @ out #= chr(24) # hex(2 $color) # csi # [38\;5\;] # color # [m]
+            @ count++
+        }
+        @ out #= letter
+    }
+    if (count) {
+        //send ${out}${csi}0m$chr(15)
+    } else {
+        //echo Usage: /rainbow <text>
+    }
+}

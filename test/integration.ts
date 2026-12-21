@@ -243,6 +243,19 @@ test(
       () => irc.received.includes('PRIVMSG #fixture :\x01ACTION waves at Bob\x01'),
       'loaded action',
     )
+    await say('#fixture', '/rainbow Hi')
+    await until(
+      () => seen('#fixture', '\x18{#ff0000,}H\x18{#ff8700,}i\x18{#,}\x0f'),
+      'rainbow colors after network edits',
+    )
+    irc.send(':bob!b@example.org PRIVMSG #fixture :synthetic-\x1b[31mpass')
+    await until(() => seen('#fixture', '[redacted]'), 'credential split by color')
+    irc.send(':irc.example.org 372 Alice :- \x1b[1;31mWelcome\x1b[0m back')
+    await until(
+      async () =>
+        (await history('*')).some((m) => m.text.includes('\x18{#ff0000,}Welcome\x18{#,} back')),
+      'ANSI colors in the server MOTD',
+    )
     await call('logout', {})
     irc.send(
       ':bob!b@example.org PRIVMSG #fixture :Hello Alice!',

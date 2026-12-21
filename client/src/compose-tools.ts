@@ -3,7 +3,7 @@ import { safeToRecall } from './lounge/helpers.ts'
 export type Decoration = 'bold' | 'italic' | 'underline' | 'clear' | number
 const toggle = { bold: '\x02', italic: '\x1d', underline: '\x1f' }
 const codes =
-  /[\x02\x0f\x11\x16\x1d-\x1f]|\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[\da-f]{6}(?:,[\da-f]{6})?)?/gi
+  /[\x02\x0f\x11\x16\x1d-\x1f]|\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[\da-f]{6}(?:,[\da-f]{6})?)?|\x18\{#(?:[\da-f]{6})?,(?:[\da-f]{6})?\}/gi
 export function stripFormatting(text: string) {
   return text.replace(codes, '')
 }

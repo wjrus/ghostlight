@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util'
 import type { Member, Message } from '../contract.ts'
 import { validChannel, validNick } from '../irc-rules.ts'
+import { epicColors } from './epic-colors.ts'
 
 export interface IrcChange {
   changed: boolean
@@ -84,11 +85,12 @@ export function fold(target: string, mapping: CaseMap = 'rfc1459') {
   return mapping === 'rfc1459' ? strict.replaceAll('~', '^') : strict
 }
 
-function clean(text: string) {
-  // Retain IRC styling, including indexed and RGB colors, but no terminal
-  // escapes, line breaks or invisible direction overrides.
-  return stripVTControlCharacters(text).replace(
-    /[\x00\x01\x05-\x08\x0a-\x0e\x10\x12-\x15\x17-\x1c\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,
+function clean(text: string, display = false) {
+  // Only display records carry normalized EPIC colors. Never pass terminal
+  // escapes, line breaks or invisible direction overrides to the browser.
+  const styled = display ? epicColors(text) : text.replaceAll('\x18', '')
+  return stripVTControlCharacters(styled).replace(
+    /[\x00\x01\x05-\x08\x0a-\x0e\x10\x12-\x15\x17\x19-\x1c\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,
     '',
   )
 }
@@ -97,7 +99,11 @@ function clean(text: string) {
 // privilege ordering adapt server/plugins/irc-events/message.ts and
 // server/models/chan.ts (MIT, see licenses/the-lounge.txt).
 const formatting =
-  /\x02|\x1D|\x1F|\x16|\x0F|\x11|\x1E|\x03(?:[0-9]{1,2}(?:,[0-9]{1,2})?)?|\x04(?:[0-9a-f]{6}(?:,[0-9a-f]{6})?)?/gi
+  /[\x02\x1D\x1F\x16\x0F\x11\x1E]|\x03(?:[0-9]{1,2}(?:,[0-9]{1,2})?)?|\x04(?:[0-9a-f]{6}(?:,[0-9a-f]{6})?)?|\x18\{#(?:[0-9a-f]{6})?,(?:[0-9a-f]{6})?\}/gi
+
+export function plainText(text: string) {
+  return text.replace(formatting, '')
+}
 
 const eventLevels = new Set([
   'JOINS',
@@ -532,8 +538,8 @@ export class IrcState {
   }
 
   display(event: EpicDisplay): Omit<Message, 'id' | 'networkId' | 'time'> | null {
-    const text = clean(event.message ?? event.text)
-    const plain = text.replace(formatting, '').trim()
+    const text = clean(event.message ?? event.text, true)
+    const plain = plainText(text).trim()
     if (!plain || sensitive(event, plain)) return null
     const { level, self = false } = event
     const nick = clean(event.nick ?? '')
@@ -549,7 +555,14 @@ export class IrcState {
     // /msg nick1,nick2 and service addresses like Name@host have no single
     // chat. EPIC's own rendering keeps the recipients attached to the text.
     if (self && target === '*' && event.target !== '*') {
-      return { target, kind: 'output', nick: '', text: clean(event.text), self, highlight: false }
+      return {
+        target,
+        kind: 'output',
+        nick: '',
+        text: clean(event.text, true),
+        self,
+        highlight: false,
+      }
     }
     target = this.channels.get(this.fold(target))?.target ?? target
     const kind =

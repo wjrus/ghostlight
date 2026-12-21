@@ -6,9 +6,12 @@ Keep the aliases together in [`custom.epic`](custom.epic). Loading the file defi
 | --- | --- |
 | `/shrug i don't know` | Sends `¯\_(ツ)_/¯ i don't know` to the current joined channel. |
 | `/shrug` | Sends just `¯\_(ツ)_/¯` to the current joined channel. |
+| `/rainbow Hello world` | Sends one message to the selected joined channel or private chat. Each letter gets the next of seven colors. Spaces keep their place without advancing the color. |
 | `/webinfo` | Shows the EPIC version and current nickname locally in the active chat. |
 
 In a private conversation, the network console or a channel you have left, `/shrug` prints a local reminder. It never falls back to a previous channel.
+
+`/rainbow <text>` pairs native EPIC `Ctrl-X` colors with matching ANSI 256-color sequences. It sends no mIRC color codes. About 33 ASCII letters fit on a typical IRC line, depending on the destination. EPIC rejects longer lines without splitting them. Clients that lack support for these codes may show the codes as text.
 
 ## Update aliases without disconnecting
 

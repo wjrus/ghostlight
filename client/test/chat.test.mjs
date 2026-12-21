@@ -13,6 +13,7 @@ import {
 import { bytesLeft, completions, suggestions } from '../src/composer.ts'
 import { colorClass, extractInputHistory, safeToRecall } from '../src/lounge/helpers.ts'
 import parseStyle from '../src/lounge/parseStyle.ts'
+import { stripFormatting } from '../src/compose-tools.ts'
 
 test('rows use stable nickname colors without merging distinct ASCII recipients', () => {
   assert.equal(colorClass('Alice'), colorClass('aLICE'))
@@ -43,6 +44,27 @@ test('IRC decoration is stripped for topic and link matching and rendered as sty
   assert.equal(plainText('a\x01b\x00c'), 'a b c')
   assert.equal(parseStyle('\x04ffee11,abCD00yes')[0].backgroundColor, '#abCD00')
   assert.equal(parseStyle('\x04url(unsafe)')[0].color, undefined)
+})
+
+test('EPIC RGB colors keep punctuation, offsets and resets separate from text', () => {
+  const text = '\x18{#ff0000,}A\x18{#ff8700,010203}é\x18{#,ffffff}🌈\x18{#,},abcdef'
+  assert.equal(plainText(text), 'Aé🌈,abcdef')
+  assert.equal(stripFormatting(text), plainText(text))
+  assert.deepEqual(
+    parseStyle(text).map(({ text, color, backgroundColor, start }) => [
+      text,
+      color,
+      backgroundColor,
+      start,
+    ]),
+    [
+      ['A', '#ff0000', undefined, 0],
+      ['é', '#ff8700', '#010203', 1],
+      ['🌈', undefined, '#ffffff', 2],
+      [',abcdef', undefined, undefined, 4],
+    ],
+  )
+  assert.equal(parseStyle('\x18{#url(unsafe),}text')[0].color, undefined)
 })
 
 test('decorated links and channels preserve all visible text and do not create arbitrary links', () => {

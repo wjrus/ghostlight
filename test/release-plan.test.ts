@@ -83,7 +83,12 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'server/preferences.ts',
   ])
     assert.deepEqual(affected(path), ['irc'], path)
-  for (const path of ['server/json.ts', 'server/irc.ts', 'server/transport.ts'])
+  for (const path of [
+    'server/json.ts',
+    'server/irc.ts',
+    'server/epic-colors.ts',
+    'server/transport.ts',
+  ])
     assert.deepEqual(affected(path), ['irc', 'web', 'frontend'], path)
   assert.deepEqual(affected('server/seal.ts'), ['irc', 'web'])
   assert.deepEqual(affected('server/database.ts'), ['irc', 'web'])
