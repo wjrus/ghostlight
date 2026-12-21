@@ -104,6 +104,7 @@ async function save() {
         })
       : await post('network', {
           id: props.network?.id,
+          previousNick: initialNetwork?.nick,
           previousFingerprint,
           previousSkipCertificateVerification,
           ...input,

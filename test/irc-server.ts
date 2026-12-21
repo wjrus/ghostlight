@@ -48,6 +48,7 @@ export async function syntheticIRC(trust = true) {
   const clients = new Set<TLSSocket>()
   const received: string[] = []
   let linesReceived = 0
+  let holdNick: ((accept: () => void) => void) | undefined
   const identity = certificates()
   if (trust) setDefaultCACertificates([identity.cert])
   const server = createServer(identity, (socket) => {
@@ -87,11 +88,17 @@ export async function syntheticIRC(trust = true) {
       if (command === 'USER') user = target
       if (command === 'NICK') {
         if (target === 'Taken') {
-          send(':irc.example.org 433 * Taken :Nickname is already in use')
+          send(`:irc.example.org 433 ${registered ? nick : '*'} Taken :Nickname is already in use`)
           return
         }
-        if (registered) send(':' + nick + '!alice@example.org NICK :' + target)
-        nick = target
+        const accept = () => {
+          if (registered) send(':' + nick + '!alice@example.org NICK :' + target)
+          nick = target
+        }
+        if (registered && holdNick) {
+          holdNick(accept)
+          holdNick = undefined
+        } else accept()
       }
       if (nick && user && !registered && !pending) {
         registered = true
@@ -131,6 +138,10 @@ export async function syntheticIRC(trust = true) {
     dial,
     inspectCertificate,
     lineCount: () => linesReceived,
+    holdNextNick: () =>
+      new Promise<() => void>((resolve) => {
+        holdNick = resolve
+      }),
     received,
     send,
     drop,

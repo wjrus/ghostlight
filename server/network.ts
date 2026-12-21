@@ -122,6 +122,15 @@ export class NetworkSession {
   configure(body: Record<string, unknown>, certificates: Certificates) {
     const previous = this.#config
     const config = certificates.settings(body, previous)
+    // A settings dialog can stay open on another device through a /nick.
+    if (body.previousNick !== undefined && body.previousNick !== previous.nick) {
+      check(
+        config.nick === body.previousNick || config.nick === previous.nick,
+        'Nickname changed elsewhere. Reopen network settings.',
+        409,
+      )
+      config.nick = previous.nick
+    }
     if (sameConnection(previous, config)) {
       const changed =
         previous.channels.length !== config.channels.length ||
@@ -189,6 +198,8 @@ export class NetworkSession {
     } else if (this.#joinPending && /^(376|422)$/.test(parseIrcLine(line)?.command ?? '')) {
       this.#autojoin()
     }
+    if (change.confirmedNick && change.confirmedNick !== this.#config.nick)
+      this.#save({ ...this.#config, nick: change.confirmedNick })
     if (change.joined || change.parted || change.kicked) {
       const target = change.joined ?? change.parted ?? change.kicked
       if (target) {

@@ -9,6 +9,7 @@ export interface IrcChange {
   parted?: string
   kicked?: string
   renamed?: { from: string; to: string }
+  confirmedNick?: string
   quit?: string
   self?: boolean
 }
@@ -154,6 +155,7 @@ export class IrcState {
   nick: string
   readonly channels = new Map<string, Channel>()
   private registered = false
+  private readonly pendingNicks: { nick: string; expires: number }[] = []
   private mapping: CaseMap = 'rfc1459'
   private options = { ...defaults }
 
@@ -165,6 +167,7 @@ export class IrcState {
     this.nick = nick
     this.channels.clear()
     this.registered = false
+    this.pendingNicks.length = 0
     this.mapping = 'rfc1459'
     this.options = { ...defaults }
   }
@@ -304,13 +307,31 @@ export class IrcState {
   sent(line: string): IrcChange {
     const irc = parseIrcLine(line)
     if (irc?.command === 'QUIT') return { changed: false, quit: this.nick, self: true }
-    // Registration can involve retries after 433. Once connected, only
-    // accept confirmed NICK changes and JOINs from the server.
-    if (irc?.command === 'NICK' && !this.registered && validNick(irc.params[0] ?? '')) {
-      this.nick = irc.params[0]
-      return { changed: true, self: true }
+    if (irc?.command === 'NICK' && validNick(irc.params[0] ?? '')) {
+      const nick = irc.params[0]
+      // Registration retries (e.g. Alice_ after 433) are temporary. Once
+      // online, wait for the server to confirm a request EPIC actually sent.
+      if (!this.registered) {
+        this.nick = nick
+        return { changed: true, self: true }
+      }
+      if (this.pendingNicks.length >= 16) this.pendingNicks.shift()
+      this.pendingNicks.push({ nick, expires: Date.now() + 30_000 })
     }
     return { changed: false }
+  }
+
+  private finishNick(nick?: string) {
+    const now = Date.now()
+    while (this.pendingNicks.length && this.pendingNicks[0].expires <= now)
+      this.pendingNicks.shift()
+    // Some refusals identify only the command, not the attempted nickname.
+    if (!nick) return Boolean(this.pendingNicks.shift())
+    const key = this.fold(nick)
+    const index = this.pendingNicks.findIndex((request) => this.fold(request.nick) === key)
+    if (index < 0) return false
+    this.pendingNicks.splice(index, 1)
+    return true
   }
 
   receive(line: string): IrcChange {
@@ -333,9 +354,30 @@ export class IrcState {
       case 'KICK':
       case 'PART':
         return this.depart(p[0], command === 'KICK' ? p[1] : actor, command === 'KICK')
-      case 'NICK':
+      case 'NICK': {
+        const change = this.renameOrQuit(actor, p[0] ?? '', self)
+        if (change.self && change.renamed && this.finishNick(change.renamed.to))
+          change.confirmedNick = change.renamed.to
+        return change
+      }
       case 'QUIT':
-        return this.renameOrQuit(actor, command === 'NICK' ? (p[0] ?? '') : undefined, self)
+        return this.renameOrQuit(actor, undefined, self)
+      case '432':
+      case '433':
+      case '436':
+      case '437':
+      case '438':
+      case '439':
+      case '453':
+        this.finishNick(p[1])
+        break
+      case '447':
+      case '484':
+        this.finishNick()
+        break
+      case 'FAIL':
+        if (p[0]?.toUpperCase() === 'NICK') this.finishNick()
+        break
       case '353': {
         const channel = this.channels.get(this.fold(p[2] ?? ''))
         if (channel && p[3]) this.names(channel, p[3])

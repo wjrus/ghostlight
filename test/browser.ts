@@ -150,9 +150,17 @@ test(
     const network = (name: string) => page.getByRole('region', { name, exact: true })
     const networkHeading = (name: string) => network(name).getByText(name, { exact: true })
     const box = label('Compose as Alice')
-    async function send(text: string) {
-      await box.fill(text)
-      await box.press('Enter')
+    async function send(text: string, composer = box) {
+      await composer.fill(text)
+      await composer.press('Enter')
+    }
+    async function checkNickname(nick: string) {
+      // The composer follows the live IRC identity. A fresh settings dialog
+      // reads the saved nickname for the next connection.
+      await label('Compose as ' + nick).waitFor()
+      await button('Edit Radio Room').click()
+      assert.equal(await label('Nickname').inputValue(), nick)
+      await button('Cancel').click()
     }
     async function capture(name: string) {
       mkdirSync('test-results', { recursive: true })
@@ -190,6 +198,12 @@ test(
     await button('Save changes').click()
     assert.equal((await save).url(), origin + '/api/rename')
     await networkHeading('Radio Room').waitFor()
+    await send('/nick AliceFM')
+    await checkNickname('AliceFM')
+    await page.reload()
+    await checkNickname('AliceFM')
+    await send('/nick Alice', label('Compose as AliceFM'))
+    await checkNickname('Alice')
     await button('EPIC scripts').click()
     await button('Try an example').click()
     await page.getByLabel(/Autoload/).check()

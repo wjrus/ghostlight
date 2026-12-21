@@ -190,8 +190,9 @@ export interface History {
 
 // GET /api/themes -> ThemeLibrary (themes.ts). POST /api/themes with the same
 // shape and expected revision to update. Stale writes return 409.
-// POST /api/network {id?:string,...NetworkInput,previousFingerprint?:string,
+// POST /api/network {id?:string,...NetworkInput,previousNick?:string,previousFingerprint?:string,
 //   previousSkipCertificateVerification?:boolean} -> Network.
+//   Include the nickname at form open so unrelated edits preserve a later /nick.
 //   On edit, include the previous fingerprint (or '') and previous verification
 //   setting (defaults to false). Re-enter or clear passwords on switching to
 //   encryption-only TLS or changing destinations.

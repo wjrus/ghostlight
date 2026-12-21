@@ -76,6 +76,53 @@ test('the server confirms joins and post-registration nick changes, including co
   assert.equal(state.receive(':irc.example.org 001 Alice :Welcome').welcome, true)
 })
 
+test('only a matching self NICK after registration confirms the next login nickname', () => {
+  const state = new IrcState('Alice')
+  state.sent('NICK Alice')
+  state.receive(':s 433 * Alice :Nickname in use')
+  state.sent('NICK Alice_')
+  assert.equal(state.receive(':s 001 Alice_ :Welcome').confirmedNick, undefined)
+  assert.equal(state.receive(':Alice_ NICK :Guest').confirmedNick, undefined)
+  assert.equal(state.nick, 'Guest')
+  assert.equal(state.sent('NICK :[Ally]').changed, false)
+  assert.equal(state.nick, 'Guest')
+  assert.equal(state.receive(':Bob!u@host NICK :[Ally]').confirmedNick, undefined)
+  assert.equal(state.receive('@time=1 :gUeSt!u@host NICK :{Ally}').confirmedNick, '{Ally}')
+  state.sent('NICK {ALLY}')
+  assert.equal(state.receive(':{Ally} NICK :{ALLY}').confirmedNick, '{ALLY}')
+  assert.equal(state.receive(':{ALLY} NICK :Guest').confirmedNick, undefined)
+  assert.equal(state.receive(':Guest NICK :{ALLY}').confirmedNick, undefined)
+})
+
+test('queued nick changes keep earlier successes and forget rejections and disconnected requests', () => {
+  const state = online()
+  state.sent('NICK First')
+  state.sent('NICK Taken')
+  assert.equal(state.receive(':Alice NICK :First').confirmedNick, 'First')
+  state.receive(':s 433 First Taken :Nickname in use')
+  assert.equal(state.nick, 'First')
+  assert.equal(state.receive(':First NICK :Taken').confirmedNick, undefined)
+  state.sent('NICK Next')
+  state.reset('First')
+  state.receive(':s 001 First :Welcome')
+  assert.equal(state.receive(':First NICK :Next').confirmedNick, undefined)
+})
+
+test('stale and refused requests cannot turn a forced rename into a saved preference', (t) => {
+  const state = online()
+  let now = 0
+  t.mock.method(Date, 'now', () => now)
+  state.sent('NICK Lost')
+  now += 60_000
+  assert.equal(state.receive(':Alice NICK :Lost').confirmedNick, undefined)
+  state.sent('NICK Denied')
+  state.sent('NICK Allowed')
+  state.receive(':s FAIL NICK FORBIDDEN :Denied')
+  state.receive(':s 437 Lost #room :Unavailable')
+  assert.equal(state.receive(':Lost NICK :Denied').confirmedNick, undefined)
+  assert.equal(state.receive(':Denied NICK :Allowed').confirmedNick, 'Allowed')
+})
+
 test('RFC1459, strict and ASCII case maps match both members and chats, including late ISUPPORT', () => {
   assert.equal(fold('Foo[BAR]\\~Å'), 'foo{bar}|^Å')
   assert.equal(fold('Foo[BAR]\\~Å', 'ascii'), 'foo[bar]\\~Å')

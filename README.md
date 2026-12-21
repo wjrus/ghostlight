@@ -38,6 +38,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 ## Organize a network
 
+Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, EPIC Web saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
+
 Drag a network heading or its dotted handle to move the whole group, including channels and direct messages. You can also tap the handle for **Up** and **Down** buttons or focus it and use the arrow keys. The order syncs across devices. Reloading a tab returns to the chat you were viewing there, as long as it's still open.
 
 Select the sliders beside a network heading, edit **Network name** and choose **Save changes**. The name syncs across browsers. Renaming, saving unchanged settings and editing **Autojoin channels** keep the current connection. Adding or removing channels while online sends JOIN or PART. Changing the server, IRC identity, credentials or TLS settings reconnects that network.

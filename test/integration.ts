@@ -204,9 +204,88 @@ test(
     assert.match((await state()).error, /SASL authentication failed/)
     await call('network', { ...settings, id: networkId, nick: 'Taken' })
     await until(async () => (await state()).status === 'online', 'stock nickname fallback')
-    assert.equal((await state()).currentNick, 'Taken_')
+    const fallback = await state()
+    assert.equal(fallback.currentNick, 'Taken_')
+    assert.equal(fallback.nick, 'Taken')
+    assert.equal(app.store.networks()[0].config.nick, 'Taken')
     await say('*', '/load newnick')
     await until(() => seen('*', 'UNEXPECTED-SHADOW'), 'explicit owner script load')
+  },
+)
+
+test(
+  'EPIC saves an accepted /nick without reconnecting and uses it on the next registration',
+  { timeout: 25_000 },
+  async (t) => {
+    const irc = await syntheticIRC()
+    t.after(irc.stop)
+    const app = await fixture({ dial: irc.dial })
+    t.after(app.stop)
+    const cookie = await app.login()
+    const api = async (path: string, body?: object) => {
+      const response = await app.http(path, body, cookie)
+      assert.equal(response.status, 200, path)
+      return response.json
+    }
+    const { id: networkId } = (await api('network', { ...network, autoConnect: true })) as Network
+    const state = async () => ((await api('state')) as State).networks[0]
+    const input = (text: string) => api('input', { networkId, target: '#fixture', text })
+    const inChannel = async (nick: string) =>
+      (await state()).chats.some((chat) => chat.joined && chat.members.some((m) => m.nick === nick))
+    async function checkNick(expected: string) {
+      const current = await state()
+      assert.equal(current.status, 'online')
+      assert.equal(current.currentNick, expected)
+      assert.equal(current.nick, expected)
+      assert.equal(app.store.networks()[0].config.nick, expected)
+    }
+    await until(() => inChannel('bob'), 'initial NAMES')
+    const connected = irc.received.length
+    await input('/alias nickcheck {me connected as $N}')
+    await input('/nick Taken')
+    await until(() => irc.received.includes('NICK Taken'), 'rejected nickname request')
+    // A subsequent member rename proves the rejection was processed and that
+    // another user's nickname cannot replace our preferred nickname.
+    irc.send(':bob!b@example.org NICK :Robert')
+    await until(() => inChannel('Robert'), 'another member changing nick')
+    await checkNick(network.nick)
+
+    const pending = irc.holdNextNick()
+    await input('/nick Alicia')
+    const accept = await pending
+    assert.ok(irc.received.includes('NICK Alicia'))
+    await checkNick(network.nick)
+    accept()
+    await until(() => inChannel('Alicia'), 'nickname confirmation')
+    await checkNick('Alicia')
+    const stale = { ...network, id: networkId, previousNick: network.nick, autoConnect: true }
+    const conflict = await app.http('network', { ...stale, nick: 'Carol' }, cookie)
+    assert.equal(conflict.status, 409)
+    await api('network', { ...stale, name: 'Updated' })
+    assert.equal((await state()).name, 'Updated')
+    await checkNick('Alicia')
+    await input('/nickcheck')
+    await until(
+      () => irc.received.includes('PRIVMSG #fixture :\x01ACTION connected as Alicia\x01'),
+      'live alias after nickname change',
+    )
+    assert.deepEqual(
+      irc.received.slice(connected).filter((line) => /^(?:NICK|USER|JOIN|QUIT) /.test(line)),
+      ['NICK Taken', 'NICK Alicia'],
+    )
+
+    const reconnect = irc.received.length
+    irc.drop()
+    await until(
+      async () => (await state()).status === 'reconnecting',
+      'retry after nickname change',
+    )
+    await until(() => inChannel('Alicia'), 'rejoin under the saved nickname')
+    assert.deepEqual(
+      irc.received.slice(reconnect).filter((line) => line.startsWith('NICK ')),
+      ['NICK Alicia'],
+    )
+    await checkNick('Alicia')
   },
 )
 
