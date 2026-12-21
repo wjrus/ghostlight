@@ -98,11 +98,17 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
     assert.ok(
       await manager.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth),
     )
-    page.once('dialog', (dialog) => dialog.dismiss())
+    const expiry = page.getByRole('dialog', { name: 'Expire paste link?' })
     await button('Expire link').click()
+    await expiry.getByRole('button', { name: 'Cancel' }).click()
+    assert.ok(
+      await manager
+        .getByRole('button', { name: 'Expire link' })
+        .evaluate((node) => node === document.activeElement),
+    )
     assert.equal((await fetch(url, { method: 'HEAD' })).status, 200)
-    page.once('dialog', (dialog) => dialog.accept())
     await button('Expire link').click()
+    await expiry.getByRole('button', { name: 'Expire link' }).click()
     await manager.getByText('Link expired and paste deleted.').waitFor()
     assert.equal((await fetch(url, { method: 'HEAD' })).status, 404)
     assert.equal(sends, 0, 'Reviewing, publishing and expiring a paste never sends it to IRC')

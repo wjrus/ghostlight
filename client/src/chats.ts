@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { validChannel, validNick, type State } from '../../contract.ts'
 import { ApiError, post } from './api.ts'
+import type { useConfirm } from './useConfirm.ts'
 import { manualPresence } from './usePresence.ts'
 import { sendInput } from './send-input.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
@@ -15,7 +16,7 @@ import {
   saveReloadDrafts,
 } from './draftReload.ts'
 
-export function useChats(state: ShallowRef<State | undefined>) {
+export function useChats(state: ShallowRef<State | undefined>, ask: ReturnType<typeof useConfirm>) {
   const active = shallowRef<Address>()
   const pending = shallowRef<Address>()
   const drafts = reactive(new Map<string, Draft>())
@@ -49,17 +50,20 @@ export function useChats(state: ShallowRef<State | undefined>) {
     clearReloadDrafts()
   }
 
-  function reload() {
+  async function reload() {
     if (sending.value) return
-    const snapshot = prepareReloadDrafts(drafts)
-    if (
-      !snapshot.complete &&
-      !window.confirm(
-        'Some messages or images can’t be restored. Sensitive commands are excluded. Reload and discard anything that can’t be saved?',
-      )
-    ) {
+    let snapshot = prepareReloadDrafts(drafts)
+    if (!snapshot.complete) {
       clearReloadDrafts()
-      return
+      const proceed = await ask({
+        title: 'Reload this tab?',
+        message:
+          'Some messages or images can’t be restored. Sensitive commands are excluded. Reloading will discard anything that can’t be saved.',
+        action: 'Reload anyway',
+        danger: true,
+      })
+      if (!proceed || sending.value) return
+      snapshot = prepareReloadDrafts(drafts)
     }
     prepared = snapshot.data
     confirmed = true

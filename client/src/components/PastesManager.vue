@@ -4,8 +4,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { pasteName, type UploadInfo } from '../../../contract.ts'
 import { ApiError, errorText, get, post, pasteLink } from '../api.ts'
 import { imageSize } from '../uploads.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 
+const ask = useConfirm()
 const emit = defineEmits<{ close: [] }>()
 const pastes = shallowRef<UploadInfo[]>([])
 const filter = ref('')
@@ -60,16 +62,18 @@ async function copy(item: UploadInfo) {
 
 async function expire(item: UploadInfo) {
   if (loading.value || removing.value) return
+  const approved = await ask({
+    title: 'Expire paste link?',
+    message:
+      'This permanently deletes the paste you shared on ' +
+      date.format(item.uploadedAt) +
+      '. The link will stop working. Chat messages and downloaded copies will remain.',
+    action: 'Expire link',
+    danger: true,
+  })
+  if (!approved || loading.value || !pastes.value.some((paste) => paste.name === item.name)) return
   removing.value = item.name
   try {
-    if (
-      !window.confirm(
-        'Expire the paste shared ' +
-          date.format(item.uploadedAt) +
-          '? This permanently deletes its text from the server.',
-      )
-    )
-      return
     error.value = status.value = ''
     await post('expire-paste', { name: item.name })
     status.value = 'Link expired and paste deleted.'

@@ -6,11 +6,13 @@ import type { Page, Request } from 'playwright-core'
 export async function exerciseScriptTools(page: Page, capture: (name: string) => Promise<void>) {
   const editor = page.getByRole('dialog', { name: 'EPIC scripts' })
   const button = (name: string) => editor.getByRole('button', { name, exact: true })
-  const count = { input: 0, load: 0 }
+  const count = { input: 0, load: 0, writes: 0 }
   function track(request: Request) {
     const path = new URL(request.url()).pathname
     if (path === '/api/input') count.input++
     if (path === '/api/load') count.load++
+    if (request.method() === 'POST' && ['/api/script', '/api/delete-script'].includes(path))
+      count.writes++
   }
   page.on('request', track)
   try {
@@ -56,6 +58,42 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
     await capture('script-console-phone')
     await page.setViewportSize(viewport)
     await button('Source').click()
+
+    const original = await field.inputValue()
+    const name = await editor.getByLabel('Script filename').inputValue()
+    const imported = '# Imported for review\n'
+    await editor.locator('input[type=file]').setInputFiles({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(imported),
+    })
+    const replace = page.getByRole('dialog', { name: 'Import script?' })
+    await replace.getByRole('button', { name: 'Import to draft' }).click()
+    await editor.getByText('Unsaved', { exact: true }).waitFor()
+    assert.equal(await field.inputValue(), imported)
+
+    const discard = page.getByRole('dialog', { name: 'Discard script edits?' })
+    await button('Close dialog').click()
+    await discard.waitFor()
+    await capture('script-discard')
+    await discard.getByRole('button', { name: 'Cancel' }).dispatchEvent('keydown', {
+      key: 's',
+      ctrlKey: true,
+    })
+    await page.keyboard.press('Escape')
+    await discard.waitFor({ state: 'detached' })
+    assert.equal(await field.inputValue(), imported)
+
+    await button('Delete script').click()
+    const remove = page.getByRole('dialog', { name: 'Delete script?' })
+    await remove.getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(await field.inputValue(), imported)
+
+    await editor.getByTitle(name, { exact: true }).click()
+    await discard.getByRole('button', { name: 'Discard edits' }).click()
+    await editor.getByText('Saved', { exact: true }).waitFor()
+    assert.equal(await field.inputValue(), original)
+    assert.equal(count.writes, 0)
   } finally {
     page.off('request', track)
   }

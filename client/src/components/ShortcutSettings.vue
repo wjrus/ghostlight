@@ -8,8 +8,10 @@ import {
   shortcutTargets,
   type ShortcutTarget,
 } from '../shortcuts.ts'
+import { useConfirm } from '../useConfirm.ts'
 import { useShortcuts } from '../useShortcuts.ts'
 
+const ask = useConfirm()
 const { shortcuts, save, temporary } = useShortcuts()
 const changed = computed(() => Object.keys(shortcutChanges(shortcuts.value)).length > 0)
 const owners = computed(() => {
@@ -37,8 +39,19 @@ function change(name: ShortcutTarget, label: string, event: Event) {
     status.value = 'Choose an available shortcut.'
   }
 }
-function reset() {
-  if (!window.confirm('Restore all keyboard shortcuts in this browser?')) return
+async function reset() {
+  const previous = shortcuts.value
+  const approved = await ask({
+    title: 'Reset shortcuts?',
+    message: 'All keyboard shortcuts in this browser will return to their defaults.',
+    action: 'Reset shortcuts',
+    danger: true,
+  })
+  if (!approved) return
+  if (shortcuts.value !== previous) {
+    status.value = 'Shortcuts changed in another tab. Check them before resetting.'
+    return
+  }
   save()
   status.value = 'Default shortcuts restored.'
 }

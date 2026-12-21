@@ -52,6 +52,25 @@ export async function exerciseComposer(page: Page, capture: (name: string) => Pr
     assert.equal(await page.getByLabel('Search this chat').inputValue(), 'needle')
     await page.getByRole('button', { name: 'Close search' }).click()
 
+    const command = '/echo Approved pasted command'
+    await box.clear()
+    await box.evaluate((entry, text) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      entry.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData }))
+    }, command)
+    await page.keyboard.insertText(command)
+    await box.press('Enter')
+    const warning = page.getByRole('dialog', { name: 'Run pasted command?' })
+    await warning.getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(await box.inputValue(), command)
+    const output = log.getByText('Approved pasted command', { exact: true })
+    assert.equal(await output.count(), 0)
+    await box.press('Enter')
+    await warning.getByRole('button', { name: 'Run command' }).click()
+    await output.waitFor()
+    assert.equal(await output.count(), 1)
+
     await box.fill('hi :joy')
     await capture('emoji')
     await box.press('ArrowDown')

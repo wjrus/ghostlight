@@ -13,6 +13,7 @@ import {
   type LayoutOptions,
   type SavedLayout,
 } from '../layout.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 
 const props = defineProps<{
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   restore: [active: Address, watching?: Address]
   close: []
 }>()
+const ask = useConfirm()
 const name = ref('')
 const problem = ref('')
 const busy = ref(false)
@@ -51,10 +53,24 @@ async function save() {
     problem.value = 'Choose a name of up to 40 characters without control characters.'
     return
   }
+  const { active, watching, layouts } = props
+  const existing = layouts.find((item) => item.name.toLowerCase() === title.toLowerCase())
+  if (existing) {
+    const replace = await ask({
+      title: 'Replace layout?',
+      message: 'Your current workspace will replace “' + existing.name + '” in this browser.',
+      action: 'Replace layout',
+      danger: true,
+    })
+    if (!replace) return
+  } else if (layouts.length >= layoutLimit) {
+    problem.value =
+      'Delete a layout before adding another. This browser can keep ' + layoutLimit + '.'
+    return
+  }
   busy.value = true
   problem.value = ''
   try {
-    const { active, watching } = props
     const entry: SavedLayout = {
       name: title,
       members: members.value,
@@ -64,14 +80,11 @@ async function save() {
       watching: watching && (await layoutKey(watching)),
     }
     if (closed || !canSave.value || active !== props.active || watching !== props.watching) return
-    const existing = props.layouts.find((item) => item.name.toLowerCase() === title.toLowerCase())
-    if (existing && !window.confirm('Replace the saved layout “' + existing.name + '”?')) return
-    if (!existing && props.layouts.length >= layoutLimit) {
-      problem.value =
-        'Delete a layout before adding another. This browser can keep ' + layoutLimit + '.'
+    if (props.layouts !== layouts) {
+      problem.value = 'Saved layouts changed in another tab. Check the list and try again.'
       return
     }
-    emit('replace', [entry, ...props.layouts.filter((item) => item !== existing)])
+    emit('replace', [entry, ...layouts.filter((item) => item !== existing)])
     name.value = ''
   } catch {
     problem.value = 'This browser cannot save chat references.'
@@ -113,8 +126,15 @@ function reset() {
   members.value = true
 }
 
-function remove(item: SavedLayout) {
-  if (!window.confirm('Delete the saved layout “' + item.name + '”?')) return
+async function remove(item: SavedLayout) {
+  const approved = await ask({
+    title: 'Delete layout?',
+    message:
+      'This removes “' + item.name + '” from this browser. Your current workspace will stay open.',
+    action: 'Delete layout',
+    danger: true,
+  })
+  if (!approved || !props.layouts.includes(item)) return
   problem.value = ''
   emit(
     'replace',

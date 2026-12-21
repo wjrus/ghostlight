@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { Check, Plus, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { Message, Network, SavedSearch, WatchAlert } from '../../../contract.ts'
+import type { Message, Network, SavedSearch, Watch, WatchAlert } from '../../../contract.ts'
 import { errorText, get } from '../api.ts'
 import { chatKey, type Address } from '../chat.ts'
+import { useConfirm } from '../useConfirm.ts'
 import { watchAddress, watchTitle } from '../watch-ui.ts'
 import type { WatchSource, WatchView } from '../useWatches.ts'
 import Modal from './Modal.vue'
 import SavedChannel from './SavedChannel.vue'
 import WatchForm from './WatchForm.vue'
 
+const ask = useConfirm()
 const props = defineProps<{
   source: WatchSource
   networks: Network[]
@@ -112,13 +114,19 @@ async function open(alert: WatchAlert) {
   }
 }
 
-function remove(kind: 'watch' | 'search', id: number) {
-  const prompt =
-    kind === 'watch'
-      ? 'Stop this watch? Previous alerts will remain.'
-      : 'Remove this saved search from all devices?'
-  if (window.confirm(prompt))
-    void props.source.change(kind === 'watch' ? { removeWatch: id } : { removeSearch: id })
+async function remove(item: Watch | SavedSearch) {
+  const rule = 'kind' in item
+  const approved = await ask({
+    title: rule ? 'Stop watch?' : 'Remove saved search?',
+    message: rule
+      ? 'You’ll stop receiving alerts from this watch. Previous alerts will remain.'
+      : 'This removes “' + item.name + '” from all devices.',
+    action: rule ? 'Stop watch' : 'Remove search',
+    danger: true,
+  })
+  const list = rule ? data.value.watches : data.value.searches
+  if (!approved || !list.some((entry) => entry.id === item.id)) return
+  await props.source.change(rule ? { removeWatch: item.id } : { removeSearch: item.id })
 }
 
 onBeforeUnmount(() => lookup?.abort())
@@ -232,7 +240,7 @@ onBeforeUnmount(() => lookup?.abort())
                 title="Stop watch"
                 aria-label="Stop watch"
                 :disabled="source.saving"
-                @click="remove('watch', rule.id)"
+                @click="remove(rule)"
               >
                 <Trash2 />
               </button>
@@ -267,7 +275,7 @@ onBeforeUnmount(() => lookup?.abort())
                 title="Remove saved search"
                 aria-label="Remove saved search"
                 :disabled="source.saving"
-                @click="remove('search', item.id)"
+                @click="remove(item)"
               >
                 <Trash2 />
               </button>

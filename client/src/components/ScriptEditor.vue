@@ -9,6 +9,7 @@ import {
   type ScriptInfo,
 } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 import ScriptSource from './ScriptSource.vue'
 import ScriptConsole from './ScriptConsole.vue'
@@ -19,6 +20,7 @@ import type { Address } from '../chat.ts'
 
 const props = defineProps<{ scripts: ScriptInfo[]; networks: Network[]; networkId?: string }>()
 const emit = defineEmits<{ close: []; choose: [address: Address] }>()
+const ask = useConfirm()
 const tools = { source: 'Source', inspect: 'Explore', loads: 'Networks', console: 'Console' }
 const tool = ref<keyof typeof tools>('source')
 const consoleView = ref<InstanceType<typeof ScriptConsole>>()
@@ -96,8 +98,10 @@ async function definition(item: Definition) {
   }
   await jump(item.line)
 }
-function openConsole() {
-  if (network.value && mayDiscard()) emit('choose', { networkId: network.value.id, target: '*' })
+async function openConsole() {
+  const networkId = network.value?.id
+  if (networkId && (await mayDiscard()) && network.value?.id === networkId)
+    emit('choose', { networkId, target: '*' })
 }
 watch(network, (owner) => {
   if (!owner) selected.value = props.networks[0]?.id ?? ''
@@ -107,12 +111,19 @@ function stamp(time: number) {
   return new Date(time).toLocaleString()
 }
 
-function mayDiscard() {
-  return !busy.value && (!dirty.value || window.confirm('Discard your unsaved script edits?'))
+async function mayDiscard() {
+  if (busy.value) return false
+  if (!dirty.value) return true
+  return ask({
+    title: 'Discard script edits?',
+    message: 'You’ll lose your unsaved changes to this script.',
+    action: 'Discard edits',
+    danger: true,
+  })
 }
 
-function close() {
-  if (mayDiscard()) emit('close')
+async function close() {
+  if (await mayDiscard()) emit('close')
 }
 
 function reset(script: ScriptFile = blank) {
@@ -146,7 +157,7 @@ async function history() {
 
 async function restore() {
   const time = revision.value
-  if (!time || stale.value || !mayDiscard()) return
+  if (!time || !(await mayDiscard()) || stale.value) return
   busy.value = true
   problem.value = outcome.value = ''
   try {
@@ -165,8 +176,8 @@ async function restore() {
   }
 }
 
-function create(example = false) {
-  if (!mayDiscard()) return
+async function create(example = false) {
+  if (!(await mayDiscard())) return
   reset()
   if (example) {
     let name = 'hello.epic'
@@ -178,7 +189,7 @@ function create(example = false) {
 }
 
 async function open(name: string) {
-  if (!mayDiscard()) return
+  if (!(await mayDiscard())) return
   busy.value = true
   try {
     reset(await get('script', { name }))
@@ -191,7 +202,7 @@ async function open(name: string) {
 
 async function importFile(file?: File) {
   if (fileInput.value) fileInput.value.value = ''
-  if (!file || !mayDiscard()) return
+  if (!file || !(await mayDiscard())) return
   if (file.size > 128 * 1024) {
     problem.value = 'Choose a text file up to 128 KiB.'
     return
@@ -203,7 +214,11 @@ async function importFile(file?: File) {
     const existing = props.scripts.find((item) => item.name === file.name)
     if (existing) {
       if (
-        !window.confirm('Edit ' + file.name + ' with the imported text? Review it before saving.')
+        !(await ask({
+          title: 'Import script?',
+          message: file.name + ' already exists. Review the imported text before saving it.',
+          action: 'Import to draft',
+        }))
       )
         return
       reset(await get('script', { name: file.name }))
@@ -260,16 +275,23 @@ async function persist(load: boolean) {
 }
 
 async function remove() {
-  if (busy.value || !saved.value.updatedAt) return
+  const { name, updatedAt } = saved.value
+  if (busy.value || !updatedAt) return
   if (
-    !window.confirm(
-      'Delete ' + saved.value.name + '? Existing sessions keep any code already loaded.',
-    )
+    !(await ask({
+      title: 'Delete script?',
+      message:
+        'Delete ' +
+        name +
+        ' and its revision history? Existing sessions keep any code already loaded.',
+      action: 'Delete script',
+      danger: true,
+    }))
   )
     return
   busy.value = true
   try {
-    await post('delete-script', { name: saved.value.name, updatedAt: saved.value.updatedAt })
+    await post('delete-script', { name, updatedAt })
     reset()
   } catch (error) {
     problem.value = errorText(error)
@@ -285,24 +307,27 @@ function protect(event: BeforeUnloadEvent) {
 function keyboard(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (tool.value === 'source') void persist(false)
+    if (
+      tool.value === 'source' &&
+      event.target instanceof Element &&
+      event.target.closest('dialog') === event.currentTarget
+    )
+      void persist(false)
   }
 }
 
 onMounted(() => {
   window.addEventListener('beforeunload', protect)
-  window.addEventListener('keydown', keyboard)
   const first = props.scripts[0]
   if (first) void open(first.name)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', protect)
-  window.removeEventListener('keydown', keyboard)
 })
 </script>
 
 <template>
-  <Modal title="EPIC scripts" size="large" @close="close">
+  <Modal title="EPIC scripts" size="large" @close="close" @keydown="keyboard">
     <div class="editor-grid">
       <aside class="library" aria-label="Script library">
         <div class="new-file row">

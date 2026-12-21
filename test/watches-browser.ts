@@ -25,6 +25,12 @@ export async function exerciseWatches(
   await capture('new-watch')
   await button('Create watch').click()
   await panel.getByText('“' + phrase + '”', { exact: true }).waitFor()
+  await button('Stop watch').click()
+  await page
+    .getByRole('dialog', { name: 'Stop watch?' })
+    .getByRole('button', { name: 'Cancel' })
+    .click()
+  await panel.getByText('“' + phrase + '”', { exact: true }).waitFor()
   await button('Close dialog').click()
   await button('Search all chats').click()
   const query = 'from:bob ' + phrase
@@ -48,8 +54,10 @@ export async function exerciseWatches(
   await button('Radio checks').click()
   await log.getByRole('button').filter({ hasText: message }).waitFor()
   await button('Back to saved searches').click()
-  page.once('dialog', (dialog) => void dialog.accept())
   await button('Remove saved search').click()
+  const removal = page.getByRole('dialog', { name: 'Remove saved search?' })
+  await removal.getByText(/Radio checks/).waitFor()
+  await removal.getByRole('button', { name: 'Remove search' }).click()
   await button('Remove saved search').waitFor({ state: 'detached' })
   await button('Close dialog').click()
   const list = (await page.evaluate(

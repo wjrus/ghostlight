@@ -5,6 +5,7 @@ export async function exerciseMessagePlan(page: Page, capture: (name: string) =>
   const box = page.getByLabel('Compose as Alice', { exact: true })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const review = page.getByRole('dialog', { name: 'Review message' })
+  const warning = page.getByRole('dialog', { name: 'Possible credential' })
   const sent: string[] = []
   function observe(request: Request) {
     if (new URL(request.url()).pathname === '/api/input') sent.push(request.postDataJSON().text)
@@ -27,7 +28,15 @@ export async function exerciseMessagePlan(page: Page, capture: (name: string) =>
     await box.press('Enter')
     await review.getByRole('alert').waitFor()
     assert.equal(await review.getByText('Create paste').count(), 0)
+    await button('Send 2 lines').click()
+    await warning.getByRole('button', { name: 'Send anyway' }).waitFor()
+    assert.equal(await page.locator('dialog[open]').count(), 2)
+    assert.equal(await warning.getByText(/password=fixture/).count(), 0)
+    await page.keyboard.press('Escape')
+    await warning.waitFor({ state: 'hidden' })
+    await review.waitFor()
     await button('Edit').click()
+    assert.equal(await box.inputValue(), 'example\npassword=fixture')
     await button('Settings').click()
     await page.getByLabel('Send delay', { exact: true }).selectOption('3')
     await button('Close dialog').click()

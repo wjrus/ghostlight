@@ -3,10 +3,12 @@ import { FilePenLine, Image, Trash2 } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import type { Address } from '../chat.ts'
 import type { DraftItem } from '../drafts.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 
 const props = defineProps<{ items: DraftItem[] }>()
 const emit = defineEmits<{ close: []; choose: [address: Address]; discard: [key: string] }>()
+const ask = useConfirm()
 const filter = ref('')
 const visible = computed(() => {
   const term = filter.value.trim().toLowerCase()
@@ -14,13 +16,20 @@ const visible = computed(() => {
     ? props.items.filter((item) => (item.network + ' ' + item.title).toLowerCase().includes(term))
     : props.items
 })
-function discard(item: DraftItem) {
+async function discard(item: DraftItem) {
   if (item.busy) return
-  if (
-    window.confirm(
-      'Discard this draft, including its attachments and any unsent text? Existing shared links will stay active.',
-    )
-  )
+  const discard = await ask({
+    title: 'Discard draft?',
+    message:
+      'This removes unsent text and attachments for ' +
+      item.title +
+      ' on ' +
+      item.network +
+      '. Existing shared links will stay active.',
+    action: 'Discard draft',
+    danger: true,
+  })
+  if (discard && props.items.some((draft) => draft.key === item.key && !draft.busy))
     emit('discard', item.key)
 }
 </script>

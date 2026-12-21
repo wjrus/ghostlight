@@ -51,6 +51,8 @@
 
 ### Changed
 
+- **Confirmations.** EPIC now asks for confirmation inside the app, including over open dialogs. Cancel or press Escape to return to your work. Network settings explain which username ident uses. Browsers still control warnings when leaving a page with unsaved edits.
+
 - **Channel joins.** Select **Joined #channel** to expand the original join notice, topic, member list, modes and creation time, including in saved history. Turn off **Collapse channel activity** in Settings to keep all lines visible.
 
 - **Safer input.** Tab completion prioritizes recent participants. The composer warns about pasted commands and likely credentials. Multiline review blocks command fragments and preserves unsent lines if a send fails.

@@ -15,13 +15,12 @@ export async function exerciseUploads(page: Page, capture: (name: string) => Pro
   const other = await page.context().newPage()
   other.setDefaultTimeout(7500)
   async function confirm(accept: boolean) {
-    const prompt = page.waitForEvent('dialog')
-    const click = button('Expire link').click()
-    const dialog = await prompt
-    assert.equal(dialog.type(), 'confirm')
-    if (accept) await dialog.accept()
-    else await dialog.dismiss()
-    await click
+    await button('Expire link').click()
+    const dialog = page.getByRole('dialog', { name: 'Expire image link?' })
+    await dialog.getByText(/permanently deletes/).waitFor()
+    if (accept) await capture('expire-image-phone')
+    await dialog.getByRole('button', { name: accept ? 'Expire link' : 'Cancel' }).click()
+    await dialog.waitFor({ state: 'detached' })
   }
 
   try {

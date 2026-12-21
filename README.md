@@ -116,7 +116,7 @@ Select the sliders beside a network heading, edit **Network name** and choose **
 
 When you join a channel, EPIC’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
 
-On a compatible Linux host, an operator can [enable ident](deploy/ident/README.md). During registration, a matching query from the IRC server can receive your configured IRC username. Existing connections stay online. The next connection uses the helper automatically.
+On a compatible Linux host, an operator can [enable ident](deploy/ident/README.md). Set **Network settings → Identity, SASL & connection → Username** and select **Save changes**. Leaving it blank uses your nickname at save time, with unsupported characters replaced by underscores. Changing the username reconnects only that network. The helper answers matching IPv4 queries during registration.
 
 ### Channel directory and controls
 

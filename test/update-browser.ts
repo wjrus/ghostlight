@@ -28,13 +28,10 @@ export async function exerciseUpdate(page: Page, capture: (name: string) => Prom
     await (await response).finished()
   }
   async function confirmReload(accept: boolean) {
-    const warning = page.waitForEvent('dialog')
-    const click = reload.click()
-    const dialog = await warning
-    if (accept) await dialog.accept()
-    else await dialog.dismiss()
-    await click
-    assert.equal(dialog.type(), 'confirm')
+    await reload.click()
+    const warning = page.getByRole('dialog', { name: 'Reload this tab?' })
+    await warning.getByText(/Sensitive commands are excluded/).waitFor()
+    await warning.getByRole('button', { name: accept ? 'Reload anyway' : 'Cancel' }).click()
   }
 
   const sent: string[] = []

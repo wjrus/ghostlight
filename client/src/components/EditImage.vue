@@ -12,8 +12,10 @@ import {
 } from '../annotation.ts'
 import { protectImage } from '../draftImages.ts'
 import { encodeImage, ImageError, type PreparedImage } from '../uploads.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 
+const ask = useConfirm()
 const props = defineProps<{ image: PreparedImage }>()
 const emit = defineEmits<{ apply: [image: PreparedImage]; close: [] }>()
 const tools = [
@@ -160,13 +162,18 @@ function undo() {
   error.value = ''
   cancel()
 }
-function close() {
+async function close() {
   if (busy.value && !error.value) return
-  if (
-    (steps.value.length || pending) &&
-    !window.confirm('Discard these edits and keep the original image?')
-  )
-    return
+  if (steps.value.length || pending) {
+    const image = props.image
+    const approved = await ask({
+      title: 'Discard edits?',
+      message: 'Your changes will be lost. The original image will stay attached.',
+      action: 'Discard edits',
+      danger: true,
+    })
+    if (!approved || !mounted || props.image !== image) return
+  }
   emit('close')
 }
 async function apply() {

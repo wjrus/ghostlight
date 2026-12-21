@@ -8,8 +8,10 @@ import {
   templateLimit,
   type Template,
 } from '../compose-tools.ts'
+import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
 
+const ask = useConfirm()
 defineProps<{ warning: string }>()
 const emit = defineEmits<{ close: []; insert: [template: Template] }>()
 const items = shallowRef<Template[]>([])
@@ -44,12 +46,20 @@ function edit(index?: number) {
   name.value = item?.name ?? ''
   text.value = item?.text ?? ''
 }
-function save(remove = false) {
+async function save(remove = false) {
   const index = editing.value
   if (index === undefined || (!remove && issue.value)) return
   const next = items.value.slice()
   if (remove) {
-    if (!window.confirm('Delete this template from this browser?')) return
+    const item = next[index]
+    if (!item) return
+    const approved = await ask({
+      title: 'Delete template?',
+      message: 'This removes “' + item.name + '” from this browser.',
+      action: 'Delete template',
+      danger: true,
+    })
+    if (!approved || items.value[index] !== item) return
     next.splice(index, 1)
   } else next[index] = template.value
   error.value = saveTemplates(items.value, next)

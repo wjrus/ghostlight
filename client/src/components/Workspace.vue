@@ -14,7 +14,7 @@ import {
   Terminal,
   X,
 } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import type { Message, Network, Session, RoomOptions } from '../../../contract.ts'
 import { clearReading } from '../reading.ts'
 import { useReadingList } from '../useReadingList.ts'
@@ -39,6 +39,7 @@ import { mobileDestination, unreadCounts } from '../mobile.ts'
 import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
+import { provideConfirm } from '../useConfirm.ts'
 import { useLive } from '../live.ts'
 import { channelPreferences } from '../channel-previews.ts'
 import { alertMessage, nickMuted, usePreferences } from '../preferences.ts'
@@ -101,6 +102,8 @@ type Panel =
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
 const { shortcuts, hint } = provideShortcuts()
+const { confirmation, ask } = provideConfirm()
+const confirmationText = useId()
 const drawer = ref<'nav' | 'members'>()
 const memberProblem = ref('')
 const desktop = window.matchMedia('(min-width: 801px)')
@@ -137,7 +140,7 @@ const {
   awaitChat,
   openTarget,
   send,
-} = useChats(state)
+} = useChats(state, ask)
 const {
   preferences,
   rooms,
@@ -328,7 +331,7 @@ watch(
   { flush: 'sync' },
 )
 watch(
-  [() => watches.pending, () => !!state.value, panel, reminder],
+  [() => watches.pending, () => !!state.value, panel, reminder, confirmation],
   ([id, ready]) => {
     if (id && ready && !panel.value && !reminder.value && !document.querySelector('dialog[open]')) {
       watches.pending = undefined
@@ -868,7 +871,7 @@ function mention(nick: string) {
         :focus-mode="focused"
         @exit-focus="toggleFocus"
         :members-open="membersOpen"
-        :readable="connected && !panel && !drawer && !reminder"
+        :readable="connected && !panel && !drawer && !reminder && !confirmation"
         :send="send"
         @menu="showDrawer('nav')"
         @members="showDrawer('members')"
@@ -1296,6 +1299,31 @@ function mention(nick: string) {
       @close="dismissReminder"
       @schedule="schedule"
     />
+    <Modal
+      v-if="confirmation"
+      size="small"
+      :title="confirmation.title"
+      :aria-describedby="confirmationText"
+      @keydown.stop
+      @close="confirmation.answer(false)"
+    >
+      <div class="stack">
+        <p :id="confirmationText">{{ confirmation.message }}</p>
+        <div class="actions">
+          <button type="button" class="button" autofocus @click="confirmation.answer(false)">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="button"
+            :class="confirmation.danger ? 'danger' : 'primary'"
+            @click="confirmation.answer(true)"
+          >
+            {{ confirmation.action }}
+          </button>
+        </div>
+      </div>
+    </Modal>
   </div>
 </template>
 

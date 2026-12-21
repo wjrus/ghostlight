@@ -61,8 +61,11 @@ export async function exerciseComposeTools(page: Page, capture: (name: string) =
     await button('Formatting and templates').click()
     await button('Message templates').click()
     await button('Edit Greeting').click()
-    page.once('dialog', (dialog) => void dialog.accept())
     await button('Delete template').click()
+    const deletion = page.getByRole('dialog', { name: 'Delete template?' })
+    await deletion.getByText(/Greeting/).waitFor()
+    await deletion.getByRole('button', { name: 'Delete template' }).click()
+    await button('New template').waitFor()
     await button('Close dialog').click()
     assert.deepEqual(requests, [])
   } finally {

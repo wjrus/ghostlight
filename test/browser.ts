@@ -38,6 +38,60 @@ import { exerciseWorkspace } from './workspace-browser.ts'
 import { exerciseUpdate } from './update-browser.ts'
 import { exerciseUploads } from './uploads-browser.ts'
 
+async function exerciseRestart(page: Page, capture: (name: string) => Promise<void>) {
+  const settings = page.getByRole('dialog', { name: 'Network settings' })
+  const restart = settings.getByRole('button', { name: 'Restart EPIC on this network' })
+  const warning = page.getByRole('dialog', { name: 'Restart EPIC?' })
+  const path = '**/api/restart'
+  const calls: { networkId: string; connectedAt: number }[] = []
+  const viewport = page.viewportSize()!
+  await page.route(path, (route) => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({ json: { ok: true } })
+  })
+  try {
+    await page.getByRole('button', { name: 'Edit Radio Room' }).click()
+    await settings.getByText('Identity, SASL & connection').click()
+    const username = settings.getByLabel('Username', { exact: true })
+    assert.match((await username.getAttribute('aria-describedby')) ?? '', /.+/)
+    await settings.getByText(/ident reply/).waitFor()
+    await username.fill('alice_test')
+    await settings.getByText('Saving reconnects this network.').waitFor()
+    await restart.click()
+    await warning.getByText(/Radio Room.*saved settings.*Unsaved form changes, aliases/).waitFor()
+    assert.equal(await page.locator('dialog[open]').count(), 2)
+    assert.ok(
+      await warning
+        .getByRole('button', { name: 'Cancel' })
+        .evaluate((el) => el === document.activeElement),
+    )
+    await capture('restart-confirmation')
+    await page.keyboard.press('Escape')
+    await warning.waitFor({ state: 'detached' })
+    assert.ok(await restart.evaluate((el) => el === document.activeElement))
+    assert.equal(await username.inputValue(), 'alice_test')
+    await page.setViewportSize({ width: 320, height: 640 })
+    await restart.click()
+    assert.ok(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await capture('restart-confirmation-phone')
+    await page.mouse.click(5, 5)
+    await warning.waitFor({ state: 'detached' })
+    assert.equal(await username.inputValue(), 'alice_test')
+    await restart.click()
+    await warning.getByRole('button', { name: 'Close dialog' }).click()
+    await warning.waitFor({ state: 'detached' })
+    assert.equal(calls.length, 0)
+    await restart.click()
+    await warning.getByRole('button', { name: 'Restart EPIC', exact: true }).click()
+    await settings.waitFor({ state: 'detached' })
+    assert.equal(calls.length, 1)
+    assert.ok(calls[0].networkId && calls[0].connectedAt > 0)
+  } finally {
+    await page.unroute(path)
+    await page.setViewportSize(viewport)
+  }
+}
+
 async function exerciseSharedPreferences(page: Page, password: string) {
   const origin = new URL(page.url()).origin
   const radio = 'Radio Room'
@@ -200,6 +254,10 @@ test(
     const page = await context.newPage()
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.name))
+    page.on('dialog', async (dialog) => {
+      errors.push('Unexpected browser dialog ' + dialog.type())
+      await dialog.dismiss()
+    })
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push('Browser console error')
     })
@@ -259,6 +317,7 @@ test(
     await button('Save changes').click()
     assert.equal((await save).url(), origin + '/api/rename')
     await networkHeading('Radio Room').waitFor()
+    await exerciseRestart(page, capture)
     await send('/nick AliceFM')
     await checkNickname('AliceFM')
     await page.reload()

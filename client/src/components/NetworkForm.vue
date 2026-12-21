@@ -14,6 +14,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import { ircPorts, type Network } from '../../../contract.ts'
 import ConnectionDetails from './ConnectionDetails.vue'
 import { errorText, post } from '../api.ts'
+import { useConfirm } from '../useConfirm.ts'
 import {
   defaultNetworkName,
   networkBaseline,
@@ -27,6 +28,8 @@ import SecretField from './SecretField.vue'
 
 const props = defineProps<{ network?: Network; initial?: boolean }>()
 const emit = defineEmits<{ saved: [network: Network]; close: [] }>()
+const ask = useConfirm()
+const usernameHint = useId()
 const initialNetwork = props.network
 const baseline = networkBaseline(initialNetwork)
 const form = reactive(networkDraft(initialNetwork))
@@ -116,21 +119,33 @@ async function save() {
 
 async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   if (busy.value || !props.network) return
-  if (
-    action === 'restart' &&
-    !window.confirm(
-      'Reconnect ' +
+  const { id: networkId, connectedAt } = props.network
+  if (action === 'restart') {
+    const approved = await ask({
+      title: 'Restart EPIC?',
+      message:
+        'Restarting ' +
         props.network.name +
-        ' with a fresh EPIC interpreter? Unsaved aliases and temporary state on this network will be lost. Other networks stay connected.',
-    )
-  )
-    return
+        ' uses the saved settings. Unsaved form changes, aliases and temporary state on this network will be lost. Other networks stay connected.',
+      action: 'Restart EPIC',
+      danger: true,
+    })
+    if (!approved || busy.value || props.network?.id !== networkId) return
+    if (
+      props.network.connectedAt !== connectedAt ||
+      props.network.status !== 'online' ||
+      props.network.historyPaused
+    ) {
+      failure.value = 'The connection changed. Check the network status before restarting.'
+      return
+    }
+  }
   busy.value = true
   failure.value = ''
   try {
     await post(action, {
-      networkId: props.network.id,
-      connectedAt: action === 'restart' ? props.network.connectedAt : undefined,
+      networkId,
+      connectedAt: action === 'restart' ? connectedAt : undefined,
     })
     emit('close')
   } catch (error) {
@@ -318,6 +333,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
               <span>Username</span>
               <input
                 v-model="form.username"
+                :aria-describedby="usernameHint"
                 maxlength="30"
                 :placeholder="form.nick || 'Same as nickname'"
                 autocapitalize="none"
@@ -333,6 +349,10 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
               />
             </label>
           </div>
+          <p class="small" :id="usernameHint">
+            Username is also your ident reply when the host supports ident. Leave it blank to use
+            your nickname when saving.
+          </p>
           <label class="field">
             <span>SASL account</span>
             <input

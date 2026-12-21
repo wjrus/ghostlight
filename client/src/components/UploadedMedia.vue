@@ -3,10 +3,12 @@ import { ChevronLeft, ChevronRight, Images, RefreshCw } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import type { UploadInfo } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
+import { useConfirm } from '../useConfirm.ts'
 import { expiredUploads, expirePreview } from '../usePreview.ts'
 import { imageSize, validUploadUrl } from '../uploads.ts'
 import Modal from './Modal.vue'
 
+const ask = useConfirm()
 const emit = defineEmits<{ close: [] }>()
 const uploads = shallowRef<UploadInfo[]>([])
 const loading = ref(false)
@@ -51,16 +53,17 @@ async function load() {
 }
 
 async function expire(item: UploadInfo) {
-  if (
-    removing.value ||
-    loading.value ||
-    !window.confirm(
-      'Expire the link for the image uploaded ' +
-        date.format(item.uploadedAt) +
-        '? This permanently deletes the file from this server. Chat messages and saved copies will remain.',
-    )
-  )
-    return
+  if (loading.value || removing.value) return
+  const approved = await ask({
+    title: 'Expire image link?',
+    message:
+      'This permanently deletes the image you uploaded on ' +
+      date.format(item.uploadedAt) +
+      '. The link will stop working. Chat messages and downloaded copies will remain.',
+    action: 'Expire link',
+    danger: true,
+  })
+  if (!approved || !active.value.includes(item)) return
   error.value = status.value = ''
   removing.value = item.name
   try {

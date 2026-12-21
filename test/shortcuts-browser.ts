@@ -113,8 +113,9 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     assert.equal(await box.inputValue(), 'Keep this draft')
     await box.clear()
     await open()
-    page.once('dialog', (dialog) => void dialog.accept())
+    const reset = page.getByRole('dialog', { name: 'Reset shortcuts?' })
     await button('Reset keyboard shortcuts').click()
+    await reset.getByRole('button', { name: 'Reset shortcuts' }).click()
     assert.equal(await change.inputValue(), 'Mod+K')
     assert.equal(await page.evaluate(() => localStorage.getItem('epic-shortcuts')), null)
     await button('Close dialog').click()
@@ -128,6 +129,17 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
         localStorage.setItem('epic-shortcuts', JSON.stringify({ switch: 'Alt+Shift+J' })),
       )
       await page.locator('[aria-label="Switch chats"][aria-keyshortcuts="Alt+Shift+J"]').waitFor()
+      await page.bringToFront()
+      await open()
+      await button('Reset keyboard shortcuts').click()
+      await reset.waitFor()
+      await other.evaluate(() =>
+        localStorage.setItem('epic-shortcuts', JSON.stringify({ switch: 'Alt+Shift+W' })),
+      )
+      await page.locator('[aria-label="Switch chats"][aria-keyshortcuts="Alt+Shift+W"]').waitFor()
+      await reset.getByRole('button', { name: 'Reset shortcuts' }).click()
+      assert.equal(await change.inputValue(), 'Alt+Shift+W', 'Protect changes from another tab')
+      await button('Close dialog').click()
       await other.evaluate(() => localStorage.removeItem('epic-shortcuts'))
       await page
         .locator('[aria-label="Switch chats"][aria-keyshortcuts="Control+K Meta+K"]')

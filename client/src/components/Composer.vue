@@ -6,8 +6,10 @@ import { errorText } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
 import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
 import { useAttachments } from '../useAttachments.ts'
+import { pictures } from '../gallery.ts'
 import { acceptedImages, expectedImageUrl, imageMessage } from '../uploads.ts'
 import { containsSecret } from '../message-plan.ts'
+import { useConfirm } from '../useConfirm.ts'
 import { useDelivery } from '../useDelivery.ts'
 import ComposeTools from './ComposeTools.vue'
 import ReviewText from './ReviewText.vue'
@@ -26,7 +28,9 @@ const emit = defineEmits<{ sent: [] }>()
 const entry = ref<HTMLTextAreaElement>()
 const tools = ref<InstanceType<typeof ComposeTools>>()
 const review = ref(false)
+const ask = useConfirm()
 const { countdown, cancel, beforeSend } = useDelivery(() => props.online)
+watch([() => props.chat.joined, () => !!props.chat.history?.sensitive], cancel, { flush: 'sync' })
 const multi = ref(false)
 const remaining = ref(0)
 let stopped = false
@@ -58,7 +62,10 @@ let cycle: ReturnType<typeof completions> = []
 let cycleIndex = -1
 let savedText = ''
 async function beforeImages(captions: string[]) {
-  return beforeSend(captions)
+  const draft = props.draft
+  if (!(await beforeSend(captions)) || draft !== props.draft) return false
+  const current = pictures(draft)
+  return current.length === captions.length && current.every((item, i) => item.text === captions[i])
 }
 
 function refocus() {
@@ -296,12 +303,6 @@ function drop(event: DragEvent) {
 
 async function submit() {
   const draft = props.draft
-  if (
-    draft.private &&
-    !props.chat.history?.sensitive &&
-    !window.confirm('Sensitive mode ended. Send this draft and save it to history?')
-  )
-    return
   if (draft.image) return sendImages()
   const text = draft.text
   if (!text.trim() || draft.busy || draft.unsent || !props.online) return
@@ -310,12 +311,6 @@ async function submit() {
     else review.value = true
     return
   }
-  if (
-    draft.pastedCommand &&
-    text.trimStart().startsWith('/') &&
-    !window.confirm('Run the pasted EPIC command? It may affect your connection or send a message.')
-  )
-    return
   if (left.value < 0) {
     draft.failure = 'Shorten this line by ' + -left.value + ' UTF-8 bytes.'
     return
@@ -328,12 +323,12 @@ async function submit() {
   draft.busy = true
   draft.failure = ''
   try {
-    if (
-      !(await beforeSend([text], text.startsWith('/') && !/^\/me\s/i.test(text))) ||
-      stopped ||
-      text !== draft.text
-    )
-      return
+    const ready = await beforeSend([text], {
+      saveToHistory: draft.private && !props.chat.history?.sensitive,
+      pastedCommand: draft.pastedCommand && text.trimStart().startsWith('/'),
+      command: text.startsWith('/') && !/^\/me\s/i.test(text),
+    })
+    if (!ready || stopped || draft !== props.draft || text !== draft.text) return
     draft.text = ''
     edit()
     focus()
@@ -368,19 +363,33 @@ function closeReview(text?: string) {
 
 async function sendLines(lines: string[]) {
   const draft = props.draft
-  if (!review.value || !lines.length || draft.busy || draft.unsent || draft.image || !props.online)
+  if (
+    !review.value ||
+    !allowTools.value ||
+    !lines.length ||
+    draft.busy ||
+    draft.unsent ||
+    draft.image ||
+    !props.online
+  )
     return
-  closeReview()
+  const original = draft.text
   draft.busy = multi.value = true
   stopped = false
   draft.failure = ''
-  remaining.value = lines.length
   try {
-    if (!(await beforeSend(lines))) return
+    const ready = await beforeSend(lines, {
+      onApproved() {
+        closeReview()
+        remaining.value = lines.length
+      },
+    })
+    if (!ready || draft !== props.draft || original !== draft.text) return
     for (let i = 0; i < lines.length; i++) {
       if (i) await new Promise((resolve) => window.setTimeout(resolve, 1000))
       if (
         stopped ||
+        !allowTools.value ||
         !props.online ||
         document.hidden ||
         (props.chat.kind === 'channel' && !props.chat.joined)
@@ -403,15 +412,26 @@ async function sendLines(lines: string[]) {
   } finally {
     remaining.value = 0
     draft.busy = multi.value = false
-    if (!stopped) refocus()
+    if (!stopped && !review.value) refocus()
     stopped = false
   }
 }
 
-function restore() {
-  const value = props.draft.unsent
-  if (props.draft.text && !window.confirm('Replace the current draft with the unsent line?')) return
-  setValue(value)
+async function restore() {
+  const draft = props.draft
+  const { text, unsent } = draft
+  if (
+    text &&
+    !(await ask({
+      title: 'Replace current draft?',
+      message: 'Restoring the unsent line will discard what you have typed.',
+      action: 'Replace draft',
+      danger: true,
+    }))
+  )
+    return
+  if (draft !== props.draft || text !== draft.text || unsent !== draft.unsent) return
+  setValue(unsent)
   dismiss()
 }
 function dismiss() {
