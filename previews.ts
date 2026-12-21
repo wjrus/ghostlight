@@ -44,12 +44,16 @@ export function pageLink(raw: string, origin: string): boolean {
 
 // Match EPIC's stock channel announcements in both scrollback and live
 // messages. Never infer activity from text that an IRC user can send as chat.
-export function channelActivity(message: Message): 'join' | 'part' | 'mode' | undefined {
+export function channelActivity(
+  message: Message,
+): 'join' | 'part' | 'quit' | 'nick' | 'mode' | undefined {
   if (message.kind !== 'event' || message.highlight || !validChannel(message.target)) return
   const text = message.text
   if (/^\*\*\* \S+ \(\S*\) has joined channel [#&]\S+(?: \(\+[ov]\)){0,2}$/.test(text))
     return 'join'
   if (/^\*\*\* \S+ has left channel [#&]\S+(?: because \(.*\))?$/.test(text)) return 'part'
+  if (/^\*\*\* Signoff: \S+ \(.*\)$/.test(text)) return 'quit'
+  if (/^\*\*\* \S+ is now known as \S+$/.test(text)) return 'nick'
   if (/^\*\*\* Mode change ".+" on channel [#&]\S+ by \S+$/.test(text)) return 'mode'
   return undefined
 }

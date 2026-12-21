@@ -14,7 +14,7 @@ import { errorText } from '../api.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { useLive } from '../live.ts'
-import { alertMessage, usePreferences } from '../preferences.ts'
+import { alertMessage, useImagesOnly, usePreferences } from '../preferences.ts'
 import { useThemes } from '../useThemes.ts'
 import ThemeEditor from './ThemeEditor.vue'
 import ChatView from './ChatView.vue'
@@ -65,6 +65,10 @@ const {
   send,
   step,
 } = useChats(state)
+const imagesOnly = useImagesOnly(active)
+const chatPreferences = computed(() =>
+  imagesOnly.value ? { ...preferences, linkPreviews: false } : preferences,
+)
 const hasMembers = computed(() => chat.value?.kind === 'channel')
 const membersOpen = computed(
   () =>
@@ -305,7 +309,7 @@ function mention(nick: string) {
         :draft="draft"
         :connected="connected"
         :revision="revision"
-        :preferences="preferences"
+        :preferences="chatPreferences"
         :narrow="narrow"
         :members-open="membersOpen"
         :readable="connected && !panel && !drawer"
@@ -386,6 +390,9 @@ function mention(nick: string) {
     </Teleport>
     <Settings
       v-else-if="panel?.type === 'settings'"
+      v-model:images-only="imagesOnly"
+      :channel="chat?.kind === 'channel' ? chat.target : undefined"
+      :network-name="network?.name"
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
       @themes="show({ type: 'themes' })"
       :model-value="preferences"

@@ -8,7 +8,7 @@ interface Row {
   open?: boolean
 }
 
-const kinds = ['join', 'part', 'mode'] as const
+const kinds = ['join', 'part', 'quit', 'nick', 'mode'] as const
 
 // Group only the rendered timeline. History paging, read receipts and typed
 // input history continue to work from the complete, ordered message list.
@@ -20,7 +20,7 @@ export function activityRows(
   if (!expanded) return messages.map((message) => ({ message }))
   const rows: Row[] = []
   const pending: Message[] = []
-  const counts = { join: 0, part: 0, mode: 0 }
+  const counts = { join: 0, part: 0, quit: 0, nick: 0, mode: 0 }
 
   const flush = () => {
     const first = pending[0]
@@ -30,7 +30,7 @@ export function activityRows(
       const summary = kinds
         .filter((kind) => counts[kind])
         .map((kind) => {
-          const label = kind === 'mode' ? 'mode change' : kind
+          const label = kind === 'nick' || kind === 'mode' ? kind + ' change' : kind
           return counts[kind] + ' ' + label + (counts[kind] === 1 ? '' : 's')
         })
         .join(' · ')
@@ -39,7 +39,7 @@ export function activityRows(
       if (open) for (const message of pending.slice(1)) rows.push({ message })
     }
     pending.length = 0
-    counts.join = counts.part = counts.mode = 0
+    for (const kind of kinds) counts[kind] = 0
   }
 
   for (const [index, message] of messages.entries()) {

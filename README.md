@@ -40,7 +40,7 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 Select the sliders beside a network heading, edit **Network name** and choose **Save changes**. The name syncs across browsers. Renaming, saving unchanged settings and editing **Autojoin channels** keep the current connection. Adding or removing channels while online sends JOIN or PART. Changing the server, IRC identity, credentials or TLS settings reconnects that network.
 
-By default, consecutive joins, parts and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
+By default, consecutive joins, parts, quits, nickname changes and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
 
 ## Share an image
 
@@ -58,6 +58,7 @@ EPIC Web previews up to three distinct links per message. A web page can supply 
 
 Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab. **Settings** includes these browser-specific controls.
 
+- If a bot already posts link titles, open that channel and select **Settings → Images only in #channel**. EPIC Web skips page and thumbnail requests there. Uploads and direct image links still follow the image settings below. Each network and channel has its own choice in this browser. Uncheck it to follow the global setting again.
 - **Start previews collapsed** waits for you to open a card or image before loading it.
 - **Show link previews** controls page cards. An earlier opt-out from external images keeps page cards off until you enable them.
 - Turn off **Preview external images** to hide external thumbnails and direct images while keeping local uploads and card text.

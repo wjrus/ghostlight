@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 
@@ -8,7 +10,10 @@ export async function exerciseActivity(
 ) {
   receive(':dana!visitor@example.org JOIN :#radio')
   receive(':Alice!alice@example.org MODE #radio +v dana')
-  receive(':dana!visitor@example.org PART #radio :Dinner break')
+  receive(':dana!visitor@example.org NICK :danaAway')
+  receive(':eli!guest@example.org JOIN :#radio')
+  receive(':eli!guest@example.org QUIT :Quit: Good night')
+  receive(':danaAway!visitor@example.org PART #radio :Dinner break')
   receive(':bob!test@example.org PRIVMSG #radio :The next record is on.')
 
   const transcript = page.getByRole('log', { name: '#radio' })
@@ -17,19 +22,30 @@ export async function exerciseActivity(
   const events = [
     lines.filter({ hasText: 'dana (visitor@example.org) has joined channel #radio' }),
     lines.filter({ hasText: 'Mode change "+v dana" on channel #radio by Alice' }),
-    lines.filter({ hasText: 'dana has left channel #radio because (Dinner break)' }),
+    lines.filter({ hasText: 'dana is now known as danaAway' }),
+    lines.filter({ hasText: 'eli (guest@example.org) has joined channel #radio' }),
+    lines.filter({ hasText: 'Signoff: eli (Quit: Good night)' }),
+    lines.filter({ hasText: 'danaAway has left channel #radio because (Dinner break)' }),
   ]
   const group = transcript
     .locator('.activity-group')
-    .filter({ hasText: '1 join' })
-    .filter({ hasText: '1 part' })
-    .filter({ hasText: '1 mode change' })
+    .filter({ hasText: '2 joins · 1 part · 1 quit · 1 nick change · 1 mode change' })
   const show = group.getByRole('button', { name: 'Show channel activity' })
   const hide = group.getByRole('button', { name: 'Hide channel activity' })
   await chat.waitFor()
   assert.equal(await show.getAttribute('aria-expanded'), 'false')
   for (const line of events) assert.equal(await line.isVisible(), false)
   await capture('channel-activity')
+  const viewport = page.viewportSize()
+  assert.ok(viewport)
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await group.scrollIntoViewIfNeeded()
+    assert.ok(await group.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await capture('channel-activity-phone')
+  } finally {
+    await page.setViewportSize(viewport)
+  }
   await show.click()
   assert.equal(await hide.getAttribute('aria-expanded'), 'true')
   for (const line of events) await line.waitFor()

@@ -1,5 +1,6 @@
-import { reactive, watch } from 'vue'
-import type { Message } from '../../contract.ts'
+import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
+import { validChannel, type Message } from '../../contract.ts'
+import { chatKey, type Address } from './chat.ts'
 
 export interface Preferences {
   seconds: boolean
@@ -59,6 +60,46 @@ export function usePreferences() {
     }
   })
   return prefs
+}
+
+// Store each channel separately so changing a preference in one tab cannot
+// overwrite another tab's exceptions. An absent key follows the global setting.
+export function useImagesOnly(active: Readonly<Ref<Address | undefined>>) {
+  const key = computed(() => {
+    const chat = active.value
+    return chat && validChannel(chat.target) ? 'epic-images-only:' + chatKey(chat) : ''
+  })
+  const temporary = new Map<string, boolean>()
+  const enabled = ref(false)
+  function read() {
+    const name = key.value
+    try {
+      enabled.value = temporary.get(name) ?? (!!name && localStorage.getItem(name) === '1')
+    } catch {
+      enabled.value = temporary.get(name) ?? false
+    }
+  }
+  function sync(event: StorageEvent) {
+    if (event.key === key.value || event.key === null) read()
+  }
+  watch(key, read, { immediate: true, flush: 'sync' })
+  window.addEventListener('storage', sync)
+  onScopeDispose(() => window.removeEventListener('storage', sync))
+  return computed({
+    get: () => enabled.value,
+    set(value: boolean) {
+      const name = key.value
+      if (!name) return
+      enabled.value = value
+      try {
+        if (value) localStorage.setItem(name, '1')
+        else localStorage.removeItem(name)
+        temporary.delete(name)
+      } catch {
+        temporary.set(name, value)
+      }
+    },
+  })
 }
 
 export function alertMessage(message: Message, open: () => void) {

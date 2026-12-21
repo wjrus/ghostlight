@@ -418,7 +418,11 @@ defineExpose({ append, newest })
             >
               <ChevronDown v-if="open" /><ChevronRight v-else />
             </button>
-            <span :id="'activity-' + message.id">{{ summary }}</span>
+            <span :id="'activity-' + message.id" class="activity-summary">
+              <template v-for="(count, index) in summary.split(' · ')" :key="count">
+                {{ index ? ' · ' : '' }}<span>{{ count }}</span>
+              </template>
+            </span>
           </div>
           <div
             v-if="!summary || open"
@@ -502,6 +506,12 @@ defineExpose({ append, newest })
   flex: none;
   width: var(--time-width);
   margin-right: 5px;
+}
+.activity-summary {
+  text-wrap: balance;
+}
+.activity-summary span {
+  white-space: nowrap;
 }
 .activity-group button {
   display: grid;

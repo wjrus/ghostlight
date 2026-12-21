@@ -1,7 +1,82 @@
 /// <reference lib="dom" />
 
 import assert from 'node:assert/strict'
-import type { Page, Request } from 'playwright-core'
+import type { Locator, Page, Request } from 'playwright-core'
+
+const news = 'https://news.example.org'
+const story = news + '/stories/sunset'
+const picture = 'https://pictures.example.org/sunset.png?variant=small'
+
+async function exerciseChannelOverride(
+  page: Page,
+  capture: (name: string) => Promise<void>,
+  receive: (line: string) => void,
+  requestCount: () => number,
+) {
+  async function imagesOnly(channel: string, enabled: boolean) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const toggle = page.getByRole('checkbox', { name: 'Images only in ' + channel, exact: true })
+    assert.equal(await toggle.isChecked(), !enabled)
+    await toggle.setChecked(enabled)
+    if (channel === '#radio' && enabled) await capture('channel-settings')
+    await page.getByRole('button', { name: 'Close dialog' }).click()
+  }
+
+  const radio = page.getByRole('log', { name: '#radio' })
+  const upload = await radio.locator('.formatted a[href*="/uploads/"]').getAttribute('href')
+  assert.ok(upload)
+  async function checkImages(scope: Locator) {
+    const images = scope.getByAltText('Shared image')
+    await images.nth(1).waitFor()
+    assert.equal(await images.first().getAttribute('src'), upload)
+    assert.match((await images.nth(1).getAttribute('src')) ?? '', /^blob:/)
+  }
+
+  const before = requestCount()
+  await imagesOnly('#radio', true)
+  await radio.locator('.link-card').first().waitFor({ state: 'detached' })
+  assert.equal(await radio.getByRole('link', { name: story }).getAttribute('href'), story)
+  await checkImages(radio)
+  const fresh = news + '/latest'
+  receive(':bob!test@example.org PRIVMSG #radio :' + fresh)
+  const link = radio.getByRole('link', { name: fresh })
+  await link.scrollIntoViewIfNeeded()
+  assert.equal(await link.getAttribute('href'), fresh)
+  assert.equal(await radio.locator('.link-card').count(), 0)
+  await page.reload()
+  await link.waitFor()
+  await checkImages(radio)
+  assert.equal(await radio.locator('.link-card').count(), 0)
+  assert.equal(requestCount(), before, 'No page or thumbnail requests in images-only channels')
+
+  // The same page still gets a card in a different channel. Toggling there
+  // must preserve both kinds of image and all three anchors in a mixed row.
+  await page.getByTitle('#coffee', { exact: true }).click()
+  const coffee = page.getByRole('log', { name: '#coffee' })
+  await coffee.waitFor()
+  const links = [story, upload, picture]
+  receive(':bob!test@example.org PRIVMSG #coffee :' + links.join(' '))
+  const mixed = coffee.locator('.line .body').filter({ hasText: story })
+  const thumbnail = mixed.getByAltText('Link thumbnail')
+  await thumbnail.waitFor()
+  await checkImages(mixed)
+  const after = requestCount()
+  await imagesOnly('#coffee', true)
+  await mixed.locator('.link-card').waitFor({ state: 'detached' })
+  await checkImages(mixed)
+  const anchors = await mixed
+    .locator('.formatted a')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))
+  assert.deepEqual(anchors, links)
+  assert.equal(requestCount(), after)
+  await imagesOnly('#coffee', false)
+  await thumbnail.waitFor()
+  await page.getByTitle('#radio', { exact: true }).click()
+  await link.waitFor()
+  assert.equal(await radio.locator('.link-card').count(), 0)
+  await imagesOnly('#radio', false)
+  await radio.getByAltText('Link thumbnail').waitFor()
+}
 
 export async function exerciseLinks(
   page: Page,
@@ -11,8 +86,6 @@ export async function exerciseLinks(
   const viewport = page.viewportSize()
   assert.ok(viewport)
   const origin = new URL(page.url()).origin
-  const news = 'https://news.example.org'
-  const story = news + '/stories/sunset'
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const setting = (name: string) => page.getByRole('checkbox', { name, exact: true })
   const metadata: string[] = []
@@ -33,7 +106,8 @@ export async function exerciseLinks(
   }
 
   let direct = 0
-  await page.route(news + '/**', (route) => {
+  const external = /^https:\/\/(?:news|pictures)\.example\.org\//
+  await page.route(external, (route) => {
     direct++
     return route.abort()
   })
@@ -102,10 +176,12 @@ export async function exerciseLinks(
     const bounds = await row.locator('.link-card').boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
     assert.ok(await page.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await page.setViewportSize(viewport)
+    await exerciseChannelOverride(page, capture, receive, () => metadata.length + thumbnails.length)
     assert.equal(direct, 0, 'The browser must not contact the linked site')
   } finally {
     page.off('request', track)
-    await page.unroute(news + '/**')
+    await page.unroute(external)
     await page.setViewportSize(viewport)
   }
 }

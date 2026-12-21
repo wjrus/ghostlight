@@ -7,8 +7,9 @@ import type { Preferences } from '../preferences.ts'
 import Modal from './Modal.vue'
 import SecretField from './SecretField.vue'
 
-defineProps<{ themeName: string }>()
+defineProps<{ themeName: string; channel?: string; networkName?: string }>()
 const preferences = defineModel<Preferences>({ required: true })
+const imagesOnly = defineModel<boolean>('imagesOnly', { required: true })
 const emit = defineEmits<{ close: []; themes: []; session: [session: Session] }>()
 const currentPassword = ref('')
 const password = ref('')
@@ -17,6 +18,7 @@ const busy = ref(false)
 const error = ref('')
 const changed = ref(false)
 const privacyNote = useId()
+const channelNote = useId()
 const notifications = 'Notification' in window
 
 async function enableAlerts() {
@@ -81,6 +83,18 @@ async function submit(logout: boolean) {
         <input v-model="preferences.collapseActivity" type="checkbox" />
         Collapse channel activity
       </label>
+      <div v-if="channel" class="channel-previews">
+        <label class="check">
+          <input v-model="imagesOnly" type="checkbox" :aria-describedby="channelNote" />
+          <span
+            >Images only in <bdi>{{ channel }}</bdi></span
+          >
+        </label>
+        <p :id="channelNote" class="small">
+          Skip link cards in this channel on <bdi>{{ networkName }}</bdi>. Uploads and direct image
+          links still follow your image settings.
+        </p>
+      </div>
       <div class="previews">
         <label class="check">
           <input
@@ -194,6 +208,19 @@ async function submit(logout: boolean) {
 <style scoped>
 .preferences {
   gap: 17px;
+}
+.channel-previews {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+.channel-previews p {
+  margin: 5px 0 0 26px;
+}
+.channel-previews bdi {
+  font-weight: 600;
 }
 .previews {
   display: grid;
