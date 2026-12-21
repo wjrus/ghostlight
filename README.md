@@ -46,6 +46,12 @@ Select the sliders beside a network heading, edit **Network name** and choose **
 
 By default, consecutive joins, parts, quits, nickname changes and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
 
+## Mute a sender
+
+Open a direct message and select **Mute** (the bell on phones), or click a nickname in chat and choose **Mute notifications**. To mute a service before it messages you, open **Settings → Muted senders**, select the network, enter the nickname and press **Mute**. You can unmute it there even after closing the conversation.
+
+New messages, mentions and notices from that nickname stay in chat and search without desktop alerts, highlights or unread badges. Existing history stays unchanged. Mutes follow the nickname regardless of capitalization, apply only to the selected network and sync across devices. Each browser still controls its own desktop notification permission.
+
 ## Share an image
 
 In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
@@ -54,7 +60,19 @@ EPIC Web stores the image on your server and sends a regular IRC message with a 
 
 Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 
-### View links and images in chat
+## Choose which links expand
+
+Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings** with the channel selected. The choice syncs across devices for that channel on that network.
+
+| Channel setting | What happens |
+| --- | --- |
+| Account defaults | Follow **Settings → Preview defaults**. |
+| Expand automatically | Show page cards and allowed media as you scroll. |
+| Media only | Skip page cards. Keep uploads, direct images and videos. Useful when a bot already posts titles. |
+| Click to expand | Wait until you open an individual preview before loading it. |
+| Off | Leave the original links clickable without loading previews. |
+
+Existing **Images only** choices become **Media only**. That option follows your default for starting media collapsed. The account’s image and video permissions apply in every mode.
 
 Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
 
@@ -62,13 +80,14 @@ EPIC Web previews up to three distinct links per message. A web page can supply 
 
 Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
 
-**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Notifications, forced monospace and the member list stay local to the browser.
+Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB can play inline with browser controls. Videos start paused. Larger files and unsupported formats remain clickable links. Pasting a file into the composer still supports images only.
 
-- If a bot already posts link titles, open that channel and select **Settings → Images only in #channel**. EPIC Web skips page and thumbnail requests there. Uploads and direct image links still follow the image settings below. Each network and channel has its own choice. Uncheck it to follow the global setting again.
-- **Start previews collapsed** waits for you to open a card or image before loading it.
+**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
+
+- **Start previews collapsed** waits for you to open a card, image or video before loading it.
 - **Show link previews** controls page cards. An earlier opt-out from external images keeps page cards off until you enable them.
-- Turn off **Preview external images** to hide external thumbnails and direct images while keeping local uploads and card text.
-- Turn off **Show image previews** to hide all images. Turn off **Show link previews** as well for plain links only.
+- Turn off **Preview external images and videos** to hide external thumbnails and direct media while keeping local uploads and card text.
+- Turn off **Show image and video previews** to hide all media, including uploads.
 
 ## Make a theme
 

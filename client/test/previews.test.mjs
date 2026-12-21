@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ApiError, previewImage, previewPage } from '../src/api.ts'
+import { MAX_VIDEO_BYTES, videoTypes } from '../../previews.ts'
+import { ApiError, previewImage, previewPage, previewVideo } from '../src/api.ts'
 import { textRuns } from '../src/chat.ts'
 import { displayPreferences } from '../src/preferences.ts'
 import { previewHistory, previewSources } from '../src/previews.ts'
@@ -16,6 +17,53 @@ const origin = 'https://irc.example.org'
 const upload = origin + '/uploads/' + 'Aa_1-B9c'.repeat(4) + '.png'
 const external = 'https://images.example.org/photo.jpeg?size=medium'
 const cdn = 'https://cdn.example.org/resize?fm=webp'
+const movie = 'https://videos.example.org/sunset.webm'
+
+test('video previews share link order and media permissions, including in media-only mode', () => {
+  const page = 'https://example.org/article'
+  const runs = textRuns([movie + '#t=4', page, movie, upload, external].join(' '))
+  const video = { kind: 'video', url: movie, ordinal: 0 }
+  const card = { kind: 'page', url: page, ordinal: 1 }
+  const local = { kind: 'upload', url: upload, ordinal: 3 }
+  assert.deepEqual(previewSources(runs, origin, all), [video, card, local])
+  assert.deepEqual(previewSources(runs, origin, images), [
+    video,
+    local,
+    { kind: 'external', url: external, ordinal: 4 },
+  ])
+  assert.deepEqual(previewSources(runs, origin, { ...all, externalPreviews: false }), [card, local])
+  assert.deepEqual(previewSources(runs, origin, { ...all, imagePreviews: false }), [card])
+  assert.equal(runs[0].link, movie + '#t=4')
+})
+
+test('video previews post only to the proxy and accept bounded video responses', async (t) => {
+  const signal = new AbortController().signal
+  let reply
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(path, '/api/preview')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.credentials, 'same-origin')
+    assert.deepEqual(JSON.parse(options.body), { url: movie })
+    return reply
+  })
+  for (const type of videoTypes) {
+    reply = new Response('sample', { headers: { 'content-type': type } })
+    assert.equal((await previewVideo(movie, signal)).type, type)
+  }
+  const headers = { 'content-type': 'video/webm' }
+  for (reply of [
+    new Response(null, { status: 204 }),
+    new Response(null, { headers }),
+    new Response('sample', { headers: { 'content-type': 'image/png' } }),
+    new Response('sample', { headers: { 'content-type': 'video/webm;extra' } }),
+    new Response('sample', {
+      headers: { ...headers, 'content-length': String(MAX_VIDEO_BYTES + 1) },
+    }),
+    new Response(new Uint8Array(MAX_VIDEO_BYTES + 1), { headers }),
+  ])
+    assert.equal(await previewVideo(movie, signal), undefined)
+})
 
 test('image previews use canonical IRC links and preserve the displayed caption and anchors', () => {
   const text = 'look (' + external + ') ' + upload + ' ' + cdn
@@ -230,6 +278,7 @@ test('a preview 401 is rejected without signing out a rotated or uncertain sessi
   const denied = (error) => error instanceof ApiError && error.status === 401
   await Promise.all([
     assert.rejects(previewPage(external, signal), denied),
+    assert.rejects(previewVideo(movie, signal), denied),
     assert.rejects(previewImage(external, signal), denied),
     assert.rejects(previewImage(external, signal, 'link-thumbnail'), denied),
   ])

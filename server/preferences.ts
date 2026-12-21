@@ -1,4 +1,10 @@
-import { validChannel, type AccountPreferences, type SharedDisplay } from '../contract.ts'
+import {
+  validChannel,
+  validNick,
+  type AccountPreferences,
+  type ChannelPreviewMode,
+  type SharedDisplay,
+} from '../contract.ts'
 import { fold } from './irc.ts'
 import { check, object, string, targetName } from './validation.ts'
 
@@ -11,17 +17,25 @@ const displayKeys = [
   'collapseActivity',
 ] as const satisfies readonly (keyof SharedDisplay)[]
 
+const previewModes = [
+  'default',
+  'expanded',
+  'media',
+  'collapsed',
+  'off',
+] as const satisfies readonly ChannelPreviewMode[]
+
 export function updatePreferences(
   current: AccountPreferences,
   patch: Record<string, unknown>,
   networkIds: string[],
   isOpen: (networkId: string, target: string) => boolean,
 ): AccountPreferences {
-  const { display, channels, order, importOnly = false } = patch
+  const { display, channels, mute, order, importOnly = false } = patch
   check(
     typeof importOnly === 'boolean' &&
       Object.keys(patch).every((key) =>
-        ['display', 'channels', 'order', 'importOnly'].includes(key),
+        ['display', 'channels', 'mute', 'order', 'importOnly'].includes(key),
       ),
     'Invalid preferences.',
   )
@@ -49,17 +63,55 @@ export function updatePreferences(
       const item = object(entry)
       const id = string(item.networkId, 'network id')
       const target = targetName(item.target)
+      const mode = previewModes.find((value) => value === item.mode)
       check(
-        validChannel(target) && typeof item.imagesOnly === 'boolean',
+        validChannel(target) &&
+          (item.mode === undefined
+            ? typeof item.imagesOnly === 'boolean'
+            : mode !== undefined && item.imagesOnly === undefined),
         'Invalid channel setting.',
       )
       check(isOpen(id, target), 'Channel is no longer open.', 409)
       const key = id + '/' + fold(target, 'ascii')
-      if (importOnly && next.imagesOnly[key] !== undefined) continue
-      if (next.imagesOnly[key] !== item.imagesOnly) {
-        next.imagesOnly[key] = item.imagesOnly
-        changed = true
+      const previous = next.channelPreviews?.[key]
+      if (importOnly && (previous !== undefined || next.imagesOnly[key] !== undefined)) continue
+      // Older browsers can still skip card requests for restrictive modes.
+      const imagesOnly = mode
+        ? mode === 'media' || mode === 'collapsed' || mode === 'off'
+        : item.imagesOnly === true
+      if (previous === mode && next.imagesOnly[key] === imagesOnly) continue
+      next.imagesOnly[key] = imagesOnly
+      if (mode) {
+        next.channelPreviews ??= {}
+        next.channelPreviews[key] = mode
+      } else delete next.channelPreviews?.[key]
+      changed = true
+    }
+  }
+  if (mute !== undefined) {
+    const item = object(mute)
+    const id = string(item.networkId, 'network id')
+    const nick = string(item.nick, 'nickname', 30)
+    check(
+      !importOnly && validNick(nick) && typeof item.muted === 'boolean',
+      'Invalid mute setting.',
+    )
+    check(networkIds.includes(id), 'Network no longer exists.', 409)
+    const names = next.mutedNicks?.[id] ?? []
+    const key = fold(nick, 'ascii')
+    const index = names.findIndex((name) => fold(name, 'ascii') === key)
+    const alreadyMuted = index >= 0
+    if (item.muted !== alreadyMuted) {
+      if (item.muted) {
+        check(names.length < 128, 'You can mute up to 128 nicknames per network.')
+        names.push(nick)
+      } else {
+        names.splice(index, 1)
       }
+      next.mutedNicks ??= {}
+      if (names.length) next.mutedNicks[id] = names
+      else delete next.mutedNicks[id]
+      changed = true
     }
   }
   if (order !== undefined) {
@@ -78,7 +130,7 @@ export function updatePreferences(
     }
   }
   check(
-    display !== undefined || channels !== undefined || order !== undefined,
+    display !== undefined || channels !== undefined || mute !== undefined || order !== undefined,
     'No settings supplied.',
   )
   return changed ? next : current

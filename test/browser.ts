@@ -29,9 +29,11 @@ async function exerciseSharedPreferences(page: Page, password: string) {
   }
   async function settings(tab: Page, imagesOnly: boolean) {
     await button(tab, 'Settings').click()
+    const select = (name: string) => tab.getByRole('radio', { name, exact: true })
+    assert.equal(await select('Media only').isChecked(), !imagesOnly)
+    await savePreference(tab, () => select(imagesOnly ? 'Media only' : 'Account defaults').check())
     for (const [name, enabled] of [
-      ['Images only in #radio', imagesOnly],
-      ['Preview external images', !imagesOnly],
+      ['Preview external images and videos', !imagesOnly],
       ['Collapse channel activity', !imagesOnly],
     ] as const) {
       const toggle = tab.getByRole('checkbox', { name, exact: true })
@@ -80,6 +82,37 @@ async function exerciseSharedPreferences(page: Page, password: string) {
     await order(page, radio, alternate)
     await page.getByAltText('Link thumbnail').waitFor()
     await button(page, 'Show channel activity').first().waitFor()
+
+    await button(page, 'Settings').click()
+    await page.locator('summary').filter({ hasText: 'Muted senders' }).click()
+    await page.getByLabel('Nickname to mute').fill('BoB')
+    await savePreference(page, () => button(page, 'Mute').click())
+    await button(page, 'Unmute BoB').waitFor()
+    await page.screenshot({ path: 'test-results/muted-senders.png' })
+    await button(page, 'Close dialog').click()
+    await other
+      .getByRole('navigation', { name: 'IRC networks' })
+      .getByTitle('bob', { exact: true })
+      .click()
+    await button(other, 'Unmute bob').waitFor()
+    await other.reload()
+    await savePreference(other, () => button(other, 'Unmute bob').click())
+    await button(other, 'Mute bob').waitFor()
+    await savePreference(other, () => button(other, 'Mute bob').click())
+    await page
+      .getByRole('navigation', { name: 'IRC networks' })
+      .getByTitle('bob', { exact: true })
+      .click()
+    await button(page, 'Unmute bob').waitFor()
+    await page.getByTitle('#radio', { exact: true }).click()
+    await page
+      .getByRole('log', { name: '#radio' })
+      .getByRole('button', { name: 'bob', exact: true })
+      .first()
+      .click()
+    await savePreference(page, () => button(page, 'Unmute notifications').click())
+    await button(page, 'Close dialog').click()
+    await button(other, 'Mute bob').waitFor()
   } finally {
     await other.close()
   }

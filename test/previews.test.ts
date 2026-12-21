@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MAX_UPLOAD_BYTES, previewLink } from '../contract.ts'
+import { MAX_VIDEO_BYTES, pageLink, videoLink } from '../previews.ts'
 import { Previews } from '../server/previews.ts'
 import { validPreviewImage } from '../server/raster.ts'
 import { fixture, origin } from './fixture.ts'
@@ -9,6 +10,14 @@ import { sunset } from './preview-sample.ts'
 const external = 'https://pictures.example.org/sunset.png?variant=small'
 const local = origin + '/uploads/' + 'A'.repeat(32) + '.webp'
 const image = { data: sunset, mime: 'image/png' }
+const movie = 'https://media.example.org/clip.webm?size=small'
+const webm = {
+  data: Buffer.from(
+    '1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810242858102',
+    'hex',
+  ),
+  mime: 'video/webm',
+}
 const active = () => true
 
 test('preview only direct raster links and local uploads, including common CDN forms', () => {
@@ -41,6 +50,95 @@ test('preview only direct raster links and local uploads, including common CDN f
     external + 'x'.repeat(4096),
   ])
     assert.equal(previewLink(value, origin), undefined)
+})
+
+test('only direct video links select the video proxy, separately from images and HTML', () => {
+  const base = 'https://media.example.org/clip'
+  for (const suffix of ['.mp4', '.M4V', '.mov', '.webm#t=5', '.ogv', '?format=mp4', '?fm=WebM']) {
+    const url = base + suffix
+    assert.equal(videoLink(url, origin), true, url)
+    assert.equal(pageLink(url, origin), false, url)
+    assert.equal(previewLink(url, origin), undefined, url)
+  }
+  for (const suffix of ['.mp4.html', '?next=clip.mp4', '/watch?id=video', '#movie.webm']) {
+    assert.equal(videoLink(base + suffix, origin), false)
+    assert.equal(pageLink(base + suffix, origin), true)
+  }
+  for (const url of [
+    external,
+    base + '.mp4?format=png',
+    origin + '/private.mp4',
+    'https://name@media.example.org/file.webm',
+    'https://media.example.org:8080/file.mp4',
+    'http://127.0.0.1/file.mp4',
+    'file:///movie.mov',
+  ])
+    assert.equal(videoLink(url, origin), false, url)
+})
+
+test('video responses require the correct container, MIME type and byte limit', async () => {
+  const mp4 = Buffer.from('000000186674797069736f6d0000020069736f6d6d703431', 'hex')
+  const ogg = Buffer.alloc(28)
+  ogg.write('OggS')
+  for (const media of [webm, { data: mp4, mime: 'video/mp4' }, { data: ogg, mime: 'video/ogg' }]) {
+    const previews = new Previews(origin, async () => media)
+    assert.equal(await previews.get(movie, active), media)
+    assert.equal(await previews.get(external, active), undefined)
+  }
+  const oversized = Buffer.alloc(MAX_VIDEO_BYTES + 1)
+  webm.data.copy(oversized)
+  for (const media of [
+    image,
+    { data: sunset, mime: webm.mime },
+    { data: webm.data, mime: 'video/mp4' },
+    { data: webm.data, mime: 'application/octet-stream' },
+    { data: mp4.subarray(0, 18), mime: 'video/mp4' },
+    { data: webm.data.subarray(0, 18), mime: webm.mime },
+    { data: oversized, mime: webm.mime },
+  ]) {
+    const previews = new Previews(origin, async () => media)
+    assert.equal(await previews.get(movie, active), undefined)
+  }
+})
+
+test('authenticated video bytes cannot be reused as a page thumbnail or accessed after logout', async (t) => {
+  const requests: string[] = []
+  const app = await fixture({
+    fetchPreview: async (url, _signal, _origin, kind = 'image') => {
+      requests.push(kind + ' ' + url.href)
+      return webm
+    },
+    fetchPage: async (url) => ({
+      url,
+      mime: 'text/html',
+      data: Buffer.from(`<title>Clip</title><meta property="og:image" content="${movie}">`),
+    }),
+  })
+  t.after(app.stop)
+  const cookie = await app.login()
+  const body = { url: movie + '#t=5' }
+  const page = { url: 'https://media.example.org/watch' }
+  assert.equal((await app.http('preview', body)).status, 401)
+  assert.equal(
+    (await app.http('preview', body, cookie, { Origin: 'https://other.example.org' })).status,
+    403,
+  )
+  assert.equal((await app.http('link-preview', body, cookie)).status, 204)
+  assert.equal((await app.http('preview', page, cookie)).status, 204)
+  assert.deepEqual(requests, [])
+  const response = await app.http('preview', body, cookie)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers['content-type'], webm.mime)
+  assert.equal(response.headers['cache-control'], 'no-store')
+  assert.equal(response.headers['x-content-type-options'], 'nosniff')
+  assert.match(response.headers['content-security-policy'], /sandbox/)
+  assert.deepEqual(response.bytes, webm.data)
+  const card = await app.http('link-preview', page, cookie)
+  assert.match(card.headers['content-security-policy'], /media-src blob:;/)
+  assert.equal((await app.http('link-thumbnail', page, cookie)).status, 204)
+  assert.deepEqual(requests, ['video ' + movie, 'image ' + movie])
+  await app.http('logout', {}, cookie)
+  assert.equal((await app.http('preview', body, cookie)).status, 401)
 })
 
 test('only authenticated same-origin POST requests can retrieve validated external bytes', async (t) => {

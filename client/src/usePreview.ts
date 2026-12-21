@@ -15,6 +15,7 @@ export function usePreview(props: PreviewProps) {
   const collapsed = ref(props.startCollapsed || history.has(props.previewId))
   const visible = ref(false)
   const active = computed(() => visible.value && !collapsed.value)
+  const video = props.preview.kind === 'video'
 
   watch(
     () => props.startCollapsed,
@@ -27,12 +28,14 @@ export function usePreview(props: PreviewProps) {
     if (!node || hidden) return
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        // Keep large video blobs only near the viewport, even in long histories.
+        if (video) visible.value = entries.at(-1)?.isIntersecting ?? false
+        else if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect()
           visible.value = true
         }
       },
-      { root: node.closest('[role="log"]'), rootMargin: '250px 0px' },
+      { root: node.closest('[role="log"]'), rootMargin: video ? '80px 0px' : '250px 0px' },
     )
     observer.observe(node)
     cleanup(() => observer.disconnect())

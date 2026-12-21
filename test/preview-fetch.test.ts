@@ -11,6 +11,7 @@ import { test, type TestContext } from 'node:test'
 import { TLSSocket } from 'node:tls'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { MAX_UPLOAD_BYTES } from '../contract.ts'
+import { MAX_VIDEO_BYTES } from '../previews.ts'
 import { fetchPage, fetchPreview } from '../server/preview-fetch.ts'
 
 const unavailable = { status: 404, message: 'Preview unavailable.' }
@@ -18,6 +19,8 @@ const address = '1.1.1.1'
 const origin = 'http://images.example.org'
 const preview = (url: string, signal = AbortSignal.timeout(3000)) =>
   fetchPreview(new URL(url), signal)
+const video = (url: string, signal = AbortSignal.timeout(3000)) =>
+  fetchPreview(new URL(url), signal, 'https://epic.example.org', 'video')
 const page = (url: string, signal = AbortSignal.timeout(3000)) => fetchPage(new URL(url), signal)
 
 // Only test fixtures can map a validated public address to a local socket.
@@ -185,8 +188,9 @@ test('each redirect checks scheme, destination, credentials, port and hop limit'
   ]) {
     const count = calls.length
     await assert.rejects(preview('https://images.example.org/one'), unavailable)
+    await assert.rejects(video('https://images.example.org/one.mp4'), unavailable)
     await assert.rejects(page('https://images.example.org/one'), unavailable)
-    assert.equal(calls.length, count + 2)
+    assert.equal(calls.length, count + 3)
   }
   location = '/loop'
   const count = calls.length
@@ -198,7 +202,7 @@ test('page redirects cannot bypass application and action link exclusions', asyn
   let location = ''
   const { calls } = await loopback(t, (_req, res) => res.writeHead(302, { location }).end())
   const appOrigin = 'https://epic.example.org'
-  for (location of [appOrigin, '/unsubscribe', '/story?token=test', '/report.pdf']) {
+  for (location of [appOrigin, '/unsubscribe', '/story?token=test', '/report.pdf', '/clip.webm']) {
     const before = calls.length
     await assert.rejects(
       fetchPage(new URL(origin), AbortSignal.timeout(3000), appOrigin),
@@ -219,29 +223,52 @@ test('re-resolves a hostname on a relative redirect and refuses its changed priv
   assert.equal(calls.length, 1)
 })
 
-test('only complete identity-encoded 200 images within both byte limits are returned', async (t) => {
-  const limit = Buffer.alloc(MAX_UPLOAD_BYTES)
-  await loopback(t, (req, res) => {
-    res.setHeader('Content-Type', 'image/gif')
-    if (req.url === '/wrong') res.setHeader('Content-Type', 'image/svg+xml')
-    if (req.url === '/compressed') res.setHeader('Content-Encoding', 'gzip')
-    if (req.url === '/partial') res.statusCode = 206
-    if (req.url === '/truncated') res.setHeader('Content-Length', 100)
-    if (req.url === '/declared') {
-      res.setHeader('Content-Length', limit.length + 1)
-      res.flushHeaders()
-      return
-    }
-    if (req.url === '/stream') res.write(limit)
-    if (req.url === '/empty') res.end()
-    else res.end(req.url === '/exact' ? limit : 'x')
+for (const [fetch, mime, other, limit] of [
+  [preview, 'image/gif', 'video/webm', MAX_UPLOAD_BYTES],
+  [video, 'video/webm', 'image/gif', MAX_VIDEO_BYTES],
+] as const) {
+  test(`${mime} requires a complete identity-encoded 200 response within both size limits`, async (t) => {
+    const block = Buffer.alloc(64 * 1024)
+    const { calls } = await loopback(t, (req, res) => {
+      res.setHeader('Content-Type', mime)
+      if (req.url === '/wrong') res.setHeader('Content-Type', 'image/svg+xml')
+      if (req.url === '/other') res.setHeader('Content-Type', other)
+      if (req.url === '/html') res.setHeader('Content-Type', 'text/html')
+      if (req.url === '/compressed') res.setHeader('Content-Encoding', 'gzip')
+      if (req.url === '/partial') res.statusCode = 206
+      if (req.url === '/truncated') res.setHeader('Content-Length', 100)
+      if (req.url === '/declared') {
+        res.setHeader('Content-Length', limit + 1)
+        res.flushHeaders()
+        return
+      }
+      if (req.url === '/exact') res.setHeader('Content-Length', limit)
+      if (req.url === '/stream' || req.url === '/exact') {
+        for (let n = 0; n < limit; n += block.length) res.write(block.subarray(0, limit - n))
+      }
+      res.end(req.url === '/empty' || req.url === '/exact' ? '' : 'x')
+    })
+    for (const part of [
+      'wrong',
+      'other',
+      'html',
+      'compressed',
+      'partial',
+      'truncated',
+      'declared',
+      'stream',
+      'empty',
+    ])
+      await assert.rejects(fetch(origin + '/' + part), unavailable)
+    const result = await fetch(origin + '/exact')
+    assert.equal(result.data.length, limit)
+    assert.equal(result.mime, mime)
+    const headers = calls[0].headers
+    assert.ok(headers && 'Accept' in headers)
+    assert.ok(String(headers.Accept).includes(mime))
+    assert.ok(!String(headers.Accept).includes(other))
   })
-  for (const part of ['wrong', 'compressed', 'partial', 'truncated', 'declared', 'stream', 'empty'])
-    await assert.rejects(preview(origin + '/' + part), unavailable)
-  const result = await preview(origin + '/exact')
-  assert.equal(result.data.length, MAX_UPLOAD_BYTES)
-  assert.equal(result.mime, 'image/gif')
-})
+}
 
 test('aborting cancels outstanding DNS and never issues a request', async (t) => {
   const pending = Promise.withResolvers<string[]>()

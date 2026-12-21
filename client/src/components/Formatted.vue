@@ -4,6 +4,7 @@ import { textRuns } from '../chat.ts'
 import { previewSources, type PreviewPreferences } from '../previews.ts'
 import InlineImage from './InlineImage.vue'
 import InlineLink from './InlineLink.vue'
+import InlineVideo from './InlineVideo.vue'
 
 const props = defineProps<{ text: string; messageId?: number; preferences?: PreviewPreferences }>()
 const emit = defineEmits<{ channel: [value: string]; view: [src: string] }>()
@@ -48,6 +49,12 @@ const previews = computed(() =>
         :preview-id="messageId + '.' + preview.ordinal"
         :start-collapsed="preferences.previewsCollapsed"
         :thumbnails="preferences.imagePreviews && preferences.externalPreviews"
+      />
+      <InlineVideo
+        v-else-if="preview.kind === 'video'"
+        :preview="preview"
+        :preview-id="messageId + '.' + preview.ordinal"
+        :start-collapsed="preferences.previewsCollapsed"
       />
       <InlineImage
         v-else

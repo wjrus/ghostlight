@@ -1,11 +1,11 @@
 import { MAX_UPLOAD_BYTES, previewLink } from '../contract.ts'
-import { pageLink, type LinkCard } from '../previews.ts'
+import { MAX_VIDEO_BYTES, pageLink, videoLink, videoTypes, type LinkCard } from '../previews.ts'
 import { fetchPage, fetchPreview } from './preview-fetch.ts'
 import { parsePage, type PagePreview } from './link-card.ts'
 import { validPreviewImage } from './raster.ts'
 
-type Image = Awaited<ReturnType<typeof fetchPreview>>
-type Preview = Image | PagePreview
+type Media = Awaited<ReturnType<typeof fetchPreview>>
+type Preview = Media | PagePreview
 type Active = () => boolean | Promise<boolean>
 type Load = (signal: AbortSignal) => Promise<Preview | undefined>
 interface Entry {
@@ -21,8 +21,19 @@ function pageUrl(raw: unknown, origin: string) {
   return url
 }
 
+// Check the container signature as well as the declared type. The browser
+// determines whether the codecs inside that container are playable.
+function videoContainer({ data, mime }: Media) {
+  if (!videoTypes.includes(mime) || data.length < 16 || data.length > MAX_VIDEO_BYTES) return false
+  if (mime === 'video/webm')
+    return data.readUInt32BE() === 0x1a45dfa3 && data.subarray(4, 128).includes('webm')
+  if (mime === 'video/ogg') return data.toString('latin1', 0, 5) === 'OggS\0'
+  const size = data.readUInt32BE()
+  return size >= 16 && size <= data.length && data.toString('latin1', 4, 8) === 'ftyp'
+}
+
 // One owner can have several browser tabs viewing the same history. Share one
-// budget across pages, thumbnails and direct images. Never persist requests.
+// budget across pages, thumbnails and direct media. Never persist requests.
 export class Previews {
   readonly #origin: string
   readonly #fetch: typeof fetchPreview
@@ -34,15 +45,23 @@ export class Previews {
   #active = 0
   #bytes = 0
 
-  constructor(origin: string, fetchImage = fetchPreview, fetchHtml = fetchPage) {
+  constructor(origin: string, fetchMedia = fetchPreview, fetchHtml = fetchPage) {
     this.#origin = origin
-    this.#fetch = fetchImage
+    this.#fetch = fetchMedia
     this.#fetchPage = fetchHtml
   }
 
-  async get(raw: unknown, active: Active): Promise<Image | undefined> {
-    if (typeof raw !== 'string' || previewLink(raw, this.#origin) !== 'external') return
-    return this.#image(new URL(raw), active)
+  async get(raw: unknown, active: Active): Promise<Media | undefined> {
+    if (typeof raw !== 'string') return
+    if (previewLink(raw, this.#origin) === 'external') return this.#image(new URL(raw), active)
+    if (!videoLink(raw, this.#origin)) return
+    const url = new URL(raw)
+    url.hash = ''
+    const result = await this.#run('video:' + url.href, active, async (signal) => {
+      const video = await this.#fetch(url, signal, this.#origin, 'video')
+      if (videoContainer(video)) return video
+    })
+    return result && 'data' in result ? result : undefined
   }
 
   async page(raw: unknown, active: Active): Promise<LinkCard | undefined> {
@@ -55,7 +74,7 @@ export class Previews {
     return result && 'card' in result ? result.card : undefined
   }
 
-  async thumbnail(raw: unknown, active: Active): Promise<Image | undefined> {
+  async thumbnail(raw: unknown, active: Active): Promise<Media | undefined> {
     const url = pageUrl(raw, this.#origin)
     if (!url) return
     // Only fetch images advertised by a page we just parsed. This also

@@ -1,5 +1,5 @@
 import { previewLink } from '../../contract.ts'
-import { pageLink } from '../../previews.ts'
+import { pageLink, videoLink } from '../../previews.ts'
 import type { Preferences } from './preferences.ts'
 
 export type PreviewPreferences = Pick<
@@ -8,7 +8,7 @@ export type PreviewPreferences = Pick<
 >
 
 export interface Preview {
-  kind: 'upload' | 'external' | 'page'
+  kind: 'upload' | 'external' | 'video' | 'page'
   url: string
   ordinal: number
 }
@@ -26,14 +26,14 @@ export function previewSources(
   for (const { link } of runs) {
     if (!link) continue
     const index = ordinal++
-    const image = previewLink(link, origin)
-    if (image) {
-      if (!settings.imagePreviews || (image === 'external' && !settings.externalPreviews)) continue
+    const media = previewLink(link, origin) ?? (videoLink(link, origin) ? 'video' : undefined)
+    if (media) {
+      if (!settings.imagePreviews || (media !== 'upload' && !settings.externalPreviews)) continue
     } else if (!settings.linkPreviews || !pageLink(link, origin)) continue
     const resource = link.replace(/#.*$/, '')
     if (seen.has(resource)) continue
     seen.add(resource)
-    result.push({ kind: image ?? 'page', url: image ? resource : link, ordinal: index })
+    result.push({ kind: media ?? 'page', url: media ? resource : link, ordinal: index })
     if (result.length === 3) break
   }
   return result

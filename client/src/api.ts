@@ -1,4 +1,4 @@
-import type { LinkCard } from '../../previews.ts'
+import { MAX_VIDEO_BYTES, videoTypes, type LinkCard } from '../../previews.ts'
 import type { ThemeLibrary } from '../../themes.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
@@ -158,6 +158,20 @@ export async function previewPage(url: string, signal: AbortSignal): Promise<Lin
   const plain = (text: string) => text.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').trim()
   const result = { title: plain(title), description: plain(description), thumbnail }
   return result.title || result.description ? result : undefined
+}
+
+export async function previewVideo(url: string, signal: AbortSignal): Promise<Blob | undefined> {
+  const response = await fetchPreview('preview', url, signal)
+  if (response.status !== 200) return
+  if (
+    !videoTypes.includes(response.headers.get('content-type') ?? '') ||
+    Number(response.headers.get('content-length')) > MAX_VIDEO_BYTES
+  ) {
+    await response.body?.cancel()
+    return
+  }
+  const video = await response.blob()
+  return video.size && video.size <= MAX_VIDEO_BYTES ? video : undefined
 }
 
 export async function previewImage(

@@ -163,7 +163,7 @@ export async function exerciseImages(
       assert.equal(await blocked.locator('.body img, .body button').count(), 0)
       await capture('inline-images')
 
-      const external = page.getByRole('checkbox', { name: 'Preview external images' })
+      const external = page.getByRole('checkbox', { name: 'Preview external images and videos' })
       await button('Settings').click()
       await external.uncheck()
       await button('Close dialog').click()

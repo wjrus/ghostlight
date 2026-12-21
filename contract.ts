@@ -15,7 +15,7 @@ export interface Session {
 // Returns {url: string}. Anyone with this URL can GET or HEAD it for 30 days.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
-// POST /api/preview {url:string} returns remote raster bytes, or 204 when
+// POST /api/preview {url:string} returns remote image or video bytes, or 204 when
 // unavailable. Never retrieve arbitrary chat links just to discover their type.
 const previewFormat = /^(?:png|jpe?g|gif|webp)$/i
 export function previewLink(raw: string, origin: string): 'upload' | 'external' | undefined {
@@ -108,6 +108,7 @@ export interface Message {
   text: string
   self: boolean
   highlight: boolean
+  muted?: boolean // Muted on delivery. History keeps this flag after unmuting.
 }
 
 export interface ScriptInfo {
@@ -129,20 +130,31 @@ export interface SharedDisplay {
   collapseActivity: boolean
 }
 
+export type ChannelPreviewMode = 'default' | 'expanded' | 'media' | 'collapsed' | 'off'
+
 export interface AccountPreferences {
   revision: number
   display: Partial<SharedDisplay>
   // Keys are network ID + '/' + ASCII-folded channel. Explicit false prevents
   // an older browser from importing a setting the owner already turned off.
   imagesOnly: Record<string, boolean>
+  // Same keys as imagesOnly. Without a mode, true means media and false
+  // or an absent entry means default.
+  channelPreviews?: Record<string, ChannelPreviewMode>
+  // Each network ID lists up to 128 nicks, matched case-insensitively in ASCII.
+  mutedNicks?: Record<string, string[]>
   order: string[]
 }
 
 // POST /api/preferences -> AccountPreferences. Merge only the supplied fields.
-// An import fills unset choices only. A reorder must include every network ID.
+// An import fills unset display and channel choices only.
+// A reorder must include every network ID.
 export interface PreferencePatch {
   display?: Partial<SharedDisplay>
-  channels?: { networkId: string; target: string; imagesOnly: boolean }[]
+  channels?: ({ networkId: string; target: string } & (
+    { mode: ChannelPreviewMode; imagesOnly?: never } | { imagesOnly: boolean; mode?: never }
+  ))[]
+  mute?: { networkId: string; nick: string; muted: boolean }
   order?: string[]
   importOnly?: boolean
 }

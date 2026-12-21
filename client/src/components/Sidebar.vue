@@ -2,6 +2,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  BellOff,
   ChevronDown,
   ChevronRight,
   FileCode2,
@@ -18,11 +19,13 @@ import {
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import type { Network } from '../../../contract.ts'
 import { chatAt, chatKey, fold, type Address } from '../chat.ts'
+import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
 import Wordmark from './Wordmark.vue'
 
 const props = defineProps<{
   networks: Network[]
+  mutedNicks: Record<string, string[]>
   active?: Address
   draftKeys: Set<string>
   reordering?: boolean
@@ -254,7 +257,11 @@ watch(
               :title="chat.target + (!query && !chat.joined ? ' · not joined' : '')"
               @click="select(network.id, chat.target)"
             >
-              <MessageCircle v-if="query" />
+              <BellOff
+                v-if="query && nickMuted(mutedNicks[network.id], chat.target)"
+                aria-label="Muted"
+              />
+              <MessageCircle v-else-if="query" />
               <Hash v-else-if="chat.target.startsWith('#')" />
               <span v-else class="amp">&amp;</span>
               <span class="truncate grow">{{ query ? chat.target : chat.target.slice(1) }}</span>

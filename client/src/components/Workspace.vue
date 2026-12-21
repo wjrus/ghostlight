@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   AtSign,
+  Bell,
+  BellOff,
   FileCode2,
   Menu,
   MessageCircle,
@@ -14,10 +16,12 @@ import { errorText } from '../api.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { useLive } from '../live.ts'
-import { alertMessage, usePreferences } from '../preferences.ts'
+import { channelPreferences } from '../channel-previews.ts'
+import { alertMessage, nickMuted, usePreferences } from '../preferences.ts'
 import { useThemes } from '../useThemes.ts'
 import ThemeEditor from './ThemeEditor.vue'
 import ChatView from './ChatView.vue'
+import ChannelPreviews from './ChannelPreviews.vue'
 import Members from './Members.vue'
 import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
@@ -32,7 +36,7 @@ type Panel =
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
-  | { type: 'scripts' | 'settings' | 'switch' | 'themes' }
+  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
@@ -66,7 +70,9 @@ const {
 } = useChats(state)
 const {
   preferences,
-  imagesOnly,
+  channelMode,
+  mutedNicks,
+  mute,
   networks,
   reorder,
   reordering,
@@ -75,9 +81,11 @@ const {
   retry,
   discard,
 } = usePreferences(state, active)
-const chatPreferences = computed(() =>
-  imagesOnly.value ? { ...preferences, linkPreviews: false } : preferences,
-)
+const chatPreferences = computed(() => channelPreferences(preferences, channelMode.value))
+const memberMuted = computed(() => {
+  const member = panel.value
+  return member?.type === 'member' && nickMuted(mutedNicks.value[member.id], member.nick)
+})
 const hasMembers = computed(() => chat.value?.kind === 'channel')
 const membersOpen = computed(
   () =>
@@ -128,9 +136,13 @@ function received(message: Message) {
       !active.value ||
       chatKey(active.value) !== chatKey(message))
   ) {
-    alertMessage(message, () => {
-      if (!panel.value) navigate({ networkId: message.networkId, target: message.target })
-    })
+    alertMessage(
+      message,
+      () => {
+        if (!panel.value) navigate({ networkId: message.networkId, target: message.target })
+      },
+      mutedNicks.value[message.networkId],
+    )
   }
 }
 
@@ -281,6 +293,7 @@ function mention(nick: string) {
     <div v-if="!narrow || drawer === 'nav'" ref="nav" class="nav" :inert="drawer === 'members'">
       <Sidebar
         :networks="networks"
+        :muted-nicks="mutedNicks"
         :reordering="reordering"
         @reorder="reorder"
         :active="active"
@@ -330,12 +343,16 @@ function mention(nick: string) {
         :connected="connected"
         :revision="revision"
         :preferences="chatPreferences"
+        :channel-mode="channelMode"
+        :muted="chat.kind === 'query' && nickMuted(mutedNicks[network.id], chat.target)"
         :narrow="narrow"
         :members-open="membersOpen"
         :readable="connected && !panel && !drawer"
         :send="send"
         @menu="showDrawer('nav')"
         @members="showDrawer('members')"
+        @previews="show({ type: 'previews' })"
+        @mute="mute(network.id, chat.target, $event)"
         @member="member"
         @edit="edit(network.id)"
         @join="target(network.id, false)"
@@ -408,15 +425,46 @@ function mention(nick: string) {
         @close="close"
       />
     </Teleport>
+    <Modal
+      v-else-if="panel?.type === 'previews' && network && chat?.kind === 'channel'"
+      title="Link previews"
+      @close="close"
+    >
+      <div class="stack">
+        <ChannelPreviews
+          v-model="channelMode"
+          detailed
+          :preferences="preferences"
+          :channel="chat.target"
+          :network-name="network.name"
+        />
+        <div v-if="preferenceProblem" role="alert" class="alert">
+          Settings not saved. {{ preferenceProblem }}
+          <div class="actions">
+            <button type="button" class="quiet" @click="discard">Discard</button>
+            <button type="button" class="button" @click="retry">Retry</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="small grow" role="status">{{
+            saving ? 'Saving…' : 'Applies across devices'
+          }}</span>
+          <button type="button" class="button primary" @click="close">Done</button>
+        </div>
+      </div>
+    </Modal>
     <Settings
       v-else-if="panel?.type === 'settings'"
-      v-model:images-only="imagesOnly"
+      v-model:channel-mode="channelMode"
+      :networks="networks"
+      :network="network"
+      :muted-nicks="mutedNicks"
+      @mute="mute"
       :saving="saving"
       :save-error="preferenceProblem"
       @retry="retry"
       @discard="discard"
       :channel="chat?.kind === 'channel' ? chat.target : undefined"
-      :network-name="network?.name"
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
       @themes="show({ type: 'themes' })"
       :model-value="preferences"
@@ -463,6 +511,10 @@ function mention(nick: string) {
           <div class="grow truncate">{{ modalNetwork.name }}</div>
         </div>
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
+        <button type="button" class="button" @click="mute(panel.id, panel.nick, !memberMuted)">
+          <Bell v-if="memberMuted" /><BellOff v-else />
+          {{ memberMuted ? 'Unmute notifications' : 'Mute notifications' }}
+        </button>
         <div class="actions">
           <button type="button" class="button" @click="mention(panel.nick)">
             <AtSign /> Mention

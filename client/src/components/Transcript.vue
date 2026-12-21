@@ -65,6 +65,7 @@ const unreadIndex = computed(() =>
     : messages.value.findIndex(
         (message) =>
           message.id > unreadAfter &&
+          !message.muted &&
           !message.self &&
           ['message', 'action', 'notice'].includes(message.kind),
       ),

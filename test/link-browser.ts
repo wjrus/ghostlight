@@ -67,13 +67,14 @@ async function exerciseChannelOverride(
   receive: (line: string) => void,
   requestCount: () => number,
 ) {
-  async function imagesOnly(channel: string, enabled: boolean) {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    const toggle = page.getByRole('checkbox', { name: 'Images only in ' + channel, exact: true })
-    assert.equal(await toggle.isChecked(), !enabled)
-    await savePreference(page, () => toggle.setChecked(enabled))
-    if (channel === '#radio' && enabled) await capture('channel-settings')
-    await page.getByRole('button', { name: 'Close dialog' }).click()
+  async function choose(channel: string, name: string) {
+    await page.getByRole('button', { name: 'Link previews for ' + channel, exact: true }).click()
+    const radio = page.getByRole('radio', { name, exact: true })
+    assert.equal(await radio.isChecked(), false)
+    await savePreference(page, () => radio.check())
+    if (channel === '#radio' && name === 'Media only') await capture('channel-settings')
+    if (name === 'Click to expand') await capture('channel-settings-phone')
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
   }
 
   const radio = page.getByRole('log', { name: '#radio' })
@@ -87,7 +88,7 @@ async function exerciseChannelOverride(
   }
 
   const before = requestCount()
-  await imagesOnly('#radio', true)
+  await choose('#radio', 'Media only')
   await radio.locator('.link-card').first().waitFor({ state: 'detached' })
   assert.equal(await radio.getByRole('link', { name: story }).getAttribute('href'), story)
   await checkImages(radio)
@@ -115,7 +116,7 @@ async function exerciseChannelOverride(
   await thumbnail.waitFor()
   await checkImages(mixed)
   const after = requestCount()
-  await imagesOnly('#coffee', true)
+  await choose('#coffee', 'Media only')
   await mixed.locator('.link-card').waitFor({ state: 'detached' })
   await checkImages(mixed)
   const anchors = await mixed
@@ -123,14 +124,61 @@ async function exerciseChannelOverride(
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))
   assert.deepEqual(anchors, links)
   assert.equal(requestCount(), after)
-  await imagesOnly('#coffee', false)
+  const url = 'https://pictures.example.org/clip.webm'
+  const video = coffee.getByLabel('Shared video')
+  const viewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await choose('#coffee', 'Click to expand')
+  const requests: string[] = []
+  const track = (request: Request) => {
+    if (request.url().endsWith('/api/preview')) requests.push(request.postDataJSON().url)
+  }
+  page.on('request', track)
+  receive(':bob!test@example.org PRIVMSG #coffee :' + url)
+  const show = coffee.getByRole('button', { name: 'Show video preview' })
+  await show.waitFor()
+  assert.deepEqual(requests, [])
+  assert.equal(requestCount(), after)
+  await show.click()
+  await video.waitFor()
+  assert.match((await video.getAttribute('src')) ?? '', /^blob:/)
+  await video.evaluate(async (element: HTMLVideoElement) => {
+    if (!element.paused || element.autoplay || !element.controls)
+      throw Error('Unexpected video controls')
+    element.muted = true
+    await element.play()
+    element.pause()
+    if (element.videoWidth !== 320) throw Error('Video did not decode')
+  })
+  assert.deepEqual(requests, [url])
+  await capture('video-phone')
+  await coffee.getByRole('button', { name: 'Hide video preview' }).click()
+  await show.waitFor()
+  await show.click()
+  await video.waitFor()
+  await choose('#coffee', 'Off')
+  await coffee.locator('.preview-list').first().waitFor({ state: 'detached' })
+  assert.equal(await coffee.getByRole('link', { name: url }).getAttribute('href'), url)
+  await page.reload()
+  await coffee.getByRole('link', { name: url }).waitFor()
+  assert.equal(await coffee.locator('.preview-list').count(), 0)
+  assert.equal(requestCount(), after)
+  assert.deepEqual(requests, [url, url])
+  page.off('request', track)
+  await choose('#coffee', 'Media only')
+  await video.waitFor()
+  assert.equal(await coffee.locator('.link-card').count(), 0)
+  assert.ok(await coffee.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await page.setViewportSize(viewport)
+  await choose('#coffee', 'Expand automatically')
   await thumbnail.waitFor()
+  await choose('#coffee', 'Account defaults')
 
   await checkTabSelections(page, fresh)
   await page.getByTitle('#radio', { exact: true }).click()
   await link.waitFor()
   assert.equal(await radio.locator('.link-card').count(), 0)
-  await imagesOnly('#radio', false)
+  await choose('#radio', 'Account defaults')
   await radio.getByAltText('Link thumbnail').waitFor()
 }
 
@@ -172,7 +220,7 @@ export async function exerciseLinks(
     await button('Settings').click()
     assert.ok(await setting('Show link previews').isChecked())
     await setting('Start previews collapsed').check()
-    await setting('Preview external images').uncheck()
+    await setting('Preview external images and videos').uncheck()
     await button('Close dialog').click()
 
     const row = await incoming(story)
@@ -193,7 +241,7 @@ export async function exerciseLinks(
     await setting('Start previews collapsed').uncheck()
     assert.deepEqual(metadata, [story])
     assert.deepEqual(thumbnails, [], 'External images are disabled')
-    await setting('Preview external images').check()
+    await setting('Preview external images and videos').check()
     await button('Close dialog').click()
 
     await thumbnail.waitFor()

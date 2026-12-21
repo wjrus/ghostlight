@@ -76,6 +76,80 @@ test('read position is monotone across devices and counts only incoming chat', (
   assert.equal(db.counts('n', '#fixture').unread, 1)
 })
 
+test('muted notices, DMs and mentions stay readable for an exact sender on one network', (t) => {
+  const db = new Store(':memory:', randomBytes(32))
+  t.after(() => db.close())
+  db.saveNetwork('n', network)
+  db.saveNetwork('other', network)
+  const incoming = { ...event, nick: '[Bot]', highlight: true }
+  const first = db.append(incoming).message
+  assert.deepEqual(db.history('n', '#fixture', 100, '').messages, [first])
+  assert.equal(db.sql.get`SELECT 1 FROM sqlite_schema WHERE name='muted_messages'`, undefined)
+  db.savePreferences({ mute: { networkId: 'n', nick: '[bot]', muted: true } })
+  const reads = t.mock.method(db, 'preferences')
+  const notice = db.append({ ...incoming, kind: 'notice', text: 'Scheduled update' }).message
+  const action = db.append({ ...incoming, kind: 'action', highlight: false }).message
+  const dm = db.append({ ...incoming, target: '[Bot]' }).message
+  for (const message of [notice, action, dm]) {
+    assert.equal(message.muted, true)
+    assert.equal(message.highlight, false)
+    assert.deepEqual(
+      db.history('n', message.target, message.id + 1, message.text).messages.at(-1),
+      message,
+    )
+  }
+  assert.ok(reads.mock.callCount() <= 1)
+  assert.equal(db.counts('n', '[bot]').mentions, 0)
+  assert.equal(db.counts('n', '[bot]').unread, 0)
+  assert.equal(db.counts('n', '#fixture').unread, 1)
+  assert.equal(db.counts('n', '#fixture').mentions, 1)
+  db.read('n', '#fixture', first.id)
+  assert.equal(db.counts('n', '#fixture').unread, 0)
+  for (const change of [{ nick: '{bot}' }, { nick: '[Bot]2' }, { networkId: 'other' }]) {
+    const { message } = db.append({ ...incoming, ...change })
+    assert.equal(message.highlight, true)
+    assert.ok(!('muted' in message))
+  }
+  assert.equal(db.counts('other', '#fixture').unread, 1)
+  assert.equal(db.counts('n', '#fixture').mentions, 2)
+  assert.ok(!('muted' in db.append({ ...event, nick: '[bot]', self: true }).message))
+})
+
+test('unmuting keeps previously muted messages quiet through restart, trimming and partial reads', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'epic-mute-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'db.sqlite')
+  const key = randomBytes(32)
+  const initial = new Store(file, key)
+  initial.saveNetwork('n', network)
+  const mute = { networkId: 'n', nick: 'Bob' }
+  initial.savePreferences({ mute: { ...mute, muted: true } })
+  initial.close()
+
+  const db = new Store(file, key, 3)
+  for (let i = 0; i < 3; i++) db.append(event)
+  const before = db.append({ ...event, nick: 'carol', highlight: true }).message
+  const quiet = db.append({ ...event, highlight: true }).message
+  assert.equal(quiet.muted, true)
+  db.savePreferences({ mute: { ...mute, muted: false } })
+  const after = db.append({ ...event, highlight: true }).message
+  assert.ok(!('muted' in after))
+  assert.equal(db.counts('n', '#fixture').unread, 2)
+  assert.equal(db.counts('n', '#fixture').mentions, 2)
+  assert.equal(db.sql.get`SELECT count(*) AS n FROM muted_messages`?.n, 1)
+  db.close()
+
+  const reopened = new Store(file, key)
+  assert.deepEqual(reopened.history('n', '#fixture', 100, '').messages, [before, quiet, after])
+  reopened.read('n', '#fixture', before.id)
+  assert.equal(reopened.counts('n', '#fixture').unread, 1)
+  assert.equal(reopened.counts('n', '#fixture').mentions, 1)
+  reopened.deleteNetwork('n')
+  assert.equal(reopened.sql.get`SELECT count(*) AS n FROM muted_messages`?.n, 0)
+  assert.equal(reopened.sql.get`PRAGMA user_version`?.user_version, 1)
+  reopened.close()
+})
+
 test('history pagination is stable, literal search is bound, hidden DMs reopen with retained messages, network removal cascades', (t) => {
   const db = new Store(':memory:', randomBytes(32))
   t.after(() => db.close())

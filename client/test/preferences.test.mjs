@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import { test } from 'node:test'
 import { effectScope, nextTick, shallowRef } from 'vue'
-import { usePreferences } from '../src/preferences.ts'
+import { alertMessage, nickMuted, usePreferences } from '../src/preferences.ts'
 
 const room = { networkId: 'one', target: '#Radio' }
 const networks = ['one', 'two'].map((id) => ({
@@ -64,14 +64,14 @@ test('legacy opt-outs apply immediately and import only missing choices from vis
     ['epic-images-only:one/#hidden', '1'],
     ['epic-display', JSON.stringify({ imagePreviews: false, seconds: true, monospace: true })],
   ])
-  const { broadcast, active, requests, preferences: prefs, imagesOnly } = preferences(t, values)
+  const { broadcast, active, requests, preferences: prefs, channelMode } = preferences(t, values)
   const current = broadcast(3, { display: { seconds: false }, imagesOnly: { 'two/#radio': false } })
   assert.equal(prefs.monospace, true)
   assert.equal(prefs.seconds, false)
   assert.equal(prefs.linkPreviews, false)
-  assert.equal(imagesOnly.value, true)
+  assert.equal(channelMode.value, 'media')
   active.value = { ...room, networkId: 'two' }
-  assert.equal(imagesOnly.value, false)
+  assert.equal(channelMode.value, 'default')
   assert.equal(requests.length, 1)
   const display = { ...current.display, imagePreviews: false, linkPreviews: false }
   assert.deepEqual(requests[0].patch, {
@@ -108,13 +108,13 @@ test('legacy opt-outs apply immediately and import only missing choices from vis
   assert.equal(requests.length, 2)
 })
 
-test('image-only exceptions follow just one network and channel, even with disabled browser storage', async (t) => {
-  const { broadcast, active, requests, imagesOnly } = preferences(t, null)
+test('media-only exceptions follow just one network and channel, even with disabled browser storage', async (t) => {
+  const { broadcast, active, requests, channelMode } = preferences(t, null)
   broadcast(0)
-  assert.equal(imagesOnly.value, false)
-  imagesOnly.value = true
-  assert.equal(imagesOnly.value, true)
-  assert.deepEqual(requests[0].patch, { channels: [{ ...room, imagesOnly: true }] })
+  assert.equal(channelMode.value, 'default')
+  channelMode.value = 'media'
+  assert.equal(channelMode.value, 'media')
+  assert.deepEqual(requests[0].patch, { channels: [{ ...room, mode: 'media' }] })
   for (const address of [
     { ...room, networkId: 'two' },
     { ...room, target: '#radio2' },
@@ -124,19 +124,85 @@ test('image-only exceptions follow just one network and channel, even with disab
     undefined,
   ]) {
     active.value = address
-    assert.equal(imagesOnly.value, false)
+    assert.equal(channelMode.value, 'default')
   }
-  imagesOnly.value = true
-  assert.equal(imagesOnly.value, false)
+  channelMode.value = 'media'
+  assert.equal(channelMode.value, 'default')
   active.value = { ...room, target: '#RADIO' }
-  assert.equal(imagesOnly.value, true)
+  assert.equal(channelMode.value, 'media')
   // A later explicit choice from another device wins over an out-of-order response.
   const saved = broadcast(1, { imagesOnly: { 'one/#radio': true } })
   broadcast(2, { imagesOnly: { 'one/#radio': false } })
   requests[0].resolve(Response.json(saved))
   await setImmediate()
-  assert.equal(imagesOnly.value, false)
+  assert.equal(channelMode.value, 'default')
   assert.equal(requests.length, 1)
+})
+
+test('explicit channel preview choices win over old image-only flags and follow the current chat', async (t) => {
+  const { broadcast, active, requests, channelMode } = preferences(t)
+  const current = broadcast(3, {
+    channelPreviews: { 'one/#radio': 'off' },
+    imagesOnly: { 'one/#radio': true },
+  })
+  assert.equal(channelMode.value, 'off')
+  channelMode.value = 'collapsed'
+  assert.deepEqual(requests[0].patch, { channels: [{ ...room, mode: 'collapsed' }] })
+  assert.equal(channelMode.value, 'collapsed')
+  active.value = { ...room, networkId: 'two' }
+  assert.equal(channelMode.value, 'default')
+  requests[0].resolve(
+    Response.json({ ...current, revision: 4, channelPreviews: { 'one/#radio': 'collapsed' } }),
+  )
+  await setImmediate()
+  active.value = room
+  assert.equal(channelMode.value, 'collapsed')
+})
+
+test('sender mutes suppress desktop notices and mentions even while a save is pending', async (t) => {
+  const { broadcast, requests, mutedNicks, mute } = preferences(t)
+  broadcast(1, { mutedNicks: { one: ['Global'] } })
+  mute('one', 'ChanServ', true)
+  mute('one', 'CHANSERV', true)
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].patch, { mute: { networkId: 'one', nick: 'ChanServ', muted: true } })
+  assert.ok(nickMuted(mutedNicks.value.one, 'chanserv'))
+  const alerts = []
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'Notification')
+  window.setTimeout = () => 0
+  window.Notification = class {
+    static permission = 'granted'
+    constructor(_, options) {
+      alerts.push(options.tag)
+    }
+  }
+  Object.defineProperty(globalThis, 'Notification', {
+    configurable: true,
+    value: window.Notification,
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'Notification', previous)
+    else delete globalThis.Notification
+  })
+  function notify(id, networkId, nick, target, highlight = true, muted = false) {
+    alertMessage(
+      { id, networkId, nick, target, highlight, muted },
+      () => {},
+      mutedNicks.value[networkId],
+    )
+  }
+  notify(1, 'one', 'global', 'global', false)
+  notify(2, 'one', 'CHANSERV', '#radio')
+  notify(3, 'one', '', 'ChanServ', false)
+  notify(4, 'two', 'ChanServ', 'ChanServ')
+  notify(5, 'one', 'GlobalNews', '#radio')
+  notify(6, 'two', 'NewBot', 'NewBot', false, true)
+  assert.deepEqual(alerts, ['epic-4', 'epic-5'])
+  requests[0].resolve(Response.json(broadcast(2, { mutedNicks: { one: ['Global', 'ChanServ'] } })))
+  await setImmediate()
+  mute('one', 'CHANSERV', false)
+  notify(7, 'one', 'chanserv', 'ChanServ')
+  assert.deepEqual(alerts, ['epic-4', 'epic-5', 'epic-7'])
 })
 
 test('rapid changes are serialized, failed opt-outs stay in effect until retried, and device settings stay local', async (t) => {

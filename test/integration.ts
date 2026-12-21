@@ -213,6 +213,49 @@ test(
   },
 )
 
+test('muting service notices and private messages keeps native EPIC output readable', async (t) => {
+  const irc = await syntheticIRC()
+  t.after(irc.stop)
+  const app = await fixture({ dial: irc.dial })
+  t.after(app.stop)
+  const cookie = await app.login()
+  const response = await app.http('network', { ...network, autoConnect: true }, cookie)
+  assert.equal(response.status, 200)
+  const { id: networkId } = response.json as Network
+  await until(() => irc.received.includes('JOIN #fixture'), 'automatic JOIN')
+  const mute = async (nick: string, muted: boolean) => {
+    const result = await app.http('preferences', { mute: { networkId, nick, muted } }, cookie)
+    assert.equal(result.status, 200)
+  }
+  await mute('global', true)
+  await mute('CHANSERV', true)
+  irc.send(
+    ':Global!service@services.example.org NOTICE Alice :Network maintenance',
+    ':ChanServ!service@services.example.org NOTICE #fixture :Alice, please read the topic',
+    ':ChanServ!service@services.example.org PRIVMSG Alice :Channel details',
+  )
+  for (const [target, nick, kind, text] of [
+    ['Global', 'Global', 'notice', 'Network maintenance'],
+    ['#fixture', 'ChanServ', 'notice', 'Alice, please read the topic'],
+    ['ChanServ', 'ChanServ', 'message', 'Channel details'],
+  ]) {
+    const find = () =>
+      app.store.history(networkId, target, Number.MAX_SAFE_INTEGER, text).messages[0]
+    await until(() => Boolean(find()), text)
+    const message = find()
+    assert.equal(message.nick, nick)
+    assert.equal(message.kind, kind)
+    assert.equal(message.muted, true)
+    assert.equal(message.highlight, false)
+    const counts = app.store.counts(networkId, target)
+    assert.equal(counts.unread, 0)
+    assert.equal(counts.mentions, 0)
+  }
+  await mute('Global', false)
+  irc.send(':Global!service@services.example.org NOTICE Alice :Network restored')
+  await until(() => app.store.counts(networkId, 'Global').mentions === 1, 'unmuted notice')
+})
+
 test(
   'EPIC saves an accepted /nick without reconnecting and uses it on the next registration',
   { timeout: 25_000 },

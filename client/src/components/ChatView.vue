@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {
+  Bell,
+  BellOff,
   Hash,
+  Link2,
   Lock,
   LogOut,
   Menu,
@@ -15,7 +18,7 @@ import {
   X,
 } from '@lucide/vue'
 import { computed, ref } from 'vue'
-import type { Chat, Message, Network } from '../../../contract.ts'
+import type { ChannelPreviewMode, Chat, Message, Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
@@ -35,12 +38,16 @@ const props = defineProps<{
   narrow: boolean
   membersOpen: boolean
   preferences: Preferences
+  channelMode: ChannelPreviewMode
+  muted: boolean
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{
   menu: []
   members: []
   edit: []
+  previews: []
+  mute: [value: boolean]
   member: [nick: string]
   channel: [name: string]
   join: []
@@ -54,6 +61,7 @@ const transcript = ref<InstanceType<typeof Transcript>>()
 const composer = ref<InstanceType<typeof Composer>>()
 const isServer = computed(() => props.chat.kind === 'server')
 const channel = computed(() => props.chat.kind === 'channel')
+const muteLabel = computed(() => (props.muted ? 'Unmute ' : 'Mute ') + props.chat.target)
 const online = computed(() => props.network.status === 'online')
 const unverified = computed(() => props.network.tls && props.network.skipCertificateVerification)
 const nick = computed(() => props.network.currentNick || props.network.nick)
@@ -154,6 +162,29 @@ function sent() {
         </div>
       </div>
       <div class="toolbar">
+        <button
+          v-if="channel"
+          type="button"
+          class="quiet shortcut"
+          :class="{ customized: channelMode !== 'default' }"
+          :aria-label="'Link previews for ' + chat.target"
+          :title="'Link previews for ' + chat.target"
+          aria-haspopup="dialog"
+          @click="emit('previews')"
+        >
+          <Link2 /><span>Previews</span>
+        </button>
+        <button
+          v-else-if="chat.kind === 'query'"
+          type="button"
+          class="quiet shortcut"
+          :class="{ customized: muted }"
+          :aria-label="muteLabel"
+          :title="muteLabel + ' on ' + network.name"
+          @click="emit('mute', !muted)"
+        >
+          <BellOff v-if="muted" /><Bell v-else /><span>{{ muted ? 'Muted' : 'Mute' }}</span>
+        </button>
         <button
           v-if="isServer && online"
           type="button"
@@ -321,6 +352,7 @@ function sent() {
   height: 100%;
 }
 .chat-heading {
+  container-type: inline-size;
   background: var(--header-bg);
   padding: 0 16px 0 23px;
   height: var(--header);
@@ -380,6 +412,22 @@ h1 .lucide {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+.shortcut.customized {
+  color: var(--mint);
+  background: var(--highlight);
+}
+.shortcut {
+  gap: 6px;
+}
+@container (max-width: 540px) {
+  .shortcut {
+    width: 38px;
+    min-height: 38px;
+  }
+  .shortcut span {
+    display: none;
+  }
 }
 .member-toggle {
   position: relative;

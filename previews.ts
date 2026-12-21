@@ -22,12 +22,32 @@ export function externalLink(raw: string, origin: string): URL | undefined {
   return url
 }
 
+// Only explicit video links go through the media proxy. Keep the budget
+// independent of the smaller limit on image uploads.
+export const MAX_VIDEO_BYTES = 16 * 1024 * 1024
+export const videoTypes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-m4v']
+const videoFormat = /^(?:mp4|m4v|mov|webm|ogv)$/i
+
+function hasVideoFormat(url: URL) {
+  return (
+    videoFormat.test(url.pathname.split('.').at(-1) ?? '') ||
+    videoFormat.test(url.searchParams.get('format') ?? '') ||
+    videoFormat.test(url.searchParams.get('fm') ?? '')
+  )
+}
+
+export function videoLink(raw: string, origin: string): boolean {
+  const url = externalLink(raw, origin)
+  return !!url && hasVideoFormat(url) && !previewLink(raw, origin)
+}
+
 const file =
   /\.(?:avif|bmp|ico|svgz?|tiff?|heic|mp[34]|m4[av]|ogg|wav|mov|mkv|webm|avi|flac|pdf|docx?|xlsx?|pptx?|zip|gz|xz|rar|7z|bz2|tar|dmg|exe|msi|apk|iso|woff2?|css|js|json|xml|txt)$/i
 
 export function pageLink(raw: string, origin: string): boolean {
   const url = externalLink(raw, origin)
-  if (!url || previewLink(raw, origin) || file.test(url.pathname)) return false
+  if (!url || previewLink(raw, origin) || file.test(url.pathname) || hasVideoFormat(url))
+    return false
   // Avoid following common one-click actions or consuming sign-in links.
   if (
     /\/(?:logout|sign[-_]?out|unsubscribe|reset[-_]?password|magic[-_]?link)(?:\/|$)/i.test(

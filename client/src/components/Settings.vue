@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { Bell, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
 import { ref, useId } from 'vue'
-import type { Session } from '../../../contract.ts'
+import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
 import type { Preferences } from '../preferences.ts'
 import Modal from './Modal.vue'
+import ChannelPreviews from './ChannelPreviews.vue'
+import MutedSenders from './MutedSenders.vue'
 import SecretField from './SecretField.vue'
 
 defineProps<{
   themeName: string
   channel?: string
-  networkName?: string
+  networks: Network[]
+  network?: Network
+  mutedNicks: Record<string, string[]>
   saving: boolean
   saveError: string
 }>()
 const preferences = defineModel<Preferences>({ required: true })
-const imagesOnly = defineModel<boolean>('imagesOnly', { required: true })
+const channelMode = defineModel<ChannelPreviewMode>('channelMode', { required: true })
 const emit = defineEmits<{
+  mute: [networkId: string, nick: string, muted: boolean]
   close: []
   themes: []
   session: [session: Session]
@@ -30,7 +35,6 @@ const busy = ref(false)
 const error = ref('')
 const changed = ref(false)
 const privacyNote = useId()
-const channelNote = useId()
 const notifications = 'Notification' in window
 
 async function enableAlerts() {
@@ -92,6 +96,20 @@ async function submit(logout: boolean) {
         <h3 class="eyebrow grow">Across devices</h3>
         <span class="small" role="status">{{ saving ? 'Saving…' : '' }}</span>
       </div>
+      <MutedSenders
+        v-if="networks.length"
+        :networks="networks"
+        :initial="network?.id"
+        :muted-nicks="mutedNicks"
+        @mute="(networkId, nick, muted) => emit('mute', networkId, nick, muted)"
+      />
+      <ChannelPreviews
+        v-if="network && channel"
+        v-model="channelMode"
+        :preferences="preferences"
+        :channel="channel"
+        :network-name="network.name"
+      />
       <label class="check"
         ><input v-model="preferences.seconds" type="checkbox" /> Show seconds in timestamps</label
       >
@@ -99,19 +117,8 @@ async function submit(logout: boolean) {
         <input v-model="preferences.collapseActivity" type="checkbox" />
         Collapse channel activity
       </label>
-      <div v-if="channel" class="channel-previews">
-        <label class="check">
-          <input v-model="imagesOnly" type="checkbox" :aria-describedby="channelNote" />
-          <span
-            >Images only in <bdi>{{ channel }}</bdi></span
-          >
-        </label>
-        <p :id="channelNote" class="small">
-          Skip link cards in this channel on <bdi>{{ networkName }}</bdi>. Uploads and direct image
-          links still follow your image settings.
-        </p>
-      </div>
       <div class="previews">
+        <h3 class="eyebrow">Preview defaults</h3>
         <label class="check">
           <input
             v-model="preferences.linkPreviews"
@@ -121,7 +128,8 @@ async function submit(logout: boolean) {
           Show link previews
         </label>
         <label class="check">
-          <input v-model="preferences.imagePreviews" type="checkbox" /> Show image previews
+          <input v-model="preferences.imagePreviews" type="checkbox" /> Show image and video
+          previews
         </label>
         <label class="check external">
           <input
@@ -130,7 +138,7 @@ async function submit(logout: boolean) {
             :disabled="!preferences.imagePreviews"
             :aria-describedby="privacyNote"
           />
-          Preview external images
+          Preview external images and videos
         </label>
         <label class="check">
           <input
@@ -233,19 +241,6 @@ async function submit(logout: boolean) {
 .preferences {
   gap: 17px;
 }
-.channel-previews {
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--round);
-  background: var(--raised);
-  overflow-wrap: anywhere;
-}
-.channel-previews p {
-  margin: 5px 0 0 26px;
-}
-.channel-previews bdi {
-  font-weight: 600;
-}
 .previews {
   display: grid;
   gap: 10px;
@@ -260,23 +255,23 @@ details {
   border-top: 1px solid var(--line);
   padding-top: 16px;
 }
-summary {
+:deep(summary) {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 15px;
 }
-summary::-webkit-details-marker {
+:deep(summary)::-webkit-details-marker {
   display: none;
 }
-summary::after {
+:deep(summary)::after {
   content: '+';
   margin-left: auto;
 }
-details[open] summary::after {
+:deep(details[open] summary)::after {
   content: '−';
 }
-details[open] summary {
+:deep(details[open] summary) {
   color: var(--mint);
   margin-bottom: 15px;
 }

@@ -8,7 +8,7 @@ import { checkServerIdentity } from 'node:tls'
 import { MIMEType } from 'node:util'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { MAX_UPLOAD_BYTES, previewHost } from '../contract.ts'
-import { externalLink, pageLink } from '../previews.ts'
+import { externalLink, MAX_VIDEO_BYTES, pageLink, videoTypes } from '../previews.ts'
 import { publicAddress } from './transport.ts'
 import { HttpError } from './validation.ts'
 
@@ -80,14 +80,14 @@ async function request(url: URL, signal: AbortSignal, accept: string[]) {
   })
 }
 
-async function readImage(response: IncomingMessage) {
+async function readMedia(response: IncomingMessage, types: string[], limit: number) {
   const headers = response.headers
   const mime = headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
   if (
     !mime ||
-    !images.includes(mime) ||
+    !types.includes(mime) ||
     (headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity' ||
-    Number(headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES
+    Number(headers['content-length'] ?? 0) > limit
   )
     unavailable()
 
@@ -95,7 +95,7 @@ async function readImage(response: IncomingMessage) {
   const chunks: Buffer[] = []
   for await (const chunk of response) {
     size += chunk.length
-    if (size > MAX_UPLOAD_BYTES) unavailable()
+    if (size > limit) unavailable()
     chunks.push(chunk)
   }
   if (!size || !response.complete) unavailable()
@@ -197,8 +197,11 @@ export async function fetchPreview(
   url: URL,
   signal: AbortSignal,
   origin?: string,
+  kind: 'image' | 'video' = 'image',
 ): Promise<{ data: Buffer; mime: string }> {
-  return retrieve(url, signal, images, readImage, origin)
+  const types = kind === 'video' ? videoTypes : images
+  const limit = kind === 'video' ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES
+  return retrieve(url, signal, types, (response) => readMedia(response, types, limit), origin)
 }
 
 export async function fetchPage(

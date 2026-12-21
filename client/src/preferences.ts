@@ -1,14 +1,21 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, toRefs, watch, type Ref } from 'vue'
 import {
   validChannel,
+  validNick,
   type AccountPreferences,
+  type ChannelPreviewMode,
   type Message,
   type PreferencePatch,
   type SharedDisplay,
   type State,
 } from '../../contract.ts'
 import { errorText, post } from './api.ts'
-import { chatKey, type Address } from './chat.ts'
+import { chatKey, fold, type Address } from './chat.ts'
+
+export function nickMuted(list: readonly string[] | undefined, nick: string) {
+  const key = fold(nick)
+  return !!list?.some((name) => fold(name) === key)
+}
 
 export interface Preferences extends SharedDisplay {
   monospace: boolean
@@ -200,22 +207,42 @@ export function usePreferences(
     previewsCollapsed: setting('previewsCollapsed'),
     collapseActivity: setting('collapseActivity'),
   })
-  const imagesOnly = computed({
+  const channelMode = computed<ChannelPreviewMode>({
     get: () => {
-      if (!active.value || !validChannel(active.value.target)) return false
+      if (!active.value || !validChannel(active.value.target)) return 'default'
       const key = chatKey(active.value)
-      const pending = queue.value.flatMap((patch) => patch.channels ?? [])
+      const pending = queue.value
+        .flatMap((patch) => patch.channels ?? [])
+        .findLast((entry) => chatKey(entry) === key)
+      if (pending) return pending.mode ?? (pending.imagesOnly ? 'media' : 'default')
       return (
-        pending.findLast((entry) => chatKey(entry) === key)?.imagesOnly ??
-        saved.value?.imagesOnly[key] ??
-        false
+        saved.value?.channelPreviews?.[key] ?? (saved.value?.imagesOnly[key] ? 'media' : 'default')
       )
     },
-    set(value: boolean) {
+    set(mode) {
       if (active.value && validChannel(active.value.target))
-        change({ channels: [{ ...active.value, imagesOnly: value }] })
+        change({ channels: [{ ...active.value, mode }] })
     },
   })
+
+  const mutedNicks = computed(() => {
+    const lists = { ...saved.value?.mutedNicks }
+    for (const { mute } of queue.value) {
+      if (!mute) continue
+      const { networkId, nick, muted } = mute
+      const list = lists[networkId] ?? []
+      if (nickMuted(list, nick) !== muted)
+        lists[networkId] = muted
+          ? [...list, nick]
+          : list.filter((name) => fold(name) !== fold(nick))
+    }
+    return lists
+  })
+
+  function mute(networkId: string, nick: string, muted: boolean) {
+    if (validNick(nick) && nickMuted(mutedNicks.value[networkId], nick) !== muted)
+      change({ mute: { networkId, nick, muted } })
+  }
 
   const reordering = computed(() => queue.value.some((patch) => patch.order))
   function reorder(order: string[]) {
@@ -237,7 +264,9 @@ export function usePreferences(
 
   return {
     preferences,
-    imagesOnly,
+    channelMode,
+    mutedNicks,
+    mute,
     networks,
     reorder,
     reordering,
@@ -248,8 +277,9 @@ export function usePreferences(
   }
 }
 
-export function alertMessage(message: Message, open: () => void) {
+export function alertMessage(message: Message, open: () => void, mutedNicks?: readonly string[]) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
+  if (message.muted || nickMuted(mutedNicks, message.nick || message.target)) return
   if (message.self || !(message.highlight || !/^[#&*]/.test(message.target))) return
   try {
     const notification = new Notification('EPIC', {
