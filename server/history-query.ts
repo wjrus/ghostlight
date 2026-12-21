@@ -1,0 +1,307 @@
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { History, Message } from '../contract.ts'
+import { fold } from './irc.ts'
+import { check, integer, string, targetName } from './validation.ts'
+
+const incoming = "m.self=0 AND m.kind IN ('message','action','notice')"
+const dm = "c.target!='*' AND substr(c.target,1,1) NOT IN ('#','&')"
+const pageSize = 100
+
+function positiveId(value: string | null) {
+  check(value && /^\d+$/.test(value), 'Invalid message ID.')
+  return integer(Number(value), 1)
+}
+
+function imageLink(text: string) {
+  // Only inspect URLs in the message. Never resolve a hostname or fetch a link.
+  for (const [url] of text.matchAll(/https?:\/\/[^\s<>\x00-\x1f]+/gi)) {
+    const raw = url.replace(/[),.!?\]'"]+$/, '')
+    if (raw.length > 4096 || !URL.canParse(raw)) continue
+    const { pathname, searchParams } = new URL(raw)
+    const image = /^(?:png|jpe?g|gif|webp)$/i
+    if (
+      /\.(?:png|jpe?g|gif|webp)$/i.test(pathname) ||
+      image.test(searchParams.get('format') ?? '') ||
+      image.test(searchParams.get('fm') ?? '')
+    )
+      return 1
+  }
+  return 0
+}
+
+class Filter {
+  readonly clauses: string[] = []
+  readonly values: SQLInputValue[] = []
+
+  add(clause: string, ...values: SQLInputValue[]) {
+    this.clauses.push(clause)
+    this.values.push(...values)
+  }
+
+  // Search operators belong to global search only. Preserve the original
+  // literal substring semantics of /api/history, including % and _.
+  parse(query: string) {
+    const literal = query.replace(
+      /(^|\s)(from|in|before|after|has):(\S+)/gi,
+      (token, space, name, value) => {
+        switch (name.toLowerCase()) {
+          case 'from':
+            this.add('lower(m.nick)=lower(?)', value)
+            break
+          case 'in':
+            this.add('m.key=?', fold(targetName(value), 'ascii'))
+            break
+          case 'before':
+          case 'after': {
+            const date = new Date(value + 'T00:00:00Z')
+            check(
+              /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+                Number.isFinite(+date) &&
+                date.toISOString().startsWith(value),
+              'Use a valid date in YYYY-MM-DD format.',
+            )
+            this.add(name.toLowerCase() === 'before' ? 'm.time<?' : 'm.time>=?', +date)
+            break
+          }
+          case 'has':
+            if (value.toLowerCase() === 'image')
+              this.add("instr(m.text,'://')>0 AND has_image(m.text)")
+            else if (value.toLowerCase() === 'mention') this.add('m.highlight=1')
+            else return token
+        }
+        return space
+      },
+    )
+    return literal.trim().replace(/ {2,}/g, ' ')
+  }
+}
+
+function message(row: Record<string, unknown>): Message {
+  const result: Message = {
+    id: Number(row.id),
+    networkId: String(row.network),
+    target: String(row.target),
+    time: Number(row.time),
+    kind: row.kind as Message['kind'],
+    nick: String(row.nick),
+    text: String(row.text),
+    self: Boolean(row.self),
+    highlight: Boolean(row.highlight),
+  }
+  if (row.muted) result.muted = true
+  if (row.lookup_id)
+    result.lookup = {
+      type: row.type as NonNullable<Message['lookup']>['type'],
+      id: String(row.lookup_id),
+    }
+  return result
+}
+
+// A bounded, disposable index in this worker's private TEMP database. Messages
+// are immutable and IDs are AUTOINCREMENT. The live join below drops pruned
+// rows immediately, even if their trigrams are still in the index.
+export class HistoryQuery {
+  readonly #db: DatabaseSync
+  #low = 0
+  #high = 0
+  #disabled = false
+
+  constructor(db: DatabaseSync) {
+    this.#db = db
+    db.function('has_image', { deterministic: true, directOnly: true }, (text) =>
+      imageLink(String(text)),
+    )
+  }
+
+  // Yield to requests after every batch. Keep the most recent history indexed
+  // first and bound growth independently of network count or retention limits.
+  warm(): boolean {
+    if (this.#disabled) return false
+    try {
+      const db = this.#db
+      const newest = Number(db.prepare('SELECT max(id) AS id FROM messages').get()?.id)
+      if (!newest) return false
+      if (this.#high) {
+        const pages =
+          Number(db.prepare('PRAGMA temp.page_count').get()?.page_count) -
+          Number(db.prepare('PRAGMA temp.freelist_count').get()?.freelist_count)
+        const size = Number(db.prepare('PRAGMA temp.page_size').get()?.page_size)
+        if (pages * size >= 24 * 1024 * 1024) {
+          if (newest - this.#high < 2000) return false
+          db.exec('DROP TABLE temp.trigrams')
+          this.#low = this.#high = 0
+        }
+      }
+      if (!this.#high)
+        db.exec(
+          "CREATE VIRTUAL TABLE temp.trigrams USING fts5(text,content='',tokenize='trigram',detail='none',columnsize=0)",
+        )
+      const newer = this.#high && newest > this.#high
+      const batch = db
+        .prepare(
+          `SELECT min(id) AS low,max(id) AS high FROM (
+          SELECT id FROM messages WHERE ${newer ? 'id>? ORDER BY id ASC' : 'id<? ORDER BY id DESC'} LIMIT 128
+        )`,
+        )
+        .get(newer ? this.#high : this.#low || Number.MAX_SAFE_INTEGER)
+      if (!batch?.low) return false
+      db.prepare(
+        'INSERT INTO temp.trigrams(rowid,text) SELECT id,text FROM messages WHERE id BETWEEN ? AND ?',
+      ).run(batch.low, batch.high)
+      this.#low = Math.min(this.#low || Infinity, Number(batch.low))
+      this.#high = Math.max(this.#high, Number(batch.high))
+      return true
+    } catch {
+      // FTS5 is optional. A failed batch cannot affect correctness.
+      this.#disabled = true
+      this.#high = 0
+      return false
+    }
+  }
+
+  read(path: string, params: URLSearchParams): History {
+    this.#db.exec('BEGIN')
+    try {
+      return this.#query(path, params)
+    } finally {
+      this.#db.exec('ROLLBACK')
+    }
+  }
+
+  #query(path: string, params: URLSearchParams): History {
+    const db = this.#db
+    const global = path === '/api/search'
+    check(global || path === '/api/history', 'Not found.', 404)
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list')",
+      )
+      .all()
+      .map((row) => row.name)
+    const muted = tables.includes('muted_messages')
+      ? 'm.id IN (SELECT id FROM muted_messages)'
+      : '0'
+    const lookup = tables.includes('message_lookups')
+    const chats = 'JOIN chats c ON c.network=m.network AND c.key=m.key'
+    const from = `FROM messages m ${chats}`
+    const fields = `SELECT m.*,c.target,${muted} AS muted${lookup ? ',l.type,l.lookup_id' : ''}`
+    const joins = lookup ? 'LEFT JOIN message_lookups l ON l.id=m.id' : ''
+    const filters = new Filter()
+    if (!global || params.has('networkId')) {
+      const network = string(params.get('networkId'), 'network', 100)
+      check(db.prepare('SELECT 1 FROM networks WHERE id=?').get(network), 'Network not found.', 404)
+      filters.add('m.network=?', network)
+    }
+    let text = string(params.get('q') ?? '', 'search text', 256, 0)
+    let firstUnread: number | undefined
+    if (global) {
+      if (params.has('ids')) {
+        const ids = params.get('ids')!.split(',')
+        check(ids.length <= 100, 'Select at most 100 messages.')
+        filters.add(`m.id IN (${ids.map(() => '?').join(',')})`, ...ids.map(positiveId))
+      } else filters.add('c.hidden=0')
+      const mode = params.get('mode') ?? 'all'
+      check(['all', 'mentions', 'attention', 'dm'].includes(mode), 'Invalid search mode.')
+      const unread = params.get('unread') ?? '0'
+      check(unread === '0' || unread === '1', 'Invalid unread filter.')
+      if (mode !== 'all' || unread === '1') filters.add(`${incoming} AND NOT (${muted})`)
+      if (mode === 'mentions') filters.add('m.highlight=1')
+      if (mode === 'dm') filters.add(dm)
+      if (mode === 'attention') filters.add(`(m.highlight=1 OR (${dm}))`)
+      if (unread === '1') filters.add('m.id>c.read_through')
+      const unhandled = params.get('unhandled') ?? '0'
+      check(unhandled === '0' || unhandled === '1', 'Invalid handled filter.')
+      if (unhandled === '1' && tables.includes('reading_list'))
+        filters.add('m.id NOT IN (SELECT id FROM reading_list WHERE handled=1)')
+      text = filters.parse(text)
+    } else {
+      filters.add('m.key=?', fold(targetName(params.get('target')), 'ascii'))
+      const row = db
+        .prepare(
+          `SELECT m.id ${from} WHERE ${filters.clauses.join(' AND ')}
+        AND c.unread>0 AND m.id>c.read_through AND ${incoming} AND NOT (${muted}) ORDER BY m.id LIMIT 1`,
+        )
+        .get(...filters.values)
+      if (row) firstUnread = Number(row.id)
+    }
+    const cursors = ['before', 'around', 'after'].filter((name) => params.has(name))
+    check(
+      cursors.length <= 1 && (!global || !cursors.length || cursors[0] === 'before'),
+      'Invalid history range.',
+    )
+    const before = params.has('before') ? positiveId(params.get('before')) : Number.MAX_SAFE_INTEGER
+    if (text) filters.add('instr(lower(m.text),lower(?))>0', text)
+    const where = filters.clauses.join(' AND ')
+    const rows: Message[] = []
+    const fetch = (
+      range: string,
+      values: SQLInputValue[],
+      ascending = false,
+      limit = pageSize + 1,
+      indexed = false,
+    ) => {
+      if (limit <= 0) return
+      // Stream candidates in descending ID order. Materializing the entire
+      // posting list for a common phrase defeats the page limit.
+      const source = indexed
+        ? `FROM temp.trigrams CROSS JOIN messages m ON m.id=trigrams.rowid ${chats}`
+        : from
+      const order = indexed ? 'trigrams.rowid' : 'm.id'
+      rows.push(
+        ...db
+          .prepare(
+            `${fields} ${source} ${joins} WHERE ${where} AND ${range}
+          ORDER BY ${order} ${ascending ? 'ASC' : 'DESC'} LIMIT ?`,
+          )
+          .all(...filters.values, ...values, limit)
+          .map(message),
+      )
+    }
+    if (params.has('around') || params.has('after')) {
+      check(!text, 'Context requires an unfiltered chat.')
+      const around = params.has('around')
+      const id = positiveId(params.get(around ? 'around' : 'after'))
+      // Include as many neighbours as possible on either side of a jump.
+      if (around) fetch('m.id<?', [id])
+      const older = rows.length
+      fetch(around ? 'm.id>=?' : 'm.id>?', [id], true)
+      const take = Math.min(older, Math.max(pageSize / 2, pageSize - (rows.length - older)))
+      const end = older + pageSize - take
+      const hasMore = around
+        ? older > take
+        : Boolean(
+            db
+              .prepare(`SELECT 1 ${from} WHERE ${where} AND m.id<=? LIMIT 1`)
+              .get(...filters.values, id),
+          )
+      return {
+        messages: [...rows.slice(0, take).reverse(), ...rows.slice(older, end)],
+        hasMore,
+        hasNewer: rows.length > end,
+        firstUnread,
+      }
+    }
+
+    // Never wait for index warmup. Search the uncovered tail and prefix too.
+    // Trigrams select candidates only. instr() above verifies the entire
+    // literal, including punctuation, against the live row.
+    const chars = [...text]
+    if (this.#high && chars.length >= 3) {
+      const quote = (part: string[]) => '"' + part.join('').replaceAll('"', '""') + '"'
+      const terms = new Set([quote(chars.slice(0, 3)), quote(chars.slice(-3))])
+      if (before > this.#high) fetch('m.id>? AND m.id<?', [this.#high, before])
+      if (before > this.#low)
+        fetch(
+          'trigrams.rowid<? AND trigrams MATCH ?',
+          [before, [...terms].join(' AND ')],
+          false,
+          pageSize + 1 - rows.length,
+          true,
+        )
+      fetch('m.id<?', [Math.min(before, this.#low)], false, pageSize + 1 - rows.length)
+    } else fetch('m.id<?', [before])
+    const messages = rows.slice(0, pageSize)
+    if (!global) messages.reverse()
+    return { messages, hasMore: rows.length > pageSize, ...(firstUnread && { firstUnread }) }
+  }
+}

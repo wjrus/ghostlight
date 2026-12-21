@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto'
-import type { Counts, Message, Network, ScriptFile, State } from '../contract.ts'
+import { createHash, randomUUID } from 'node:crypto'
+import type { Counts, EpicRuntime, Message, Network, ScriptFile, State } from '../contract.ts'
 import { validChannel, validNick } from '../irc-rules.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, type EpicDisplay } from './irc.ts'
+import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
 import { check, inputText, string } from './validation.ts'
 
@@ -33,13 +34,29 @@ function sameConnection(a: SavedNetwork, b: SavedNetwork) {
   )
 }
 
+function sameList(a: string[], b: string[]) {
+  return a.length === b.length && a.every((value, i) => value === b[i])
+}
+
+function inputId(value: unknown) {
+  check(
+    typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value),
+    'Invalid send ID.',
+  )
+  return value
+}
+
 export class NetworkSession {
   readonly id: string
   readonly #store: Store
   readonly #options: BridgeOptions
   readonly #updates: Updates
   readonly #irc: IrcState
+  readonly #history: PendingHistory
+  readonly #accepted = new Map<string, { digest: string; expires: number }>()
   #config: SavedNetwork
+  #connectionRevision = randomUUID()
+  #epic?: EpicRuntime
   #status: Network['status'] = 'offline'
   #error = ''
   #bridge?: Bridge
@@ -65,6 +82,9 @@ export class NetworkSession {
     this.#store = store
     this.#updates = updates
     this.#options = options
+    this.#history = new PendingHistory(store, id, updates, () =>
+      store.saveNetwork(id, this.#config),
+    )
   }
 
   snapshot(): Network {
@@ -81,6 +101,9 @@ export class NetworkSession {
     return {
       ...settings,
       id: this.id,
+      connectionRevision: this.#connectionRevision,
+      historyPaused: this.#history.paused,
+      epic: this.#epic,
       currentNick: this.#irc.nick,
       status: this.#status,
       error: this.#error,
@@ -90,9 +113,23 @@ export class NetworkSession {
     }
   }
 
+  #replace(config: SavedNetwork) {
+    // Name, channels and confirmed nick are independently mergeable. Keep
+    // credentials and the rest of the connection settings one opaque revision.
+    if (!sameConnection({ ...this.#config, nick: config.nick }, config))
+      this.#connectionRevision = randomUUID()
+    this.#config = config
+  }
+
   #save(config: SavedNetwork) {
     this.#store.saveNetwork(this.id, config)
-    this.#config = config
+    this.#replace(config)
+    this.#history.profileSaved()
+  }
+
+  #observed(config: SavedNetwork) {
+    this.#replace(config)
+    this.#history.profileChanged()
   }
 
   // POST /api/rename {networkId, previousName, name} -> Network. Merge only
@@ -114,8 +151,41 @@ export class NetworkSession {
 
   configure(body: Record<string, unknown>, certificates: Certificates) {
     const previous = this.#config
+    check(
+      body.previousConnectionRevision === undefined ||
+        body.previousConnectionRevision === this.#connectionRevision,
+      'Connection settings changed elsewhere. Reopen network settings.',
+      409,
+    )
     const config = certificates.settings(body, previous)
-    // A settings dialog can stay open on another device through a /nick.
+    // A form can stay open through a JOIN, /nick, or another device's edit.
+    // Keep intervening edits to untouched fields, refuse conflicting changes
+    // before saving anything or telling IRC to leave a channel.
+    if (body.previousName !== undefined && body.previousName !== previous.name) {
+      check(
+        config.name === body.previousName || config.name === previous.name,
+        'Network name changed elsewhere. Reopen network settings.',
+        409,
+      )
+      config.name = previous.name
+    }
+    if (body.previousChannels !== undefined) {
+      const original = body.previousChannels
+      check(
+        Array.isArray(original) &&
+          original.length <= 30 &&
+          original.every((value) => typeof value === 'string' && validChannel(value)),
+        'Invalid previous channel list.',
+      )
+      if (!sameList(original, previous.channels)) {
+        check(
+          sameList(config.channels, original) || sameList(config.channels, previous.channels),
+          'Channels changed elsewhere. Reopen network settings.',
+          409,
+        )
+        config.channels = previous.channels
+      }
+    }
     if (body.previousNick !== undefined && body.previousNick !== previous.nick) {
       check(
         config.nick === body.previousNick || config.nick === previous.nick,
@@ -125,9 +195,7 @@ export class NetworkSession {
       config.nick = previous.nick
     }
     if (sameConnection(previous, config)) {
-      const changed =
-        previous.channels.length !== config.channels.length ||
-        previous.channels.some((channel, i) => channel !== config.channels[i])
+      const changed = !sameList(previous.channels, config.channels)
       if (!changed && previous.name === config.name) return
       this.#save(config)
       if (changed && this.#status === 'online') {
@@ -172,6 +240,10 @@ export class NetworkSession {
           return Boolean(change.self && change.quit)
         },
         display: (event) => this.#display(event),
+        runtime: (runtime) => {
+          this.#epic = runtime
+          this.#updates.changed()
+        },
         closed: (error, permanent) => this.#closed(error, permanent),
       },
       this.#options,
@@ -192,7 +264,7 @@ export class NetworkSession {
       this.#autojoin()
     }
     if (change.confirmedNick && change.confirmedNick !== this.#config.nick)
-      this.#save({ ...this.#config, nick: change.confirmedNick })
+      this.#observed({ ...this.#config, nick: change.confirmedNick })
     if (change.joined || change.parted || change.kicked) {
       const target = change.joined ?? change.parted ?? change.kicked
       if (target) {
@@ -215,17 +287,20 @@ export class NetworkSession {
     // A DM is addressed to a nickname, which could be reused by another
     // person. Warn in the original conversation without merging identities.
     const previous = change.renamed?.from ?? change.quit
-    if (previous && !change.self && this.#store.isOpen(this.id, previous)) {
-      this.#record({
-        target: previous,
-        kind: 'event',
-        nick: '',
-        self: false,
-        highlight: false,
-        text: change.renamed
-          ? `${previous} is now ${change.renamed.to}. This chat still sends to ${previous}.`
-          : `${previous} has left IRC.`,
-      })
+    if (previous && !change.self) {
+      this.#history.record(
+        {
+          target: previous,
+          kind: 'event',
+          nick: '',
+          self: false,
+          highlight: false,
+          text: change.renamed
+            ? `${previous} is now ${change.renamed.to}. This chat still sends to ${previous}.`
+            : `${previous} has left IRC.`,
+        },
+        true,
+      )
     }
     if (change.changed) this.#updates.changed()
     return Boolean(change.welcome)
@@ -260,15 +335,17 @@ export class NetworkSession {
   }
 
   #membership(target: string, joined: boolean) {
-    if (joined) this.#store.openChat(this.id, target)
     const channels = [...this.#config.channels]
     const index = channels.findIndex(
       (channel) => this.#irc.fold(channel) === this.#irc.fold(target),
     )
     if (joined && index === -1 && channels.length < 30) channels.push(target)
     else if (!joined && index !== -1) channels.splice(index, 1)
-    else return
-    this.#save({ ...this.#config, channels })
+    else {
+      if (joined) this.#history.open(target)
+      return
+    }
+    this.#observed({ ...this.#config, channels })
   }
 
   #display(event: EpicDisplay) {
@@ -278,27 +355,20 @@ export class NetworkSession {
       if (password && message.text.includes(password))
         message.text = message.text.replaceAll(password, '[redacted]')
     }
-    this.#record(message)
-  }
-
-  #record(entry: Omit<Message, 'id' | 'networkId' | 'time'>) {
-    const { message, changed } = this.#store.append({ ...entry, networkId: this.id })
-    this.#updates.message(message)
-    if (changed) this.#updates.changed()
-    else this.#updates.counts(this.#store.counts(this.id, message.target))
+    this.#history.record(message)
   }
 
   #closed(error: string, permanent: boolean) {
     if (this.#connectedAt && Date.now() - this.#connectedAt > 60_000) this.#attempts = 0
     this.#reset()
     this.#error = error
-    if (permanent) this.#save({ ...this.#config, autoConnect: false })
+    if (permanent) this.#observed({ ...this.#config, autoConnect: false })
     if (this.#config.autoConnect) {
       const delay = Math.min(300_000, 3_000 * 2 ** Math.min(7, this.#attempts++))
       this.#status = 'reconnecting'
       this.#retry = setTimeout(() => this.#connect(), delay + Math.random() * 1000)
     }
-    this.#record({
+    this.#history.record({
       target: '*',
       kind: error ? 'error' : 'event',
       text: error || 'Disconnected.',
@@ -312,6 +382,7 @@ export class NetworkSession {
   #reset() {
     this.#status = 'offline'
     this.#bridge = undefined
+    this.#epic = undefined
     this.#irc.reset(this.#config.nick)
     this.#channelChanges.clear()
     this.#connectedAt = 0
@@ -327,17 +398,52 @@ export class NetworkSession {
     this.#reset()
   }
 
+  dispose(flush: boolean) {
+    this.stop()
+    this.#history.stop(flush)
+  }
+
   #online(): Bridge {
     check(this.#bridge && this.#status === 'online', 'Connect this network first.', 409)
     return this.#bridge
   }
 
-  input(target: string, value: unknown) {
+  // Confirmation means queued to this EPIC interpreter, not delivery by
+  // an IRC server. Never store input text or retry a command automatically.
+  accepted(sendId: unknown) {
+    const id = inputId(sendId)
+    const now = Date.now()
+    for (const [key, entry] of this.#accepted) {
+      if (entry.expires > now) break
+      this.#accepted.delete(key)
+    }
+    return this.#accepted.has(id)
+  }
+
+  input(target: string, value: unknown, sendId?: unknown) {
     const text = inputText(target, value)
+    const id = sendId === undefined ? undefined : inputId(sendId)
+    const digest = id
+      ? createHash('sha256')
+          .update(JSON.stringify([target, text]))
+          .digest('hex')
+      : ''
+    if (id && this.accepted(id)) {
+      check(
+        this.#accepted.get(id)?.digest === digest,
+        'Send ID already used for another input.',
+        409,
+      )
+      return
+    }
     if (validChannel(target) && (!text.startsWith('/') || /^\/me(?:\s|$)/i.test(text))) {
       check(this.#joined(target), 'Join this channel before sending a message.', 409)
     }
     this.#online().command({ type: 'input', target, text })
+    if (id) {
+      if (this.#accepted.size >= 1024) this.#accepted.delete(this.#accepted.keys().next().value!)
+      this.#accepted.set(id, { digest, expires: Date.now() + 5 * 60_000 })
+    }
   }
 
   query(target: string) {
@@ -360,8 +466,15 @@ export class NetworkSession {
 
   close(target: string) {
     check(!this.#joined(target), 'Leave the channel before closing it.', 409)
-    if (validChannel(target)) this.#membership(target, false)
+    if (validChannel(target)) {
+      const channels = this.#config.channels.filter(
+        (channel) => this.#irc.fold(channel) !== this.#irc.fold(target),
+      )
+      if (channels.length !== this.#config.channels.length)
+        this.#save({ ...this.#config, channels })
+    }
     this.#store.hideChat(this.id, target)
+    this.#history.closed(target)
     this.#updates.changed()
   }
 
@@ -428,8 +541,8 @@ export class Networks {
   }
 
   remove(session: NetworkSession) {
-    session.stop()
     this.#store.deleteNetwork(session.id)
+    session.dispose(false)
     this.#sessions.delete(session.id)
     this.#updates.changed()
   }
@@ -455,6 +568,6 @@ export class Networks {
   }
 
   stop() {
-    for (const session of this.#sessions.values()) session.stop()
+    for (const session of this.#sessions.values()) session.dispose(true)
   }
 }

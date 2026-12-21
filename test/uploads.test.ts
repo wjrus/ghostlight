@@ -73,6 +73,8 @@ test('private raster files stream from independent random URLs after restart', a
 test('unsupported, malformed, mismatched and oversized uploads leave no files', async (t) => {
   const { uploads, directory } = fixture(t)
   await uploads.prune()
+  for (const hours of [0, -1, 1.5, 23, 167, 719, 721, NaN, Infinity])
+    await assert.rejects(uploads.save(png, 'image/png', hours), status(400))
   await assert.rejects(uploads.save(Buffer.alloc(MAX_UPLOAD_BYTES + 1), 'image/png'), status(413))
   await assert.rejects(uploads.save(Buffer.from('<svg/>'), 'image/svg+xml'), status(415))
   await assert.rejects(uploads.save(png, 'image/jpeg'), status(415))
@@ -99,6 +101,42 @@ test('unsupported, malformed, mismatched and oversized uploads leave no files', 
   tooManyPixels.writeUInt16LE(5000, 28)
   await assert.rejects(uploads.save(tooManyPixels, 'image/webp'), status(415))
   assert.deepEqual(readdirSync(directory), [])
+})
+
+test('shorter image lifetimes persist across restarts without changing link format', async (t) => {
+  const { uploads, directory } = fixture(t)
+  for (const [hours, suffix] of [
+    [1, '.1h'],
+    [24, '.1d'],
+    [168, '.7d'],
+    [720, ''],
+  ] as const) {
+    const name = await uploads.save(png, 'image/png', hours)
+    assert.match(name, /^[A-Za-z0-9_-]{32}\.png$/)
+    const filename = name + suffix
+    assert.deepEqual(readdirSync(directory), [filename])
+    const restarted = new Uploads(directory)
+    const image = await restarted.open(name)
+    assert.deepEqual(await buffer(image.file.createReadStream()), png)
+    if (suffix) await assert.rejects(restarted.open(filename), status(404))
+    const [info] = await restarted.list()
+    assert.equal(info.name, name)
+    assert.equal(info.expiresAt - info.uploadedAt, hours * 3_600_000)
+    await assert.rejects(
+      restarted.expire(name, () => false),
+      status(401),
+    )
+    await restarted.expire(name, () => true)
+    assert.deepEqual(readdirSync(directory), [])
+
+    const old = await uploads.save(png, 'image/png', hours)
+    const past = new Date(Date.now() - hours * 3_600_000 - 1000)
+    utimesSync(join(directory, old + suffix), past, past)
+    await assert.rejects(restarted.open(old), status(404))
+    assert.deepEqual(await restarted.list(), [])
+    await restarted.prune()
+    assert.deepEqual(readdirSync(directory), [])
+  }
 })
 
 test('the image size limit includes a complete PNG at exactly 8 MiB', async (t) => {
@@ -140,6 +178,9 @@ test('traversal, missing files, symlinks, hardlinks and directories uniformly re
   symlinkSync(outside, link)
   await unavailable(name)
   rmSync(link)
+  symlinkSync(outside, link + '.1h')
+  await unavailable(name)
+  rmSync(link + '.1h')
   linkSync(outside, link)
   await unavailable(name)
   rmSync(link)
@@ -217,7 +258,7 @@ test('storage and file count limits include the current upload and recover after
     writeFileSync(path(i), png)
     truncateSync(path(i), MAX_UPLOAD_BYTES - (i === 0 ? png.length : 0))
   }
-  const first = uploads.save(png, 'image/png')
+  const first = uploads.save(png, 'image/png', 24)
   const second = uploads.save(png, 'image/png')
   await Promise.all([first, assert.rejects(second, status(507))])
   for (let i = 0; i < 2047; i++) writeFileSync(path(i), png)

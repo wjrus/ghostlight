@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, toRefs, watch, type Ref } from 'vue'
 import {
+  displayDefaults as defaults,
   validChannel,
   validNick,
   type AccountPreferences,
@@ -21,15 +22,6 @@ export interface Preferences extends SharedDisplay {
   monospace: boolean
   notify: boolean
   members: boolean
-}
-
-const defaults: SharedDisplay = {
-  seconds: false,
-  imagePreviews: true,
-  externalPreviews: true,
-  linkPreviews: true,
-  previewsCollapsed: false,
-  collapseActivity: true,
 }
 
 export function displayPreferences(saved: unknown): Preferences {
@@ -225,6 +217,11 @@ export function usePreferences(
     },
   })
 
+  const rooms = computed(() => {
+    const options = { ...saved.value?.rooms }
+    for (const { room } of queue.value) if (room) options[chatKey(room)] = room.options
+    return options
+  })
   const mutedNicks = computed(() => {
     const lists = { ...saved.value?.mutedNicks }
     for (const { mute } of queue.value) {
@@ -264,6 +261,8 @@ export function usePreferences(
 
   return {
     preferences,
+    rooms,
+    change,
     channelMode,
     mutedNicks,
     mute,
@@ -277,13 +276,29 @@ export function usePreferences(
   }
 }
 
-export function alertMessage(message: Message, open: () => void, mutedNicks?: readonly string[]) {
+export function alertMessage(
+  message: Message,
+  open: () => void,
+  mutedNicks?: readonly string[],
+  mode = 'default',
+) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
   if (message.muted || nickMuted(mutedNicks, message.nick || message.target)) return
-  if (message.self || !(message.highlight || !/^[#&*]/.test(message.target))) return
+  if (
+    mode === 'none' ||
+    message.target === '*' ||
+    (message.kind && !['message', 'action', 'notice'].includes(message.kind))
+  )
+    return
+  if (message.self || !(mode === 'all' || message.highlight || !/^[#&*]/.test(message.target)))
+    return
   try {
     const notification = new Notification('EPIC', {
-      body: message.highlight ? 'You were mentioned on IRC.' : 'New direct message.',
+      body: message.highlight
+        ? 'You were mentioned on IRC.'
+        : /^[#&]/.test(message.target)
+          ? 'New activity on IRC.'
+          : 'New direct message.',
       tag: 'epic-' + message.id,
     })
     notification.onclick = () => {

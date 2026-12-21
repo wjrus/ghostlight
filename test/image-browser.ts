@@ -40,6 +40,7 @@ export async function exerciseImages(
 ) {
   const box = page.getByLabel('Compose as Alice', { exact: true })
   const preview = page.getByAltText('Image preview')
+  const lifetime = page.getByRole('combobox', { name: 'Image link lifetime' })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const draft = await box.inputValue()
   const caption = 'Sunset at the radio station'
@@ -83,14 +84,19 @@ export async function exerciseImages(
   try {
     await box.fill(caption)
     await paste()
+    assert.equal(await lifetime.inputValue(), '720')
+    await lifetime.selectOption('168')
     await button('Remove image').click()
     await preview.waitFor({ state: 'hidden' })
     assert.equal(await box.inputValue(), caption)
     await paste()
+    assert.equal(await lifetime.inputValue(), '720')
+    await lifetime.selectOption('1')
     await capture('image-preview')
     assert.equal(requests.length, 0, 'Pasting and removing images must stay local')
     await page.reload()
     await decoded(preview)
+    assert.equal(await lifetime.inputValue(), '1')
     assert.equal(await box.inputValue(), caption)
     assert.equal(requests.length, 0, 'Restoring an image must not upload or send it')
     await button('Send').click()
@@ -101,6 +107,7 @@ export async function exerciseImages(
       ['/api/upload', '/api/input'],
     )
     assert.equal(requests[1].postDataJSON().target, '#radio')
+    assert.equal(requests[0].headers()['x-epic-lifetime'], '1')
     const href = await link.getAttribute('href')
     assert.ok(href)
     const url = new URL(href)

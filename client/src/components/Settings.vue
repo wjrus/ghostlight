@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PushSettings from './PushSettings.vue'
 import { Bell, Images, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
 import { ref, useId } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
@@ -169,7 +170,7 @@ async function submit(logout: boolean) {
         <Bell />
         <div class="grow">
           <div class="label">Desktop notifications</div>
-          <p class="small">Mentions and direct messages while this tab is open.</p>
+          <p class="small">While EPIC is open. Background alerts take precedence.</p>
         </div>
         <button
           type="button"
@@ -180,9 +181,14 @@ async function submit(logout: boolean) {
           {{ preferences.notify ? 'Disable' : 'Enable' }}
         </button>
       </div>
+      <PushSettings />
       <details>
         <summary><Keyboard /> Keyboard shortcuts</summary>
         <dl>
+          <dt>Catch up</dt>
+          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>U</kbd></dd>
+          <dt>Search all chats</dt>
+          <dd><kbd>⌘ / Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
           <dt>Themes</dt>
           <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>T</kbd></dd>
           <dt>Switch chats</dt>

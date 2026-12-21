@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
 import { ircPorts, validHost, validNick } from '../irc-rules.ts'
@@ -128,6 +128,7 @@ class Engine {
           IRCUSER: username,
           IRCNAME: realname,
           EPICWEB_RELAY_PORT: String(address.port),
+          EPICWEB_SCRIPT_DIR: realpathSync(this.#scripts),
         },
       })
       this.#process = child
@@ -142,11 +143,19 @@ class Engine {
       const display = child.stdio[3]
       if (!(display instanceof Readable)) return this.#fail()
       display.on('error', this.#fail)
+      // Native counters restart with EPIC. Scope them to this process so a
+      // lookup in older history never merges with a new command.
+      const lookupPrefix = randomUUID().replaceAll('-', '') + '-'
       lines(
         display,
         256 * 1024,
         (line) => {
-          send(this.#control, { type: 'display', event: JSON.parse(line.toString()) })
+          const event = object(JSON.parse(line.toString()))
+          if (event.lookup) {
+            const lookup = object(event.lookup)
+            if (typeof lookup.id === 'string') lookup.id = lookupPrefix + lookup.id
+          }
+          send(this.#control, { type: 'web' in event ? 'runtime' : 'display', event })
         },
         this.#fail,
       )

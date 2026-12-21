@@ -2,6 +2,12 @@ import { MAX_UPLOAD_BYTES } from '../../contract.ts'
 
 const formats = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const
 export const acceptedImages = Object.keys(formats).join(',')
+export const imageLifetimes = [
+  { hours: 1, label: '1 hour' },
+  { hours: 24, label: '1 day' },
+  { hours: 168, label: '7 days' },
+  { hours: 720, label: '30 days' },
+]
 type Mime = keyof typeof formats
 
 export interface PreparedImage {

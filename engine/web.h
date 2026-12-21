@@ -7,8 +7,20 @@ int web_init(void);
 size_t web_prefix(const char *text, size_t limit);
 int web_message_fits(const char *command, const char *target, const char *message);
 void web_input(char *line, size_t length);
-void web_whois_sent(const char *line);
-const char *web_whois_target(int numeric, const char *nick);
+struct web_lookup {
+    const char *type;
+    unsigned long long id;
+};
+extern struct web_lookup web_current_lookup;
+void web_lookup_sent(const char *line);
+const char *web_lookup_target(int numeric, const char *nick);
+void web_flush_aliases(void);
+int web_alias_name(const char *name);
+void web_aliases(const char **names, size_t count);
+const char *web_script_name(const char *path);
+int web_load_error(const char *issue);
+void web_loaded(const char *name, const char *digest, int errors, int line, const char *issue);
+BUILT_IN_COMMAND(webui);
 void web_display(const char *text, const char *nick, const char *message);
 void web_chat(const char *nick, const char *message, const char *format, ...) __A(3);
 

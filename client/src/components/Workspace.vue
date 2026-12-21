@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   AtSign,
+  ArrowLeftRight,
   Bell,
   BellOff,
   FileCode2,
@@ -11,8 +12,15 @@ import {
   X,
 } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import type { Message, Network, Session } from '../../../contract.ts'
-import { errorText } from '../api.ts'
+import type { Message, Network, Session, RoomOptions } from '../../../contract.ts'
+import { clearReading } from '../reading.ts'
+import { useReadingList } from '../useReadingList.ts'
+import { refreshPush, notifyOnce, pushEnabled } from '../push.ts'
+import CatchUp from './CatchUp.vue'
+import RoomSettings from './RoomSettings.vue'
+import ReminderDialog from './ReminderDialog.vue'
+import Transcript from './Transcript.vue'
+import { get, errorText } from '../api.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { useLive } from '../live.ts'
@@ -38,6 +46,8 @@ type Panel =
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
+  | { type: 'remind'; message: Message }
+  | { type: 'room' | 'split' | 'catchup' | 'search' }
   | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
@@ -74,6 +84,8 @@ const {
 } = useChats(state)
 const {
   preferences,
+  rooms,
+  change,
   channelMode,
   mutedNicks,
   mute,
@@ -85,6 +97,170 @@ const {
   retry,
   discard,
 } = usePreferences(state, active)
+const {
+  list,
+  bookmarks,
+  reminders,
+  due,
+  bookmark,
+  problem: readingProblem,
+  change: updateList,
+  refresh: refreshReading,
+} = useReadingList()
+const attention = computed(() =>
+  networks.value.reduce(
+    (total, net) =>
+      total +
+      net.chats.reduce(
+        (count, item) => count + (item.kind === 'query' ? item.unread : item.mentions),
+        0,
+      ),
+    0,
+  ),
+)
+const recent = ref<string[]>([])
+const watchAddress = shallowRef<Address>()
+const watchView = ref<InstanceType<typeof Transcript>>()
+const watchSearch = ref(false)
+const watchNetwork = computed(() =>
+  networks.value.find((net) => net.id === watchAddress.value?.networkId),
+)
+const watchChat = computed(
+  () =>
+    watchAddress.value &&
+    watchNetwork.value &&
+    chatAt(watchNetwork.value, watchAddress.value.target),
+)
+const canSplit = computed(
+  () =>
+    !overlayMembers.value && networks.value.reduce((count, net) => count + net.chats.length, 0) > 1,
+)
+const split = computed(() => canSplit.value && !!watchChat.value)
+const watchPreferences = computed(() => {
+  const key = watchAddress.value && chatKey(watchAddress.value)
+  const choices = state.value?.preferences
+  return channelPreferences(
+    preferences,
+    key
+      ? (choices?.channelPreviews?.[key] ?? (choices?.imagesOnly[key] ? 'media' : 'default'))
+      : 'default',
+  )
+})
+function watchRoom(address: Address) {
+  watchAddress.value = address
+  watchSearch.value = false
+  close()
+}
+function clearProblem() {
+  readingProblem.value = ''
+  void refreshReading()
+}
+function inOther(action: () => void) {
+  swap()
+  void nextTick(action)
+}
+function swap() {
+  if (watchAddress.value) navigate(watchAddress.value)
+}
+watch(active, (address, previous) => {
+  if (!address) return
+  const key = chatKey(address)
+  recent.value = [key, ...recent.value.filter((k) => k !== key)].slice(0, 8)
+  if (watchAddress.value && chatKey(watchAddress.value) === key) {
+    watchAddress.value = previous
+    watchSearch.value = false
+  }
+})
+watch(watchChat, (value) => {
+  if (!value) watchAddress.value = undefined
+})
+function saveRoom(options: RoomOptions) {
+  if (active.value) change({ room: { ...active.value, options } })
+  close()
+}
+const reminderTime = computed(() => {
+  const modal = panel.value
+  return modal?.type === 'remind'
+    ? list.value.reminders.find((item) => item.id === modal.message.id)?.due
+    : undefined
+})
+function remind(message: Message) {
+  show({ type: 'remind', message })
+}
+async function schedule(when: number) {
+  const modal = panel.value
+  if (
+    modal?.type === 'remind' &&
+    (await updateList(modal.message.id, { due: when })) &&
+    modal === panel.value
+  )
+    close()
+}
+function insert(text: string) {
+  close()
+  void nextTick(() => view.value?.insert(text))
+}
+function action(
+  name:
+    | 'scripts'
+    | 'settings'
+    | 'themes'
+    | 'uploads'
+    | 'catchup'
+    | 'search'
+    | 'room'
+    | 'split'
+    | 'unread'
+    | 'latest',
+) {
+  if (name === 'unread' || name === 'latest') {
+    close()
+    if (name === 'unread') view.value?.firstUnread()
+    else view.value?.newest()
+  } else show({ type: name })
+}
+function jump(message: Message) {
+  const owner = networks.value.find((net) => net.id === message.networkId)
+  if (!owner || !chatAt(owner, message.target)) {
+    readingProblem.value = 'That conversation is closed.'
+    return
+  }
+  navigate({ networkId: message.networkId, target: message.target })
+  void nextTick(() => view.value?.jump(message.id))
+}
+const requested = ref<number>()
+let stopped = false
+let pushChannel: BroadcastChannel | undefined
+async function openMessage(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  requested.value = id
+  if (!state.value || panel.value || document.querySelector('dialog[open]')) return
+  try {
+    const { messages } = await get('search', { ids: String(id) })
+    if (stopped || requested.value !== id || panel.value) return
+    requested.value = undefined
+    if (messages[0]) jump(messages[0])
+    else readingProblem.value = 'This message has left your history.'
+  } catch (error) {
+    readingProblem.value = errorText(error)
+  }
+}
+function pushMessage(event: MessageEvent) {
+  if (event.origin === location.origin && event.data?.type === 'epic-message')
+    void openMessage(event.data.id)
+}
+watch(
+  () => !!state.value,
+  (available) => {
+    if (!available) return
+    const id = location.hash.match(/^#message=(\d+)$/)?.[1]
+    if (id) {
+      history.replaceState(null, '', location.pathname + location.search)
+      void openMessage(Number(id))
+    }
+  },
+  { immediate: true },
+)
 const chatPreferences = computed(() => channelPreferences(preferences, channelMode.value))
 const memberMuted = computed(() => {
   const member = panel.value
@@ -93,7 +269,8 @@ const memberMuted = computed(() => {
 const hasMembers = computed(() => chat.value?.kind === 'channel')
 const membersOpen = computed(
   () =>
-    hasMembers.value && (overlayMembers.value ? drawer.value === 'members' : preferences.members),
+    hasMembers.value &&
+    (overlayMembers.value || split.value ? drawer.value === 'members' : preferences.members),
 )
 const modalNetwork = computed(() => {
   const value = panel.value
@@ -147,6 +324,7 @@ function navigate(address: Address) {
 
 function received(message: Message) {
   view.value?.append(message)
+  watchView.value?.append(message)
   if (
     preferences.notify &&
     (document.hidden ||
@@ -154,12 +332,16 @@ function received(message: Message) {
       !active.value ||
       chatKey(active.value) !== chatKey(message))
   ) {
-    alertMessage(
-      message,
-      () => {
-        if (!panel.value) navigate({ networkId: message.networkId, target: message.target })
-      },
-      mutedNicks.value[message.networkId],
+    notifyOnce(message.id, () =>
+      alertMessage(
+        message,
+        () => {
+          if (!panel.value) jump(message)
+          else requested.value = message.id
+        },
+        mutedNicks.value[message.networkId],
+        rooms.value[chatKey(message)]?.notifications,
+      ),
     )
   }
 }
@@ -178,7 +360,10 @@ function close() {
 
 function onSession(next: Session) {
   emit('session', next)
-  if (next.authenticated) reconnect()
+  if (next.authenticated) {
+    reconnect()
+    void refreshPush()
+  }
 }
 
 function edit(id?: string) {
@@ -228,7 +413,7 @@ async function messageMember(nick: string, id: string) {
 }
 
 function showDrawer(value: 'nav' | 'members') {
-  if (value === 'members' && !overlayMembers.value) {
+  if (value === 'members' && !overlayMembers.value && !split.value) {
     preferences.members = !preferences.members
     return
   }
@@ -247,6 +432,27 @@ function resize() {
 
 function keyboard(event: KeyboardEvent) {
   if (event.isComposing || document.querySelector('dialog[open]')) return
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === 'KeyF') {
+    event.preventDefault()
+    show({ type: 'search' })
+    return
+  }
+  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    if (event.code === 'KeyU') {
+      event.preventDefault()
+      show({ type: 'catchup' })
+      return
+    }
+    const shortcut = event.code.match(/^Digit([1-9])$/)?.[1]
+    const command =
+      shortcut &&
+      network.value?.epic?.commands.find((item) => item.shortcut === 'Alt+Shift+' + shortcut)
+    if (command) {
+      event.preventDefault()
+      insert('/' + command.name + ' ')
+      return
+    }
+  }
   if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyT') {
     event.preventDefault()
     show({ type: 'themes' })
@@ -279,6 +485,12 @@ function keyboard(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  void refreshPush()
+  if ('BroadcastChannel' in window) {
+    pushChannel = new BroadcastChannel('epic-push')
+    pushChannel.onmessage = refreshPush
+  }
+  navigator.serviceWorker?.addEventListener('message', pushMessage)
   desktop.addEventListener('change', resize)
   wide.addEventListener('change', resize)
   window.addEventListener('keydown', keyboard)
@@ -286,6 +498,11 @@ onMounted(() => {
   document.addEventListener('visibilitychange', resumeTyping)
 })
 onBeforeUnmount(() => {
+  stopped = true
+  pushChannel?.close()
+  pushEnabled.value = false
+  navigator.serviceWorker?.removeEventListener('message', pushMessage)
+  clearReading()
   desktop.removeEventListener('change', resize)
   wide.removeEventListener('change', resize)
   window.removeEventListener('keydown', keyboard)
@@ -315,7 +532,7 @@ function mention(nick: string) {
     :data-time="applied.layout.showTime"
     :data-own="applied.layout.ownColor"
     :data-irc="applied.layout.ircColors"
-    :class="{ expanded: membersOpen && !overlayMembers }"
+    :class="{ split, expanded: membersOpen && !overlayMembers && !split }"
   >
     <button
       v-if="drawer"
@@ -326,6 +543,10 @@ function mention(nick: string) {
     ></button>
     <div v-if="!narrow || drawer === 'nav'" ref="nav" class="nav" :inert="drawer === 'members'">
       <Sidebar
+        :rooms="rooms"
+        :attention="attention"
+        @catchup="show({ type: 'catchup' })"
+        @search="show({ type: 'search' })"
         :networks="networks"
         :muted-nicks="mutedNicks"
         :reordering="reordering"
@@ -342,6 +563,44 @@ function mention(nick: string) {
       />
     </div>
     <div class="stage" :inert="!!drawer">
+      <div v-if="readingProblem && !panel" class="connection row" role="alert">
+        <span class="grow">{{ readingProblem }}</span><button
+          type="button"
+          class="quiet"
+          @click="clearProblem"
+        >
+          Dismiss
+        </button>
+      </div>
+      <div v-if="requested || due" class="row reminder" role="status">
+        <Bell /><span class="grow">{{ requested ? 'New activity' : 'Reminder due' }}</span>
+        <button type="button" class="quiet" @click="openMessage(requested || due!.id)">Open</button>
+        <button
+          v-if="!requested && due"
+          type="button"
+          class="quiet"
+          @click="updateList(due.id, { due: Date.now() + 600000 })"
+        >
+          10 min
+        </button>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Dismiss reminder"
+          @click="requested ? (requested = undefined) : updateList(due!.id, { due: 0 })"
+        >
+          <X />
+        </button>
+      </div>
+      <div class="connection row" role="alert" v-if="networks.some((net) => net.historyPaused)">
+        History storage paused on
+        {{
+          networks
+            .filter((net) => net.historyPaused)
+            .map((net) => net.name)
+            .join(', ')
+        }}. Messages are buffered temporarily.
+      </div>
       <UpdateNotice v-if="chat" @reload="reload" :busy="sending || saving || !!preferenceProblem" />
       <div
         v-if="preferenceProblem && panel?.type !== 'settings'"
@@ -358,7 +617,7 @@ function mention(nick: string) {
       </div>
       <div v-if="!connected || pending" class="connection row" role="status">
         <template v-if="!connected">
-          <span class="grow">Reconnecting to EPIC…</span>
+          <span class="grow">Reconnecting to the web service. IRC status is pending.</span>
           <button type="button" class="quiet" @click="reconnect">Try now</button>
         </template>
         <template v-else-if="pending">
@@ -372,6 +631,11 @@ function mention(nick: string) {
         v-if="active && network && chat && draft"
         :key="chatKey(active)"
         ref="view"
+        :bookmarks="bookmarks"
+        :reminders="reminders"
+        @room="show({ type: 'room' })"
+        @bookmark="bookmark"
+        @remind="remind"
         :network="network"
         :chat="chat"
         :draft="draft"
@@ -436,12 +700,55 @@ function mention(nick: string) {
         </div>
       </main>
     </div>
+    <aside
+      v-if="split && watchAddress && watchNetwork && watchChat"
+      class="stage watch"
+      aria-label="Watching chat"
+      :inert="!!drawer"
+    >
+      <div class="row watch-bar">
+        <div class="grow truncate">
+          <strong>{{ watchChat.target }}</strong><span class="small">
+            · {{ watchNetwork.name }} · Watching</span
+          >
+        </div>
+        <button type="button" class="icon" aria-label="Swap chats" title="Swap chats" @click="swap">
+          <ArrowLeftRight />
+        </button>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Close split view"
+          @click="watchAddress = undefined"
+        >
+          <X />
+        </button>
+      </div>
+      <Transcript
+        :key="chatKey(watchAddress)"
+        ref="watchView"
+        v-model:search="watchSearch"
+        :chat="watchChat"
+        :network-id="watchNetwork.id"
+        :network-name="watchNetwork.name"
+        :readable="false"
+        :revision="revision"
+        :preferences="watchPreferences"
+        :bookmarks="bookmarks"
+        :reminders="reminders"
+        @bookmark="bookmark"
+        @remind="remind"
+        @quote="inOther(() => view?.quote($event))"
+        @member="inOther(() => member($event))"
+        @channel="inOther(() => openLink($event))"
+      />
+    </aside>
     <div v-if="network && chat && membersOpen" ref="members" class="people">
       <Members
         :key="chat.target"
         :members="chat.members"
         :nick="network.currentNick"
-        :mobile="overlayMembers"
+        :mobile="overlayMembers || split"
         @pick="member"
         @close="close"
       />
@@ -460,6 +767,37 @@ function mention(nick: string) {
         @close="close"
       />
     </Teleport>
+    <CatchUp
+      v-else-if="panel?.type === 'catchup' || panel?.type === 'search'"
+      :networks="networks"
+      :list="list"
+      :search="panel.type === 'search'"
+      :problem="readingProblem"
+      @jump="jump"
+      @bookmark="bookmark"
+      @remind="remind"
+      @handle="(message, handled) => updateList(message.id, { handled })"
+      @close="close"
+    />
+    <ReminderDialog
+      v-else-if="panel?.type === 'remind'"
+      :message="panel.message"
+      :problem="readingProblem"
+      :due="reminderTime"
+      @close="close"
+      @schedule="schedule"
+    />
+    <RoomSettings
+      v-else-if="panel?.type === 'room' && active && network"
+      :name="active.target === '*' ? network.name : active.target"
+      :options="rooms[chatKey(active)]"
+      :epic="network.epic"
+      :can-split="canSplit"
+      @save="saveRoom"
+      @close="close"
+      @insert="insert"
+      @split="show({ type: 'split' })"
+    />
     <Modal
       v-else-if="panel?.type === 'previews' && network && chat?.kind === 'channel'"
       title="Link previews"
@@ -523,9 +861,17 @@ function mention(nick: string) {
       <NetworkForm :network="modalNetwork" @close="close" @saved="saved" />
     </Modal>
     <QuickSwitch
-      v-else-if="panel?.type === 'switch'"
+      v-else-if="panel?.type === 'switch' || panel?.type === 'split'"
+      :key="panel.type"
       :networks="networks"
-      @choose="navigate"
+      :active="active"
+      :epic="network?.epic"
+      :recent="recent"
+      :can-split="canSplit"
+      :split="panel.type === 'split'"
+      @action="action"
+      @insert="insert"
+      @choose="panel?.type === 'split' ? watchRoom($event) : navigate($event)"
       @close="close"
     />
     <TargetDialog
@@ -577,6 +923,31 @@ function mention(nick: string) {
   overflow: hidden;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--chat-bg);
+}
+.workspace.split {
+  grid-template-columns: min(var(--sidebar-width), 22vw) minmax(0, 1fr) minmax(0, 1fr);
+}
+.watch {
+  border-left: 1px solid var(--edge);
+}
+.watch-bar {
+  padding: 0 12px;
+  height: var(--header);
+  border-bottom: 1px solid var(--line);
+  background: var(--header-bg);
+}
+.split .people {
+  position: fixed;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--members-width);
+  z-index: 2;
+}
+.reminder {
+  padding: 5px 14px;
+  color: var(--mint);
+  background: var(--highlight);
 }
 .workspace.expanded {
   grid-template-columns: min(var(--sidebar-width), 32vw) minmax(0, 1fr) min(

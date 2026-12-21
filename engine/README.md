@@ -55,11 +55,19 @@ address and native TLS status therefore describe the local relay.
   a 16 KiB cap. Longer output ends with ` [truncated]` on a UTF-8 boundary.
   The runner removes the stock cosmetic `SEND_PUBLIC` hook before loading
   owner scripts so default outgoing channel messages keep their metadata.
-- A WHOIS lookup records the active input target after the outgoing hook
-  accepts the command. Standard nickname replies use that target until
-  numeric 318, including replies whose displayed text omits the nickname.
-  Each process keeps up to 64 pending nicknames for one minute. Wildcard
-  searches, unmatched replies and background commands use normal routing.
+- WHOIS, WHOWAS and LINKS record the active input target after the outgoing
+  hook accepts the command. Matching numeric replies use that target until
+  numeric 318, 369 or 365 respectively. The runner scopes each lookup ID
+  to the interpreter that issued it. Each process keeps up to 64 pending
+  lookups for one minute. Wildcard nickname searches and unmatched replies
+  use normal routing.
+- Separate `web` records on descriptor 3 report up to 512 live ASCII alias
+  names, [WEBUI declarations](../epic/README.md) and load results for files
+  under `EPICWEB_SCRIPT_DIR`. The bridge matches the digest of the text
+  EPIC read against recent saved revisions. Only the revision, time,
+  diagnostic count and optional first category and line reach browser
+  state. The bridge validates tool fields and restricts commands to live
+  aliases. Display text and inbound IRC lines cannot register tools.
 - The runner discards stdout and stderr. Its startup file loads `builtins`
   and the selected scripts. Both stock and saved scripts are on `IRCPATH`.
   Saved scripts can include long aliases and an unterminated final line.

@@ -21,7 +21,9 @@ export type ToRunner =
   | { type: 'delete' | 'load'; name: string }
 
 export type FromRunner =
-  { type: 'ready' } | { type: 'send'; data: string } | { type: 'display'; event: unknown }
+  | { type: 'ready' }
+  | { type: 'send'; data: string }
+  | { type: 'display' | 'runtime'; event: unknown }
 
 export function write(stream: Writable, data: string | Buffer): void {
   if (!stream.writable || stream.writableLength > 8 * 1024 * 1024)

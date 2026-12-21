@@ -1,4 +1,4 @@
-import type { Member } from '../../contract.ts'
+import type { EpicRuntime, Member } from '../../contract.ts'
 import { fold } from './chat.ts'
 import emojiMap from './lounge/simplemap.json' with { type: 'json' }
 import type { ImageAttachment } from './uploads.ts'
@@ -10,6 +10,7 @@ export interface Draft {
   failure: string
   unsent: string
   image?: ImageAttachment
+  lifetime?: number
 }
 
 export function emptyDraft(): Draft {
@@ -22,6 +23,8 @@ const commands = [
   ['/me', 'action', 'Send an action'],
   ['/nick', 'nick', 'Change nickname'],
   ['/whois', 'nick', 'Look up a user'],
+  ['/whowas', 'nick', 'Look up a previous nickname'],
+  ['/links', '', 'List linked IRC servers'],
   ['/load', 'file.epic', 'Load a saved script'],
   ['/msg', 'nick message', 'Send a private message'],
   ['/part', '#channel', 'Leave a channel'],
@@ -30,6 +33,23 @@ const commands = [
   ['/echo', 'text', 'Display local output'],
   ['/alias', 'name { ... }', 'Define an alias'],
 ] as const
+
+export function commandChoices(epic?: EpicRuntime) {
+  const choices = new Map<string, { name: string; args: string; detail: string }>()
+  for (const [name, args, detail] of commands) choices.set(name, { name, args, detail })
+  if (epic) {
+    const descriptions = new Map(
+      epic.commands.map((command) => [command.name, command.description]),
+    )
+    // EPIC resolves a live alias ahead of a built-in command of the same name.
+    for (const alias of epic.aliases) {
+      if (alias === 'query') continue // Handled locally before input reaches EPIC.
+      const name = '/' + alias
+      choices.set(name, { name, args: '', detail: descriptions.get(alias) ?? 'EPIC alias' })
+    }
+  }
+  return [...choices.values()]
+}
 
 export interface Suggestion {
   name: string
@@ -62,13 +82,15 @@ export function suggestions(
   text: string,
   cursor: number | undefined,
   caption: boolean,
+  epic?: EpicRuntime,
 ): Suggestion[] {
-  if (!caption && /^\/[a-z]*$/i.test(text)) {
+  if (!caption && /^\/[a-z0-9_.-]*$/i.test(text)) {
     const prefix = text.toLowerCase()
-    return commands
-      .filter(([name]) => name.startsWith(prefix))
+    return commandChoices(epic)
+      .filter(({ name }) => name.startsWith(prefix))
+      .sort((a, b) => Number(b.name === prefix) - Number(a.name === prefix))
       .slice(0, 6)
-      .map(([name, args, detail]) => ({ name, args, detail, text: name + ' ' }))
+      .map(({ name, args, detail }) => ({ name, args, detail, text: name + ' ' }))
   }
   if (cursor === undefined) return []
   const token = text.slice(0, cursor).match(/(?:^|\s):([\w+-]+:?)$/)?.[1]
@@ -89,7 +111,7 @@ export function suggestions(
     }))
 }
 
-export function completions(text: string, cursor: number, members: Member[]) {
+export function completions(text: string, cursor: number, members: Member[], epic?: EpicRuntime) {
   const before = text.slice(0, cursor)
   const prefix = before.match(/\S+$/)?.[0] ?? ''
   if (!prefix) return []
@@ -97,7 +119,9 @@ export function completions(text: string, cursor: number, members: Member[]) {
   const nickPrefix = prefix.startsWith('@') ? '@' : ''
   const token = fold(prefix.slice(nickPrefix.length))
   const command = start === 0 && token.startsWith('/')
-  const names = command ? commands.map(([name]) => name) : members.map((member) => member.nick)
+  const names = command
+    ? commandChoices(epic).map(({ name }) => name)
+    : members.map((member) => member.nick)
   const end = text.slice(cursor)
   const suffix = start === 0 && !command && !nickPrefix ? ':' : ''
   return names

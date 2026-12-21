@@ -1,6 +1,7 @@
 import { connect, type Socket } from 'node:net'
-import type { ScriptFile } from '../contract.ts'
+import type { EpicRuntime, ScriptFile } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
+import { EpicMetadata } from './epic-runtime.ts'
 import { lines, send, socketPath, wireBytes, write, type ToRunner } from '../protocol.ts'
 import { isEpicDisplay, parseIrcLine, type EpicDisplay } from './irc.ts'
 import { ConnectionFailure, dial, Registration, type Dial } from './transport.ts'
@@ -17,6 +18,7 @@ interface Events {
   incoming: (line: string) => boolean
   outgoing: (line: string) => boolean
   display: (event: EpicDisplay) => void
+  runtime?: (value: EpicRuntime) => void
   closed: (reason: string, permanent: boolean) => void
 }
 
@@ -26,6 +28,8 @@ export class Bridge {
   readonly #options: BridgeOptions
   readonly #abort = new AbortController()
   readonly #registration: Registration
+  readonly #metadata: EpicMetadata
+  #update?: NodeJS.Timeout
   #worker?: Socket
   #server?: Socket
   #started = false
@@ -43,6 +47,7 @@ export class Bridge {
     this.#config = config
     this.#events = events
     this.#options = options
+    this.#metadata = new EpicMetadata(config)
     this.#registration = new Registration(config, (line) => this.#sendIRC(line))
   }
 
@@ -80,6 +85,8 @@ export class Bridge {
       worker.once('connect', () => {
         if (this.#closed) return
         try {
+          const scripts = this.#events.scripts()
+          for (const script of scripts) this.#metadata.put(script)
           send(worker, {
             type: 'start',
             host,
@@ -87,7 +94,7 @@ export class Bridge {
             nick,
             username,
             realname,
-            scripts: this.#events.scripts(),
+            scripts,
           })
           this.#started = true
         } catch {
@@ -111,6 +118,15 @@ export class Bridge {
     write(this.#server, Buffer.concat([Buffer.from(data), Buffer.from('\r\n')]))
   }
 
+  // Aggregate declarations and aliases from a script into one network update.
+  #publishRuntime() {
+    if (this.#update || !this.#events.runtime) return
+    this.#update = setTimeout(() => {
+      this.#update = undefined
+      if (!this.#closed) this.#events.runtime?.(this.#metadata.snapshot())
+    }, 100).unref()
+  }
+
   #fromEngine(frame: Record<string, unknown>) {
     if (this.#closed || !this.#server) return
     // A looping alias or malicious script must not fill the history disk.
@@ -120,6 +136,10 @@ export class Bridge {
     }
     if (--this.#budget < 0)
       return this.#fail('EPIC output limit exceeded. Check startup scripts.', true)
+    if (frame.type === 'runtime') {
+      if (this.#metadata.receive(frame.event)) this.#publishRuntime()
+      return
+    }
     if (frame.type === 'display') {
       if (isEpicDisplay(frame.event)) this.#events.display(frame.event)
       return
@@ -190,6 +210,8 @@ export class Bridge {
     )
     try {
       send(this.#worker, command)
+      if (command.type === 'put') this.#metadata.put(command.script)
+      if (command.type === 'delete' && this.#metadata.remove(command.name)) this.#publishRuntime()
     } catch {
       this.#fail('EPIC is unavailable.')
       check(library, 'EPIC is unavailable. Try again after reconnecting.', 503)
@@ -215,6 +237,7 @@ export class Bridge {
     if (this.#closed) return
     this.#closed = true
     clearTimeout(this.#deadline)
+    clearTimeout(this.#update)
     clearInterval(this.#idle)
     this.#worker?.destroy()
     const server = this.#server

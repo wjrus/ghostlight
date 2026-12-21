@@ -21,13 +21,15 @@ alias wave { me waves at $* }
 on -connect "*" { echo Connected to $0 on $1 }
 ```
 
-Use `/load hello.epic` or the editor's **Load** button to reload a saved file without interrupting the IRC connection. Check the network console for EPIC diagnostics. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them. See [custom.epic](epic/custom.epic) for `/shrug` and `/webinfo`. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
+Use `/load hello.epic` or the editor's **Load** button to reload a saved file without interrupting the IRC connection. Check the editor for the last load report on the selected network and jump to the first reported line. **Revision history** keeps ten earlier encrypted copies per script. Restoring one opens a draft. Save and load it explicitly. Deleting the script deletes its revision history. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them. See [custom.epic](epic/custom.epic) for `/shrug` and `/webinfo`. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
 
 | Action | How |
 | --- | --- |
 | Join, leave, change nick | `/join #room`, `/part`, `/nick NewNick` |
 | Open a private conversation | Select a member or type `/query nick` |
-| Switch chats | ⌘/Ctrl K or Alt ↑/↓ |
+| Switch chats or find actions | ⌘/Ctrl K for recent chats, actions and live aliases. Alt ↑/↓ steps between chats. |
+| Catch up | Alt Shift U |
+| Search all chats | ⌘/Ctrl Shift F |
 | Complete a nick or command | Tab |
 | Insert an emoji | Type `:sm` or `:smile:`, use ↑/↓ to choose, then Tab, Enter or click to insert. Escape keeps the literal text. |
 | Recall earlier input | ↑/↓ |
@@ -39,13 +41,27 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
-Use `/whois nick` in a channel or conversation to display the reply there, even if you switch chats before it arrives. Only you see the output. Lookups from a network console stay in that console.
+Use `/whois nick`, `/whowas nick` or `/links` to see grouped replies in the chat where you ran the command. Collapse the output when done. Only you see the results. Use the [EPIC script controls](epic/README.md) to add plain-text panels and shortcuts in **Chat options**. Shortcuts insert a command for review.
 
 When a new version of the web client is available, a notice appears above chat. Choose **Reload** to apply it or dismiss the notice for that build. Reloading keeps your IRC connections and returns to the same chat. The transcript follows the newest message as previews load. Scroll up to read older messages and use **Jump to latest** to resume following.
 
 A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. EPIC Web clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.
 
 The update button warns if anything cannot be saved. This includes slash commands other than `/me`, recognized service conversations and credential commands, existing upload links, and images still being prepared. Recovery supports up to eight images and depends on available browser storage. Finish sensitive messages before refreshing. Closing the tab, signing out or a browser crash can lose drafts.
+
+## Catch up and find a message
+
+**Catch up** collects unread mentions, custom highlights and direct messages across networks. Select a result to read the surrounding lines without marking the chat as read. Use ↑/↓ to move through matches. **Done** dismisses one item from the unread inbox. **Read to here** marks that conversation read through the selected line. **Open chat** jumps to the original message. Turn off **Unread** to revisit earlier results.
+
+**Search** works across open chats. Combine words with `from:bob`, `in:#radio`, `has:image`, `has:mention`, `after:2026-12-01` and `before:2027-01-01`. Dates start at midnight UTC and the end date is exclusive. Within a conversation, use its search button for literal text. **First unread** can reach beyond the most recent 100 lines. Reading positions follow the message and its offset in the current tab across chat changes, reloads and reconnects. The tab keeps recent history windows in memory and stores position markers in session storage.
+
+Open a line’s **Message actions** to quote an excerpt in your draft, bookmark the line or schedule a reminder. Review the quoted text before sending. **Saved** and **Reminders** in Catch up each hold up to 100 references across devices. These expire when the underlying history is removed. Dismiss or snooze due reminders at the top of chat.
+
+Use **Chat options** to pin a chat, assign a sidebar group, set its alerts or highlight up to 12 phrases. Phrase matches ignore case and apply to new messages. On wide desktops **Open split view** lets you watch another chat alongside the active one. Swap the panes to type there. The watching pane leaves unread markers alone.
+
+## Install and choose alerts
+
+Use your browser’s install or home screen command to open EPIC as a standalone app. It still needs a connection to the server. **Settings** offers desktop alerts for open tabs and optional **Background notifications** for supported HTTPS browsers using Apple, Google or Mozilla push services. Turn them on separately per device. Push takes precedence over desktop alerts. The encrypted payload contains an activity type and message ID. Notifications leave out names, channels and text. Opening one goes to the message after sign-in. Signing out, changing the password or letting the session expire ends that subscription. Enable it again after signing back in.
 
 ## Organize a network
 
@@ -65,7 +81,7 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 
 ## Share an image
 
-In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
+In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, choose a link lifetime of **1 hour, 1 day, 7 days or 30 days** (default), add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
 
 EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
 
@@ -181,12 +197,12 @@ The helper writes the private link to a new mode-0600 file and pipes only its di
 
 ## How it works
 
-- The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. Server-sent events carry snapshots, incremental messages and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
+- The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. A read-only worker searches SQLite with a bounded, disposable in-memory trigram index. Server-sent events carry snapshots, incremental messages, roster edits and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
 - The `irc` service owns the IRC connections, talks to EPIC and records messages in SQLite even while `web` is down. It verifies IRC certificates by default and handles optional password and SASL negotiation. Both services run on Node 24.
 - `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
 - [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
-- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab and desktop notifications require an open tab.
+- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab. A lost send response triggers a check against the interpreter bridge’s recent acceptances. This cannot prove delivery to other IRC users. The browser never automatically resends an uncertain line.
 - [Production deployments](deploy/README.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating either `frontend` or `web` leaves IRC sockets and EPIC interpreters running.
 
 ## Limits
@@ -194,6 +210,8 @@ The helper writes the private link to a new mode-0600 file and pipes only its di
 This is a private client for one owner with up to 12 networks. It supports public DNS hostnames on the [listed IRC ports](contract.ts), `#` and `&` channels, and EPIC-compatible ASCII nicknames up to 30 characters. Direct connections to private addresses are blocked. Plaintext IRC is opt-in and cannot use stored passwords. IRC keys or secrets typed into commands may be visible to scripts. Use the credential fields for account authentication.
 
 Each interpreter uses a single headless EPIC window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. Restarting the host, `irc` or `engine` interrupts IRC. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
+
+If history storage stalls, IRC can keep operating. A temporary queue per network holds up to 512 lines or 512 KiB of message fields. Retries preserve the original timestamps. A full buffer drops subsequent lines and reports a gap in the network console after recovery. The buffer cannot survive a process crash.
 
 The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
 

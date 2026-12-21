@@ -6,6 +6,8 @@ import { affected } from '../scripts/release-plan.ts'
 test('browser, API and preview releases leave both IRC processes alone', () => {
   for (const path of [
     'client/src/components/Transcript.vue',
+    'client/src/themePresets.ts',
+    'client/src/preferences.ts',
     'client/public/favicon.svg',
     'client/package-lock.json',
     'previews.ts',
@@ -23,6 +25,11 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'server/main.ts',
     'server/session-client.ts',
     'server/uploads.ts',
+    'server/history.ts',
+    'server/history-query.ts',
+    'server/history-worker.ts',
+    'server/reading-list.ts',
+    'server/push.ts',
     'server/owner.ts',
     'server/setup.ts',
   ])
@@ -56,6 +63,8 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'server/session-events.ts',
     'server/network.ts',
     'server/bridge.ts',
+    'server/pending-history.ts',
+    'server/epic-runtime.ts',
     'server/certificates.ts',
     'server/store.ts',
     'server/preferences.ts',
@@ -63,6 +72,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
     assert.deepEqual(affected(path), ['irc'], path)
   for (const path of ['server/json.ts', 'server/irc.ts', 'server/transport.ts'])
     assert.deepEqual(affected(path), ['irc', 'web', 'frontend'], path)
+  assert.deepEqual(affected('server/seal.ts'), ['irc', 'web'])
   assert.deepEqual(affected('server/database.ts'), ['irc', 'web'])
   assert.deepEqual(affected('protocol.ts'), ['engine', 'irc'])
   assert.deepEqual(affected('themes.ts'), ['irc', 'frontend'])
@@ -75,6 +85,10 @@ test('changes to web API types and upload limits preserve both session services'
   const before = runtime + 'export interface State { name: string }'
   const after = runtime + 'export interface State { name: string; settings: boolean }'
   assert.deepEqual(affected('contract.ts', before, after), [])
+  assert.deepEqual(
+    affected('contract.ts', before, after + '\nexport const displayDefaults = { seconds: true }'),
+    ['web', 'frontend'],
+  )
   assert.deepEqual(affected('contract.ts', before, after.replace('8192', '4096')), [
     'web',
     'frontend',

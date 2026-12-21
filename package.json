@@ -20,11 +20,13 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/web-push": "3.6.4",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "7.1.2"
   },
   "dependencies": {
-    "parse5-sax-parser": "8.0.1"
+    "parse5-sax-parser": "8.0.1",
+    "web-push": "4.0.0"
   }
 }

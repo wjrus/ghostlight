@@ -82,6 +82,19 @@ export interface NetworkInput {
   saslPassword?: string
 }
 
+export interface RosterSplice {
+  at: number
+  remove: number
+  size: number
+  add: Member[]
+}
+export type SyncState = Omit<State, 'networks'> & {
+  networks: (Omit<Network, 'chats' | 'epic'> & {
+    epic?: EpicRuntime | null
+    chats: (Omit<Chat, 'members'> & { members?: Member[] | RosterSplice[] })[]
+  })[]
+}
+
 export interface Member {
   nick: string
   prefix: string
@@ -102,6 +115,9 @@ export interface Chat {
 
 export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
   id: string
+  historyPaused?: boolean
+  connectionRevision?: string
+  epic?: EpicRuntime
   hasServerPassword: boolean
   hasSaslPassword: boolean
   currentNick: string
@@ -110,7 +126,21 @@ export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPass
   chats: Chat[]
 }
 
+export interface EpicRuntime {
+  aliases: string[]
+  loads: {
+    name: string
+    updatedAt: number
+    errors: number
+    reportedAt: number
+    issue?: 'brace' | 'comment' | 'command' | 'alias' | 'file' | 'depth' | 'nested'
+    line?: number
+  }[]
+  commands: { name: string; description: string; shortcut?: string }[]
+  panels: { title: string; value: string }[]
+}
 export interface Message {
+  lookup?: { type: 'whois' | 'whowas' | 'links'; id: string }
   id: number
   networkId: string
   target: string
@@ -142,9 +172,32 @@ export interface SharedDisplay {
   collapseActivity: boolean
 }
 
+// The web boundary and browser agree on the exact display options. The IRC
+// service persists bounded boolean choices without depending on UI defaults.
+export const displayDefaults: SharedDisplay = {
+  seconds: false,
+  imagePreviews: true,
+  externalPreviews: true,
+  linkPreviews: true,
+  previewsCollapsed: false,
+  collapseActivity: true,
+}
+
 export type ChannelPreviewMode = 'default' | 'expanded' | 'media' | 'collapsed' | 'off'
 
+export interface RoomOptions {
+  pinned: boolean
+  group: string
+  notifications: 'default' | 'all' | 'none'
+  highlights: string[]
+}
+export interface ReadingList {
+  bookmarks: number[]
+  reminders: { id: number; due: number }[]
+  handled: number[]
+}
 export interface AccountPreferences {
+  rooms?: Record<string, RoomOptions>
   revision: number
   display: Partial<SharedDisplay>
   // Keys are network ID + '/' + ASCII-folded channel. Explicit false prevents
@@ -162,6 +215,7 @@ export interface AccountPreferences {
 // An import fills unset display and channel choices only.
 // A reorder must include every network ID.
 export interface PreferencePatch {
+  room?: { networkId: string; target: string; options: RoomOptions }
   display?: Partial<SharedDisplay>
   channels?: ({ networkId: string; target: string } & (
     { mode: ChannelPreviewMode; imagesOnly?: never } | { imagesOnly: boolean; mode?: never }
@@ -201,6 +255,9 @@ export interface Counts extends Pick<
 
 // GET /api/state -> State
 // GET /api/events -> EventSource. Named events with JSON data
+//   With ?sync=1 a full initial state is followed by sync -> SyncState.
+//   An omitted roster or runtime retains the previous value. Null clears runtime.
+//   reading -> {} when saved messages, inbox dismissals or reminders change.
 //   upload-expired -> {name:string} when the owner expires an image link
 //   state -> State, sent immediately upon (re)connect and whenever changed.
 //   message -> Message, incremental. Re-fetch active chat on (re)connect.
@@ -208,7 +265,16 @@ export interface Counts extends Pick<
 //   logout -> {} when session ends. Use onerror to check /api/session.
 // GET /api/history?networkId=...&target=...[&before=ID][&q=...] -> History
 //   Newest 100 matches before ID (exclusive), ascending order. q searches text.
+//   around=ID centers a page, after=ID requests the next page.
+// GET /api/search?q=...&mode=all|attention|mentions|dm -> History, newest first.
+//   Optional networkId, ids (comma-separated), unread=1, unhandled=1 and before=ID.
+// GET /api/reading or POST {id, bookmark:boolean | handled:boolean | due:number} -> ReadingList.
+//   Reminder timestamps use Unix milliseconds, zero clears the reminder.
+// GET /api/push -> {publicKey,enabled}. POST {subscription} or {enabled:false}.
+// POST /api/upload accepts X-Epic-Lifetime in hours (1, 24, 168, 720).
 export interface History {
+  hasNewer?: boolean
+  firstUnread?: number
   messages: Message[]
   hasMore: boolean
 }
@@ -225,13 +291,15 @@ export interface History {
 //   Supported ports 6697, 6660..6669, 6698, 6699, 7000, 7001, 7070, 9999, 443.
 // POST /api/connect {networkId}, /api/disconnect {networkId} -> {ok:true}
 //   Also enable or disable autoConnect. /api/remove {networkId} deletes history.
-// POST /api/input {networkId,target,text} -> {ok:true} one line, plain or /command.
+// GET /api/input-status?networkId=...&sendId=... -> {accepted:boolean}, not an IRC delivery receipt.
+// POST /api/input {networkId,target,text,sendId?:string} -> {ok:true} one line, plain or /command.
 // POST /api/join and /api/part {networkId,target} -> {ok:true} channel actions.
 // POST /api/query {networkId,target} -> {ok:true} opens a DM
 // POST /api/close {networkId,target} -> {ok:true} hides inactive channel or DM.
 //   Use /part #room to leave active channel. History retained unless network removed.
 // POST /api/read {networkId,target,through:number} -> {ok:true}
-// GET /api/script?name=... -> ScriptFile
+// GET /api/script-versions?name=... -> {versions:ScriptInfo[]}
+// GET /api/script?name=...[&updatedAt=...] -> ScriptFile
 // POST /api/script {name,content,autoload,updatedAt?:number} -> ScriptInfo (upsert, 128 KiB max)
 // POST /api/load {networkId,name,updatedAt?:number} -> {ok:true} loads saved script on active network.
 // POST /api/delete-script {name,updatedAt?:number} -> {ok:true} doesn't undo previously loaded code.

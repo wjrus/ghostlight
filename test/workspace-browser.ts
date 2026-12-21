@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import type { Page } from 'playwright-core'
+
+export async function exerciseWorkspace(
+  page: Page,
+  capture: (name: string) => Promise<void>,
+  receive: (line: string) => void,
+) {
+  const origin = new URL(page.url()).origin
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const box = page.getByLabel('Compose as Alice', { exact: true })
+  const send = async (text: string) => {
+    await box.fill(text)
+    const submitted = page.waitForResponse((response) => response.url().endsWith('/api/input'))
+    await box.press('Enter')
+    assert.ok((await submitted).ok())
+  }
+  await send('/alias station {echo On air}')
+  await send('/webui command station 2 Radio station')
+  await send('/webui panel Studio Live')
+  await button('Chat options').click()
+  await page
+    .getByRole('region', { name: 'Live EPIC tools' })
+    .getByText('Live', { exact: true })
+    .waitFor()
+  await page.getByLabel('Pin to top of list').check()
+  await page.getByLabel('Sidebar group').fill('Broadcast')
+  await page.getByLabel('Highlight phrases').fill('Studio cue, live mic')
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/preferences'))
+  await button('Save options').click()
+  assert.ok((await saved).ok())
+  await page.getByText('Broadcast', { exact: true }).waitFor()
+  await page.keyboard.press('Alt+Shift+Digit2')
+  assert.equal(await box.inputValue(), '/station ')
+  await box.clear()
+  await page.keyboard.press('Control+k')
+  await page.getByLabel('Filter chats').fill('/station')
+  await page.getByRole('dialog').getByText('/station', { exact: true }).click()
+  assert.equal(await box.inputValue(), '/station ')
+  await box.clear()
+  const room = (name: string) => page.locator('.room').filter({ hasText: name }).first()
+  await room('coffee').click()
+  await page.locator('h1').getByText('coffee').waitFor()
+  receive(':bob!test@example.org PRIVMSG #radio :Studio cue in five')
+  await room('radio').locator('.mentions').waitFor()
+  await page.keyboard.press('Alt+Shift+u')
+  const activity = page.locator('.results button').filter({ hasText: 'Studio cue in five' })
+  await activity.waitFor()
+  await activity.click()
+  await page
+    .locator('.nearby')
+    .getByText(/Hello Alice!/)
+    .waitFor()
+  await button('Save message').click()
+  await page.locator('[aria-label="Save message"][aria-pressed="true"]').waitFor()
+  await capture('catch-up')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await capture('catch-up-phone')
+  await button('Remind me').click()
+  await button('Set reminder').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1366, height: 840 })
+  await button('Search all chats').click()
+  await page
+    .getByRole('searchbox', { name: 'Search messages' })
+    .fill('in:#radio from:bob has:mention Studio')
+  await activity.waitFor()
+  await button('Reminders').click()
+  await activity.waitFor()
+  await button('Saved').click()
+  await activity.waitFor()
+  await button('Open chat').click()
+  const line = page.locator('.line').filter({ hasText: 'Studio cue in five' })
+  await line.waitFor()
+  const destination = await line.evaluate((node) =>
+    node.closest('[data-message-id]')?.getAttribute('data-message-id'),
+  )
+  assert.ok(destination)
+  await line.hover()
+  await line.getByRole('button', { name: 'Message actions' }).click()
+  await button('Quote in reply').click()
+  assert.match(await box.inputValue(), /^> <bob> Studio cue in five/)
+  await box.clear()
+  await button('Chat options').click()
+  await button('Open split view').click()
+  await page.getByRole('dialog').getByText('#coffee', { exact: true }).click()
+  await button('Swap chats').click()
+  await page.locator('h1').getByText('coffee').waitFor()
+  await page.locator('aside.watch').getByText('Studio cue in five').waitFor()
+  await capture('split-view')
+  await button('Swap chats').click()
+  await button('Close split view').click()
+  await page.locator('h1').getByText('radio').waitFor()
+  await send('/webui clear')
+  // Exercise the same URL used by a notification opening a fresh window.
+  await page.goto('about:blank')
+  await page.goto(origin + '/#message=' + destination)
+  await page.locator('.destination').filter({ hasText: 'Studio cue in five' }).waitFor()
+  assert.equal(new URL(page.url()).hash, '')
+  const worker = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register('/notifications.js')
+    const ready = await navigator.serviceWorker.ready
+    const activated = !!ready.active
+    await registration.unregister()
+    return activated
+  })
+  assert.ok(worker)
+  await box.waitFor()
+  await page.getByText('Broadcast', { exact: true }).waitFor()
+  await button('Chat options').click()
+  await page.getByLabel('Pin to top of list').uncheck()
+  await page.getByLabel('Sidebar group').clear()
+  await page.getByLabel('Highlight phrases').clear()
+  await button('Save options').click()
+}

@@ -6,6 +6,12 @@
 
 ### Added
 
+- **Catch up.** Review mentions, highlights and direct messages across networks with nearby conversation, read through a specific line and search by sender, chat, date or image. Bookmark messages, schedule reminders and quote excerpts in a draft.
+- **Chat options.** Pin chats, organize groups, choose alerts and highlight phrases. Watch a second chat on wide screens. Use ⌘/Ctrl K for recent chats, actions and live EPIC aliases.
+- **EPIC tools.** Scripts can define text panels and shortcuts with `/webui`. The editor includes syntax coloring, line numbers, load reports and the last ten encrypted revisions. Collapse private WHOIS, WHOWAS and LINKS replies.
+- **Install and choose alerts.** Add EPIC to the home screen and opt in to background notifications on supported HTTPS browsers. Preserve the new web-only `notifications` volume for the push identity. No chat text is included.
+- **Image lifetimes.** Choose one hour, one day, seven days or the existing 30-day lifetime for each upload.
+
 - **Uploaded media.** Visit **Settings → Uploaded media** to review active image links and expire individual links before 30 days. Expiring a link deletes the file immediately and removes previews from connected tabs. Messages and downloaded copies remain.
 - **Draft recovery.** Refreshing in the same tab restores unsent messages and prepared images in open chats without sending anything. The update button warns about excluded commands, sensitive conversations and storage failures. Finish existing drafts before the first refresh to enable recovery.
 - **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Refresh existing tabs once to enable these notices.
@@ -15,6 +21,9 @@
 - **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
 
 ### Changed
+
+- **Reading and performance.** Recover the same spot after switching chats or reloading. Jump to the first unread line even beyond one page. Search runs in a separate worker. Large rosters send incremental updates, and distant previews release memory while keeping their space.
+- **Reliability.** Short storage failures buffer history without dropping IRC. Longer failures report gaps. Network edits check for stale changes and lost send confirmations trigger a receipt check. This upgrade replaces the interpreter and IRC service, reconnecting networks once. Later palette and display-only changes leave IRC running.
 
 - **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
 

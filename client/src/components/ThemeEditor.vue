@@ -20,11 +20,11 @@ import {
   maxThemes,
   parseLibrary,
   parseThemeDocument,
-  presets,
   themeDocument,
   type Theme,
   type ThemeLibrary,
 } from '../../../themes.ts'
+import { presets } from '../themePresets.ts'
 import { errorText } from '../api.ts'
 import { contrastChecks, copyTheme, resolveTheme } from '../theme.ts'
 import Modal from './Modal.vue'

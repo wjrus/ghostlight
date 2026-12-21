@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Image, LoaderCircle, X } from '@lucide/vue'
 import { ref, watch } from 'vue'
-import { imageSize, type ImageAttachment } from '../uploads.ts'
+import { imageLifetimes, imageSize, type ImageAttachment } from '../uploads.ts'
 
 const props = defineProps<{ image: ImageAttachment; uploading: boolean }>()
+const lifetime = defineModel<number>('lifetime', { default: 720 })
 const emit = defineEmits<{ remove: [] }>()
 const preview = ref('')
 
@@ -26,15 +27,25 @@ watch(
       <img v-if="image.state === 'ready'" :src="preview" alt="Image preview" />
       <Image v-else />
     </div>
-    <div class="grow" role="status">
-      <div v-if="uploading || image.state === 'preparing'" class="label row">
-        <LoaderCircle class="progress" /> {{ uploading ? 'Uploading image…' : 'Preparing image…' }}
+    <div class="grow">
+      <div role="status">
+        <div v-if="uploading || image.state === 'preparing'" class="label row">
+          <LoaderCircle class="progress" />
+          {{ uploading ? 'Uploading image…' : 'Preparing image…' }}
+        </div>
+        <div v-else class="label">
+          {{ image.type.slice(6).toUpperCase() }} · {{ image.width }} × {{ image.height }} ·
+          {{ imageSize(image.blob.size) }}
+        </div>
       </div>
-      <div v-else class="label">
-        {{ image.type.slice(6).toUpperCase() }} · {{ image.width }} × {{ image.height }} ·
-        {{ imageSize(image.blob.size) }}
-      </div>
-      <p class="small">Anyone with the link can view it for up to 30 days.</p>
+      <label class="expiry small">
+        <span>Anyone with the link can view for</span>
+        <select v-model="lifetime" :disabled="uploading" aria-label="Image link lifetime">
+          <option v-for="item in imageLifetimes" :key="item.hours" :value="item.hours">
+            {{ item.label }}
+          </option>
+        </select>
+      </label>
     </div>
     <button
       type="button"
@@ -79,6 +90,17 @@ watch(
 .label {
   margin-bottom: 2px;
   gap: 6px;
+}
+.expiry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.expiry select {
+  width: auto;
+  padding: 3px 6px;
+  min-height: 32px;
 }
 .progress {
   width: 15px;

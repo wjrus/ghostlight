@@ -16,6 +16,7 @@
 int web_hide_channel;
 const char *web_relay_port;
 static const char *input_target;
+static const char *script_dir;
 
 int web_init(void)
 {
@@ -34,6 +35,9 @@ int web_init(void)
         }
         /* Keep this independent of any later /SETENV calls. */
         web_relay_port = malloc_strdup(port);
+        const char *dir = getenv("EPICWEB_SCRIPT_DIR");
+        if (dir && *dir)
+            script_dir = malloc_strdup(dir);
     }
     return 1;
 }
@@ -82,61 +86,91 @@ static int valid_target(char *target)
     return length > 1;
 }
 
-/* One supervised process serves one network. Record actual WHOIS requests
- * after aliases and send hooks, including console requests in FIFO order.
- * The nick is still present in the numeric even when EPIC omits it from
- * the displayed text. Bound stale requests from servers that omit 318. */
-#define WHOIS_SLOTS 64
+/* Match actual outgoing commands after alias expansion and send hooks.
+ * The nick can disappear from formatted output. Match the numeric's
+ * original arguments in FIFO order before EPIC pastes them together. */
+#define LOOKUP_SLOTS 64
 static struct lookup {
+    struct web_lookup key;
     char nick[NICKNAME_LEN + 1];
     char origin[201]; /* valid_target() */
     time_t expires;
-} lookups[WHOIS_SLOTS];
+} lookups[LOOKUP_SLOTS];
 static size_t next_lookup;
+static unsigned long long lookup_id;
+struct web_lookup web_current_lookup;
 
-void web_whois_sent(const char *line)
+static void remember_lookup(const char *type, const char *nick)
 {
-    if (my_strnicmp(line, "WHOIS ", 6))
+    struct lookup *item = &lookups[next_lookup];
+    next_lookup = (next_lookup + 1) % LOOKUP_SLOTS;
+    item->key = (struct web_lookup){ type, lookup_id };
+    strlcpy(item->nick, nick, sizeof item->nick);
+    strlcpy(item->origin, input_target ? input_target : "*", sizeof item->origin);
+    item->expires = time(NULL) + 60;
+}
+
+void web_lookup_sent(const char *line)
+{
+    if (!my_strnicmp(line, "LINKS", 5) && (!line[5] || strchr(" \r\n", line[5]))) {
+        lookup_id++;
+        remember_lookup("links", "");
         return;
-    char *args = LOCAL_COPY(line + 6), *rest;
+    }
+    int whois = !my_strnicmp(line, "WHOIS ", 6);
+    if (!whois && my_strnicmp(line, "WHOWAS ", 7))
+        return;
+    char *args = LOCAL_COPY(line + (whois ? 6 : 7)), *rest;
     char *list = strtok_r(args, " \r\n", &rest);
     if (!list)
         return;
     char *second = strtok_r(NULL, " \r\n", &rest);
-    if (second)
+    if (whois && second)
         list = second; /* WHOIS server nick */
     if (*list == ':')
         list++;
+    lookup_id++;
     for (char *nick = strtok_r(list, ",", &rest); nick; nick = strtok_r(NULL, ",", &rest)) {
         if (strlen(nick) > NICKNAME_LEN || strpbrk(nick, "*?"))
             continue;
-        struct lookup *item = &lookups[next_lookup];
-        next_lookup = (next_lookup + 1) % WHOIS_SLOTS;
-        strlcpy(item->nick, nick, sizeof item->nick);
-        strlcpy(item->origin, input_target ? input_target : "*", sizeof item->origin);
-        item->expires = time(NULL) + 60;
+        remember_lookup(whois ? "whois" : "whowas", nick);
     }
 }
 
-const char *web_whois_target(int numeric, const char *nick)
+const char *web_lookup_target(int numeric, const char *nick)
 {
-    if (!nick)
-        return NULL;
+    web_current_lookup = (struct web_lookup){0};
+    const char *type;
     switch (numeric) {
+    case 364: case 365:
+        type = "links";
+        nick = "";
+        break;
+    case 314: case 369: case 406:
+        type = "whowas";
+        break;
+    case 312:
+        type = NULL; /* shared by WHOIS and WHOWAS */
+        break;
     case 275: case 276: case 301: case 307: case 310:
-    case 311: case 312: case 313: case 317: case 318: case 319: case 320:
+    case 311: case 313: case 317: case 318: case 319: case 320:
     case 330: case 335: case 338: case 378: case 379: case 401: case 671:
+        type = "whois";
         break;
     default:
         return NULL;
     }
+    if (!nick)
+        return NULL;
     time_t now = time(NULL);
-    for (size_t i = 0; i < WHOIS_SLOTS; i++) {
-        struct lookup *item = &lookups[(next_lookup + i) % WHOIS_SLOTS];
-        if (item->expires <= now || server_stricmp(nick, item->nick, from_server))
+    for (size_t i = 0; i < LOOKUP_SLOTS; i++) {
+        struct lookup *item = &lookups[(next_lookup + i) % LOOKUP_SLOTS];
+        if (item->expires <= now || (type && strcmp(type, item->key.type)) ||
+            server_stricmp(nick, item->nick, from_server))
             continue;
-        if (numeric == 318)
+        if (numeric == 318 || numeric == 365 || numeric == 369)
             item->expires = 0;
+        web_current_lookup = item->key;
         return strcmp(item->origin, "*") ? item->origin : NULL;
     }
     return NULL;
@@ -230,6 +264,97 @@ static void write_record(cJSON *row)
     cJSON_free(json);
 }
 
+/* Keep runtime metadata independent from display text. A lookalike
+ * /echo or server message must never be treated as an instruction. */
+static cJSON *metadata(const char *type)
+{
+    cJSON *row = cJSON_CreateObject();
+    cJSON_AddStringToObject(row, "web", type);
+    return row;
+}
+
+int web_alias_name(const char *name)
+{
+    const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+    if (!name || !*name || !strchr(letters, *name) || strlen(name) > 64)
+        return 0;
+    for (name++; *name; name++)
+        if (!strchr(letters, *name) && !strchr("0123456789.-", *name))
+            return 0;
+    return 1;
+}
+
+void web_aliases(const char **names, size_t count)
+{
+    cJSON *row = metadata("aliases");
+    cJSON *aliases = cJSON_AddArrayToObject(row, "names");
+    for (size_t i = 0; i < count; i++)
+        cJSON_AddItemToArray(aliases, cJSON_CreateString(names[i]));
+    write_record(row);
+    cJSON_Delete(row);
+}
+
+/* Only files from the runner's library can report a revision. Never pass
+ * a filesystem path, script text, error text or alias body to this API. */
+const char *web_script_name(const char *path)
+{
+    if (!script_dir || !path)
+        return NULL;
+    size_t n = strlen(script_dir);
+    if (strncmp(script_dir, path, n) || path[n] != '/')
+        return NULL;
+    const char *name = path + n + 1;
+    if (!*name || strlen(name) > 64 || strchr(name, '/'))
+        return NULL;
+    return name;
+}
+
+void web_loaded(const char *name, const char *digest, int errors, int line, const char *issue)
+{
+    cJSON *row = metadata("load");
+    cJSON_AddStringToObject(row, "name", name);
+    cJSON_AddStringToObject(row, "digest", digest);
+    cJSON_AddNumberToObject(row, "errors", errors);
+    if (line > 0)
+        cJSON_AddNumberToObject(row, "line", line);
+    if (issue)
+        cJSON_AddStringToObject(row, "issue", issue);
+    write_record(row);
+    cJSON_Delete(row);
+}
+
+BUILT_IN_COMMAND(webui)
+{
+    if (!web_relay_port)
+        return;
+    char *action = next_arg(args, &args);
+    char *name = next_arg(args, &args);
+    cJSON *row;
+    if (action && !my_stricmp(action, "CLEAR") && !name)
+        row = metadata("clear");
+    else if (action && !my_stricmp(action, "PANEL") && name && strlen(name) <= 40 &&
+             args && *args && strlen(args) <= 256) {
+        row = metadata("panel");
+        cJSON_AddStringToObject(row, "title", name);
+        cJSON_AddStringToObject(row, "value", args);
+    } else if (action && !my_stricmp(action, "COMMAND") && web_alias_name(name)) {
+        char *key = next_arg(args, &args);
+        if (!key || strlen(key) != 1 || !strchr("-123456789", *key) ||
+            !args || !*args || strlen(args) > 128)
+            goto usage;
+        row = metadata("command");
+        cJSON_AddStringToObject(row, "name", name);
+        cJSON_AddStringToObject(row, "key", key);
+        cJSON_AddStringToObject(row, "description", args);
+    } else {
+usage:
+        my_error("Usage: /WEBUI COMMAND alias 1-9|- description, PANEL title text, or CLEAR");
+        return;
+    }
+    write_record(row);
+    cJSON_Delete(row);
+}
+
 /* Same path as add_to_screen() in dumb mode. Build the record before calling
  * WINDOW because hooks can recursively print and reuse EPIC's static buffer.
  * Only stock chat output carries metadata, never lookalike lines from scripts. */
@@ -244,6 +369,13 @@ void web_display(const char *text, const char *nick, const char *message)
     cJSON_AddStringToObject(row, "level", strlen(name) <= 64 ? name : "OTHER");
     cJSON_AddStringToObject(row, "target", target && *target && strlen(target) <= 512 ? target : "*");
     add_text(row, "text", text);
+    if (!message && level == LEVEL_OTHER && web_current_lookup.type) {
+        char id[24];
+        snprintf(id, sizeof id, "%llu", web_current_lookup.id);
+        cJSON *lookup = cJSON_AddObjectToObject(row, "lookup");
+        cJSON_AddStringToObject(lookup, "type", web_current_lookup.type);
+        cJSON_AddStringToObject(lookup, "id", id);
+    }
     if (message) {
         const char *kind = level == LEVEL_ACTION ? "action" :
                            level == LEVEL_NOTICE ? "notice" : "message";

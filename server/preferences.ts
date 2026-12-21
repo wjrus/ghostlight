@@ -3,15 +3,6 @@ import { validChannel, validNick } from '../irc-rules.ts'
 import { fold } from './irc.ts'
 import { check, object, string, targetName } from './validation.ts'
 
-const displayKeys = [
-  'seconds',
-  'imagePreviews',
-  'externalPreviews',
-  'linkPreviews',
-  'previewsCollapsed',
-  'collapseActivity',
-] as const satisfies readonly (keyof SharedDisplay)[]
-
 const previewModes = [
   'default',
   'expanded',
@@ -26,11 +17,11 @@ export function updatePreferences(
   networkIds: string[],
   isOpen: (networkId: string, target: string) => boolean,
 ): AccountPreferences {
-  const { display, channels, mute, order, importOnly = false } = patch
+  const { display, channels, mute, order, room, importOnly = false } = patch
   check(
     typeof importOnly === 'boolean' &&
       Object.keys(patch).every((key) =>
-        ['display', 'channels', 'mute', 'order', 'importOnly'].includes(key),
+        ['display', 'channels', 'mute', 'order', 'room', 'importOnly'].includes(key),
       ),
     'Invalid preferences.',
   )
@@ -40,14 +31,22 @@ export function updatePreferences(
     const values = object(display)
     check(Object.keys(values).length > 0, 'Choose a display setting.')
     for (const [name, value] of Object.entries(values)) {
-      const key = displayKeys.find((item) => item === name)
-      check(key && typeof value === 'boolean', 'Invalid display setting.')
+      // Web validates the supported settings. Keep the storage format
+      // forward-compatible while independently bounding keys and values.
+      check(
+        /^[a-z][a-zA-Z0-9]{0,47}$/.test(name) &&
+          !Object.hasOwn(Object.prototype, name) &&
+          typeof value === 'boolean',
+        'Invalid display setting.',
+      )
+      const key = name as keyof SharedDisplay
       if (importOnly && next.display[key] !== undefined) continue
       if (next.display[key] !== value) {
         next.display[key] = value
         changed = true
       }
     }
+    check(Object.keys(next.display).length <= 64, 'Too many display settings.')
   }
   if (channels !== undefined) {
     check(
@@ -82,6 +81,40 @@ export function updatePreferences(
       } else delete next.channelPreviews?.[key]
       changed = true
     }
+  }
+  if (room !== undefined) {
+    const item = object(room)
+    const id = string(item.networkId, 'network id')
+    const target = targetName(item.target)
+    check(
+      !importOnly && networkIds.includes(id) && isOpen(id, target),
+      'Chat is no longer open.',
+      409,
+    )
+    const { pinned, group, notifications, highlights } = object(item.options)
+    check(
+      typeof pinned === 'boolean' &&
+        (notifications === 'default' || notifications === 'none' || notifications === 'all') &&
+        Array.isArray(highlights) &&
+        highlights.length <= 12,
+      'Invalid chat options.',
+    )
+    const key = id + '/' + fold(target, 'ascii')
+    const options = {
+      pinned,
+      group: string(group, 'group', 32, 0).trim(),
+      highlights: [
+        ...new Set(
+          highlights.map((word) => string(word, 'highlight phrase', 64).trim()).filter(Boolean),
+        ),
+      ],
+    }
+    next.rooms ??= {}
+    if (!pinned && !options.group && notifications === 'default' && !options.highlights.length)
+      delete next.rooms[key]
+    else next.rooms[key] = { ...options, notifications }
+    check(Object.keys(next.rooms).length <= 512, 'You can customize up to 512 chats.')
+    changed = true
   }
   if (mute !== undefined) {
     const item = object(mute)
@@ -125,7 +158,11 @@ export function updatePreferences(
     }
   }
   check(
-    display !== undefined || channels !== undefined || mute !== undefined || order !== undefined,
+    display !== undefined ||
+      channels !== undefined ||
+      mute !== undefined ||
+      order !== undefined ||
+      room !== undefined,
     'No settings supplied.',
   )
   return changed ? next : current

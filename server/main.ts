@@ -11,6 +11,7 @@ function pruneImages() {
 pruneImages()
 const cleanup = setInterval(pruneImages, 60 * 60 * 1000).unref()
 const app = createWeb(database, {
+  pushKeyFile: '/run/notifications/key',
   sessionSocket: '/run/sessions/irc.sock',
   origin: process.env.ORIGIN ?? '',
   publicDir: '/app/public',

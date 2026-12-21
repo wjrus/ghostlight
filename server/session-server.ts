@@ -7,15 +7,7 @@ import { bodyOf, bodyLimit, json } from './json.ts'
 import { Networks } from './network.ts'
 import { SessionEvents } from './session-events.ts'
 import type { Store } from './store.ts'
-import {
-  check,
-  HttpError,
-  integer,
-  scriptInput,
-  scriptName,
-  string,
-  targetName,
-} from './validation.ts'
+import { check, HttpError, integer, scriptInput, scriptName, targetName } from './validation.ts'
 
 // A crash may leave a socket inode in the private volume. Never unlink a
 // healthy listener or start a second set of IRC logins before binding.
@@ -50,16 +42,15 @@ export async function startSessions(store: Store, socketPath: string, options: B
   function read(path: string, params: URLSearchParams) {
     if (path === '/api/state') return networks.state()
     if (path === '/api/themes') return store.themes()
-    if (path === '/api/script') return store.script(scriptName(params.get('name')))
-    if (path === '/api/history') {
-      const session = networks.get(params.get('networkId'))
-      const target = targetName(params.get('target'))
-      const before = params.has('before')
-        ? integer(Number(params.get('before')), 1)
-        : Number.MAX_SAFE_INTEGER
-      const query = string(params.get('q') ?? '', 'search text', 256, 0)
-      return store.history(session.id, target, before, query)
-    }
+    if (path === '/api/script')
+      return store.script(
+        scriptName(params.get('name')),
+        params.has('updatedAt') ? integer(Number(params.get('updatedAt')), 1) : undefined,
+      )
+    if (path === '/api/script-versions')
+      return { versions: store.scriptVersions(scriptName(params.get('name'))) }
+    if (path === '/api/input-status')
+      return { accepted: networks.get(params.get('networkId')).accepted(params.get('sendId')) }
     throw new HttpError(404, 'Not found.')
   }
 
@@ -91,7 +82,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
       case '/api/rename':
         return session.rename(body)
       case '/api/input':
-        session.input(targetName(body.target), body.text)
+        session.input(targetName(body.target), body.text, body.sendId)
         break
       case '/api/query':
         session.query(targetName(body.target))
@@ -144,7 +135,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
     }
     requireSession()
     if (request.method === 'GET') {
-      if (path === '/api/events') return events.open(response)
+      if (path === '/api/events') return events.open(response, url.searchParams.get('sync') === '1')
       return json(response, read(path, url.searchParams))
     }
     check(request.method === 'POST', 'Unsupported method.', 405)

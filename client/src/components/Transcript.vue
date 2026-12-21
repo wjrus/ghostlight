@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import {
   ArrowDown,
+  ArrowUp,
+  Bell,
+  Bookmark,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
   Hash,
   MessageCircle,
+  MessagesSquare,
+  Quote,
   Search,
   Terminal,
   X,
@@ -21,11 +27,12 @@ import {
 } from 'vue'
 import { validNick, type Chat, type Message } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
-import { activityRows } from '../activity.ts'
-import { calendarDay, chatKey, mergedMessages, timestamp } from '../chat.ts'
+import { calendarDay, chatKey, mergedMessages, plainText, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
 import type { Preferences } from '../preferences.ts'
+import { reading, timelineRows, unreadMessage, type Position } from '../reading.ts'
 import { expiredPreview } from '../usePreview.ts'
+import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
 
@@ -36,163 +43,183 @@ const props = defineProps<{
   revision: number
   readable: boolean
   preferences: Preferences
+  bookmarks?: ReadonlySet<number>
+  reminders?: ReadonlySet<number>
 }>()
 const search = defineModel<boolean>('search', { required: true })
 const emit = defineEmits<{
   channel: [name: string]
   member: [name: string]
   history: [texts: string[]]
+  quote: [message: Message]
+  bookmark: [message: Message]
+  remind: [message: Message]
 }>()
 
-// The parent keys this component by network and chat. Snapshot the unread
-// boundary on entry so marking it as read cannot move the divider.
+// The parent keys this component by network and chat.
 const address = { networkId: props.networkId, target: props.chat.target }
-const unreadAfter = props.chat.unread ? props.chat.readThrough : -1
-const messages = shallowRef<Message[]>([])
-const viewport = ref<HTMLDivElement>()
-const rows = ref<HTMLElement>()
+const saved = reading(chatKey(address))
+const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
 const query = ref('')
-const atBottom = ref(true)
-const below = ref(0)
 const failed = ref('')
 const loading = ref(false)
-const hasMore = ref(false)
+const hasMore = ref(!!saved.cached?.hasMore)
 const viewer = ref('')
-const unreadIndex = computed(() =>
-  unreadAfter < 0 || query.value
-    ? -1
-    : messages.value.findIndex(
-        (message) =>
-          message.id > unreadAfter &&
-          !message.muted &&
-          !message.self &&
-          ['message', 'action', 'notice'].includes(message.kind),
-      ),
-)
-const unreadId = computed(() => messages.value[unreadIndex.value]?.id)
+const selected = shallowRef<Message>()
+const highlight = ref<number>()
+const missing = ref(false)
+const backlog = ref(false)
 const expanded = reactive(new Set<number>())
+const collapsed = reactive(new Set<string>())
+const {
+  viewport,
+  atBottom,
+  hasNewer,
+  below,
+  pauseRead,
+  position,
+  restore,
+  onScroll,
+  row,
+  visible,
+} = useReading(checkRead, save)
+hasNewer.value = !!saved.cached?.hasNewer
+const through = ref(props.chat.readThrough)
+const boundary = ref(saved.cached?.firstUnread)
+// Keep the divider stationary even when this window advances the read marker.
+const divider = ref<number>()
+const unreadIndex = computed(() =>
+  !divider.value || query.value
+    ? -1
+    : messages.value.findIndex((message) => message.id === divider.value),
+)
 const timeline = computed(() => {
   const group =
     props.chat.kind === 'channel' &&
     props.preferences.collapseActivity &&
     !search.value &&
     !query.value
-  return activityRows(messages.value, unreadIndex.value, group ? expanded : undefined)
+  if (query.value || search.value)
+    return messages.value.map((message) => ({
+      message,
+      open: undefined,
+      summary: undefined,
+      command: undefined,
+    }))
+  return timelineRows(messages.value, unreadIndex.value, group ? expanded : undefined, collapsed)
+})
+const unread = computed(() => {
+  if (query.value || !props.chat.unread) return
+  if (boundary.value && boundary.value > through.value) return boundary.value
+  const pending = messages.value.filter(
+    (message) => message.id > through.value && unreadMessage(message),
+  )
+  // A chat's IDs are interleaved with other chats. Never infer that the
+  // oldest loaded message is the first unread one across a missing page.
+  if (
+    !hasMore.value ||
+    (messages.value[0]?.id ?? Infinity) <= through.value ||
+    (!hasNewer.value && pending.length === props.chat.unread)
+  )
+    return pending[0]?.id
+  return undefined
 })
 let request: AbortController | undefined
-let readTimer: number | undefined
-let readThrough = props.chat.readThrough
-let observer: ResizeObserver | undefined
-let adjustedTop: number | undefined
-let anchor: { row: Element; offset: number } | undefined
 let batch: Message[] = []
 let batchTimer: number | undefined
-let deferred = false
+let readTimer: number | undefined
+let readingNow = false
+let beforeSearch: Position | undefined
+let retry = () => void fetchPage()
+let jumpPending = false
+let fetched = saved.cached?.fetched ?? 0
 
-function markRead() {
-  if (
-    readTimer !== undefined ||
-    viewer.value ||
-    query.value ||
-    loading.value ||
-    failed.value ||
-    !props.readable ||
-    !atBottom.value ||
-    !document.hasFocus() ||
-    document.hidden
+function canRead() {
+  return (
+    props.readable &&
+    !document.hidden &&
+    document.hasFocus() &&
+    !query.value &&
+    !search.value &&
+    !loading.value &&
+    !failed.value &&
+    !viewer.value &&
+    !selected.value
   )
+}
+
+async function markThrough(id: number) {
+  if (!canRead() || id <= through.value || readingNow) return
+  readingNow = true
+  try {
+    await post('read', { ...address, through: id })
+    through.value = Math.max(through.value, id)
+  } catch {
+    // Keep the unread boundary intact and retry on the next interaction.
+    backlog.value = true
+  } finally {
+    readingNow = false
+  }
+}
+
+function checkRead() {
+  window.clearTimeout(readTimer)
+  if (!props.chat.unread || through.value >= props.chat.lastId) {
+    backlog.value = false
     return
-  const through = messages.value.at(-1)?.id
-  if (!through || through <= Math.max(readThrough, props.chat.readThrough)) return
+  }
+  if (!canRead() || pauseRead.value) return
   readTimer = window.setTimeout(() => {
-    readTimer = undefined
-    if (
-      !props.readable ||
-      viewer.value ||
-      !atBottom.value ||
-      document.hidden ||
-      !document.hasFocus() ||
-      query.value
-    )
-      return
-    const last = messages.value.at(-1)?.id
-    if (!last || last <= Math.max(readThrough, props.chat.readThrough)) return
-    readThrough = last
-    void post('read', { ...address, through: last }).catch(() => {
-      readThrough = props.chat.readThrough
-    })
-  }, 240)
-}
-
-// A scroll event can arrive after another preview has changed the layout,
-// before ResizeObserver runs again. Remember the actual (clamped) position
-// so our own adjustments never look like a user scrolling into history.
-function adjustScroll(node: HTMLElement, top: number) {
-  node.scrollTop = top
-  adjustedTop = node.scrollTop
-}
-
-function newest() {
-  if (deferred) {
-    void fetchPage()
-    return
-  }
-  const node = viewport.value
-  if (!node) return
-  adjustScroll(node, node.scrollHeight)
-  anchor = undefined
-  below.value = 0
-  atBottom.value = true
-  markRead()
-}
-
-// Keep the first visible message at the same offset as offscreen images
-// acquire dimensions, fail to load or are disabled in Settings.
-function rememberPosition(node: HTMLElement) {
-  anchor = undefined
-  const children = rows.value?.children
-  if (!children?.length || atBottom.value) return
-  const top = node.getBoundingClientRect().top
-  let start = 0
-  let end = children.length
-  while (start < end) {
-    const mid = Math.floor((start + end) / 2)
-    if (children[mid]!.getBoundingClientRect().bottom <= top) start = mid + 1
-    else end = mid
-  }
-  const row = children[start]
-  if (row) anchor = { row, offset: row.getBoundingClientRect().top - top }
-}
-
-function onScroll(event?: Event) {
-  const node = viewport.value
-  if (!node) return
-  const atEnd = node.scrollHeight - node.clientHeight - node.scrollTop <= 20
-  if (event && !atEnd && node.scrollTop === adjustedTop) return
-  adjustedTop = undefined
-  atBottom.value = atEnd
-  rememberPosition(node)
-  if (atBottom.value) {
-    if (deferred) {
-      void fetchPage()
+    const node = viewport.value
+    const id = unread.value
+    const first = id && row(id)
+    if (!canRead() || !node || pauseRead.value) return
+    const view = node.getBoundingClientRect()
+    const start = first && first.getBoundingClientRect()
+    // Opening a chat at its live edge, jumping to a result or reconnecting
+    // must never acknowledge a backlog that was outside the viewport.
+    if (!id || !start || start.bottom <= view.top || start.top >= view.bottom) {
+      // Keep the bar out of the way for ordinary live traffic.
+      backlog.value = true
       return
     }
-    below.value = 0
-    markRead()
-  }
+    const last = atBottom.value
+      ? messages.value.at(-1)?.id
+      : Number(visible(view.bottom - 1)?.previousElementSibling?.getAttribute('data-message-id'))
+    if (last && last >= id) void markThrough(last)
+  }, 300)
 }
 
-async function toggleActivity(id: number, event: MouseEvent) {
-  if (expanded.delete(id)) return
+function save() {
+  if (query.value || !messages.value.length) return
+  saved.save(position(), {
+    messages: messages.value,
+    hasMore: hasMore.value,
+    hasNewer: hasNewer.value,
+    lastId: props.chat.lastId,
+    through: props.chat.readThrough,
+    revision: props.revision,
+    fetched: loading.value || failed.value ? 0 : fetched,
+    firstUnread: unread.value,
+  })
+}
+
+async function toggleActivity(message: Message, event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement
-  expanded.add(id)
+  if (message.lookup) {
+    if (!collapsed.delete(message.lookup.id)) {
+      collapsed.add(message.lookup.id)
+      return
+    }
+  } else {
+    if (expanded.delete(message.id)) return
+    expanded.add(message.id)
+  }
   await nextTick()
   const node = viewport.value
   if (!node || !atBottom.value) return
-  // Expanding a large burst should leave the toggle and first events in
-  // view, even if the log was following the newest message.
   const distance = node.scrollHeight - node.clientHeight - node.scrollTop
   if (button.getBoundingClientRect().top < node.getBoundingClientRect().top + distance) onScroll()
 }
@@ -203,49 +230,49 @@ function append(message: Message) {
   batchTimer ??= window.setTimeout(flush, 25)
 }
 
-// Apply a burst in one layout pass. Bound the number of live rows even
-// when reading backscroll, then catch up from SQLite on return to the end.
 function flush() {
   batchTimer = undefined
+  if (loading.value || !batch.length) return
   const last = messages.value.at(-1)?.id ?? 0
   const incoming = batch.filter((message) => message.id > last)
   batch = []
   if (!incoming.length) return
-  const follow = atBottom.value
-  if (!follow) {
-    below.value += incoming.length
-    if (below.value > 200) deferred = true
+  if (!boundary.value || boundary.value <= through.value) {
+    boundary.value = unread.value ?? incoming.find(unreadMessage)?.id
   }
-  if (deferred) {
-    if (follow) newest()
+  if (!atBottom.value) below.value += incoming.length
+  if (hasNewer.value || (!atBottom.value && messages.value.length + incoming.length > 500)) {
+    hasNewer.value = true
     return
   }
-  const next = messages.value.concat(incoming)
-  if (follow && next.length > 500) {
-    messages.value = next.slice(-400)
+  messages.value = messages.value.concat(incoming)
+  if (messages.value.length > 500) {
+    messages.value = messages.value.slice(-400)
     hasMore.value = true
-  } else messages.value = next
-  if (follow) void nextTick(newest)
+  }
+  if (atBottom.value)
+    void nextTick(() => {
+      if (atBottom.value) restore()
+    })
 }
 
-async function fetchPage(older = false) {
-  if (older && loading.value) return
+type Page = 'refresh' | 'older' | 'newer' | 'latest' | 'jump'
+async function fetchPage(page: Page = 'refresh', location?: Position) {
+  const older = page === 'older'
+  const newer = page === 'newer'
+  if ((older || newer) && loading.value) return
   request?.abort()
   const pending = new AbortController()
   request = pending
+  retry = () => void fetchPage(page, location)
   loading.value = true
   failed.value = ''
+  missing.value = false
   const params: Record<string, string> = { ...address }
   if (query.value) params.q = query.value
   if (older && messages.value[0]) params.before = String(messages.value[0].id)
-  else {
-    batch = []
-    deferred = false
-    messages.value = []
-    hasMore.value = false
-    atBottom.value = true
-    below.value = 0
-  }
+  else if (newer && messages.value.length) params.after = String(messages.value.at(-1)!.id)
+  else if (location) params.around = String(location.id)
   try {
     const result = await get(
       'history',
@@ -253,52 +280,152 @@ async function fetchPage(older = false) {
       AbortSignal.any([pending.signal, AbortSignal.timeout(15000)]),
     )
     if (pending.signal.aborted) return
-    const node = viewport.value
-    const offset = node ? node.scrollHeight - node.scrollTop : 0
-    messages.value = mergedMessages(result.messages, messages.value)
-    hasMore.value = result.hasMore
-    if (!older && !query.value) emit('history', extractInputHistory(result.messages, 60))
+    if (!query.value) {
+      boundary.value = result.firstUnread
+      divider.value ??= result.firstUnread
+    }
+    if (older || newer) {
+      location = position()
+      if (older) {
+        messages.value = mergedMessages(result.messages, messages.value)
+        hasMore.value = result.hasMore
+        if (!query.value && messages.value.length > 500) {
+          messages.value = messages.value.slice(0, 400)
+          hasNewer.value = true
+        }
+      } else {
+        messages.value = mergedMessages(messages.value, result.messages)
+        hasNewer.value = !!result.hasNewer
+        if (messages.value.length > 500) {
+          messages.value = messages.value.slice(-400)
+          hasMore.value = true
+        }
+      }
+    } else {
+      fetched = Date.now()
+      messages.value = result.messages
+      hasMore.value = result.hasMore
+      hasNewer.value = !!result.hasNewer
+      below.value = 0
+      if (!query.value && !hasNewer.value) emit('history', extractInputHistory(result.messages, 60))
+      if (location) {
+        const target = result.messages.find((message) => message.id === location?.id)
+        if (!target) {
+          missing.value = page === 'jump'
+          highlight.value = undefined
+          location =
+            hasNewer.value && result.messages[0]
+              ? { id: result.messages[0].id, offset: 0 }
+              : undefined
+        } else if (target.lookup) collapsed.delete(target.lookup.id)
+      }
+    }
     loading.value = false
     await nextTick()
     if (pending.signal.aborted) return
-    if (older && node) {
-      node.scrollTop = node.scrollHeight - offset
-      onScroll()
-    } else newest()
+    if (location && !row(location.id)) {
+      // An activity summary may otherwise hide a selected join or mode.
+      const id = location.id
+      const item = timeline.value.findLast((item) => item.message.id <= id)
+      if (item?.summary && !item.command) expanded.add(item.message.id)
+      await nextTick()
+    }
+    if (!pending.signal.aborted) {
+      if (page === 'jump') pauseRead.value = true
+      restore(location)
+    }
   } catch (error) {
     if (!pending.signal.aborted) failed.value = errorText(error)
   } finally {
-    if (!pending.signal.aborted) loading.value = false
+    if (!pending.signal.aborted) {
+      loading.value = false
+      flush()
+    }
+  }
+}
+
+function newest() {
+  pauseRead.value = false
+  highlight.value = undefined
+  missing.value = false
+  if (query.value || hasNewer.value || (loading.value && !atBottom.value)) {
+    search.value = false
+    query.value = ''
+    void fetchPage('latest')
+  } else restore()
+}
+
+function jump(id: number) {
+  pauseRead.value = true
+  selected.value = undefined
+  query.value = ''
+  search.value = false
+  highlight.value = id
+  void fetchPage('jump', { id, offset: Math.min(90, (viewport.value?.clientHeight ?? 0) / 4) })
+}
+
+function firstUnread() {
+  if (unread.value) jump(unread.value)
+  else if (props.chat.unread) {
+    jumpPending = true
+    if (query.value) search.value = false
+    else if (!loading.value) void fetchPage('refresh', position())
   }
 }
 
 function applySearch() {
   const value = searchText.value.trim()
   if (!query.value && !value) return
-  query.value = value
-  void fetchPage()
-}
-
-function resize() {
-  if (atBottom.value) newest()
-  else if (anchor?.row.isConnected && viewport.value) {
-    const node = viewport.value
-    const offset = anchor.row.getBoundingClientRect().top - node.getBoundingClientRect().top
-    const change = offset - anchor.offset
-    if (Math.abs(change) > 0.5) adjustScroll(node, node.scrollTop + change)
+  if (!query.value) {
+    save()
+    beforeSearch = position()
   }
+  highlight.value = undefined
+  query.value = value
+  batch = []
+  messages.value = []
+  void fetchPage('refresh', value ? undefined : beforeSearch)
 }
 
-function resume() {
-  if (!document.hidden && atBottom.value) newest()
+function action(name: 'quote' | 'bookmark' | 'remind') {
+  const message = selected.value
+  if (!message) return
+  selected.value = undefined
+  if (name === 'quote') {
+    search.value = false
+    emit('quote', message)
+  } else if (name === 'bookmark') emit('bookmark', message)
+  else emit('remind', message)
 }
 
 watch(
   () => props.revision,
-  () => void fetchPage(),
+  () => void fetchPage('refresh', query.value ? undefined : position()),
 )
-watch(() => props.readable, markRead)
-watch(viewer, markRead)
+watch(
+  () => props.chat.readThrough,
+  (id) => {
+    through.value = Math.max(through.value, id)
+  },
+)
+watch(
+  [() => props.readable, () => props.chat.unread, viewer, selected, unread, search],
+  checkRead,
+  { flush: 'post' },
+)
+watch(viewer, (_, previous) => {
+  if (previous.startsWith('blob:')) URL.revokeObjectURL(previous)
+})
+watch(
+  [loading, unread],
+  () => {
+    if (jumpPending && !loading.value) {
+      jumpPending = false
+      if (unread.value) jump(unread.value)
+    }
+  },
+  { flush: 'post' },
+)
 watch(
   () => expiredPreview(viewer.value),
   (expired) => {
@@ -313,22 +440,28 @@ watch(search, (open) => {
   }
 })
 onMounted(() => {
-  observer = new ResizeObserver(resize)
-  if (viewport.value) observer.observe(viewport.value)
-  if (rows.value) observer.observe(rows.value)
-  window.addEventListener('focus', resume)
-  document.addEventListener('visibilitychange', resume)
-  void fetchPage()
+  const cache = saved.cached
+  if (cache) restore(saved.position)
+  if (
+    cache &&
+    cache.revision === props.revision &&
+    (!saved.position || row(saved.position.id)) &&
+    cache.lastId === props.chat.lastId &&
+    cache.through === props.chat.readThrough &&
+    (cache.hasNewer || cache.messages.at(-1)?.id === props.chat.lastId)
+  ) {
+    divider.value = cache.firstUnread
+    if (!cache.hasNewer) emit('history', extractInputHistory(cache.messages, 60))
+  } else void fetchPage('refresh', saved.position)
 })
 onBeforeUnmount(() => {
-  observer?.disconnect()
+  if (viewer.value.startsWith('blob:')) URL.revokeObjectURL(viewer.value)
+  save()
   request?.abort()
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
-  window.removeEventListener('focus', resume)
-  document.removeEventListener('visibilitychange', resume)
 })
-defineExpose({ append, newest })
+defineExpose({ append, newest, jump, firstUnread })
 </script>
 
 <template>
@@ -362,6 +495,21 @@ defineExpose({ append, newest })
       >
       <button class="quiet" type="button" @click="search = false">Back to chat</button>
     </div>
+    <div v-else-if="missing" class="results row" role="status">
+      <span class="grow">That message is no longer in history.</span>
+      <button type="button" class="icon" aria-label="Dismiss" @click="missing = false">
+        <X />
+      </button>
+    </div>
+    <div
+      v-else-if="chat.unread && readable && (!atBottom || backlog)"
+      class="results row unread-tools"
+    >
+      <button class="quiet" type="button" @click="firstUnread">
+        <ArrowUp /> First unread · {{ chat.unread }}
+      </button>
+      <button class="quiet" type="button" @click="markThrough(chat.lastId)">Mark read</button>
+    </div>
     <div
       ref="viewport"
       class="scroll"
@@ -375,12 +523,10 @@ defineExpose({ append, newest })
     >
       <div v-if="failed" class="loading">
         <p class="alert" role="alert">{{ failed }}</p>
-        <button type="button" class="button" @click="fetchPage(messages.length > 0)">
-          Try again
-        </button>
+        <button type="button" class="button" @click="retry">Try again</button>
       </div>
       <div v-else-if="loading || hasMore" class="loading">
-        <button type="button" class="quiet" :disabled="loading" @click="fetchPage(true)">
+        <button type="button" class="quiet" :disabled="loading" @click="fetchPage('older')">
           {{ loading ? 'Loading…' : query ? 'Earlier results' : 'Load earlier messages' }}
         </button>
       </div>
@@ -404,8 +550,10 @@ defineExpose({ append, newest })
       </div>
       <div ref="rows" class="messages">
         <div
-          v-for="({ message, summary, open }, i) in timeline"
+          v-for="({ message, summary, open, command }, i) in timeline"
           :key="message.id"
+          :data-message-id="message.id"
+          :class="{ destination: message.id === highlight }"
           v-memo="[
             message.id,
             preferences.seconds,
@@ -414,7 +562,11 @@ defineExpose({ append, newest })
             preferences.linkPreviews,
             preferences.previewsCollapsed,
             timeline[i - 1]?.message.id,
-            message.id === unreadId,
+            message.id === divider && !query,
+            message.id === highlight,
+            bookmarks?.has(message.id),
+            reminders?.has(message.id),
+            !!query,
             summary,
             open,
           ]"
@@ -427,18 +579,22 @@ defineExpose({ append, newest })
           >
             {{ calendarDay(message.time) }}
           </div>
-          <div v-if="message.id === unreadId" class="date unread">New messages</div>
+          <div v-if="message.id === divider && !query" class="date unread">New messages</div>
           <div v-if="summary" class="activity-group">
             <time :datetime="new Date(message.time).toISOString()">{{
               timestamp(message.time, preferences.seconds)
             }}</time>
             <button
               type="button"
-              :aria-label="open ? 'Hide channel activity' : 'Show channel activity'"
-              :title="open ? 'Hide channel activity' : 'Show channel activity'"
+              :aria-label="
+                (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
+              "
+              :title="
+                (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
+              "
               :aria-expanded="open"
               :aria-describedby="'activity-' + message.id"
-              @click="toggleActivity(message.id, $event)"
+              @click="toggleActivity(message, $event)"
             >
               <ChevronDown v-if="open" /><ChevronRight v-else />
             </button>
@@ -489,8 +645,29 @@ defineExpose({ append, newest })
                 @view="viewer = $event"
               />
             </div>
+            <button
+              type="button"
+              class="actions"
+              :class="{ saved: bookmarks?.has(message.id) || reminders?.has(message.id) }"
+              title="Message actions"
+              aria-label="Message actions"
+              aria-haspopup="dialog"
+              @click="selected = message"
+            >
+              <Bookmark v-if="bookmarks?.has(message.id)" />
+              <Bell v-else-if="reminders?.has(message.id)" />
+              <Ellipsis v-else />
+            </button>
           </div>
+          <button v-if="query" type="button" class="quiet context" @click="jump(message.id)">
+            <MessagesSquare /> Show in context
+          </button>
         </div>
+      </div>
+      <div v-if="hasNewer && !query" class="loading more">
+        <button type="button" class="quiet" :disabled="loading" @click="fetchPage('newer')">
+          Load newer messages
+        </button>
       </div>
     </div>
     <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
@@ -498,6 +675,28 @@ defineExpose({ append, newest })
     </button>
     <Modal v-if="viewer" title="Image viewer" size="large" @keydown.esc.stop @close="viewer = ''">
       <img class="full-image" :src="viewer" alt="Full-size image" referrerpolicy="no-referrer" />
+    </Modal>
+    <Modal
+      v-if="selected"
+      title="Message actions"
+      size="small"
+      @keydown.esc.stop
+      @close="selected = undefined"
+    >
+      <p class="excerpt">
+        <strong v-if="selected.nick">{{ selected.nick }} </strong>{{ plainText(selected.text) }}
+      </p>
+      <div class="options">
+        <button v-if="chat.kind !== 'server'" type="button" class="button" @click="action('quote')">
+          <Quote /> Quote in reply
+        </button>
+        <button type="button" class="button" @click="action('bookmark')">
+          <Bookmark /> {{ bookmarks?.has(selected.id) ? 'Remove bookmark' : 'Bookmark message' }}
+        </button>
+        <button type="button" class="button" @click="action('remind')">
+          <Bell /> {{ reminders?.has(selected.id) ? 'Edit reminder' : 'Remind me' }}
+        </button>
+      </div>
     </Modal>
   </div>
 </template>
@@ -509,6 +708,72 @@ defineExpose({ append, newest })
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.destination {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+.messages .line {
+  position: relative;
+  padding-right: 36px;
+}
+.actions {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: min(30px, 100%);
+  color: var(--muted);
+  border-radius: var(--round);
+}
+.actions .lucide,
+.context .lucide,
+.unread-tools .lucide {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) {
+  .line:not(:hover, :focus-within) .actions:not(.saved) {
+    opacity: 0;
+  }
+}
+.actions.saved,
+.actions:hover,
+.actions:focus-visible,
+.context {
+  color: var(--mint);
+}
+.actions:hover,
+.actions:focus-visible {
+  background: var(--panel);
+}
+.excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+  color: var(--subtle);
+}
+.options {
+  display: grid;
+  gap: 8px;
+}
+.options button {
+  justify-content: flex-start;
+}
+.context {
+  margin: 0 12px 8px;
+  font-size: 13px;
+}
+.unread-tools {
+  justify-content: space-between;
+}
+.more {
+  padding-bottom: 48px;
 }
 .full-image {
   display: block;

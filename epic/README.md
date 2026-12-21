@@ -17,3 +17,23 @@ In a private conversation, the network console or a channel you have left, `/shr
 3. Select an online network and choose **Save & load**. For each additional online network, select it and choose **Load**. You can also type `/load custom.epic` on any connected network to reload the saved file. Use `/webinfo` to check the interpreter without posting to a channel.
 
 Saving syncs the file. Loading runs it inside the existing EPIC process, keeping the IRC connection and joined channels intact. No browser refresh, client restart or application deployment is needed. Redefining an alias replaces it. If you remove one from the file, also run `/alias -name` in each live session to retire the old definition.
+
+## Check a load or restore a revision
+
+The editor shows the selected network’s last EPIC report and whether it matches the saved revision. A sent `/load` can be intercepted by a hook. Wait for a new report before assuming EPIC read the file. **Go to line** jumps to the first reported error when the text still matches. EPIC may apply some definitions before an error, and later calls to an alias can still fail after a clean load.
+
+Open **Revision history** to choose among the last ten saved revisions. **Restore to draft** brings back the text for review and keeps the current saved autoload setting. Choose **Save** or **Save & load** to create a new revision. Deleting a script removes its revision history.
+
+## Add commands and panels to chat options
+
+Live aliases on this network appear in slash completion and command search. Use `webui` in a trusted script to add a description, a shortcut or a plain-text panel.
+
+```irc
+alias station {echo Now playing $*}
+webui command station 2 Show the current track locally
+webui panel Studio Live
+```
+
+Open **Chat options → EPIC tools** or press **Alt+Shift+2** to insert `/station ` for review. Add a track name and press Enter to run it. Choose a digit from 1 through 9 or `-` to omit the shortcut. The latest binding wins. Use `/webui panel Studio Off air` to replace that panel or `/webui clear` to clear all tool declarations for the network. The aliases remain available.
+
+Each interpreter accepts 32 command declarations and 12 panels. Use a single word for the panel title. Titles, values and command descriptions allow 40, 256 and 128 UTF-8 bytes respectively. Keep secrets out of these fields. Autoload the declarations to restore them on reconnect.

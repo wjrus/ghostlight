@@ -16,6 +16,7 @@ export interface IrcChange {
 }
 
 export interface EpicDisplay {
+  lookup?: Message['lookup']
   level: string
   target: string
   text: string
@@ -33,6 +34,19 @@ export function isEpicDisplay(value: unknown): value is EpicDisplay {
     return false
   if (!('text' in value) || typeof value.text !== 'string' || value.text.length > 16384)
     return false
+  if ('lookup' in value) {
+    const lookup = value.lookup
+    if (
+      !lookup ||
+      typeof lookup !== 'object' ||
+      !('type' in lookup) ||
+      (lookup.type !== 'whois' && lookup.type !== 'whowas' && lookup.type !== 'links') ||
+      !('id' in lookup) ||
+      typeof lookup.id !== 'string' ||
+      !/^[0-9a-f]{32}-\d{1,20}$/.test(lookup.id)
+    )
+      return false
+  }
   if (!('kind' in value)) return !('nick' in value || 'message' in value || 'self' in value)
   return (
     (value.kind === 'message' || value.kind === 'action' || value.kind === 'notice') &&
@@ -100,7 +114,7 @@ const service = /^(?:nickserv|chanserv|authserv|ns|cs|q|x)(?:@|,|$)/i
 const serviceCommand =
   /^(?:identify|id|register|confirm|group|ghost|recover|release|regain|auth|login|set\s+(?:[#&]\S+\s+)?(?:pass(?:word)?|key|mlock))\s/i
 
-function sensitive(event: EpicDisplay, plain: string) {
+export function sensitive(event: EpicDisplay, plain: string) {
   if (event.kind) {
     return (
       event.self &&
@@ -136,6 +150,9 @@ interface Channel {
   target: string
   topic: string
   users: Map<string, ChannelUser>
+  // Keep published lists immutable. Session streams can then recognize
+  // unchanged rosters without sorting and comparing them on every update.
+  roster?: Member[]
   // During a multi-line NAMES reply, live JOIN/NICK/PART/QUIT changes win
   // over later chunks. At 366, discard users missing from the refresh.
   names?: Set<string>
@@ -184,8 +201,9 @@ export class IrcState {
   members(target: string): Member[] {
     const channel = this.channels.get(this.fold(target))
     if (!channel) return []
+    if (channel.roster) return channel.roster
     const priorities = [...this.options.prefixModes]
-    return Array.from(channel.users, ([key, { nick, modes, away }]) => {
+    channel.roster = Array.from(channel.users, ([key, { nick, modes, away }]) => {
       const rank = priorities.findIndex((mode) => modes.includes(mode))
       return {
         key,
@@ -195,6 +213,7 @@ export class IrcState {
     })
       .sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key))
       .map(({ member }) => member)
+    return channel.roster
   }
 
   private support(tokens: string[]) {
@@ -223,6 +242,7 @@ export class IrcState {
       }
     }
     this.remap(mapping)
+    for (const channel of this.channels.values()) delete channel.roster
   }
 
   private remap(next: CaseMap) {
@@ -261,6 +281,7 @@ export class IrcState {
       if (channel.names.has(key)) continue
       const old = channel.users.get(key)
       if (!old && remaining-- <= 0) continue
+      if (old?.nick !== nick || old.modes !== modes) delete channel.roster
       channel.users.set(key, { nick, modes, away: old?.away ?? false })
       channel.names.add(key)
     }
@@ -279,6 +300,7 @@ export class IrcState {
         const user = channel.users.get(key)
         if (!user || user.modes.includes(flag) === adding) continue
         user.modes = adding ? user.modes + flag : user.modes.replaceAll(flag, '')
+        delete channel.roster
         channel.names?.add(key)
         changed = true
       } else if (
@@ -299,6 +321,7 @@ export class IrcState {
       const user = channel.users.get(key)
       if (user && user.away !== away) {
         user.away = away
+        delete channel.roster
         changed = true
       }
     }
@@ -388,7 +411,10 @@ export class IrcState {
         const channel = this.channels.get(this.fold(p[1] ?? ''))
         if (!channel?.names) break
         for (const key of channel.users.keys()) {
-          if (!channel.names.has(key)) channel.users.delete(key)
+          if (!channel.names.has(key)) {
+            channel.users.delete(key)
+            delete channel.roster
+          }
         }
         delete channel.names
         return { changed: true }
@@ -432,6 +458,7 @@ export class IrcState {
     if (!channel || (!self && this.available() <= 0)) return { changed: false }
     const userKey = this.fold(nick)
     channel.users.set(userKey, { nick, away: false, modes: '' })
+    delete channel.roster
     channel.names?.add(userKey)
     return self ? { changed: true, joined: channel.target, self } : { changed: true }
   }
@@ -446,7 +473,9 @@ export class IrcState {
       return { changed: true, self: true, [kick ? 'kicked' : 'parted']: channel.target }
     }
     if (channel.names && channel.names.size < maxMembers) channel.names.add(userKey)
-    return { changed: channel.users.delete(userKey) }
+    const changed = channel.users.delete(userKey)
+    if (changed) delete channel.roster
+    return { changed }
   }
 
   private renameOrQuit(from: string, to: string | undefined, self: boolean): IrcChange {
@@ -463,6 +492,7 @@ export class IrcState {
       if (!user) continue
       changed = true
       channel.users.delete(oldKey)
+      delete channel.roster
       if (to) {
         user.nick = to
         channel.users.set(this.fold(to), user)
@@ -504,6 +534,11 @@ export class IrcState {
       chat &&
       target !== '*' &&
       (!this.isChannel(target) || Boolean(words?.some((word) => this.fold(word) === me)))
-    return { target, kind, nick, text, self, highlight }
+    const result = { target, kind, nick, text, self, highlight } as const
+    if (event.lookup) {
+      const { type, id } = event.lookup
+      return { ...result, lookup: { type, id } }
+    }
+    return result
   }
 }

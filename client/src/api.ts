@@ -6,6 +6,7 @@ import type {
   CertificateInfo,
   History,
   Network,
+  ReadingList,
   ScriptFile,
   ScriptInfo,
   Session,
@@ -18,11 +19,18 @@ type Get = {
   state: State
   themes: ThemeLibrary
   history: History
+  search: History
+  reading: ReadingList
+  'script-versions': { versions: ScriptInfo[] }
+  'input-status': { accepted: boolean }
+  push: { publicKey: string; enabled: boolean }
   script: ScriptFile
   uploads: { uploads: UploadInfo[] }
 }
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
+  reading: ReadingList
+  push: { enabled: boolean }
   preferences: AccountPreferences
   network: Network
   rename: Network
@@ -121,10 +129,10 @@ export function post<K extends keyof Post>(path: K, payload: object = {}) {
   })
 }
 
-export async function uploadImage(image: Blob) {
+export async function uploadImage(image: Blob, hours = 720) {
   const result = await request<{ url?: unknown }>('upload', {
     method: 'POST',
-    headers: { 'Content-Type': image.type },
+    headers: { 'Content-Type': image.type, 'X-Epic-Lifetime': String(hours) },
     body: image,
     signal: AbortSignal.timeout(60000),
   })

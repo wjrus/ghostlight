@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { networkDraft, networkEdit, networkInput, networkIssue } from '../src/network.ts'
+import {
+  networkBaseline,
+  networkDraft,
+  networkEdit,
+  networkInput,
+  networkIssue,
+} from '../src/network.ts'
 
 const example = {
   ...networkDraft(),
@@ -43,8 +49,13 @@ test('no-op edits and renames never resubmit the opening settings or a stale cha
   const network = { ...networkInput(example), hasServerPassword: true }
   const form = networkDraft(network)
   const original = networkInput(form, network)
+  const baseline = networkBaseline({ ...network, connectionRevision: 'first' })
   const edit = (changes) => networkEdit(original, networkInput({ ...form, ...changes }, network))
   network.channels.push('#new')
+  assert.deepEqual(baseline.previousChannels, ['#lobby', '#chat'])
+  assert.equal(baseline.previousConnectionRevision, 'first')
+  assert.equal(baseline.previousName, network.name)
+  assert.equal(baseline.previousNick, network.nick)
   assert.equal(edit({}), 'rename')
   assert.equal(edit({ name: 'Radio', host: 'IRC.EXAMPLE.ORG', channels: 'lobby chat' }), 'rename')
   assert.equal(edit({ channels: '#chat, #lobby' }), 'channels')

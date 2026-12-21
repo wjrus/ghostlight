@@ -32,7 +32,8 @@ export function sessionFrames(
         if (bare.includes(0) || bare.includes(13)) throw new Error('Invalid session frame')
         const split = bare.indexOf(32)
         const name = bare.toString('utf8', 0, split)
-        if (!['state', 'message', 'counts'].includes(name)) throw new Error('Invalid session event')
+        if (!['state', 'message', 'counts', 'sync'].includes(name))
+          throw new Error('Invalid session event')
         consume(name, bare.toString('utf8', split + 1))
       }
     } catch {
@@ -88,7 +89,15 @@ export class Events {
 
   expire(rotated?: string) {
     for (const [response, session] of this.#listeners) {
-      if (!this.#auth.active(session)) {
+      let active = false
+      try {
+        active = this.#auth.active(session)
+      } catch {
+        this.#listeners.delete(response)
+        response.end()
+        continue
+      }
+      if (!active) {
         this.#listeners.delete(response)
         // A password change also refreshes the initiating browser's cookie.
         // Drop its old stream and let it reconnect with the new session.
@@ -107,6 +116,9 @@ export class Events {
     for (const response of this.#listeners.keys()) this.#write(response, data)
   }
 
+  readingChanged() {
+    this.#broadcast('event: reading\ndata: {}\n\n')
+  }
   uploadExpired(name: string) {
     this.#broadcast('event: upload-expired\ndata: ' + JSON.stringify({ name }) + '\n\n')
   }

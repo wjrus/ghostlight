@@ -13,8 +13,10 @@ import { exerciseActivity } from './activity-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
+import { exerciseReading } from './reading-browser.ts'
 import { exerciseScroll } from './scroll-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
+import { exerciseWorkspace } from './workspace-browser.ts'
 import { exerciseUpdate } from './update-browser.ts'
 import { exerciseUploads } from './uploads-browser.ts'
 
@@ -124,7 +126,7 @@ async function exerciseSharedPreferences(page: Page, password: string) {
 
 test(
   'real browser, web service and EPIC interoperate with a local TLS network',
-  { timeout: 60_000 },
+  { timeout: 120_000 },
   async (t) => {
     const image = process.env.TEST_IMAGE
     const volume = process.env.TEST_CONTROL
@@ -245,8 +247,29 @@ test(
     await button('Try an example').click()
     await page.getByLabel(/Autoload/).check()
     await button('Save & load').click()
-    await page.locator('.success').waitFor()
+    const editor = label('EPIC script')
+    const original = await editor.inputValue()
+    await page.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
+    await page.locator('.mirror .command').filter({ hasText: 'alias' }).waitFor()
     await capture('scripts')
+    await editor.fill('# first\nalias invalid {echo <img src=x>\n')
+    assert.equal(await page.locator('.mirror img').count(), 0)
+    await label('Wrap lines').check()
+    await button('Save & load').click()
+    await page.locator('.report').filter({ hasText: 'Unmatched brace' }).waitFor()
+    await button('Go to line 2').click()
+    assert.equal(await label('Wrap lines').isChecked(), false)
+    assert.equal(
+      await editor.evaluate((node: HTMLTextAreaElement) => node.selectionStart),
+      '# first\n'.length,
+    )
+    await button('Revision history').click()
+    await button('Restore to draft').click()
+    await shown('Unsaved')
+    assert.equal(await editor.inputValue(), original)
+    assert.ok(await page.getByRole('checkbox', { name: /Autoload before connecting/ }).isChecked())
+    await button('Save & load').click()
+    await page.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
     await button('Close dialog').click()
     await send('/webhello')
     await shown('Hello from EPIC5-3.0.3!')
@@ -262,9 +285,11 @@ test(
     assert.equal(await box.inputValue(), 'bob: ')
     await box.clear()
     await capture('conversation')
+    await exerciseWorkspace(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseComposer(page, capture)
     await exerciseUpdate(page, capture)
     await exerciseScroll(page)
+    await exerciseReading(page)
     await exerciseThemes(page, capture)
     await exerciseActivity(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))
@@ -368,9 +393,16 @@ test(
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(origin)
     await shown('Still here while you were away.')
-    // Both uploaded images and other people's links also render in scrollback.
+    // The earlier member lookup can leave the phone reading above these
+    // lazy previews. Bring both links in range before checking decoded images.
+    await page
+      .getByRole('link', { name: 'https://pictures.example.org/sunset.png?variant=small' })
+      .scrollIntoViewIfNeeded()
     await page.getByAltText('Shared image').nth(1).waitFor()
     assert.equal(await page.getByAltText('Shared image').count(), 2)
+    await page
+      .getByText('Still here while you were away.', { exact: true })
+      .scrollIntoViewIfNeeded()
     await capture('phone')
     assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
     await exerciseUploads(page, capture)

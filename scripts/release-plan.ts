@@ -65,9 +65,9 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     return ['frontend']
   if (/^server\/(?:http|origin|raster)\.ts$/.test(path)) return ['web', 'frontend']
   if (/^server\/(?:json|transport|irc)\.ts$/.test(path)) return ['irc', 'web', 'frontend']
-  if (path === 'server/database.ts') return ['irc', 'web']
+  if (path === 'server/database.ts' || path === 'server/seal.ts') return ['irc', 'web']
   if (
-    /^server\/(?:session-main|session-server|session-events|network|bridge|certificates|store|preferences)\.ts$/.test(
+    /^server\/(?:session-main|session-server|session-events|epic-runtime|pending-history|network|bridge|certificates|store|preferences)\.ts$/.test(
       path,
     )
   )

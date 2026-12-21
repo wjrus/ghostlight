@@ -1,0 +1,226 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { request } from 'node:https'
+import {
+  generateRequestDetails,
+  generateVAPIDKeys,
+  type PushSubscription,
+  type VapidKeys,
+} from 'web-push'
+import type { Database } from './database.ts'
+import { open, seal } from './seal.ts'
+import { onPublicAddress } from './transport.ts'
+import { check, object, string } from './validation.ts'
+
+type VapidDetails = VapidKeys & { subject: string }
+const providers = new Set([
+  'fcm.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+])
+
+function subscription(value: unknown): PushSubscription {
+  const data = object(value)
+  const endpoint = string(data.endpoint, 'push endpoint', 2048)
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
+  check(
+    url &&
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.hash &&
+      providers.has(url.hostname) &&
+      url.pathname.length > 1,
+    'Unsupported push provider.',
+  )
+  const keys = object(data.keys)
+  function key(name: string, size: number) {
+    const value = string(keys[name], 'subscription key', 90)
+    const bytes = Buffer.from(value, 'base64url')
+    check(
+      bytes.length === size && bytes.toString('base64url') === value,
+      'Invalid subscription key.',
+    )
+    return value
+  }
+  return { endpoint: url.href, keys: { p256dh: key('p256dh', 65), auth: key('auth', 16) } }
+}
+
+type Alert = { id: number; kind: 'message' | 'reminder' }
+export function pushRequest(details: VapidDetails, sub: PushSubscription, alert: Alert) {
+  return generateRequestDetails(sub, JSON.stringify(alert), {
+    TTL: 300,
+    vapidDetails: details,
+    topic: alert.kind,
+  })
+}
+
+async function send(details: VapidDetails, sub: PushSubscription, alert: Alert) {
+  const data = pushRequest(details, sub, alert)
+  const url = new URL(sub.endpoint)
+  const signal = AbortSignal.timeout(8000)
+  return onPublicAddress(
+    url.hostname,
+    signal,
+    (address) =>
+      new Promise<number>((resolve, reject) => {
+        const delivery = request(
+          {
+            host: address,
+            servername: url.hostname,
+            method: 'POST',
+            agent: false,
+            signal,
+            path: url.pathname + url.search,
+            headers: { ...data.headers, Host: url.hostname },
+          },
+          (response) => {
+            resolve(response.statusCode ?? 500)
+            response.destroy()
+          },
+        )
+        delivery.once('error', reject)
+        delivery.end(data.body)
+      }),
+  )
+}
+
+// The web volume only holds the push identity. A session deletion cascades
+// through subscriptions even while the web process is stopped.
+export class PushService {
+  readonly #database: Database
+  readonly #details: VapidDetails
+  readonly #key: Buffer
+  readonly #deliver: typeof send
+  readonly #timer: NodeJS.Timeout
+  #stopped = false
+  #busy = false
+
+  constructor(database: Database, origin: string, path: string, deliver = send) {
+    this.#database = database
+    this.#deliver = deliver
+    if (!existsSync(path))
+      writeFileSync(
+        path,
+        JSON.stringify({ ...generateVAPIDKeys(), key: randomBytes(32).toString('base64url') }),
+        { flag: 'wx', mode: 0o600 },
+      )
+    const { publicKey, privateKey, key } = JSON.parse(readFileSync(path, 'utf8'))
+    this.#details = { subject: origin, publicKey, privateKey }
+    this.#key = Buffer.from(key, 'base64url')
+    database.db.exec(`CREATE TABLE IF NOT EXISTS subscriptions(
+      session TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE,
+      endpoint_hash TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, through INTEGER NOT NULL, checked INTEGER NOT NULL
+    ) STRICT`)
+    this.#timer = setInterval(
+      () => void this.poll().catch(() => console.error('Push delivery paused.')),
+      10000,
+    ).unref()
+  }
+
+  stop() {
+    this.#stopped = true
+    clearInterval(this.#timer)
+  }
+
+  status(session: string) {
+    const row = this.#database.sql.get`SELECT payload FROM subscriptions WHERE session=${session}`
+    let enabled = false
+    if (row) {
+      // After an identity volume is replaced the owner can subscribe again.
+      try {
+        open(this.#key, session, row.payload)
+        enabled = true
+      } catch {
+        enabled = false
+      }
+    }
+    return { publicKey: this.#details.publicKey, enabled }
+  }
+
+  configure(session: string, body: Record<string, unknown>) {
+    const { sql } = this.#database
+    if (body.enabled === false) {
+      sql.run`DELETE FROM subscriptions WHERE session=${session}`
+      return { enabled: false }
+    }
+    const sub = subscription(body.subscription)
+    try {
+      pushRequest(this.#details, sub, { id: 1, kind: 'message' })
+    } catch {
+      check(false, 'Invalid subscription.')
+    }
+    const hash = createHash('sha256').update(sub.endpoint).digest('hex')
+    const payload = seal(this.#key, session, JSON.stringify(sub))
+    this.#database.transaction(() => {
+      sql.run`DELETE FROM subscriptions WHERE session=${session} OR endpoint_hash=${hash} OR session IN (SELECT hash FROM sessions WHERE expires<=${Date.now()})`
+      check(
+        Number(sql.get`SELECT count(*) AS n FROM subscriptions`?.n) < 12,
+        'Too many push subscriptions.',
+      )
+      sql.run`INSERT INTO subscriptions VALUES(${session},${hash},${payload},(SELECT coalesce(max(id),0) FROM messages),${Date.now()})`
+    })
+    return { enabled: true }
+  }
+
+  async poll() {
+    if (this.#busy || this.#stopped) return
+    this.#busy = true
+    try {
+      const { sql } = this.#database
+      const now = Date.now()
+      const clients = sql.all`SELECT subscriptions.* FROM subscriptions JOIN sessions ON hash=session WHERE expires>${now}`
+      if (!clients.length) return
+      const through = Number(sql.get`SELECT coalesce(max(id),0) AS id FROM messages`?.id)
+      const alerts = sql.get`SELECT 1 FROM sqlite_schema WHERE name='message_alerts'`
+      const reminders = sql.get`SELECT 1 FROM sqlite_schema WHERE name='reading_list'`
+      await Promise.allSettled(
+        clients.map(async (client) => {
+          const session = String(client.session)
+          const payload = client.payload
+          if (!(payload instanceof Uint8Array)) return
+          // Coalesce bursts and skip stale activity after a long outage.
+          const since = Math.max(Number(client.checked), now - 300000)
+          const message =
+            alerts && through > Number(client.through)
+              ? sql.get`SELECT m.id FROM message_alerts a
+          JOIN messages m ON m.id=a.id JOIN chats c ON c.network=m.network AND c.key=m.key
+          WHERE a.id>${Number(client.through)} AND a.id<=${through} AND m.time>${now - 300000} AND c.hidden=0 AND m.id>c.read_through
+          ORDER BY a.id DESC LIMIT 1`
+              : undefined
+          const reminder =
+            reminders &&
+            sql.get`SELECT id FROM reading_list WHERE due>${since} AND due<=${now} ORDER BY due DESC LIMIT 1`
+          if (!message && !reminder && through === Number(client.through)) return
+          for (const [kind, row] of [
+            ['reminder', reminder],
+            ['message', message],
+          ] as const) {
+            if (!row) continue
+            if (
+              this.#stopped ||
+              !this.#database.active(session) ||
+              !sql.get`SELECT 1 FROM subscriptions WHERE session=${session} AND payload=${payload}`
+            )
+              return
+            const sub = subscription(JSON.parse(open(this.#key, session, client.payload)))
+            const status = await this.#deliver(this.#details, sub, { id: Number(row.id), kind })
+            if (this.#stopped) return
+            if (status === 404 || status === 410) {
+              sql.run`DELETE FROM subscriptions WHERE session=${session} AND payload=${payload}`
+              return
+            }
+            if (status >= 500 || status === 429) return
+            if (kind === 'reminder')
+              sql.run`UPDATE subscriptions SET checked=${now} WHERE session=${session} AND payload=${payload}`
+          }
+          if (through !== Number(client.through))
+            sql.run`UPDATE subscriptions SET through=${through} WHERE session=${session} AND payload=${payload}`
+        }),
+      )
+    } finally {
+      this.#busy = false
+    }
+  }
+}

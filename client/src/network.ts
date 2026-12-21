@@ -67,6 +67,20 @@ export function networkInput(form: NetworkDraft, previous?: Network): NetworkInp
   }
 }
 
+// Compare against the snapshot the user actually edited. Live updates may
+// have already changed the channel list, secrets, nick, or certificate.
+export function networkBaseline(network?: Network) {
+  return {
+    id: network?.id,
+    previousNick: network?.nick,
+    previousName: network?.name,
+    previousChannels: network?.channels.slice(),
+    previousConnectionRevision: network?.connectionRevision,
+    previousFingerprint: network?.tlsFingerprint ?? '',
+    previousSkipCertificateVerification: network?.skipCertificateVerification ?? false,
+  }
+}
+
 // Compare the normalized form with its opening values, never the live network.
 // A JOIN in another tab must not turn a rename into a stale channel list update.
 export function networkEdit(original: NetworkInput, input: NetworkInput) {

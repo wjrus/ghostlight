@@ -7,6 +7,7 @@ import type { CertificateInfo, History, Network, ScriptInfo, State } from '../co
 import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 import './session-integration.ts'
+import './resilience-integration.ts'
 
 async function until(condition: () => Promise<boolean> | boolean, what: string) {
   for (let i = 0; i < 250; i++) {
@@ -80,6 +81,16 @@ test(
     )
     await say('*', '/webinfo')
     await until(() => seen('*', 'Before reload'), 'original alias')
+    await until(
+      async () => (await state()).epic?.aliases.includes('webinfo') === true,
+      'autoloaded alias metadata',
+    )
+    const autoloaded = (await state()).epic!
+    assert.equal(
+      autoloaded.loads.find((entry) => entry.name === custom.name)?.updatedAt,
+      custom.updatedAt,
+    )
+    assert.ok(!JSON.stringify(autoloaded).includes('Before reload'))
     const before = irc.received.length
     const updated = (await call('script', {
       ...custom,
@@ -93,12 +104,48 @@ test(
     await until(() => irc.received.includes(shrug), 'shrug after live reload')
     assert.deepEqual(irc.received.slice(before), [shrug])
     assert.equal((await channel())?.joined, true)
+    await until(
+      async () =>
+        (await state()).epic?.loads.some(
+          (entry) => entry.updatedAt === updated.updatedAt && entry.name === updated.name,
+        ) === true,
+      'live script revision',
+    )
+    const broken = (await call('script', {
+      name: 'broken.epic',
+      content: '# first line\nalias mistake {echo private-invalid-body\n',
+      autoload: false,
+    })) as ScriptInfo
+    await call('load', { networkId, name: broken.name })
+    await until(
+      async () =>
+        (await state()).epic?.loads.some(
+          (entry) =>
+            entry.name === broken.name &&
+            entry.updatedAt === broken.updatedAt &&
+            entry.errors === 1 &&
+            entry.issue === 'brace' &&
+            entry.line === 2,
+        ) === true,
+      'structured loader errors',
+    )
+    assert.ok(!JSON.stringify(await state()).includes('private-invalid-body'))
+    assert.ok(!(await history('*')).some((message) => message.text.includes('broken.epic')))
     await call('script', {
       name: 'live.epic',
-      content: 'alias wave {me waves at $*}\n',
+      content:
+        'alias wave {me waves at $*}\nwebui command wave 3 Wave at someone\nwebui panel Studio On air\n',
       autoload: false,
     })
     await call('load', { networkId, name: 'live.epic' })
+    await until(
+      async () =>
+        (await state()).epic?.commands.some(
+          (command) => command.name === 'wave' && command.shortcut === 'Alt+Shift+3',
+        ) === true,
+      'command registration',
+    )
+    assert.deepEqual((await state()).epic?.panels, [{ title: 'Studio', value: 'On air' }])
     // Presentation changes must preserve even aliases which are not autoloaded.
     const live = irc.received.length
     const lines = irc.lineCount()

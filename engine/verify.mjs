@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { isUtf8 } from 'node:buffer'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -20,6 +21,7 @@ function capture(stream, parse = (line) => line) {
       const { done, value } = await lines.next()
       assert.ok(!done, 'Stream ended before expected output')
       const row = parse(value)
+      if (!row) continue
       seen.push(row)
       if (match(row)) return row
     }
@@ -73,13 +75,19 @@ async function fixture(t) {
         IRCPATH: home + ':' + stock,
         IRCUSER: 'sample',
         IRCNAME: 'Alice Example',
+        EPICWEB_SCRIPT_DIR: realpathSync(home),
         EPICWEB_RELAY_PORT: String(server.address().port),
       },
     },
   )
   t.after(() => child.kill('SIGKILL'))
   const exited = once(child, 'exit')
-  const display = capture(child.stdio[3], JSON.parse)
+  const runtime = []
+  const display = capture(child.stdio[3], (line) => {
+    const row = JSON.parse(line)
+    if (!row.web) return row
+    runtime.push(row)
+  })
   const [socket] = await connected
   t.after(() => socket.destroy())
   const chunks = []
@@ -114,8 +122,80 @@ async function fixture(t) {
       .filter((line) => line.startsWith('QUIT'))
     assert.deepEqual(quits, [expected])
   }
-  return { home, child, wire, display, input, receive, quit }
+  return { home, child, wire, display, input, receive, quit, runtime }
 }
+
+test(
+  'live aliases, declarative UI and script diagnostics stay out of display text',
+  { timeout: 5000 },
+  async (t) => {
+    const { home, display, input, quit, runtime } = await fixture(t)
+    const files = {
+      'tools.epic': [
+        'alias playtrack {echo private-alias-body}',
+        'webui command playtrack 2 Play a track',
+        'webui panel Current Music on air',
+      ].join('\n'),
+      'broken.epic': '# first\nalias broken {echo private-broken-body',
+      'unknown.epic': '# comment\nNO_SUCH_COMMAND private-args\necho next',
+      'nested.epic': 'load broken.epic',
+      'missing.epic': 'load private-missing-file.epic',
+      'comment.epic': '/* private-unterminated',
+      'alias.epic': 'alias invalid (params',
+      'empty.epic': '',
+    }
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(home + '/' + name, content)
+      input('*', '/load ' + name)
+    }
+    input('*', '/echo files-drained')
+    await display.until((row) => row.text === 'files-drained')
+    input('*', '/echo aliases-drained')
+    await display.until((row) => row.text === 'aliases-drained')
+    const load = (name, line, issue) => ({
+      web: 'load',
+      name,
+      digest: createHash('sha256').update(files[name]).digest('hex'),
+      errors: line ? 1 : 0,
+      ...(line ? { line, issue } : {}),
+    })
+    assert.deepEqual(
+      runtime.filter((row) => row.web === 'load' && row.name !== 'startup'),
+      [
+        load('tools.epic'),
+        load('broken.epic', 2, 'brace'),
+        load('unknown.epic', 2, 'command'),
+        load('broken.epic', 2, 'brace'),
+        load('nested.epic', 1, 'nested'),
+        load('missing.epic', 1, 'file'),
+        load('comment.epic', 1, 'comment'),
+        load('alias.epic', 1, 'alias'),
+        load('empty.epic'),
+      ],
+    )
+    assert.deepEqual(
+      runtime.filter((row) => row.web === 'command' || row.web === 'panel'),
+      [
+        { web: 'command', name: 'playtrack', key: '2', description: 'Play a track' },
+        { web: 'panel', title: 'Current', value: 'Music on air' },
+      ],
+    )
+    const aliases = () => runtime.findLast((row) => row.web === 'aliases')?.names ?? []
+    assert.ok(aliases().includes('PLAYTRACK'))
+    assert.ok(!JSON.stringify([...runtime, ...display.seen]).includes('private-'))
+    assert.ok(!JSON.stringify(runtime).includes(home))
+    input('*', '/alias -playtrack')
+    input('*', '/webui clear')
+    input('*', '/echo {"web":"panel","title":"not-metadata"}')
+    await display.until((row) => row.text.includes('not-metadata'))
+    input('*', '/echo deleted')
+    await display.until((row) => row.text === 'deleted')
+    assert.ok(!aliases().includes('PLAYTRACK'))
+    assert.ok(runtime.some((row) => row.web === 'clear'))
+    assert.ok(!runtime.some((row) => row.title === 'not-metadata'))
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
 
 const customScript = readFileSync(new URL('../epic/custom.epic', import.meta.url))
 
@@ -216,6 +296,10 @@ test(
     )
     await display.until((row) => row.message === 'done')
     assert.deepEqual(
+      display.seen.slice(start).map((row) => row.lookup?.id ?? '-'),
+      ['1', '2', '1', '2', '2', '1', '-', '3', '3', '1', '2', '1', '1', '-', '-', '-'],
+    )
+    assert.deepEqual(
       display.seen.slice(start, -1).map((row) => [row.target, row.text.trimEnd()]),
       [
         ['#one', '*** Bob is user@example.org (Bob Example)'],
@@ -244,6 +328,38 @@ test(
     await quit('/quit Done', 'QUIT :Done')
   },
 )
+
+test('WHOWAS and LINKS replies carry separate request IDs', { timeout: 5000 }, async (t) => {
+  const { display, input, receive, wire, quit } = await fixture(t)
+  input('sam', '/whowas bob')
+  input('*', '/links')
+  input('*', '/echo sent')
+  await wire.until((line) => line.startsWith('LINKS'))
+  await display.until((row) => row.text === 'sent')
+  const start = display.seen.length
+  receive(
+    ':irc.example.org 314 alice bob user example.org * :Bob Example',
+    ':irc.example.org 364 alice irc.example.org irc.example.org :0 Example IRC',
+    ':irc.example.org 312 alice bob irc.example.org :Example IRC',
+    ':irc.example.org 365 alice * :End of LINKS',
+    ':irc.example.org 369 alice bob :End of WHOWAS',
+    ':irc.example.org 312 alice bob irc.example.org :Unsolicited',
+    ':test!user@example.org PRIVMSG alice :done',
+  )
+  await display.until((row) => row.message === 'done')
+  assert.deepEqual(
+    display.seen.slice(start, -1).map(({ target, lookup }) => [target, lookup?.type, lookup?.id]),
+    [
+      ['sam', 'whowas', '1'],
+      ['*', 'links', '2'],
+      ['sam', 'whowas', '1'],
+      ['*', 'links', '2'],
+      ['sam', 'whowas', '1'],
+      ['*', undefined, undefined],
+    ],
+  )
+  await quit('/quit Done', 'QUIT :Done')
+})
 
 test(
   'EPIC routes live IRC, aliases and hooks through the selected conversation',

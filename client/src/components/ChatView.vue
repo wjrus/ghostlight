@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Settings2,
+  SlidersHorizontal,
   ShieldAlert,
   Terminal,
   Users,
@@ -29,6 +30,8 @@ import Modal from './Modal.vue'
 import Transcript from './Transcript.vue'
 
 const props = defineProps<{
+  bookmarks: ReadonlySet<number>
+  reminders: ReadonlySet<number>
   network: Network
   chat: Chat
   draft: Draft
@@ -43,6 +46,9 @@ const props = defineProps<{
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{
+  room: []
+  bookmark: [message: Message]
+  remind: [message: Message]
   menu: []
   members: []
   edit: []
@@ -106,7 +112,30 @@ function mention(value: string) {
   composer.value?.insertNick(value)
 }
 
-defineExpose({ focus, append, mention })
+function insert(text: string) {
+  composer.value?.insert(text)
+}
+function quote(message: Message) {
+  const text = plainText(message.text).replace(/\s+/g, ' ').trim()
+  const excerpt = Array.from(text)
+  insert(
+    '> ' +
+      (message.nick ? '<' + message.nick + '> ' : '') +
+      excerpt.slice(0, 100).join('') +
+      (excerpt.length > 100 ? '…' : '') +
+      ' — ',
+  )
+}
+defineExpose({
+  focus,
+  append,
+  mention,
+  quote,
+  insert,
+  jump: (id: number) => transcript.value?.jump(id),
+  firstUnread: () => transcript.value?.firstUnread(),
+  newest: () => transcript.value?.newest(),
+})
 
 function sent() {
   search.value = false
@@ -162,6 +191,15 @@ function sent() {
         </div>
       </div>
       <div class="toolbar">
+        <button
+          type="button"
+          class="icon"
+          title="Chat options"
+          aria-label="Chat options"
+          @click="emit('room')"
+        >
+          <SlidersHorizontal />
+        </button>
         <button
           v-if="channel"
           type="button"
@@ -296,6 +334,11 @@ function sent() {
     </div>
     <Transcript
       ref="transcript"
+      :bookmarks="bookmarks"
+      :reminders="reminders"
+      @quote="quote"
+      @bookmark="emit('bookmark', $event)"
+      @remind="emit('remind', $event)"
       v-model:search="search"
       :chat="chat"
       :network-id="network.id"
@@ -309,6 +352,7 @@ function sent() {
     />
     <Composer
       ref="composer"
+      :epic="network.epic"
       :chat="chat"
       :draft="draft"
       :nick="nick"

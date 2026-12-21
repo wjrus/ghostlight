@@ -14,6 +14,7 @@ import { ircPorts, type Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
 import {
   defaultNetworkName,
+  networkBaseline,
   networkDraft,
   networkEdit,
   networkInput,
@@ -25,6 +26,7 @@ import SecretField from './SecretField.vue'
 const props = defineProps<{ network?: Network; initial?: boolean }>()
 const emit = defineEmits<{ saved: [network: Network]; close: [] }>()
 const initialNetwork = props.network
+const baseline = networkBaseline(initialNetwork)
 const form = reactive(networkDraft(initialNetwork))
 const original = networkInput(form, initialNetwork)
 const edit = computed(
@@ -36,8 +38,7 @@ const removing = ref(false)
 const advanced = ref<HTMLDetailsElement>()
 const warningId = useId()
 const nameId = useId()
-const previousFingerprint = form.tlsFingerprint ?? ''
-const previousSkipCertificateVerification = form.skipCertificateVerification
+const { previousFingerprint, previousSkipCertificateVerification } = baseline
 const destination = computed(() => form.host.trim().toLowerCase() + ':' + form.port)
 const initialDestination = destination.value
 const destinationChanged = computed(() => destination.value !== initialDestination)
@@ -87,9 +88,9 @@ function showAdvanced() {
 
 async function save() {
   if (busy.value || removing.value) return
-  const input = networkInput(form, props.network)
+  const input = networkInput(form, initialNetwork)
   const renameOnly = initialNetwork && edit.value === 'rename'
-  failure.value = renameOnly ? '' : (networkIssue(input, props.network) ?? '')
+  failure.value = renameOnly ? '' : (networkIssue(input, initialNetwork) ?? '')
   if (failure.value) {
     showAdvanced()
     return
@@ -102,13 +103,7 @@ async function save() {
           name: input.name,
           previousName: initialNetwork.name,
         })
-      : await post('network', {
-          id: props.network?.id,
-          previousNick: initialNetwork?.nick,
-          previousFingerprint,
-          previousSkipCertificateVerification,
-          ...input,
-        })
+      : await post('network', { ...baseline, ...input })
     emit('saved', value)
   } catch (error) {
     failure.value = errorText(error)

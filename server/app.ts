@@ -1,18 +1,22 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
-import { MAX_UPLOAD_BYTES } from '../contract.ts'
+import { displayDefaults, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { Auth } from './auth.ts'
 import type { Database } from './database.ts'
 import { Events } from './events.ts'
+import { HistoryReader } from './history.ts'
 import { createHttp, type WebOptions } from './http.ts'
 import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
 import { publicOrigin } from './origin.ts'
+import { readingList, changeReading } from './reading-list.ts'
+import { PushService } from './push.ts'
 import { SessionClient } from './session-client.ts'
 import type { Uploads } from './uploads.ts'
-import { check, HttpError } from './validation.ts'
+import { check, HttpError, object } from './validation.ts'
 
 export interface Options extends WebOptions {
+  pushKeyFile?: string
   sessionSocket: string
   uploads?: Uploads
 }
@@ -22,6 +26,11 @@ export function createWeb(database: Database, options: Options) {
   const secure = origin.protocol === 'https:'
   const auth = new Auth(database, secure)
   const events = new Events(auth)
+  const history = new HistoryReader(database)
+  const push =
+    secure && options.pushKeyFile
+      ? new PushService(database, origin.origin, options.pushKeyFile)
+      : undefined
   const sessions = new SessionClient(options.sessionSocket)
   const uploads = options.uploads
   let uploading = false
@@ -40,8 +49,18 @@ export function createWeb(database: Database, options: Options) {
     }
     // Let accepted commands finish. A new long-lived subscription would
     // prevent shutdown, and a 401 here would sign out a valid browser.
-    const stream = path === '/api/events' && reply.statusCode === 200 && body === undefined
-    if ((closing && stream) || !auth.active(session)) {
+    const stream =
+      path.split('?')[0] === '/api/events' && reply.statusCode === 200 && body === undefined
+    let active = false
+    try {
+      active = auth.active(session)
+    } catch {
+      // The private IRC stream may already be subscribed. Don't leave it
+      // attached when a storage failure prevents rechecking the session.
+      reply.destroy()
+      throw new HttpError(503, 'Session verification unavailable.')
+    }
+    if ((closing && stream) || !active) {
       reply.destroy()
       check(!closing, 'Shutting down.', 503)
       throw new HttpError(401, 'Sign in to continue.')
@@ -82,6 +101,14 @@ export function createWeb(database: Database, options: Options) {
     const login = path === '/api/login' || path === '/api/setup'
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
     if (get) {
+      if (path === '/api/reading') return json(response, readingList(database))
+      if (path === '/api/push')
+        return json(response, push?.status(session) ?? { publicKey: '', enabled: false })
+      if (path === '/api/history' || path === '/api/search') {
+        const result = await history.read(path, url.searchParams)
+        check(auth.active(session), 'Sign in to continue.', 401)
+        return json(response, result)
+      }
       if (path === '/api/uploads') {
         check(uploads, 'Image uploads are unavailable.', 503)
         const list = await uploads.list()
@@ -89,7 +116,7 @@ export function createWeb(database: Database, options: Options) {
         return json(response, { uploads: list })
       }
       check(path !== '/api/events' || request.method === 'GET', 'Not found.', 404)
-      return forward(response, session, path + (path === '/api/events' ? '' : url.search))
+      return forward(response, session, path + url.search)
     }
     if (path === '/api/upload') {
       check(uploads, 'Image uploads are unavailable.', 503)
@@ -99,7 +126,11 @@ export function createWeb(database: Database, options: Options) {
         const data = await bytesOf(request, MAX_UPLOAD_BYTES)
         check(!closing, 'Shutting down.', 503)
         check(auth.active(session), 'Sign in to continue.', 401)
-        const name = await uploads.save(data, contentType(request))
+        const name = await uploads.save(
+          data,
+          contentType(request),
+          Number(request.headers['x-epic-lifetime'] ?? 720),
+        )
         return json(response, { url: new URL('/uploads/' + name, origin).href })
       } finally {
         uploading = false
@@ -108,6 +139,24 @@ export function createWeb(database: Database, options: Options) {
     const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/preferences' && body.display !== undefined) {
+      const entries = Object.entries(object(body.display))
+      check(entries.length > 0, 'Choose a display setting.')
+      for (const [name, value] of entries)
+        check(
+          Object.hasOwn(displayDefaults, name) && typeof value === 'boolean',
+          'Invalid display setting.',
+        )
+    }
+    if (path === '/api/reading') {
+      const result = changeReading(database, body)
+      events.readingChanged()
+      return json(response, result)
+    }
+    if (path === '/api/push') {
+      check(push, 'Push is unavailable.', 503)
+      return json(response, push.configure(session, body))
+    }
     if (path === '/api/expire-upload') {
       check(uploads, 'Image uploads are unavailable.', 503)
       check(typeof body.name === 'string', 'Image not found.', 404)
@@ -148,8 +197,10 @@ export function createWeb(database: Database, options: Options) {
   )
   async function stop() {
     closing = true
+    push?.stop()
     events.stop()
     await close()
+    await history.stop()
     sessions.stop()
   }
   return { server, stop }

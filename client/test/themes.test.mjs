@@ -8,10 +8,11 @@ import {
   maxThemes,
   parseLibrary,
   parseThemeDocument,
-  presets,
+  presetNames,
   ranges,
   themeDocument,
 } from '../../themes.ts'
+import { presets } from '../src/themePresets.ts'
 import { contrast, contrastChecks, copyTheme, resolveTheme, themeStyle } from '../src/theme.ts'
 
 const midnight = presets[0]
@@ -27,6 +28,10 @@ test('preset themes round trip as standalone files and pass core text contrast c
   assert.equal(resolveTheme(system, true).name, 'Midnight')
   assert.equal(resolveTheme(system, false).name, 'Daylight')
   assert.ok(presets.length >= 8)
+  assert.deepEqual(
+    presets.map((theme) => theme.name),
+    presetNames,
+  )
   for (const theme of presets) {
     const content = JSON.stringify(themeDocument(theme), null, 2)
     assert.ok(Buffer.byteLength(content) < maxThemeFile)

@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, Image as ImageIcon, ZoomIn } from '@lucide/vue'
-import { ref } from 'vue'
-import { usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
+import { ref, watch } from 'vue'
+import { useImageSize, usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps>()
 const emit = defineEmits<{ view: [src: string] }>()
 const { collapsed, active, toggle } = usePreview(props)
-const { source, failed, unavailable } = usePreviewImage(props.preview, active)
+const { source, failed, unavailable, fullSize } = usePreviewImage(props.preview, active)
+const { frame, measure } = useImageSize(props.previewId)
 const ready = ref(false)
+watch(source, () => {
+  ready.value = false
+})
+function loaded(event: Event) {
+  measure(event.target as HTMLImageElement)
+  ready.value = true
+}
 </script>
 
 <template>
@@ -15,17 +23,19 @@ const ready = ref(false)
     v-if="!failed"
     ref="tile"
     class="inline-image"
-    :class="{ pending: !ready && !collapsed, collapsed }"
+    :style="!collapsed && frame ? { width: frame.width } : undefined"
+    :class="{ pending: !ready && !collapsed, measured: !!frame, collapsed }"
   >
     <button
       v-show="!collapsed"
       type="button"
       class="thumbnail"
+      :style="frame"
       :disabled="!ready"
       :aria-hidden="!ready"
       title="View full image"
       aria-label="View full image"
-      @click="emit('view', source)"
+      @click="emit('view', fullSize())"
     >
       <img
         v-if="source"
@@ -33,7 +43,7 @@ const ready = ref(false)
         alt="Shared image"
         decoding="async"
         referrerpolicy="no-referrer"
-        @load="ready = true"
+        @load="loaded"
         @error="unavailable"
       />
       <ImageIcon v-if="!ready" />
@@ -80,14 +90,16 @@ const ready = ref(false)
   max-height: min(226px, 34dvh);
   object-fit: contain;
 }
-.pending {
+.pending:not(.measured) {
   width: min(270px, 100%);
 }
 .pending .thumbnail {
   width: 100%;
-  height: min(145px, 24dvh);
   color: var(--muted);
   cursor: default;
+}
+.pending:not(.measured) .thumbnail {
+  height: min(145px, 24dvh);
 }
 .pending img {
   position: absolute;

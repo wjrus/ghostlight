@@ -202,6 +202,9 @@ test('preference patches reject invalid fields, stale channels and invalid order
     {},
     { display, unknown: true },
     { display: { notify: true } },
+    { display: { futureSetting: true } },
+    { display: { constructor: false } },
+    { display: {} },
     { display: { linkPreviews: 'false' } },
     { importOnly: 'yes', display },
     { channels: [{ ...channel, target: 'Alice' }] },
@@ -224,4 +227,18 @@ test('preference patches reject invalid fields, stale channels and invalid order
   assert.equal((await app.http('close', channel, cookie)).status, 200)
   assert.equal((await save({ channels: [channel] })).status, 409)
   assert.deepEqual((await state()).preferences, before)
+})
+
+test('storage supports future display flags but rejects prototype keys and oversized records', (t) => {
+  const store = new Store(':memory:', randomBytes(32))
+  t.after(() => store.close())
+  const save = (display: object) => store.savePreferences({ display })
+  const saved = save({ futureSetting: true })
+  assert.deepEqual(saved.display, { futureSetting: true })
+  for (const key of ['__proto__', 'constructor', 'valueOf', 'x'.repeat(49), 'invalid name'])
+    assert.throws(() => save({ [key]: true }), /Invalid display/)
+  assert.throws(() => save({ seconds: 'true' }), /Invalid display/)
+  const extra = Object.fromEntries(Array.from({ length: 64 }, (_, i) => ['option' + i, true]))
+  assert.throws(() => save(extra), /Too many display/)
+  assert.deepEqual(store.preferences(), saved)
 })

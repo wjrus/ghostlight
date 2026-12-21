@@ -2,6 +2,7 @@ import type { Chat } from '../../contract.ts'
 import { emptyDraft, type Draft } from './composer.ts'
 import { imageCopy, recoverImage } from './draftImages.ts'
 import { safeToRecall } from './lounge/helpers.ts'
+import { imageLifetimes } from './uploads.ts'
 
 const storageKey = 'epic-reload-drafts-v1'
 const maxText = 65536
@@ -62,7 +63,7 @@ export function prepareReloadDrafts(drafts: Map<string, Draft>) {
         complete = false
         continue
       }
-      image = { index: images.length, key: copy.key }
+      image = { index: images.length, key: copy.key, lifetime: draft.lifetime }
       images.push(copy.data)
     }
     if (text || unsent || image) records.push({ key, text, unsent, image })
@@ -146,7 +147,9 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
         image.index >= maxImages ||
         used.has(image.index) ||
         unsent ||
-        typeof image.key !== 'string')
+        typeof image.key !== 'string' ||
+        (image.lifetime !== undefined &&
+          !imageLifetimes.some((item) => item.hours === image.lifetime)))
     )
       continue
     if (!text && !unsent && !image) continue
@@ -159,6 +162,7 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
     const draft = drafts.get(key)
     if (draft && image) {
       used.add(image.index)
+      draft.lifetime = image.lifetime
       draft.image = { state: 'preparing' }
       const blob = Array.isArray(images) ? images[image.index] : undefined
       // Decode one image at a time to limit peak memory on phones.

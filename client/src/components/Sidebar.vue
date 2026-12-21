@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+  Inbox,
+  Pin,
   ArrowDown,
   ArrowUp,
   BellOff,
@@ -17,7 +19,7 @@ import {
   Settings2,
 } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
-import type { Network } from '../../../contract.ts'
+import type { Network, RoomOptions } from '../../../contract.ts'
 import { chatAt, chatKey, fold, type Address } from '../chat.ts'
 import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
@@ -25,6 +27,8 @@ import Wordmark from './Wordmark.vue'
 
 const props = defineProps<{
   networks: Network[]
+  rooms: Record<string, RoomOptions>
+  attention: number
   mutedNicks: Record<string, string[]>
   active?: Address
   draftKeys: Set<string>
@@ -39,6 +43,8 @@ const emit = defineEmits<{
   settings: []
   themes: []
   jump: []
+  catchup: []
+  search: []
 }>()
 const collapsed = reactive(new Set<string>())
 const list = ref<HTMLElement>()
@@ -86,7 +92,28 @@ function unread(network: Network) {
 }
 
 function chatRows(network: Network, query: boolean) {
-  return network.chats.filter((chat) => chat.kind === (query ? 'query' : 'channel'))
+  const rows = network.chats
+    .filter((chat) => chat.kind === (query ? 'query' : 'channel'))
+    .map((chat) => {
+      const options = props.rooms[chatKey({ networkId: network.id, target: chat.target })]
+      return {
+        chat,
+        group: options?.group || '',
+        pinned: options?.pinned,
+        quiet: options?.notifications === 'none',
+      }
+    })
+  return rows
+    .sort(
+      (a, b) =>
+        Number(!!b.pinned) - Number(!!a.pinned) ||
+        Number(!!b.group) - Number(!!a.group) ||
+        a.group.localeCompare(b.group),
+    )
+    .map((row, index) => ({
+      ...row,
+      heading: row.group !== rows[index - 1]?.group ? row.group : '',
+    }))
 }
 
 watch(
@@ -128,6 +155,25 @@ watch(
         <Search />
       </button>
     </header>
+    <div class="activity row">
+      <button
+        type="button"
+        class="row grow"
+        @click="emit('catchup')"
+        title="Catch up (Alt Shift U)"
+      >
+        <Inbox />Catch up<span v-if="attention" class="badge mentions">{{ attention }}</span>
+      </button>
+      <button
+        type="button"
+        class="icon small-icon"
+        title="Search all chats"
+        aria-label="Search all chats"
+        @click="emit('search')"
+      >
+        <Search />
+      </button>
+    </div>
     <div class="network-title row">
       <h2 class="eyebrow grow">Networks</h2>
       <button
@@ -243,36 +289,41 @@ watch(
         </div>
         <div v-if="!collapsed.has(network.id)" class="rooms">
           <template v-for="query in [false, true]" :key="String(query)">
-            <button
-              v-for="chat in chatRows(network, query)"
+            <template
+              v-for="{ chat, heading, pinned, quiet } in chatRows(network, query)"
               :key="chat.target"
-              class="room row"
-              type="button"
-              :aria-current="chosen(network.id, chat.target) ? 'page' : undefined"
-              :class="{
-                selected: chosen(network.id, chat.target),
-                unread: chat.unread > 0,
-                parted: !query && !chat.joined,
-              }"
-              :title="chat.target + (!query && !chat.joined ? ' · not joined' : '')"
-              @click="select(network.id, chat.target)"
             >
-              <BellOff
-                v-if="query && nickMuted(mutedNicks[network.id], chat.target)"
-                aria-label="Muted"
-              />
-              <MessageCircle v-else-if="query" />
-              <Hash v-else-if="chat.target.startsWith('#')" />
-              <span v-else class="amp">&amp;</span>
-              <span class="truncate grow">{{ query ? chat.target : chat.target.slice(1) }}</span>
-              <span
-                v-if="draftKeys.has(chatKey({ networkId: network.id, target: chat.target }))"
-                class="draft"
-                >Draft</span
+              <div v-if="heading" class="group-label truncate">{{ heading }}</div>
+              <button
+                class="room row"
+                type="button"
+                :aria-current="chosen(network.id, chat.target) ? 'page' : undefined"
+                :class="{
+                  selected: chosen(network.id, chat.target),
+                  unread: chat.unread > 0,
+                  parted: !query && !chat.joined,
+                }"
+                :title="chat.target + (!query && !chat.joined ? ' · not joined' : '')"
+                @click="select(network.id, chat.target)"
               >
-              <span v-if="chat.mentions" class="badge mentions">{{ chat.mentions }}</span>
-              <span v-else-if="chat.unread" class="badge">{{ chat.unread }}</span>
-            </button>
+                <BellOff
+                  v-if="quiet || (query && nickMuted(mutedNicks[network.id], chat.target))"
+                  aria-label="Muted"
+                />
+                <MessageCircle v-else-if="query" />
+                <Hash v-else-if="chat.target.startsWith('#')" />
+                <span v-else class="amp">&amp;</span>
+                <span class="truncate grow">{{ query ? chat.target : chat.target.slice(1) }}</span>
+                <span
+                  v-if="draftKeys.has(chatKey({ networkId: network.id, target: chat.target }))"
+                  class="draft"
+                  >Draft</span
+                >
+                <Pin v-if="pinned" aria-label="Pinned" class="pin" />
+                <span v-if="chat.mentions" class="badge mentions">{{ chat.mentions }}</span>
+                <span v-else-if="chat.unread" class="badge">{{ chat.unread }}</span>
+              </button>
+            </template>
             <button
               v-if="!query"
               class="room add row"
@@ -333,6 +384,32 @@ watch(
 </template>
 
 <style scoped>
+.activity {
+  margin: 10px 12px 2px;
+  border-radius: var(--round);
+  background: var(--highlight);
+  color: var(--mint);
+  padding: 2px 6px;
+  gap: 2px;
+}
+.activity .grow {
+  padding: 9px 6px;
+  font-weight: 600;
+}
+.activity button:hover {
+  text-decoration: underline;
+}
+.group-label {
+  margin: 9px 12px 3px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.room .pin {
+  width: 13px;
+  color: var(--mint);
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;

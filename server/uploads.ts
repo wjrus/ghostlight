@@ -6,11 +6,29 @@ import { MAX_UPLOAD_BYTES, type UploadInfo } from '../contract.ts'
 import { uploadFormats } from './raster.ts'
 import { check, HttpError } from './validation.ts'
 
-const lifetime = 30 * 24 * 60 * 60 * 1000
+const hour = 60 * 60 * 1000
+// Existing links keep their on-disk names and 30-day lifetime. The shorter
+// lifetimes are private suffixes, published atomically with the image.
+const suffixes = new Map([
+  [720, ''],
+  [1, '.1h'],
+  [24, '.1d'],
+  [168, '.7d'],
+])
 const imageName = /^[A-Za-z0-9_-]{32}\.(png|jpg|webp)$/
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
-function available(stat: Stats) {
+function storedName(filename: string) {
+  const temporary = filename.startsWith('.')
+  const value = temporary ? filename.slice(1) : filename
+  for (const [hours, suffix] of suffixes) {
+    if (!value.endsWith(suffix)) continue
+    const name = value.slice(0, value.length - suffix.length)
+    if (imageName.test(name)) return { name, lifetime: hours * hour, temporary }
+  }
+}
+
+function available(stat: Stats, lifetime: number) {
   return (
     stat.isFile() &&
     stat.nlink === 1 &&
@@ -45,21 +63,21 @@ export class Uploads {
   async #scan(mode: 'prune' | 'list') {
     await fs.mkdir(this.#directory, { recursive: true, mode: 0o700 })
     check((await fs.lstat(this.#directory)).isDirectory(), 'Image storage unavailable.', 500)
-    const cutoff = Date.now() - lifetime
     let count = 0
     let bytes = 0
     const uploads: UploadInfo[] = []
-    for (const name of await fs.readdir(this.#directory)) {
-      const temporary = name.startsWith('.')
-      if (!imageName.test(temporary ? name.slice(1) : name)) continue
-      const path = join(this.#directory, name)
+    for (const filename of await fs.readdir(this.#directory)) {
+      const stored = storedName(filename)
+      if (!stored) continue
+      const { name, lifetime, temporary } = stored
+      const path = join(this.#directory, filename)
       const stat = await fs.lstat(path)
       if (!stat.isFile()) continue
       if (mode === 'list') {
-        if (temporary || !available(stat)) continue
+        if (temporary || !available(stat, lifetime)) continue
         const uploadedAt = Math.ceil(stat.mtimeMs)
         uploads.push({ name, size: stat.size, uploadedAt, expiresAt: uploadedAt + lifetime })
-      } else if (temporary || stat.mtimeMs <= cutoff) await fs.unlink(path)
+      } else if (temporary || stat.mtimeMs <= Date.now() - lifetime) await fs.unlink(path)
       else {
         count++
         bytes += stat.size
@@ -79,16 +97,18 @@ export class Uploads {
 
   async expire(name: string, active: () => boolean) {
     await this.#serialize(async () => {
-      const { file } = await this.open(name)
+      const { file, filename } = await this.open(name)
       await file.close()
       // Require the exact published name even on a case-insensitive volume.
-      check((await fs.readdir(this.#directory)).includes(name), 'Image not found.', 404)
+      check((await fs.readdir(this.#directory)).includes(filename), 'Image not found.', 404)
       check(active(), 'Sign in to continue.', 401)
-      await fs.unlink(join(this.#directory, name))
+      await fs.unlink(join(this.#directory, filename))
     })
   }
 
-  async save(data: Buffer, mime: string): Promise<string> {
+  async save(data: Buffer, mime: string, hours = 720): Promise<string> {
+    const suffix = suffixes.get(hours)
+    check(suffix !== undefined, 'Choose an image lifetime of 1 hour, 1 day, 7 days or 30 days.')
     check(data.length <= MAX_UPLOAD_BYTES, 'Image exceeds 8 MiB.', 413)
     const format = uploadFormats.find((entry) => entry.mime === mime)
     check(format && format.valid(data), 'Expected a valid PNG, JPEG or WebP image.', 415)
@@ -96,10 +116,11 @@ export class Uploads {
       const { count, bytes } = await this.#scan('prune')
       check(count < 2048 && bytes + data.length <= 512 * 1024 * 1024, 'Image storage is full.', 507)
       const name = randomBytes(24).toString('base64url') + '.' + format.extension
-      const temporary = join(this.#directory, '.' + name)
+      const filename = name + suffix
+      const temporary = join(this.#directory, '.' + filename)
       try {
         await fs.writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
-        await fs.rename(temporary, join(this.#directory, name))
+        await fs.rename(temporary, join(this.#directory, filename))
       } catch (error) {
         await fs.rm(temporary, { force: true })
         throw error
@@ -115,10 +136,19 @@ export class Uploads {
     let file: fs.FileHandle | undefined
     try {
       check((await fs.lstat(this.#directory)).isDirectory(), 'Image not found.', 404)
-      // Check the same descriptor that the HTTP handler will stream.
-      file = await fs.open(join(this.#directory, name), readFlags)
-      const stat = await file.stat()
-      if (available(stat)) return { file, mime, size: stat.size }
+      for (const [hours, suffix] of suffixes) {
+        const filename = name + suffix
+        try {
+          // Check the same descriptor that the HTTP handler will stream.
+          file = await fs.open(join(this.#directory, filename), readFlags)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+          throw error
+        }
+        const stat = await file.stat()
+        if (available(stat, hours * hour)) return { file, mime, size: stat.size, filename }
+        break
+      }
     } catch {
       // Missing, unreadable and unsafe paths have the same public response.
     }

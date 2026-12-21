@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUp, CornerDownLeft, Paperclip, Slash, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import type { Chat } from '../../../contract.ts'
+import type { Chat, EpicRuntime } from '../../../contract.ts'
 import { errorText, uploadImage } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
 import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
@@ -10,6 +10,7 @@ import { acceptedImages, expectedImageUrl, ImageError, imageMessage } from '../u
 import ComposerImage from './ComposerImage.vue'
 
 const props = defineProps<{
+  epic?: EpicRuntime
   chat: Chat
   draft: Draft
   online: boolean
@@ -63,7 +64,7 @@ const canSend = computed(
     left.value >= 0,
 )
 const options = computed(() =>
-  hidden.value ? [] : suggestions(props.draft.text, caret.value, !!attached.value),
+  hidden.value ? [] : suggestions(props.draft.text, caret.value, !!attached.value, props.epic),
 )
 const currentOption = computed(() => options.value[selected.value])
 watch(
@@ -147,7 +148,7 @@ function complete(backwards: boolean) {
   const cursor = entry.value?.selectionStart ?? text.length
   const current = cycle[cycleIndex]
   if (!current || current.text !== text || current.cursor !== cursor) {
-    cycle = completions(text, cursor, props.chat.members)
+    cycle = completions(text, cursor, props.chat.members, props.epic)
     cycleIndex = backwards ? 0 : -1
   }
   if (!cycle.length) return false
@@ -257,6 +258,7 @@ function drop(event: DragEvent) {
 
 function removeImage() {
   if (props.draft.busy) return
+  props.draft.lifetime = undefined
   props.draft.image = undefined
   props.draft.failure = ''
   focus()
@@ -298,7 +300,8 @@ async function submit() {
   draft.failure = ''
   try {
     if (image) {
-      const url = await uploadImage(image.blob)
+      const url = await uploadImage(image.blob, draft.lifetime)
+      draft.lifetime = undefined
       text = imageMessage(url, text)
       draft.image = undefined
       draft.text = text
@@ -337,7 +340,20 @@ function restore() {
 function dismiss() {
   props.draft.unsent = props.draft.failure = ''
 }
-defineExpose({ focus, insertNick })
+function insert(value: string) {
+  const draft = props.draft
+  if (draft.busy) return
+  if (
+    draft.text.trimStart().startsWith('/') ||
+    (value.startsWith('/') && (draft.text || draft.image))
+  ) {
+    draft.failure = 'Finish this draft before inserting another command or quotation.'
+    focus()
+    return
+  }
+  setValue(value + draft.text)
+}
+defineExpose({ focus, insertNick, insert })
 </script>
 
 <template>
@@ -386,6 +402,7 @@ defineExpose({ focus, insertNick })
     <div class="compose-box" :class="{ dragging }">
       <ComposerImage
         v-if="attached"
+        v-model:lifetime="draft.lifetime"
         :image="attached"
         :uploading="uploading"
         @remove="removeImage"

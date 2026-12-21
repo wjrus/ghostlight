@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { seal, open } from './seal.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   AccountPreferences,
@@ -109,12 +109,14 @@ export class Store extends Database {
   readonly #key: Buffer
   readonly #historyLimit: number
   #pendingTrim = new Map<string, number>()
+  #rooms?: AccountPreferences['rooms']
   #muted?: Map<string, Set<string>>
   #queries?: ReturnType<typeof messageQueries>
 
   constructor(path: string, key: Buffer, historyLimit = 100_000) {
     if (key.length !== 32) throw new Error('Expected a 32-byte storage key')
     super(path, 'initialize')
+    this.db.exec('PRAGMA busy_timeout=100')
     this.#key = key
     this.#historyLimit = historyLimit
     const version = this.sql.get`PRAGMA user_version`?.user_version
@@ -123,33 +125,18 @@ export class Store extends Database {
       throw new Error('Unrecognized data format. Check the release and data directory.')
   }
 
-  // Settings and script source can contain credentials. Authenticate the row
-  // identity too. Message history remains searchable, in the private data volume.
-  #seal(purpose: string, value: string): Buffer {
-    const nonce = randomBytes(12)
-    const cipher = createCipheriv('aes-256-gcm', this.#key, nonce)
-    cipher.setAAD(Buffer.from(purpose))
-    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
-    return Buffer.concat([nonce, cipher.getAuthTag(), encrypted])
-  }
-
-  #open(purpose: string, value: unknown): string {
-    if (!(value instanceof Uint8Array)) throw new Error('Missing encrypted data')
-    const cipher = createDecipheriv('aes-256-gcm', this.#key, value.subarray(0, 12))
-    cipher.setAAD(Buffer.from(purpose))
-    cipher.setAuthTag(value.subarray(12, 28))
-    return Buffer.concat([cipher.update(value.subarray(28)), cipher.final()]).toString('utf8')
-  }
-
   networks(): { id: string; config: SavedNetwork }[] {
     return this.sql.all`SELECT id, settings FROM networks ORDER BY rowid`.map((row) => {
       const id = String(row.id)
-      return { id, config: JSON.parse(this.#open('network:' + id, row.settings)) as SavedNetwork }
+      return {
+        id,
+        config: JSON.parse(open(this.#key, 'network:' + id, row.settings)) as SavedNetwork,
+      }
     })
   }
 
   saveNetwork(id: string, config: SavedNetwork): void {
-    const settings = this.#seal('network:' + id, JSON.stringify(config))
+    const settings = seal(this.#key, 'network:' + id, JSON.stringify(config))
     this.transaction(() => {
       this.sql.run`INSERT INTO networks(id, settings) VALUES (${id}, ${settings})
         ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`
@@ -165,7 +152,7 @@ export class Store extends Database {
       const order = next.order.filter((item) => item !== id)
       let changed = order.length !== next.order.length || next.mutedNicks?.[id] !== undefined
       delete next.mutedNicks?.[id]
-      for (const channels of [next.imagesOnly, next.channelPreviews]) {
+      for (const channels of [next.imagesOnly, next.channelPreviews, next.rooms]) {
         if (!channels) continue
         for (const key of Object.keys(channels)) {
           if (!key.startsWith(id + '/')) continue
@@ -182,7 +169,7 @@ export class Store extends Database {
     if (!this.sql.get`SELECT 1 FROM sqlite_schema WHERE type='table' AND name='preferences'`)
       return { revision: 0, display: {}, imagesOnly: {}, order: [] }
     const row = this.sql.get`SELECT settings FROM preferences WHERE id=1`
-    return JSON.parse(this.#open('preferences', row?.settings)) as AccountPreferences
+    return JSON.parse(open(this.#key, 'preferences', row?.settings)) as AccountPreferences
   }
 
   #writePreferences(next: AccountPreferences) {
@@ -192,7 +179,7 @@ export class Store extends Database {
         settings BLOB NOT NULL
       ) STRICT`)
     next.revision++
-    const settings = this.#seal('preferences', JSON.stringify(next))
+    const settings = seal(this.#key, 'preferences', JSON.stringify(next))
     this.sql.run`INSERT INTO preferences(id,settings) VALUES (1,${settings})
       ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`
     this.#muted = undefined
@@ -231,7 +218,7 @@ export class Store extends Database {
   themes(): ThemeLibrary {
     if (!this.themeRevision()) return structuredClone(defaultLibrary)
     const row = this.sql.get`SELECT library FROM theme_library WHERE id=1`
-    return parseLibrary(JSON.parse(this.#open('theme-library', row?.library)))
+    return parseLibrary(JSON.parse(open(this.#key, 'theme-library', row?.library)))
   }
 
   saveThemes(input: unknown): ThemeLibrary {
@@ -258,7 +245,7 @@ export class Store extends Database {
         ) STRICT`)
       }
       library.revision++
-      const sealed = this.#seal('theme-library', JSON.stringify(library))
+      const sealed = seal(this.#key, 'theme-library', JSON.stringify(library))
       this.sql
         .run`INSERT INTO theme_library(id,revision,library) VALUES (1,${library.revision},${sealed})
         ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, library=excluded.library`
@@ -270,16 +257,39 @@ export class Store extends Database {
     return this.sql.all`SELECT name, autoload, updated_at FROM scripts ORDER BY name`.map(info)
   }
 
-  script(name: string): ScriptFile {
+  scriptVersions(name: string): ScriptInfo[] {
+    check(this.sql.get`SELECT 1 FROM scripts WHERE name=${name}`, 'Script not found.', 404)
+    if (!this.sql.get`SELECT 1 FROM sqlite_schema WHERE name='script_versions'`) return []
+    return this.sql
+      .all`SELECT name,autoload,updated_at FROM script_versions WHERE name=${name} ORDER BY updated_at DESC LIMIT 10`.map(
+      info,
+    )
+  }
+
+  script(name: string, updatedAt?: number): ScriptFile {
     const row = this.sql.get`SELECT * FROM scripts WHERE name = ${name}`
     check(row, 'Script not found.', 404)
-    return { ...info(row), content: this.#open('script:' + name, row.content) }
+    if (updatedAt !== undefined && Number(row.updated_at) !== updatedAt) {
+      check(
+        this.scriptVersions(name).some((item) => item.updatedAt === updatedAt),
+        'Script revision not found.',
+        404,
+      )
+      const prior = this.sql
+        .get`SELECT * FROM script_versions WHERE name=${name} AND updated_at=${updatedAt}`
+      check(prior, 'Script revision not found.', 404)
+      return {
+        ...info(prior),
+        content: open(this.#key, 'revision:' + name + ':' + updatedAt, prior.content),
+      }
+    }
+    return { ...info(row), content: open(this.#key, 'script:' + name, row.content) }
   }
 
   allScripts(): ScriptFile[] {
     return this.sql.all`SELECT * FROM scripts ORDER BY name`.map((row) => ({
       ...info(row),
-      content: this.#open('script:' + row.name, row.content),
+      content: open(this.#key, 'script:' + row.name, row.content),
     }))
   }
 
@@ -297,11 +307,25 @@ export class Store extends Database {
       Number(sizes?.n) < 32 && Number(sizes?.bytes) + Buffer.byteLength(content) <= 1024 * 1024,
       'The script library is limited to 32 files and 1 MiB.',
     )
-    const sealed = this.#seal('script:' + name, content)
+    const sealed = seal(this.#key, 'script:' + name, content)
     const time = Math.max(Date.now(), priorTime + 1)
-    this.sql
-      .run`INSERT INTO scripts(name, content, autoload, updated_at) VALUES (${name}, ${sealed}, ${Number(autoload)}, ${time})
+    this.transaction(() => {
+      if (existing) {
+        const prior = this.script(name)
+        const encrypted = seal(this.#key, 'revision:' + name + ':' + priorTime, prior.content)
+        this.db.exec(`CREATE TABLE IF NOT EXISTS script_versions(
+          name TEXT NOT NULL REFERENCES scripts(name) ON DELETE CASCADE, updated_at INTEGER NOT NULL, content BLOB NOT NULL,
+          autoload INTEGER NOT NULL, PRIMARY KEY(name,updated_at)
+        ) STRICT`)
+        this.sql
+          .run`INSERT INTO script_versions VALUES(${name},${priorTime},${encrypted},${Number(prior.autoload)})`
+        this.sql.run`DELETE FROM script_versions WHERE name=${name} AND updated_at NOT IN
+        (SELECT updated_at FROM script_versions WHERE name=${name} ORDER BY updated_at DESC LIMIT 10)`
+      }
+      this.sql
+        .run`INSERT INTO scripts(name, content, autoload, updated_at) VALUES (${name}, ${sealed}, ${Number(autoload)}, ${time})
       ON CONFLICT(name) DO UPDATE SET content=excluded.content, autoload=excluded.autoload, updated_at=excluded.updated_at`
+    })
     return { name, autoload, updatedAt: time }
   }
 
@@ -390,7 +414,9 @@ export class Store extends Database {
 
   #isMuted(networkId: string, nick: string): boolean {
     if (!this.#muted) {
-      const lists = this.preferences().mutedNicks ?? {}
+      const prefs = this.preferences()
+      this.#rooms = prefs.rooms
+      const lists = prefs.mutedNicks ?? {}
       this.#muted = new Map(
         Object.entries(lists).map(([id, names]) => [id, new Set(names.map(fold))]),
       )
@@ -403,21 +429,44 @@ export class Store extends Database {
     return result.changes !== 0
   }
 
-  append(input: NewMessage): { message: Message; changed: boolean } {
+  append(input: NewMessage, time = Date.now()): { message: Message; changed: boolean } {
     const event = this.#boundedTarget(input)
     const { networkId, target, kind, nick, text, self } = event
-    const time = Date.now()
     const key = fold(target)
     const incoming = !self && ['message', 'action', 'notice'].includes(kind)
     const muted = incoming && this.#isMuted(networkId, nick)
     const unread = incoming && !muted
-    const highlight = event.highlight && !muted
+    const room = this.#rooms?.[networkId + '/' + key]
+    const highlight =
+      !muted &&
+      (event.highlight ||
+        (incoming &&
+          !!room?.highlights.some((word) => text.toLowerCase().includes(word.toLowerCase()))))
+    const notify =
+      unread &&
+      target !== '*' &&
+      room?.notifications !== 'none' &&
+      (room?.notifications === 'all' || highlight || !validChannel(target))
     return this.transaction(() => {
       const opened = this.openChat(networkId, target)
       const { lastInsertRowid } = this.sql
         .run`INSERT INTO messages(network,key,time,kind,nick,text,self,highlight)
         VALUES (${networkId},${key},${time},${kind},${nick},${text},${Number(self)},${Number(highlight)})`
       const id = Number(lastInsertRowid)
+      if (event.lookup) {
+        this.db.exec(`CREATE TABLE IF NOT EXISTS message_lookups (
+          id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+          type TEXT NOT NULL, lookup_id TEXT NOT NULL
+        ) STRICT`)
+        this.sql
+          .run`INSERT INTO message_lookups VALUES (${id},${event.lookup.type},${event.lookup.id})`
+      }
+      if (notify) {
+        this.db.exec(
+          'CREATE TABLE IF NOT EXISTS message_alerts(id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE) STRICT',
+        )
+        this.sql.run`INSERT INTO message_alerts VALUES (${id})`
+      }
       if (muted) this.sql.run`INSERT INTO muted_messages(id) VALUES (${id})`
       const row = this.sql
         .get`UPDATE chats SET last_id=${id}, unread=unread+${Number(unread)}, mentions=mentions+${Number(highlight)}

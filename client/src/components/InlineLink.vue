@@ -13,7 +13,11 @@ const hostId = useId()
 // Always display the destination in ASCII, never a site name from the page.
 const host = new URL(props.preview.url).host
 const thumbnail = computed(() => active.value && props.thumbnails && !!card.value?.thumbnail)
-const { source, unavailable } = usePreviewImage(props.preview, thumbnail)
+const {
+  source,
+  unavailable,
+  failed: unavailableThumbnail,
+} = usePreviewImage(props.preview, thumbnail)
 
 watch(active, async (load, _, cleanup) => {
   if (!load || failed.value || card.value) return
@@ -69,14 +73,16 @@ watch(active, async (load, _, cleanup) => {
             ><bdi>{{ card.description }}</bdi></span
           >
         </span>
-        <img
-          v-if="thumbnail && source"
-          :src="source"
-          alt="Link thumbnail"
-          decoding="async"
-          referrerpolicy="no-referrer"
-          @error="unavailable"
-        />
+        <span v-if="thumbnails && card.thumbnail && !unavailableThumbnail" class="thumbnail">
+          <img
+            v-if="source"
+            :src="source"
+            alt="Link thumbnail"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            @error="unavailable"
+          />
+        </span>
       </a>
       <div v-else class="loading" aria-hidden="true"><span></span><span></span></div>
     </template>
@@ -161,12 +167,18 @@ watch(active, async (load, _, cleanup) => {
   color: var(--blue);
   text-decoration: underline;
 }
-.link-content img {
+.thumbnail {
   width: min(102px, 29%);
   aspect-ratio: 1.45;
-  object-fit: cover;
   border-radius: calc(var(--round) * 0.75);
   flex: none;
+  overflow: hidden;
+}
+.thumbnail img {
+  display: block;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
 }
 .loading {
   display: grid;

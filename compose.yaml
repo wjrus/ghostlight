@@ -76,6 +76,7 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-8787}:8080"
     volumes:
+      - notifications:/run/notifications
       - sessions:/run/sessions:ro
       - data:/data
     tmpfs:
@@ -113,5 +114,6 @@ services:
 volumes:
   data:
   keys:
+  notifications:
   control:
   sessions:

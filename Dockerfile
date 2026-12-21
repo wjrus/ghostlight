@@ -35,7 +35,7 @@ WORKDIR /app
 RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb /run/sessions
 COPY package.json irc-rules.ts protocol.ts themes.ts ./
 COPY server/database.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
-COPY server/network.ts server/bridge.ts server/certificates.ts server/transport.ts server/irc.ts server/store.ts server/validation.ts server/preferences.ts server/
+COPY server/network.ts server/bridge.ts server/certificates.ts server/transport.ts server/irc.ts server/store.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 USER node
 CMD ["node", "server/session-main.ts"]
 
@@ -67,10 +67,11 @@ RUN npm run build
 
 FROM ${NODE_IMAGE} AS web
 WORKDIR /app
-RUN install -d -o node -g node -m 0700 /data /run/sessions
+RUN install -d -o node -g node -m 0700 /data /run/sessions /run/notifications
 COPY --from=client-build /build/client/dist/ public/
 COPY --from=server-deps /build/node_modules/ node_modules/
 COPY package.json contract.ts irc-rules.ts previews.ts ./
+COPY server/reading-list.ts server/history*.ts server/push.ts server/seal.ts server/
 COPY server/app.ts server/auth.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/
 COPY server/http.ts server/irc.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
 COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/

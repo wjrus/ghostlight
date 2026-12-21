@@ -1,12 +1,12 @@
 import {
   maxThemeName,
   nameKey,
-  presets,
   type ColorKey,
   type Layout,
   type Theme,
   type ThemeLibrary,
 } from '../../themes.ts'
+import { presets } from './themePresets.ts'
 
 const fontStacks: Record<Layout['chatFont'], string> = {
   sans: "'Plex Sans', system-ui, sans-serif",

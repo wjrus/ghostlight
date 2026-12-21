@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { FileCode2, FilePlus2, Play, Save, Trash2, Upload } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { FileCode2, FilePlus2, History, Play, Save, Trash2, Upload } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   validScriptName,
   type Network,
@@ -9,6 +9,7 @@ import {
 } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
 import Modal from './Modal.vue'
+import ScriptSource from './ScriptSource.vue'
 
 const props = defineProps<{ scripts: ScriptInfo[]; networks: Network[]; networkId?: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -16,11 +17,25 @@ const blank = { name: '', content: '', autoload: false, updatedAt: 0 }
 const saved = ref<ScriptFile>({ ...blank })
 const draft = ref<ScriptFile>({ ...blank })
 const fileInput = ref<HTMLInputElement>()
+const source = ref<InstanceType<typeof ScriptSource>>()
+const versions = ref<ScriptInfo[]>()
+const revision = ref<number>()
+const wrap = ref(false)
+const issues = {
+  alias: 'Invalid alias definition',
+  brace: 'Unmatched brace',
+  command: 'Unknown command',
+  comment: 'Unterminated comment',
+  depth: 'Too many nested loads',
+  file: 'Could not open a script',
+  nested: 'Error in another script loaded here',
+}
 const selected = ref(props.networkId ?? props.networks[0]?.id ?? '')
 const network = computed(() => props.networks.find((entry) => entry.id === selected.value))
 const busy = ref(false)
 const problem = ref('')
 const outcome = ref('')
+const sent = ref('')
 const bytes = computed(() => new TextEncoder().encode(draft.value.content).byteLength)
 const dirty = computed(
   () =>
@@ -38,6 +53,28 @@ const stale = computed(
     saved.value.updatedAt &&
     (latest.value ? latest.value.updatedAt > saved.value.updatedAt : listed.value),
 )
+const report = computed(() =>
+  network.value?.epic?.loads.find((entry) => entry.name === saved.value.name),
+)
+const currentReport = computed(
+  () => report.value && report.value.updatedAt === saved.value.updatedAt && !stale.value,
+)
+const errorLine = computed(() =>
+  currentReport.value && !dirty.value ? report.value?.line : undefined,
+)
+watch([selected, () => report.value?.reportedAt, () => network.value?.status], () => {
+  sent.value = ''
+})
+
+async function jump(line: number) {
+  wrap.value = false
+  await nextTick()
+  source.value?.goTo(line)
+}
+
+function stamp(time: number) {
+  return new Date(time).toLocaleString()
+}
 
 function mayDiscard() {
   return !busy.value && (!dirty.value || window.confirm('Discard your unsaved script edits?'))
@@ -51,7 +88,48 @@ function reset(script: ScriptFile = blank) {
   listed.value = props.scripts.some((item) => item.name === script.name)
   saved.value = { ...script }
   draft.value = { ...script }
-  outcome.value = problem.value = ''
+  versions.value = undefined
+  revision.value = undefined
+  sent.value = outcome.value = problem.value = ''
+}
+
+async function history() {
+  if (busy.value || !saved.value.updatedAt) return
+  if (versions.value) {
+    versions.value = undefined
+    return
+  }
+  busy.value = true
+  problem.value = ''
+  try {
+    versions.value = (await get('script-versions', { name: saved.value.name })).versions
+    revision.value = versions.value[0]?.updatedAt
+  } catch (error) {
+    problem.value = errorText(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function restore() {
+  const time = revision.value
+  if (!time || stale.value || !mayDiscard()) return
+  busy.value = true
+  problem.value = outcome.value = ''
+  try {
+    const older = await get('script', { name: saved.value.name, updatedAt: String(time) })
+    // Keep the current base revision for conflict checks. Restoring text
+    // never changes startup behaviour or touches a running interpreter.
+    draft.value = { ...saved.value, content: older.content }
+    versions.value = undefined
+    outcome.value = dirty.value
+      ? 'Restored ' + stamp(time) + ' to your draft. Save to keep these changes.'
+      : 'This revision matches the saved text.'
+  } catch (error) {
+    problem.value = errorText(error)
+  } finally {
+    busy.value = false
+  }
 }
 
 function create(example = false) {
@@ -109,7 +187,7 @@ async function importFile(file?: File) {
 }
 
 async function persist(load: boolean) {
-  if (busy.value) return
+  if (busy.value || stale.value) return
   const value = draft.value
   outcome.value = problem.value = ''
   if (!validScriptName(value.name)) {
@@ -125,19 +203,23 @@ async function persist(load: boolean) {
   try {
     if (dirty.value || !saved.value.updatedAt) {
       const info = await post('script', value)
-      reset({ ...info, content: value.content })
+      reset({ ...info, content: value.content.replaceAll(/\r\n?/g, '\n') })
       outcome.value = 'Saved ' + info.name + '.'
     }
     if (load && network.value) {
       const destination = network.value
+      sent.value = 'Sending /load to ' + destination.name + '…'
       await post('load', {
         networkId: destination.id,
         name: value.name,
         updatedAt: saved.value.updatedAt,
       })
-      outcome.value = 'Sent /load ' + value.name + ' to ' + destination.name + '.'
+      outcome.value = ''
+      if (sent.value)
+        sent.value = 'Sent /load ' + value.name + ' to ' + destination.name + '. No new report yet.'
     }
   } catch (error) {
+    sent.value = ''
     problem.value = errorText(error)
   } finally {
     busy.value = false
@@ -259,6 +341,18 @@ onBeforeUnmount(() => {
           />
           <button
             v-if="saved.updatedAt"
+            type="button"
+            class="icon"
+            :aria-expanded="!!versions"
+            aria-label="Revision history"
+            title="Revision history"
+            :disabled="busy"
+            @click="history"
+          >
+            <History />
+          </button>
+          <button
+            v-if="saved.updatedAt"
             class="icon danger"
             type="button"
             title="Delete script"
@@ -269,20 +363,49 @@ onBeforeUnmount(() => {
             <Trash2 />
           </button>
         </div>
+        <div v-if="versions" class="revisions">
+          <template v-if="versions.length">
+            <div class="row">
+              <select
+                v-model="revision"
+                class="control grow"
+                aria-label="Previous revision"
+                :disabled="busy"
+              >
+                <option
+                  v-for="(version, index) in versions"
+                  :key="version.updatedAt"
+                  :value="version.updatedAt"
+                >
+                  {{ index + 1 }} · {{ stamp(version.updatedAt) }}
+                </option>
+              </select>
+              <button type="button" class="button" :disabled="busy || !!stale" @click="restore">
+                Restore to draft
+              </button>
+            </div>
+            <p class="small">
+              Restore script text for review. The saved autoload setting stays in place.
+            </p>
+          </template>
+          <p v-else class="small">No previous revisions yet.</p>
+        </div>
         <div class="editor">
-          <textarea
+          <ScriptSource
+            ref="source"
             v-model="draft.content"
-            aria-label="EPIC script"
+            :error-line="errorLine"
             :disabled="busy"
-            placeholder="Write, paste or drop an EPIC script here…"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="none"
-            spellcheck="false"
-            wrap="soft"
-          ></textarea>
+            :wrap="wrap"
+            @update:model-value="outcome = ''"
+          />
           <div class="editor-meta">
-            <span>{{ dirty ? 'Unsaved' : saved.updatedAt ? 'Saved' : 'EPIC5' }}</span>
+            <span :title="saved.updatedAt ? stamp(saved.updatedAt) : undefined">{{
+              dirty ? 'Unsaved' : saved.updatedAt ? 'Saved' : 'EPIC5'
+            }}</span>
+            <label class="wrap" title="Wrap long lines as plain text">
+              <input v-model="wrap" type="checkbox" /> Wrap lines
+            </label>
             <span :class="{ danger: bytes > 131072 }"
               >{{ (bytes / 1024).toFixed(1) }} / 128 KiB</span
             >
@@ -299,7 +422,26 @@ onBeforeUnmount(() => {
           This file changed elsewhere. Copy any edits, then open the saved script again.
         </p>
         <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
-        <p v-if="outcome && !dirty" class="success" role="status">{{ outcome }}</p>
+        <p v-if="outcome" class="success" role="status">{{ outcome }}</p>
+        <p v-if="sent && !dirty" class="small report" role="status">{{ sent }}</p>
+        <p v-if="report && network" class="small report" role="status">
+          Last EPIC report on {{ network.name }} · {{ stamp(report.reportedAt) }} ·
+          {{
+            currentReport ? 'Saved revision' : 'Earlier revision from ' + stamp(report.updatedAt)
+          }}
+          ·
+          <template v-if="report.errors">
+            <span class="danger">
+              {{ report.errors }} loader {{ report.errors === 1 ? 'error' : 'errors' }}
+            </span>
+            <span v-if="report.issue"> · {{ issues[report.issue] }}</span>
+            <button v-if="errorLine" type="button" :disabled="busy" @click="jump(errorLine)">
+              Go to line {{ errorLine }}
+            </button>
+            <span v-else-if="report.line"> at line {{ report.line }}</span>
+          </template>
+          <template v-else>No loader errors reported</template>
+        </p>
         <div class="footer row">
           <select
             v-if="networks.length"
@@ -316,7 +458,7 @@ onBeforeUnmount(() => {
             class="button"
             :class="{ primary: !networks.length }"
             type="button"
-            :disabled="busy || !dirty"
+            :disabled="busy || !dirty || !!stale"
             @click="persist(false)"
           >
             <Save /> Save
@@ -400,25 +542,46 @@ onBeforeUnmount(() => {
 }
 .editor-meta {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 7px 12px;
   font: 12px var(--mono);
   color: var(--muted);
   border-top: 1px solid var(--line);
 }
-.editor textarea {
-  width: 100%;
-  height: clamp(180px, 35dvh, 420px);
-  border: 0;
-  outline: none;
-  background: transparent;
-  display: block;
-  resize: vertical;
-  padding: 13px;
-  color: var(--text);
-  font: 14px/1.62 var(--mono);
-  tab-size: 2;
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    13px 'Plex Sans',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
 }
+.wrap input {
+  margin: 0;
+  accent-color: var(--mint);
+}
+.revisions {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.revisions .row {
+  flex-wrap: wrap;
+}
+.revisions select {
+  flex-basis: 225px;
+}
+.report button {
+  margin-inline-start: 6px;
+  color: var(--mint);
+  text-decoration: underline;
+}
+.report,
 .success {
   overflow-wrap: anywhere;
 }
@@ -455,10 +618,6 @@ onBeforeUnmount(() => {
     grid-column: 2;
     grid-row: 1;
     align-self: center;
-  }
-  .editor textarea {
-    height: 220px;
-    font-size: 16px;
   }
   .footer {
     flex-wrap: wrap;

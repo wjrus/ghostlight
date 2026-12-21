@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Counts, Message, State } from '../../contract.ts'
 import { get } from './api.ts'
 import { chatKey } from './chat.ts'
+import { applySync } from './roster.ts'
 import { expiredUploads, expirePreview } from './usePreview.ts'
 
 export function useLive(onMessage: (message: Message) => void, expired: () => void) {
@@ -66,7 +67,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
   function start() {
     stop()
     if (!mounted) return
-    const current = new EventSource('/api/events')
+    const current = new EventSource('/api/events?sync=1')
     stream = current
     timeout = window.setTimeout(interrupted, 15000)
     current.addEventListener('state', (event) => {
@@ -75,10 +76,25 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
       counts.clear()
       const next: State = JSON.parse(event.data)
       state.value = next
-      if (!connected.value) revision.value++
+      if (!connected.value) {
+        // The reading list has its own endpoint. Recover any missed edits
+        // along with chat history after a dropped connection or a page restore.
+        if (revision.value) window.dispatchEvent(new Event('epic-reading'))
+        revision.value++
+      }
       connected.value = true
       retrying.value = false
       failures = 0
+    })
+    current.addEventListener('sync', (event) => {
+      if (stream !== current) return
+      if (!state.value || !connected.value) return interrupted()
+      try {
+        counts.clear()
+        state.value = applySync(state.value, JSON.parse(event.data))
+      } catch {
+        interrupted()
+      }
     })
     current.addEventListener('counts', (event) => {
       if (stream !== current || !state.value) return
@@ -91,6 +107,9 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
     })
     current.addEventListener('upload-expired', (event) => {
       if (stream === current) expirePreview(JSON.parse(event.data).name)
+    })
+    current.addEventListener('reading', () => {
+      if (stream === current) window.dispatchEvent(new Event('epic-reading'))
     })
     current.addEventListener('logout', () => {
       if (stream === current) interrupted(true)
