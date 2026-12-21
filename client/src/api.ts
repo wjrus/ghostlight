@@ -1,5 +1,6 @@
 import { MAX_VIDEO_BYTES, videoTypes, type LinkCard } from '../../previews.ts'
 import type { ThemeLibrary } from '../../themes.ts'
+import { MAX_PASTE_BYTES, pasteName } from '../../contract.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
   AccountPreferences,
@@ -28,6 +29,7 @@ type Get = {
   push: { publicKey: string; enabled: boolean }
   script: ScriptFile
   uploads: { uploads: UploadInfo[] }
+  pastes: { pastes: UploadInfo[] }
 }
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
@@ -52,6 +54,7 @@ type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
     | 'close'
     | 'load'
     | 'expire-upload'
+    | 'expire-paste'
     | 'delete-script',
     { ok: true }
   >
@@ -130,6 +133,28 @@ export function post<K extends keyof Post>(path: K, payload: object = {}) {
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
   })
+}
+
+export async function createPaste(text: string, hours = 24) {
+  if (/[\uD800-\uDFFF]/u.test(text) || !text.trim())
+    throw new ApiError(400, 'Enter valid text to share.')
+  if (new TextEncoder().encode(text).length > MAX_PASTE_BYTES)
+    throw new ApiError(413, 'Paste exceeds 128 KiB.')
+  const result = await request<{ url?: unknown }>('paste', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Epic-Lifetime': String(hours) },
+    body: text,
+    signal: AbortSignal.timeout(30000),
+  })
+  const prefix = location.origin + '/uploads/'
+  const url = result?.url
+  if (
+    typeof url !== 'string' ||
+    !url.startsWith(prefix) ||
+    !pasteName.test(url.slice(prefix.length))
+  )
+    throw new ApiError(502, 'The server returned an invalid paste link.')
+  return url
 }
 
 export async function uploadImage(image: Blob, hours = 720) {

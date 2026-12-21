@@ -1,5 +1,31 @@
-import type { Network, RoomOptions } from '../../contract.ts'
-import { chatAt, chatKey, type Address } from './chat.ts'
+import { validNick, type Message, type Network, type RoomOptions } from '../../contract.ts'
+import { chatAt, chatKey, fold, plainText, type Address } from './chat.ts'
+
+// Learn from visible conversation only. Never mine raw commands, drafts,
+// muted senders or a different chat. Completion still requires a current member.
+export function recentSpeakers(messages: Message[], prior: string[] = []) {
+  const ranked = new Map<string, string>()
+  function add(nick: string) {
+    if (!validNick(nick) || ranked.size >= 32) return
+    const key = fold(nick)
+    if (!ranked.has(key)) ranked.set(key, nick)
+  }
+  for (let i = messages.length - 1; i >= 0 && ranked.size < 32; i--) {
+    const message = messages[i]!
+    if (message.muted || (message.kind !== 'message' && message.kind !== 'action')) continue
+    if (!message.self) add(message.nick)
+    else {
+      const text = plainText(message.text).trimStart()
+      if (text.startsWith('/')) continue
+      const addressed = text.match(/^([^,\s:]+)[,:](?:\s|$)/)?.[1]
+      if (addressed) add(addressed)
+      for (const match of text.matchAll(/(?:^|\s)@([A-}][A-}0-9-]{0,29})(?=$|[,.!?:\s])/g))
+        add(match[1]!)
+    }
+  }
+  for (const nick of prior) add(nick)
+  return [...ranked.values()]
+}
 
 export function chatRows(network: Network, query: boolean, rooms: Record<string, RoomOptions>) {
   const rows = network.chats

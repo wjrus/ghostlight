@@ -10,6 +10,11 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { exerciseActivity } from './activity-browser.ts'
+import { exerciseDrafts } from './drafts-browser.ts'
+import { exerciseGallery } from './gallery-browser.ts'
+import { exerciseComposeTools } from './compose-tools-browser.ts'
+import { exerciseMessagePlan } from './message-plan-browser.ts'
+import { exercisePaste } from './paste-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
@@ -300,6 +305,10 @@ test(
     await page.setViewportSize({ width: 1366, height: 840 })
     await exerciseWorkspace(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseComposer(page, capture)
+    await exerciseComposeTools(page, capture)
+    await exerciseDrafts(page, capture)
+    await exercisePaste(page, capture)
+    await exerciseMessagePlan(page, capture)
     await exerciseUpdate(page, capture)
     await exerciseScroll(page)
     await exerciseReading(page)
@@ -437,6 +446,7 @@ test(
       ':carol!test@example.org PRIVMSG #radio :Reconnected after password change.\n',
     )
     await shown('Reconnected after password change.')
+    await exerciseGallery(page, capture)
     await button('Open networks').click()
     await button('Settings').click()
     await button('Sign out').click()

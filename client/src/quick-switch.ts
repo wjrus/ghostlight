@@ -13,6 +13,8 @@ const actions = [
   ['scripts', 'EPIC scripts', 'aliases editor load revisions'],
   ['themes', 'Themes', 'appearance colors'],
   ['health', 'System health', 'connections uptime storage latency diagnostics'],
+  ['pastes', 'Shared pastes', 'code snippets expire links'],
+  ['drafts', 'Drafts', 'unsent messages images'],
   ['uploads', 'Uploaded media', 'files images expire links'],
 ] as const
 

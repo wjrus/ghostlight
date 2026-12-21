@@ -33,7 +33,9 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 | Search all chats | ⌘/Ctrl Shift F |
 | Complete a nick or command | Tab |
 | Insert an emoji | Type `:sm` or `:smile:`, use ↑/↓ to choose, then Tab, Enter or click to insert. Escape keeps the literal text. |
-| Recall earlier input | ↑/↓ |
+| Add a line | Shift Enter. Press Enter to review multiple lines. |
+| Style a selection | ⌘/Ctrl B, I or U, or open **Formatting and templates** |
+| Recall earlier input | ↑/↓ on a single line |
 | Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
 | Search this chat | Magnifying glass in the chat header |
 | Attach an image | Paste, drag into the input bar or use the paperclip |
@@ -84,6 +86,16 @@ Open a direct message and select **Mute** (the bell on phones), or click a nickn
 
 New messages, mentions and notices from that nickname stay in chat and search without desktop alerts, highlights or unread badges. Existing history stays unchanged. Mutes follow the nickname regardless of capitalization, apply only to the selected network and sync across devices. Each browser still controls its own desktop notification permission.
 
+## Compose and review
+
+In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**. The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
+
+A paste uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Anyone with the link can read it until it expires. Choose one hour, one day, seven days or 30 days. **Settings → Shared pastes** lets you copy and expire links, deleting the corresponding files. Copies already downloaded remain with their recipients.
+
+Select text and open **Formatting and templates** to style it, choose a color or remove formatting. **Message templates** saves reusable text in this browser, including optional `{nick}`, `{chat}`, `{selection}` and `{cursor}` placeholders. Inserting a template changes your draft. Templates remain on the device after sign-out. Avoid private information on shared devices.
+
+**Settings → Send delay** gives you 3, 5 or 10 seconds to cancel before sending ordinary messages and images. It starts off disabled. Commands run immediately. During the countdown, press Escape or **Cancel send** to keep the draft. Switching away cancels a pending countdown. Use **Drafts** to review drafts in this tab, return to a chat or discard a draft after confirmation.
+
 ## Share an image
 
 In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, choose a link lifetime of **1 hour, 1 day, 7 days or 30 days** (default), add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
@@ -92,7 +104,7 @@ EPIC Web stores the image on your server and sends a regular IRC message with a 
 
 Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected EPIC Web tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
 
-Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
+Attach up to four PNG, JPEG or WebP images. Select each to edit the caption, set its lifetime or change its position. The local editor can crop, draw, highlight, add arrows or cover sensitive details with opaque black pixels. Apply edits and review them before sending. Highlighting leaves the underlying text visible. Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 
 ## Choose which links expand
 

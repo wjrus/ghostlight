@@ -1,10 +1,12 @@
 // Only in the verify image. The browser driver supplies a setup digest then
 // synthetic server events on stdin. There is no test route in the web app.
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createWeb } from '../server/app.ts'
 import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
+import { Pastes } from '../server/pastes.ts'
 import { Uploads } from '../server/uploads.ts'
 import { syntheticIRC } from './irc-server.ts'
 import { clip, sunset } from './preview-sample.ts'
@@ -20,11 +22,13 @@ const sessions = await startSessions(store, sessionSocket, {
   dial: irc.dial,
   inspectCertificate: irc.inspectCertificate,
 })
+const pasteDirectory = mkdtempSync('/tmp/epic-pastes-')
 const app = createWeb(store, {
   sessionSocket,
   origin: process.env.TEST_ORIGIN ?? '',
   publicDir: '/app/public',
   uploads: new Uploads('/tmp/images'),
+  pastes: new Pastes(pasteDirectory),
   fetchPreview: async (url) => {
     if (url.href === 'https://pictures.example.org/clip.webm')
       return { mime: 'video/webm', data: clip }
@@ -50,6 +54,7 @@ const app = createWeb(store, {
 app.server.listen(8080, '0.0.0.0', () => console.log('Ready'))
 for await (const line of input) irc.send(line)
 await app.stop()
+rmSync(pasteDirectory, { recursive: true, force: true })
 await sessions.stop()
 irc.stop()
 store.close()

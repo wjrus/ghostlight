@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Inbox,
+  FilePenLine,
   Pin,
   ArrowDown,
   ArrowUp,
@@ -45,6 +46,7 @@ const emit = defineEmits<{
   themes: []
   jump: []
   catchup: []
+  drafts: []
   search: []
 }>()
 const collapsed = reactive(new Set<string>())
@@ -210,6 +212,11 @@ watch(
           >
             <span class="status" :class="network.status"></span>
             <span class="truncate">{{ network.name }}</span>
+            <span
+              v-if="draftKeys.has(chatKey({ networkId: network.id, target: '*' }))"
+              class="draft"
+              >Draft</span
+            >
             <span v-if="unread(network)" class="badge">{{ unread(network) }}</span>
           </button>
           <button
@@ -339,9 +346,21 @@ watch(
       </p>
     </div>
     <footer>
-      <button class="scripts row" type="button" @click="emit('scripts')">
-        <FileCode2 /> EPIC scripts
-      </button>
+      <div class="row">
+        <button class="scripts row grow" type="button" @click="emit('scripts')">
+          <FileCode2 /> <span class="truncate">EPIC scripts</span>
+        </button>
+        <button
+          v-if="draftKeys.size"
+          type="button"
+          class="quiet draft"
+          title="Drafts in this tab"
+          aria-label="Drafts"
+          @click="emit('drafts')"
+        >
+          <FilePenLine /> {{ draftKeys.size }}
+        </button>
+      </div>
       <div class="account row">
         <span class="avatar" aria-hidden="true">{{ user?.charAt(0) || 'E' }}</span>
         <span class="truncate grow">{{ user || 'Settings' }}</span>

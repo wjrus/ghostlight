@@ -21,6 +21,7 @@ import {
 import { computed, ref } from 'vue'
 import type { ChannelPreviewMode, Chat, Message, Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
+import { containsSecret } from '../message-plan.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
 import type { Preferences } from '../preferences.ts'
@@ -92,7 +93,8 @@ async function action(path: 'connect' | 'join' | 'part' | 'close') {
 }
 
 function seedHistory(values: string[]) {
-  if (!props.draft.previous.length) props.draft.previous = values
+  if (!props.draft.previous.length)
+    props.draft.previous = values.filter((text) => !containsSecret(text))
 }
 
 function focus() {
@@ -353,6 +355,7 @@ function sent() {
     />
     <Composer
       ref="composer"
+      :recent="transcript?.recent ?? []"
       :epic="network.epic"
       :chat="chat"
       :draft="draft"

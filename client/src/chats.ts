@@ -3,6 +3,7 @@ import { validChannel, validNick, type State } from '../../contract.ts'
 import { ApiError, get, post } from './api.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
 import { restoredChat } from './navigation.ts'
+import { discardContents, draftItems, hasDraft } from './drafts.ts'
 import { emptyDraft, type Draft } from './composer.ts'
 import {
   clearReloadDrafts,
@@ -16,14 +17,15 @@ export function useChats(state: ShallowRef<State | undefined>) {
   const pending = shallowRef<Address>()
   const drafts = reactive(new Map<string, Draft>())
   const sending = computed(() => [...drafts.values()].some((draft) => draft.busy))
-  const draftKeys = computed(
-    () =>
-      new Set(
-        [...drafts]
-          .filter(([, value]) => value.text || value.unsent || value.image)
-          .map(([id]) => id),
-      ),
-  )
+  const draftKeys = computed<Set<string>>((previous) => {
+    const keys = new Set<string>()
+    for (const [key, item] of drafts) if (hasDraft(item)) keys.add(key)
+    // Typing another character in an existing draft should not redraw every room.
+    return previous && previous.size === keys.size && [...keys].every((key) => previous.has(key))
+      ? previous
+      : keys
+  })
+  const draftList = computed(() => draftItems(state.value?.networks ?? [], drafts))
   const draftsKey = computed(() => (active.value ? chatKey(active.value) : ''))
   const draft = computed(() => drafts.get(draftsKey.value))
   const network = computed(() =>
@@ -36,6 +38,13 @@ export function useChats(state: ShallowRef<State | undefined>) {
   const selection = 'epic-active-chat'
   let confirmed = false
   let prepared: string | undefined
+
+  function discardDraft(key: string) {
+    const current = drafts.get(key)
+    if (!current || !discardContents(current)) return
+    prepared = undefined
+    clearReloadDrafts()
+  }
 
   function reload() {
     if (sending.value) return
@@ -220,6 +229,8 @@ export function useChats(state: ShallowRef<State | undefined>) {
     cancel,
     draft,
     draftKeys,
+    draftList,
+    discardDraft,
     sending,
     reload,
     network,

@@ -6,6 +6,9 @@
 
 ### Added
 
+- **Compose and review.** Preview multiline messages, create expiring plain-text pastes, format text and insert personal templates. Add a short cancel window in Settings. Review unsent drafts and resume a conversation from one list.
+- **Image groups and editing.** Attach up to four images with individual captions and lifetimes. Reorder, crop, draw, highlight and redact before uploading. Reload recovery keeps eligible groups together.
+
 - **System health.** Inspect network uptime, reconnections, browser rendering delay, stream recovery, upload cleanup and storage from Settings. Restart a single interpreter or stage a compatible engine for one network. Installing this capability replaces the IRC and engine services and reconnects all networks once.
 
 - **Catch up.** Review mentions, highlights and direct messages across networks with nearby conversation, read through a specific line and search by sender, chat, date or image. Bookmark messages, schedule reminders and quote excerpts in a draft.
@@ -25,6 +28,8 @@
 - **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
 
 ### Changed
+
+- **Safer input.** Tab completion prioritizes recent participants. The composer warns about pasted commands and likely credentials. Multiline review blocks command fragments and preserves unsent lines if a send fails.
 
 - **Long conversations and reconnects.** Distant lines use measured placeholders, previews reserve space and search pages stay bounded. Compatible tabs share a live connection. Short interruptions can replay missed activity without fetching the entire conversation again.
 

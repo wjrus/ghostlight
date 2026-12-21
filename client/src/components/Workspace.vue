@@ -38,6 +38,8 @@ import NetworkForm from './NetworkForm.vue'
 import type { SwitchAction } from '../quick-switch.ts'
 import QuickSwitch from './QuickSwitch.vue'
 import ScriptEditor from './ScriptEditor.vue'
+import Drafts from './Drafts.vue'
+import PastesManager from './PastesManager.vue'
 import SystemHealth from './SystemHealth.vue'
 import Settings from './Settings.vue'
 import Sidebar from './Sidebar.vue'
@@ -51,7 +53,18 @@ type Panel =
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' }
-  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' | 'health' }
+  | {
+      type:
+        | 'scripts'
+        | 'settings'
+        | 'switch'
+        | 'themes'
+        | 'previews'
+        | 'uploads'
+        | 'health'
+        | 'pastes'
+        | 'drafts'
+    }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
@@ -75,6 +88,8 @@ const {
   cancel,
   draft,
   draftKeys,
+  draftList,
+  discardDraft,
   sending,
   reload,
   network,
@@ -586,6 +601,7 @@ function mention(nick: string) {
         @reorder="reorder"
         :active="active"
         :draft-keys="draftKeys"
+        @drafts="show({ type: 'drafts' })"
         @choose="navigate"
         @network="edit"
         @join="target"
@@ -854,6 +870,14 @@ function mention(nick: string) {
         </div>
       </div>
     </Modal>
+    <Drafts
+      v-else-if="panel?.type === 'drafts'"
+      :items="draftList"
+      @choose="navigate"
+      @discard="discardDraft"
+      @close="close"
+    />
+    <PastesManager v-else-if="panel?.type === 'pastes'" @close="close" />
     <SystemHealth
       v-else-if="panel?.type === 'health'"
       :networks="networks"
@@ -877,6 +901,7 @@ function mention(nick: string) {
       @themes="show({ type: 'themes' })"
       @uploads="show({ type: 'uploads' })"
       @health="show({ type: 'health' })"
+      @pastes="show({ type: 'pastes' })"
       :model-value="preferences"
       @close="close"
       @session="onSession"

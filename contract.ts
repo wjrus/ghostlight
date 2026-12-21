@@ -55,6 +55,13 @@ export interface SystemHealth {
 // Returns {url: string}. Anyone with this URL can GET or HEAD it for up to 30 days.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
+// POST /api/paste raw UTF-8 text/plain + X-Epic-Lifetime hours (1, 24, 168, 720)
+// -> {url:string}. Anyone with the random /uploads/<token>.txt URL can read it.
+// GET /api/pastes -> {pastes: UploadInfo[]} metadata only, newest first.
+// POST /api/expire-paste {name} -> {ok:true} removes the file immediately.
+export const MAX_PASTE_BYTES = 128 * 1024
+export const pasteName = /^[A-Za-z0-9_-]{32}\.txt$/
+
 // GET /api/uploads -> {uploads: UploadInfo[]} active links, newest first.
 // POST /api/expire-upload {name} -> {ok:true} removes that file immediately.
 export interface UploadInfo {

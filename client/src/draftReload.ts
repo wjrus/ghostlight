@@ -1,5 +1,7 @@
 import type { Chat } from '../../contract.ts'
-import { emptyDraft, type Draft } from './composer.ts'
+import { emptyDraft, type CaptionedImage, type Draft } from './composer.ts'
+import { maxAttachments, pictures, selectPicture } from './gallery.ts'
+import { containsSecret } from './message-plan.ts'
 import { imageCopy, recoverImage } from './draftImages.ts'
 import { safeToRecall } from './lounge/helpers.ts'
 import { imageLifetimes } from './uploads.ts'
@@ -10,15 +12,33 @@ const maxSnapshot = 1024 * 1024
 const maxImages = 8
 const maxAge = 5 * 60 * 1000
 
-function eligible(text: unknown, target: string): text is string {
-  return (
-    typeof text === 'string' &&
-    text.length <= maxText &&
-    !/[\r\n\0]/.test(text) &&
-    safeToRecall(text, target) &&
-    !text.includes('/uploads/') &&
-    (!text.trimStart().startsWith('/') || /^\/me(?:\s|$)/i.test(text))
+function eligible(text: unknown, target: string, multiline = false): text is string {
+  if (
+    typeof text !== 'string' ||
+    text.length > maxText ||
+    /[\r\0]/.test(text) ||
+    text.includes('/uploads/') ||
+    containsSecret(text)
   )
+    return false
+  const lines = text.split('\n')
+  if (lines.length > 1 && !multiline) return false
+  return lines.every(
+    (line) =>
+      safeToRecall(line, target) &&
+      (!line.trimStart().startsWith('/') || (lines.length === 1 && /^\/me(?:\s|$)/i.test(line))),
+  )
+}
+
+interface SnapshotImage {
+  index: number
+  key: string
+  lifetime?: number
+}
+
+interface SnapshotItem {
+  image: SnapshotImage
+  text: string
 }
 
 export function clearReloadDrafts() {
@@ -47,26 +67,51 @@ export function prepareReloadDrafts(drafts: Map<string, Draft>) {
   const images: Blob[] = []
   let complete = true
   for (const [key, draft] of drafts) {
-    if (draft.busy) complete = false
+    if (draft.busy || draft.editingImage || draft.preparingImages) complete = false
     if (!draft.text && !draft.unsent && !draft.image) continue
     const target = key.slice(key.indexOf('/') + 1)
-    const text = eligible(draft.text, target) ? draft.text : ''
-    const unsent = eligible(draft.unsent, target) ? draft.unsent : ''
+    const multiline = !draft.image && (draft.text.includes('\n') || draft.unsent.includes('\n'))
+    const text = eligible(draft.text, target, multiline) ? draft.text : ''
+    const unsent = eligible(draft.unsent, target, multiline) ? draft.unsent : ''
     if (text !== draft.text || unsent !== draft.unsent) complete = false
-    let image
-    if (draft.image) {
-      const copy =
-        draft.image.state === 'ready' && !draft.busy && eligible(draft.text, target)
-          ? imageCopy(draft.image)
-          : undefined
-      if (!copy || images.length >= maxImages) {
-        complete = false
-        continue
-      }
-      image = { index: images.length, key: copy.key, lifetime: draft.lifetime }
-      images.push(copy.data)
+    if (!draft.image) {
+      if (text || unsent) records.push({ key, text, unsent, multiline: multiline || undefined })
+      continue
     }
-    if (text || unsent || image) records.push({ key, text, unsent, image })
+    if (draft.editingImage || draft.preparingImages || draft.busy || draft.unsent) {
+      complete = false
+      continue
+    }
+    const group = pictures(draft)
+    const copies: SnapshotItem[] = []
+    const sealed: Blob[] = []
+    for (const item of group) {
+      if (item.image.state !== 'ready' || item.image.published || !eligible(item.text, target))
+        break
+      const copy = imageCopy(item.image)
+      if (!copy) break
+      copies.push({
+        text: item.text,
+        image: { index: images.length + sealed.length, key: copy.key, lifetime: item.lifetime },
+      })
+      sealed.push(copy.data)
+    }
+    // Store a complete batch or none of it. Never restore only a caption,
+    // reorder approved links, or silently omit an image before sending.
+    if (copies.length !== group.length || images.length + copies.length > maxImages) {
+      complete = false
+      continue
+    }
+    images.push(...sealed)
+    const index = draft.gallery?.index ?? 0
+    const [selected] = copies.splice(index, 1)
+    records.push({
+      key,
+      text,
+      unsent,
+      image: selected!.image,
+      gallery: copies.length ? { index, others: copies } : undefined,
+    })
   }
   if (!records.length) return { complete, data: '' }
   try {
@@ -96,19 +141,58 @@ export function saveReloadDrafts(data: string) {
   }
 }
 
-async function restoreAttachment(draft: Draft, key: string, blob: unknown) {
+async function restoreAttachments(
+  draft: Draft,
+  items: SnapshotItem[],
+  index: number,
+  blobs: unknown,
+) {
   const pending = draft.image
   if (pending?.state !== 'preparing') return
   try {
-    const image = await recoverImage(key, blob)
-    if (draft.image === pending) draft.image = image
+    const pictures: CaptionedImage[] = []
+    for (const { text, image } of items) {
+      if (draft.image !== pending) return
+      const blob = Array.isArray(blobs) ? blobs[image.index] : undefined
+      pictures.push({ text, lifetime: image.lifetime, image: await recoverImage(image.key, blob) })
+    }
+    if (draft.image === pending) selectPicture(draft, pictures, index)
   } catch {
     if (draft.image !== pending) return
     draft.image = undefined
     draft.unsent = draft.text
     draft.text = ''
-    draft.failure = 'Couldn’t restore this image. Attach it again before sending.'
+    draft.failure =
+      items.length > 1
+        ? 'Couldn’t restore the image group. Reattach the images before sending.'
+        : 'Couldn’t restore this image. Attach it again before sending.'
+  } finally {
+    draft.preparingImages = undefined
   }
+}
+
+function savedPictures(value: unknown, target: string, used: Set<number>) {
+  if (!Array.isArray(value) || value.length > maxAttachments) return
+  const indexes = new Set<number>()
+  for (const item of value) {
+    const image = item?.image
+    if (
+      !image ||
+      !eligible(item.text, target) ||
+      !Number.isInteger(image.index) ||
+      image.index < 0 ||
+      image.index >= maxImages ||
+      used.has(image.index) ||
+      indexes.has(image.index) ||
+      typeof image.key !== 'string' ||
+      (image.lifetime !== undefined &&
+        !imageLifetimes.some((option) => option.hours === image.lifetime))
+    )
+      return
+    indexes.add(image.index)
+  }
+  for (const index of indexes) used.add(index)
+  return value as SnapshotItem[]
 }
 
 export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string, Draft>) {
@@ -137,21 +221,27 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
   for (const record of snapshot.records) {
     const chat = rooms.get(record?.key)
     if (!chat || drafts.has(record.key)) continue
-    const { key, text, unsent, image } = record
-    if (!eligible(text, chat.target) || !eligible(unsent, chat.target)) continue
+    const { key, text, unsent, image, gallery } = record
+    const multiline = !image && record.multiline === true
+    if (!eligible(text, chat.target, multiline) || !eligible(unsent, chat.target, multiline))
+      continue
     if (
-      image &&
-      (chat.kind === 'server' ||
-        !Number.isInteger(image.index) ||
-        image.index < 0 ||
-        image.index >= maxImages ||
-        used.has(image.index) ||
-        unsent ||
-        typeof image.key !== 'string' ||
-        (image.lifetime !== undefined &&
-          !imageLifetimes.some((item) => item.hours === image.lifetime)))
+      gallery &&
+      (!image ||
+        !Array.isArray(gallery.others) ||
+        !gallery.others.length ||
+        gallery.others.length >= maxAttachments ||
+        !Number.isInteger(gallery.index) ||
+        gallery.index < 0 ||
+        gallery.index > gallery.others.length)
     )
       continue
+    if (image && (chat.kind === 'server' || unsent)) continue
+    const index = gallery?.index ?? 0
+    const group = gallery ? [...gallery.others] : []
+    if (image) group.splice(index, 0, { text, image })
+    const items = savedPictures(group, chat.target, used)
+    if (!items) continue
     if (!text && !unsent && !image) continue
     drafts.set(key, {
       ...emptyDraft(),
@@ -161,12 +251,10 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
     })
     const draft = drafts.get(key)
     if (draft && image) {
-      used.add(image.index)
-      draft.lifetime = image.lifetime
       draft.image = { state: 'preparing' }
-      const blob = Array.isArray(images) ? images[image.index] : undefined
+      draft.preparingImages = true
       // Decode one image at a time to limit peak memory on phones.
-      decoding = decoding.then(() => restoreAttachment(draft, image.key, blob))
+      decoding = decoding.then(() => restoreAttachments(draft, items, index, images))
     }
   }
 }

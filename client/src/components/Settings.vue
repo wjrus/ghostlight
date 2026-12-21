@@ -1,6 +1,16 @@
 <script setup lang="ts">
+import { sendDelay } from '../useDelivery.ts'
 import PushSettings from './PushSettings.vue'
-import { Activity, Bell, Images, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
+import {
+  Activity,
+  Bell,
+  ClipboardList,
+  Images,
+  KeyRound,
+  Keyboard,
+  LogOut,
+  Palette,
+} from '@lucide/vue'
 import { ref, useId } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
@@ -26,6 +36,7 @@ const emit = defineEmits<{
   close: []
   themes: []
   uploads: []
+  pastes: []
   health: []
   session: [session: Session]
   retry: []
@@ -90,6 +101,9 @@ async function submit(logout: boolean) {
       </button>
       <button type="button" class="button row" @click="emit('uploads')">
         <Images /> Uploaded media <span class="grow"></span>
+      </button>
+      <button type="button" class="button row" @click="emit('pastes')">
+        <ClipboardList /> Shared pastes <span class="grow"></span>
       </button>
       <button type="button" class="button row" @click="emit('health')">
         <Activity /> System health <span class="grow"></span>
@@ -163,6 +177,18 @@ async function submit(logout: boolean) {
         </p>
       </div>
       <h3 class="eyebrow">This browser</h3>
+      <label class="row"
+        ><span class="grow">Send delay</span>
+        <select v-model="sendDelay" class="control" aria-label="Send delay">
+          <option :value="0">Off</option>
+          <option v-for="seconds in [3, 5, 10]" :value="seconds" :key="seconds">
+            {{ seconds }} seconds
+          </option>
+        </select>
+      </label>
+      <p class="small">
+        Gives you time to cancel a message or image. EPIC commands run immediately.
+      </p>
       <label class="check"
         ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
         browser</label

@@ -12,6 +12,9 @@ type Mime = keyof typeof formats
 
 export interface PreparedImage {
   state: 'ready'
+  // Keep a confirmed upload attached when an interrupted batch still has
+  // more files. A manual retry can reuse the link without creating a copy.
+  published?: string
   blob: Blob
   type: Mime
   width: number
@@ -80,6 +83,17 @@ function encode(canvas: HTMLCanvasElement, type: string) {
   })
 }
 
+export async function encodeImage(canvas: HTMLCanvasElement, type: string): Promise<PreparedImage> {
+  const { width, height } = canvas
+  let blob = await encode(canvas, type)
+  if (blob.size > MAX_UPLOAD_BYTES && blob.type !== 'image/webp')
+    blob = await encode(canvas, 'image/webp')
+  if (blob.size > MAX_UPLOAD_BYTES)
+    throw new ImageError('The prepared image exceeds 8 MiB. Try a smaller image.')
+  if (!supported(blob.type)) throw new ImageError('This browser couldn’t encode the image.')
+  return { state: 'ready', blob, type: blob.type, width, height }
+}
+
 // Draw only decoded pixels. The file name, location metadata, and additional
 // animation frames never enter the upload or its preview.
 export async function prepareImage(file: Blob): Promise<PreparedImage> {
@@ -95,13 +109,7 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
     const context = canvas.getContext('2d')
     if (!context) throw new ImageError('This browser couldn’t prepare the image.')
     context.drawImage(image, 0, 0)
-    let blob = await encode(canvas, file.type)
-    if (blob.size > MAX_UPLOAD_BYTES && blob.type !== 'image/webp')
-      blob = await encode(canvas, 'image/webp')
-    if (blob.size > MAX_UPLOAD_BYTES)
-      throw new ImageError('The prepared image exceeds 8 MiB. Try a smaller image.')
-    if (!supported(blob.type)) throw new ImageError('This browser couldn’t encode the image.')
-    return { state: 'ready', blob, type: blob.type, width, height }
+    return await encodeImage(canvas, file.type)
   } finally {
     image.close()
     canvas.width = canvas.height = 0

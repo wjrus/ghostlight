@@ -2,15 +2,20 @@
 import { ArrowUp, CornerDownLeft, Paperclip, Slash, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type { Chat, EpicRuntime } from '../../../contract.ts'
-import { errorText, uploadImage } from '../api.ts'
+import { errorText } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
 import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
-import { prepareDraftImage } from '../draftImages.ts'
-import { acceptedImages, expectedImageUrl, ImageError, imageMessage } from '../uploads.ts'
+import { useAttachments } from '../useAttachments.ts'
+import { acceptedImages, expectedImageUrl, imageMessage } from '../uploads.ts'
+import { containsSecret } from '../message-plan.ts'
+import { useDelivery } from '../useDelivery.ts'
+import ComposeTools from './ComposeTools.vue'
+import ReviewText from './ReviewText.vue'
 import ComposerImage from './ComposerImage.vue'
 
 const props = defineProps<{
   epic?: EpicRuntime
+  recent?: string[]
   chat: Chat
   draft: Draft
   online: boolean
@@ -19,6 +24,24 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ sent: [] }>()
 const entry = ref<HTMLTextAreaElement>()
+const tools = ref<InstanceType<typeof ComposeTools>>()
+const review = ref(false)
+const { countdown, cancel, beforeSend } = useDelivery(() => props.online)
+const multi = ref(false)
+const remaining = ref(0)
+let stopped = false
+onBeforeUnmount(() => {
+  stopped = true
+})
+watch(
+  () => props.online,
+  (online) => {
+    if (!online && multi.value) stopped = true
+  },
+)
+const allowTools = computed(
+  () => props.chat.kind !== 'server' && safeToRecall('', props.chat.target),
+)
 const picker = ref<HTMLInputElement>()
 const dragging = ref(false)
 const hidden = ref(false)
@@ -30,20 +53,25 @@ const historyPosition = ref(-1)
 let cycle: ReturnType<typeof completions> = []
 let cycleIndex = -1
 let savedText = ''
-let mounted = true
-onBeforeUnmount(() => {
-  mounted = false
-})
+async function beforeImages(captions: string[]) {
+  return beforeSend(captions)
+}
 
-const attached = computed(() => props.draft.image)
-const uploading = computed(() => !!attached.value && props.draft.busy)
-const canAttach = computed(
-  () => props.chat.kind !== 'server' && !props.draft.busy && !props.draft.unsent && !attached.value,
-)
+function refocus() {
+  edit()
+  focus()
+}
+
+const { attached, preparing, uploading, canAttach, count, attach, removeImage, sendImages } =
+  useAttachments(props, beforeImages, refocus, () => {
+    refocus()
+    emit('sent')
+  })
 const placeholder = computed(() => {
   if (!props.online) return 'Offline · draft a message'
   if (props.chat.kind === 'server') return 'Enter an EPIC command…'
   if (props.chat.kind === 'channel' && !props.chat.joined) return 'Join to send a message'
+  if (count.value > 1) return 'Caption for image ' + ((props.draft.gallery?.index ?? 0) + 1) + '…'
   if (attached.value) return 'Add a caption…'
   return 'Message ' + props.chat.target
 })
@@ -55,13 +83,20 @@ const left = computed(() => {
       : props.draft.text
   return bytesLeft(props.chat.target, text)
 })
+const needsReview = computed(
+  () =>
+    !attached.value &&
+    (props.draft.text.includes('\n') || (left.value < 0 && !props.draft.text.startsWith('/'))),
+)
 const canSend = computed(
   () =>
     !props.draft.busy &&
+    !preparing.value &&
+    !props.draft.editingImage &&
     !props.draft.unsent &&
     props.online &&
     (attached.value ? attached.value.state === 'ready' : !!props.draft.text.trim()) &&
-    left.value >= 0,
+    (left.value >= 0 || needsReview.value),
 )
 const options = computed(() =>
   hidden.value ? [] : suggestions(props.draft.text, caret.value, !!attached.value, props.epic),
@@ -88,7 +123,8 @@ function setValue(value: string, cursor = value.length) {
 }
 
 function edit() {
-  props.draft.text = props.draft.text.replace(/[\r\n]+/g, ' ')
+  if (attached.value) props.draft.text = props.draft.text.replace(/[\r\n]+/g, ' ')
+  if (!props.draft.text.trimStart().startsWith('/')) props.draft.pastedCommand = undefined
   caret.value = undefined
   historyPosition.value = selected.value = -1
   hidden.value = false
@@ -148,7 +184,7 @@ function complete(backwards: boolean) {
   const cursor = entry.value?.selectionStart ?? text.length
   const current = cycle[cycleIndex]
   if (!current || current.text !== text || current.cursor !== cursor) {
-    cycle = completions(text, cursor, props.chat.members, props.epic)
+    cycle = completions(text, cursor, props.chat.members, props.epic, props.recent)
     cycleIndex = backwards ? 0 : -1
   }
   if (!cycle.length) return false
@@ -177,6 +213,14 @@ function navigate(direction: number) {
 }
 
 function keydown(event: KeyboardEvent) {
+  if (tools.value?.keydown(event)) return
+  if (countdown.value && event.key === 'Escape') {
+    event.stopPropagation()
+    event.preventDefault()
+    cancel()
+    return
+  }
+  if (multi.value || countdown.value) return
   if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || uploading.value) return
   checkCaret()
   if (event.key === 'Tab') {
@@ -191,40 +235,19 @@ function keydown(event: KeyboardEvent) {
       removeImage()
     }
   } else if (event.key === 'Enter') {
+    if (event.shiftKey && !attached.value) return
     event.preventDefault()
+    if (event.repeat) return
     if (currentOption.value) choose(currentOption.value)
     else void submit()
   } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    if (event.shiftKey || (attached.value && !options.value.length)) return
+    if (
+      event.shiftKey ||
+      ((attached.value || props.draft.text.includes('\n')) && !options.value.length)
+    )
+      return
     event.preventDefault()
     navigate(event.key === 'ArrowUp' ? -1 : 1)
-  }
-}
-
-async function attach(files: FileList) {
-  const draft = props.draft
-  const file = files[0]
-  if (!file || draft.busy || draft.unsent) return
-  if (props.chat.kind === 'server') {
-    draft.failure = 'Choose a channel or conversation to share an image.'
-    return
-  }
-  if (files.length !== 1 || draft.image) {
-    draft.failure = 'Attach one image at a time.'
-    return
-  }
-  draft.failure = ''
-  draft.image = { state: 'preparing' }
-  const pending = draft.image
-  focus()
-  try {
-    const image = await prepareDraftImage(file)
-    if (draft.image === pending) draft.image = image
-  } catch (error) {
-    if (draft.image !== pending) return
-    draft.image = undefined
-    draft.failure =
-      error instanceof ImageError ? error.message : 'Couldn’t read this image. Try another file.'
   }
 }
 
@@ -236,7 +259,18 @@ function pick(event: Event) {
 
 function paste(event: ClipboardEvent) {
   const files = event.clipboardData?.files
-  if (!files?.length) return
+  if (!files?.length) {
+    const value = event.clipboardData?.getData('text/plain')
+    if (value && !attached.value && !props.draft.busy) {
+      if (value.trimStart().startsWith('/') || props.draft.text.trimStart().startsWith('/'))
+        props.draft.pastedCommand = true
+      if (/[\r\n]/.test(value) || bytesLeft(props.chat.target, value) < 0)
+        void nextTick(() => {
+          if (needsReview.value && allowTools.value) review.value = true
+        })
+    }
+    return
+  }
   event.preventDefault()
   void attach(files)
 }
@@ -256,37 +290,22 @@ function drop(event: DragEvent) {
   void attach(files)
 }
 
-function removeImage() {
-  if (props.draft.busy) return
-  props.draft.lifetime = undefined
-  props.draft.image = undefined
-  props.draft.failure = ''
-  focus()
-}
-
 async function submit() {
   const draft = props.draft
-  const image = draft.image
-  let text = draft.text
+  if (draft.image) return sendImages()
+  const text = draft.text
+  if (!text.trim() || draft.busy || draft.unsent || !props.online) return
+  if (needsReview.value) {
+    if (!allowTools.value) draft.failure = 'Enter one line at a time in this conversation.'
+    else review.value = true
+    return
+  }
   if (
-    (!image && !text.trim()) ||
-    image?.state === 'preparing' ||
-    draft.busy ||
-    draft.unsent ||
-    !props.online
+    draft.pastedCommand &&
+    text.trimStart().startsWith('/') &&
+    !window.confirm('Run the pasted EPIC command? It may affect your connection or send a message.')
   )
     return
-  if (
-    image &&
-    (props.chat.kind === 'server' || (props.chat.kind === 'channel' && !props.chat.joined))
-  ) {
-    draft.failure = 'Choose a conversation or join this channel before sharing an image.'
-    return
-  }
-  if (image && text.trimStart().startsWith('/')) {
-    draft.failure = 'Remove the image before running an EPIC command.'
-    return
-  }
   if (left.value < 0) {
     draft.failure = 'Shorten this line by ' + -left.value + ' UTF-8 bytes.'
     return
@@ -299,35 +318,80 @@ async function submit() {
   draft.busy = true
   draft.failure = ''
   try {
-    if (image) {
-      const url = await uploadImage(image.blob, draft.lifetime)
-      draft.lifetime = undefined
-      text = imageMessage(url, text)
-      draft.image = undefined
-      draft.text = text
-      // send() resolves the active address at call time. The keyed composer
-      // unmounts on navigation, so leave the link in the original draft.
-      await nextTick()
-      if (!mounted || !props.online || left.value < 0) {
-        draft.failure = 'Image uploaded. The link is in this draft and hasn’t been sent.'
-        return
-      }
-    }
+    if (
+      !(await beforeSend([text], text.startsWith('/') && !/^\/me\s/i.test(text))) ||
+      stopped ||
+      text !== draft.text
+    )
+      return
     draft.text = ''
     edit()
     focus()
     await props.send(text)
-    if (safeToRecall(text, props.chat.target) && draft.previous[0] !== text)
+    if (
+      !containsSecret(text) &&
+      safeToRecall(text, props.chat.target) &&
+      draft.previous[0] !== text
+    )
       draft.previous = [text, ...draft.previous].slice(0, 60)
     emit('sent')
   } catch (error) {
     draft.failure = errorText(error)
-    if (!draft.image) {
-      if (!draft.text) draft.text = text
-      else draft.unsent = text
-    }
+    if (!draft.text) draft.text = text
+    else draft.unsent = text
   } finally {
     draft.busy = false
+  }
+}
+
+function closeReview(text?: string) {
+  review.value = false
+  if (text !== undefined) {
+    setValue(text)
+    edit()
+  }
+  void nextTick(focus)
+}
+
+async function sendLines(lines: string[]) {
+  const draft = props.draft
+  if (!review.value || !lines.length || draft.busy || draft.unsent || draft.image || !props.online)
+    return
+  closeReview()
+  draft.busy = multi.value = true
+  stopped = false
+  draft.failure = ''
+  remaining.value = lines.length
+  try {
+    if (!(await beforeSend(lines))) return
+    for (let i = 0; i < lines.length; i++) {
+      if (i) await new Promise((resolve) => window.setTimeout(resolve, 1000))
+      if (
+        stopped ||
+        !props.online ||
+        document.hidden ||
+        (props.chat.kind === 'channel' && !props.chat.joined)
+      )
+        break
+      const text = lines[i]!
+      await props.send(text)
+      remaining.value--
+      draft.text = lines.slice(i + 1).join('\n')
+      if (
+        !containsSecret(text) &&
+        safeToRecall(text, props.chat.target) &&
+        draft.previous[0] !== text
+      )
+        draft.previous = [text, ...draft.previous].slice(0, 60)
+      if (!stopped) emit('sent')
+    }
+  } catch (error) {
+    draft.failure = errorText(error)
+  } finally {
+    remaining.value = 0
+    draft.busy = multi.value = false
+    if (!stopped) refocus()
+    stopped = false
   }
 }
 
@@ -364,6 +428,14 @@ defineExpose({ focus, insertNick, insert })
     @dragleave="dragging = false"
     @drop="drop"
   >
+    <div v-if="countdown || remaining" class="waiting row" role="status">
+      <span class="grow">{{
+        countdown ? 'Sending in ' + countdown + ' s' : remaining + ' remaining'
+      }}</span>
+      <button type="button" class="quiet" @click="countdown ? cancel() : (stopped = true)">
+        {{ countdown ? 'Cancel send' : 'Stop after current line' }}
+      </button>
+    </div>
     <div v-if="draft.failure" class="alert row" role="alert">
       <span class="grow">{{ draft.failure }}</span>
       <button v-if="draft.unsent" type="button" class="button" @click="restore">Restore</button>
@@ -400,13 +472,7 @@ defineExpose({ focus, insertNick, insert })
       </button>
     </div>
     <div class="compose-box" :class="{ dragging }">
-      <ComposerImage
-        v-if="attached"
-        v-model:lifetime="draft.lifetime"
-        :image="attached"
-        :uploading="uploading"
-        @remove="removeImage"
-      />
+      <ComposerImage v-if="attached" :draft="draft" @select="refocus" @remove="removeImage" />
       <div class="compose-line row">
         <button
           v-if="!attached"
@@ -419,6 +485,15 @@ defineExpose({ focus, insertNick, insert })
         >
           <Slash />
         </button>
+        <ComposeTools
+          v-if="allowTools"
+          ref="tools"
+          :entry="entry"
+          :text="draft.text"
+          :target="chat.target"
+          :nick="nick"
+          :disabled="draft.busy || preparing"
+        />
         <textarea
           ref="entry"
           v-model="draft.text"
@@ -431,7 +506,7 @@ defineExpose({ focus, insertNick, insert })
           autocomplete="off"
           autocapitalize="sentences"
           enterkeyhint="send"
-          :readonly="uploading"
+          :readonly="uploading || preparing || multi || countdown > 0"
           @paste="paste"
           @input="input"
           @selectionchange="checkCaret"
@@ -440,14 +515,14 @@ defineExpose({ focus, insertNick, insert })
           @keydown="keydown"
         ></textarea>
         <span
-          v-if="left < 70"
+          v-if="left < 70 && !needsReview"
           class="remaining"
           :class="{ danger: left < 0 }"
           title="Remaining UTF-8 bytes"
           >{{ left }}</span
         >
         <button
-          v-if="chat.kind !== 'server' && !attached"
+          v-if="chat.kind !== 'server' && (!attached || canAttach)"
           type="button"
           class="icon attach"
           title="Attach image (PNG, JPEG or WebP, up to 8 MiB)"
@@ -461,19 +536,39 @@ defineExpose({ focus, insertNick, insert })
           ref="picker"
           hidden
           type="file"
+          multiple
           :accept="acceptedImages"
           aria-label="Choose image"
           @change="pick"
         />
-        <button class="send" :disabled="!canSend" title="Send (Enter)" aria-label="Send">
-          <ArrowUp />
+        <button
+          class="send"
+          :disabled="!canSend"
+          :title="needsReview ? 'Review message' : 'Send (Enter)'"
+          :aria-label="count > 1 ? 'Send ' + count + ' images' : 'Send'"
+        >
+          <span v-if="count > 1">{{ count }}</span><ArrowUp />
         </button>
       </div>
     </div>
   </form>
+  <ReviewText
+    v-if="review"
+    :value="draft.text"
+    :target="chat.target"
+    :allow-paste="allowTools"
+    @close="closeReview()"
+    @send="sendLines"
+    @insert="closeReview"
+  />
 </template>
 
 <style scoped>
+.waiting {
+  color: var(--mint);
+  padding: 4px 10px;
+  font-size: 13px;
+}
 .composer {
   position: relative;
   padding: 8px 20px var(--bottom);
@@ -519,6 +614,7 @@ textarea {
   background: transparent;
   border: 0;
   resize: none;
+  min-width: 0;
   color: var(--ink);
   padding: 5px 0;
   flex: 1;
@@ -546,6 +642,12 @@ textarea {
   border-radius: var(--round);
   background: var(--mint);
   color: var(--mint-dark);
+}
+.send:has(span) {
+  width: auto;
+  padding-inline: 9px;
+  display: flex;
+  font-weight: 600;
 }
 .send .lucide {
   width: 20px;

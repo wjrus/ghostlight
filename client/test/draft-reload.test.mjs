@@ -172,3 +172,58 @@ test('a storage failure keeps the original draft and cleanup preserves unrelated
   assert.deepEqual(result, { complete: false, data: '' })
   assert.equal(draft.text, 'keep me')
 })
+
+test('safe multiline drafts round-trip only when every line is eligible', (t) => {
+  tab(t)
+  for (const text of ['hello\nworld', 'first\n\nthird']) {
+    const draft = { ...emptyDraft(), text }
+    const result = prepareReloadDrafts(new Map([['a/#radio', draft]]))
+    assert.ok(result.complete)
+    saveReloadDrafts(result.data)
+    const restored = new Map()
+    restoreReloadDrafts(rooms, restored)
+    assert.equal(restored.get('a/#radio').text, text)
+  }
+  for (const line of [
+    '/quote raw',
+    ' /identify sample',
+    'credentials password=example',
+    'https://chat.example.org/uploads/' + 'x'.repeat(32) + '.txt',
+    '/me waves',
+  ]) {
+    const draft = { ...emptyDraft(), text: 'hello\n' + line }
+    assert.deepEqual(prepareReloadDrafts(new Map([['a/#radio', draft]])), {
+      complete: false,
+      data: '',
+    })
+  }
+})
+
+test('malformed image groups cannot detach or duplicate captions', (t) => {
+  const values = tab(t)
+  const image = { index: 0, key: 'example' }
+  for (const other of [
+    { image, text: 'duplicate' },
+    { image: { ...image, index: 9 }, text: 'too many' },
+    { image: { ...image, index: 1 }, text: '/quit' },
+  ]) {
+    values.set(
+      storageKey,
+      JSON.stringify({
+        time: Date.now(),
+        records: [
+          {
+            key: 'a/#radio',
+            text: 'safe',
+            unsent: '',
+            image,
+            gallery: { index: 1, others: [other] },
+          },
+        ],
+      }),
+    )
+    const drafts = new Map()
+    restoreReloadDrafts(rooms, drafts)
+    assert.equal(drafts.size, 0)
+  }
+})

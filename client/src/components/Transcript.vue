@@ -31,6 +31,7 @@ import { errorText, get, post } from '../api.ts'
 import { calendarDay, chatKey, mergedMessages, plainText, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
 import type { Preferences } from '../preferences.ts'
+import { recentSpeakers } from '../navigation.ts'
 import {
   reading,
   timelineRows,
@@ -68,6 +69,7 @@ const address = { networkId: props.networkId, target: props.chat.target }
 const saved = reading(chatKey(address))
 const origin = shallowRef<ReadingOrigin | undefined>(saved.origin)
 const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
+const recent = shallowRef(saved.cached?.hasNewer ? [] : recentSpeakers(messages.value))
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
 const query = ref('')
@@ -266,6 +268,7 @@ function flush() {
   batch = []
   skipped = 0
   if (!incoming.length) return
+  recent.value = recentSpeakers(incoming, recent.value)
   if (!dropped && (!boundary.value || boundary.value <= through.value)) {
     boundary.value = unread.value ?? incoming.find(unreadMessage)?.id
   }
@@ -326,6 +329,7 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
     )
     if (pending.signal.aborted) return
     if (!query.value) {
+      if (!older && !result.hasNewer) recent.value = recentSpeakers(result.messages)
       boundary.value = result.firstUnread
       divider.value ??= result.firstUnread
     }
@@ -537,7 +541,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
 })
-defineExpose({ append, newest, jump, firstUnread, live })
+defineExpose({ append, newest, jump, firstUnread, live, recent })
 </script>
 
 <template>

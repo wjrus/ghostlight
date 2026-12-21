@@ -3,14 +3,24 @@ import { fold } from './chat.ts'
 import emojiMap from './lounge/simplemap.json' with { type: 'json' }
 import type { ImageAttachment } from './uploads.ts'
 
+export interface CaptionedImage {
+  image: ImageAttachment
+  text: string
+  lifetime?: number
+}
+
 export interface Draft {
   text: string
   previous: string[]
+  pastedCommand?: boolean
   busy: boolean
   failure: string
   unsent: string
   image?: ImageAttachment
   lifetime?: number
+  gallery?: { index: number; others: CaptionedImage[] }
+  preparingImages?: boolean
+  editingImage?: boolean
 }
 
 export function emptyDraft(): Draft {
@@ -111,7 +121,13 @@ export function suggestions(
     }))
 }
 
-export function completions(text: string, cursor: number, members: Member[], epic?: EpicRuntime) {
+export function completions(
+  text: string,
+  cursor: number,
+  members: Member[],
+  epic?: EpicRuntime,
+  recent: string[] = [],
+) {
   const before = text.slice(0, cursor)
   const prefix = before.match(/\S+$/)?.[0] ?? ''
   if (!prefix) return []
@@ -124,12 +140,17 @@ export function completions(text: string, cursor: number, members: Member[], epi
     : members.map((member) => member.nick)
   const end = text.slice(cursor)
   const suffix = start === 0 && !command && !nickPrefix ? ':' : ''
-  return names
-    .filter((name) => fold(name).startsWith(token))
-    .map((name) => {
-      const left = text.slice(0, start) + nickPrefix + name + suffix + (/^\s/.test(end) ? '' : ' ')
-      return { text: left + end, cursor: left.length }
-    })
+  const candidates = names.filter((name) => fold(name).startsWith(token))
+  if (!command && recent.length) {
+    const ranks = new Map(recent.map((name, index) => [fold(name), index]))
+    candidates.sort(
+      (a, b) => (ranks.get(fold(a)) ?? recent.length) - (ranks.get(fold(b)) ?? recent.length),
+    )
+  }
+  return candidates.map((name) => {
+    const left = text.slice(0, start) + nickPrefix + name + suffix + (/^\s/.test(end) ? '' : ' ')
+    return { text: left + end, cursor: left.length }
+  })
 }
 
 export function bytesLeft(target: string, value: string) {

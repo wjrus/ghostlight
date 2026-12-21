@@ -10,7 +10,10 @@ export function imageCopy(image: PreparedImage) {
 }
 
 export async function prepareDraftImage(file: Blob) {
-  const image = await prepareImage(file)
+  return protectImage(await prepareImage(file))
+}
+
+export async function protectImage(image: PreparedImage) {
   try {
     const bytes = crypto.getRandomValues(new Uint8Array(32))
     const iv = crypto.getRandomValues(new Uint8Array(12))
