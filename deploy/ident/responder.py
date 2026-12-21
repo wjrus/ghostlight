@@ -274,7 +274,9 @@ class Responder:
             stream = matches[0]
             attempt = self.attempts[stream]
             if live(stream, attempt):
-                self._finish(client, "USERID : OTHER :" + attempt.username)
+                # ircu rejects OTHER as an opaque identifier. This Linux host
+                # returns a usable IRC username for the matching connection.
+                self._finish(client, "USERID : UNIX :" + attempt.username)
                 return
         self._finish(client)
 

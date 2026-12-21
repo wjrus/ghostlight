@@ -75,7 +75,7 @@ def verify(path: str) -> None:
                                 request.settimeout(1)
                                 request.sendall(mapper.lookup(mapper.parse(request.recv(64))))
                             advance(lambda: not service.requests)
-                            assert early.recv(128) == b"55001 , 6697 : USERID : OTHER :radio\r\n"
+                            assert early.recv(128) == b"55001 , 6697 : USERID : UNIX :radio\r\n"
                         for source, port in ((PEER, 44001), (INTERNAL, 55001)):
                             with socket.create_connection((EXTERNAL, 113), 2, (source, 0)) as bad:
                                 bad.sendall(f"{port},6697\r\n".encode())

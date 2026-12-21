@@ -65,6 +65,8 @@
 
 ### Fixed
 
+- **Ident replies.** The optional Linux helper now reports `UNIX` so ircu can accept the username. [Update the installed responder](deploy/ident/README.md#disable-upgrade-or-remove) separately. Existing connections are unchanged until they reconnect.
+
 - **Chat spacing.** Aligned message timestamps, sidebar badges, member rows and composer controls. Narrow screens now leave more room for channel names and multiline drafts. Member filtering, suggestions and formatting controls stay within the visible area above the phone keyboard.
 
 - Keep action labels and icons aligned across dialogs and menus. Keep the Settings header visible while scrolling and give controls room on narrow screens, including separate Save search and Refresh buttons in Catch up.
