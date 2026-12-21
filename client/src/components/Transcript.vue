@@ -826,7 +826,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               </div>
               <button
                 type="button"
-                class="actions"
+                class="message-action"
                 :class="{ saved: bookmarks?.has(message.id) || reminders?.has(message.id) }"
                 title="Message actions"
                 aria-label="Message actions"
@@ -953,7 +953,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   position: relative;
   padding-right: 36px;
 }
-.actions {
+.message-action {
   position: absolute;
   right: 4px;
   top: 0;
@@ -964,25 +964,25 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   color: var(--muted);
   border-radius: var(--round);
 }
-.actions .lucide,
+.message-action .lucide,
 .context .lucide,
 .unread-tools .lucide {
   width: 16px;
   height: 16px;
 }
 @media (hover: hover) {
-  .line:not(:hover, :focus-within) .actions:not(.saved) {
+  .line:not(:hover, :focus-within) .message-action:not(.saved) {
     opacity: 0;
   }
 }
-.actions.saved,
-.actions:hover,
-.actions:focus-visible,
+.message-action.saved,
+.message-action:hover,
+.message-action:focus-visible,
 .context {
   color: var(--mint);
 }
-.actions:hover,
-.actions:focus-visible {
+.message-action:hover,
+.message-action:focus-visible {
   background: var(--panel);
 }
 .excerpt {

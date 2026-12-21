@@ -59,6 +59,8 @@
 
 ### Fixed
 
+- Center the three dots, bookmark and reminder icons in the message action button on hover and keyboard focus.
+
 - Bound large EPIC channel lists to keep networks online and reject reviewed actions if the connection changed. This update replaces the IRC service once and includes an optional registration signal for a host ident responder. No public listener is installed by the application.
 
 - Keep commands and messages submitted immediately after joining or reconnecting in order with EPIC’s channel state.
