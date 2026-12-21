@@ -1,0 +1,7 @@
+import { createApp } from 'vue'
+import './base.css'
+import './theme.css'
+import './lounge/colors.css'
+import App from './App.vue'
+
+createApp(App).mount('#app')

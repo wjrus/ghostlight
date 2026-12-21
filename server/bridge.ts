@@ -1,0 +1,228 @@
+import { connect, type Socket } from 'node:net'
+import type { ScriptFile } from '../contract.ts'
+import type { Inspector, SavedNetwork } from './certificates.ts'
+import { lines, send, socketPath, wireBytes, write, type ToRunner } from '../protocol.ts'
+import { isEpicDisplay, parseIrcLine, type EpicDisplay } from './irc.ts'
+import { ConnectionFailure, dial, Registration, type Dial } from './transport.ts'
+import { check, object } from './validation.ts'
+
+export interface BridgeOptions {
+  engineSocket?: string
+  dial?: Dial
+  inspectCertificate?: Inspector
+}
+
+interface Events {
+  scripts: () => ScriptFile[]
+  incoming: (line: string) => boolean
+  outgoing: (line: string) => boolean
+  display: (event: EpicDisplay) => void
+  closed: (reason: string, permanent: boolean) => void
+}
+
+export class Bridge {
+  readonly #config: SavedNetwork
+  readonly #events: Events
+  readonly #options: BridgeOptions
+  readonly #abort = new AbortController()
+  readonly #registration: Registration
+  #worker?: Socket
+  #server?: Socket
+  #started = false
+  #ready = false
+  #registered = false
+  #closed = false
+  #deadline?: NodeJS.Timeout
+  #lastTraffic = 0
+  #pingSent = false
+  #idle?: NodeJS.Timeout
+  #budget = 2500
+  #budgetStart = 0
+
+  constructor(config: SavedNetwork, events: Events, options: BridgeOptions) {
+    this.#config = config
+    this.#events = events
+    this.#options = options
+    this.#registration = new Registration(config, (line) => this.#sendIRC(line))
+  }
+
+  async connect() {
+    this.#deadline = setTimeout(() => this.#fail('IRC registration timed out.'), 60_000)
+    const {
+      host,
+      port,
+      tls,
+      nick,
+      username,
+      realname,
+      skipCertificateVerification,
+      tlsFingerprint,
+      pinnedCertificate,
+    } = this.#config
+    try {
+      const server = await (this.#options.dial ?? dial)(
+        { host, port, tls, skipCertificateVerification, tlsFingerprint, pinnedCertificate },
+        this.#abort.signal,
+      )
+      if (this.#closed) {
+        server.destroy()
+        return
+      }
+      this.#server = server
+      server.setNoDelay()
+      server.on('error', () => this.#fail('Lost the IRC connection.'))
+      server.once('close', () => this.#fail('The IRC server closed the connection.'))
+      const worker = connect(this.#options.engineSocket ?? socketPath)
+      this.#worker = worker
+      const engineFailure = () => this.#fail('The EPIC process stopped.')
+      worker.on('error', engineFailure)
+      worker.once('close', engineFailure)
+      worker.once('connect', () => {
+        if (this.#closed) return
+        try {
+          send(worker, {
+            type: 'start',
+            host,
+            port,
+            nick,
+            username,
+            realname,
+            scripts: this.#events.scripts(),
+          })
+          this.#started = true
+        } catch {
+          engineFailure()
+        }
+      })
+      lines(
+        worker,
+        256 * 1024,
+        (line) => this.#fromEngine(object(JSON.parse(line.toString()))),
+        engineFailure,
+      )
+    } catch (error) {
+      if (error instanceof ConnectionFailure) this.#fail(error.message, error.permanent)
+      else this.#fail('Failed to connect to the IRC server.')
+    }
+  }
+
+  #sendIRC(data: string | Buffer) {
+    if (!this.#server || this.#closed) throw new Error('No IRC connection')
+    write(this.#server, Buffer.concat([Buffer.from(data), Buffer.from('\r\n')]))
+  }
+
+  #fromEngine(frame: Record<string, unknown>) {
+    if (this.#closed || !this.#server) return
+    // A looping alias or malicious script must not fill the history disk.
+    if (Date.now() - this.#budgetStart > 10_000) {
+      this.#budget = 2500
+      this.#budgetStart = Date.now()
+    }
+    if (--this.#budget < 0)
+      return this.#fail('EPIC output limit exceeded. Check startup scripts.', true)
+    if (frame.type === 'display') {
+      if (isEpicDisplay(frame.event)) this.#events.display(frame.event)
+      return
+    }
+    if (frame.type === 'ready' && !this.#ready) {
+      this.#ready = true
+      this.#registration.begin()
+      lines(
+        this.#server,
+        16_384,
+        (line) => this.#fromServer(line),
+        () => this.#fail('Invalid IRC traffic.'),
+      )
+      this.#lastTraffic = Date.now()
+      this.#idle = setInterval(() => {
+        const idle = Date.now() - this.#lastTraffic
+        if (idle > 180_000) this.#fail('The IRC server stopped responding.')
+        else if (idle > 120_000 && this.#registered && !this.#pingSent) {
+          try {
+            this.#sendIRC('PING :epic-web')
+            this.#pingSent = true
+          } catch {
+            this.#fail('The IRC connection stalled.')
+          }
+        }
+      }, 30_000)
+      return
+    }
+    check(this.#ready && frame.type === 'send', 'Invalid EPIC event.')
+    const bytes = wireBytes(frame.data, 16_384)
+    const text = bytes.toString()
+    if (!this.#registration.allowOutgoing(text)) return
+    this.#sendIRC(bytes)
+    if (this.#events.outgoing(text)) this.#fail('', true)
+  }
+
+  #fromServer(bytes: Buffer) {
+    if (this.#closed || !this.#worker) return
+    this.#lastTraffic = Date.now()
+    const text = bytes.toString()
+    if (this.#pingSent) {
+      const irc = parseIrcLine(text)
+      if (irc?.command === 'PONG' && irc.params.at(-1) === 'epic-web') {
+        this.#pingSent = false
+        return
+      }
+    }
+    try {
+      if (!this.#registered && this.#registration.consume(text)) return
+    } catch (error) {
+      if (error instanceof ConnectionFailure) return this.#fail(error.message, error.permanent)
+      throw error
+    }
+    send(this.#worker, { type: 'receive', data: bytes.toString('base64') })
+    if (this.#events.incoming(text)) {
+      this.#registered = true
+      clearTimeout(this.#deadline)
+    }
+  }
+
+  command(command: Exclude<ToRunner, { type: 'start' | 'receive' }>) {
+    const library = command.type === 'put' || command.type === 'delete'
+    if (library && !this.#started) return // Will be included in the start frame.
+    check(
+      this.#worker && !this.#closed && (library || this.#registered),
+      'Connect this network first.',
+      409,
+    )
+    try {
+      send(this.#worker, command)
+    } catch {
+      this.#fail('EPIC is unavailable.')
+      check(library, 'EPIC is unavailable. Try again after reconnecting.', 503)
+    }
+  }
+
+  channel(action: 'JOIN' | 'PART', target: string) {
+    // Stored channels are data, not commands to expand in the script language.
+    try {
+      this.#sendIRC(action + ' ' + target)
+    } catch {
+      this.#fail('The IRC connection stalled.')
+    }
+  }
+
+  #fail(reason: string, permanent = false) {
+    if (this.#closed) return
+    this.stop(false)
+    this.#events.closed(reason, permanent)
+  }
+
+  stop(quit = true) {
+    if (this.#closed) return
+    this.#closed = true
+    clearTimeout(this.#deadline)
+    clearInterval(this.#idle)
+    this.#worker?.destroy()
+    const server = this.#server
+    if (!server) this.#abort.abort()
+    else if (server.writable) {
+      server.end(quit && this.#registered ? 'QUIT :Disconnected\r\n' : '')
+      const timeout = setTimeout(() => server.destroy(), 1500).unref()
+      server.once('close', () => clearTimeout(timeout))
+    } else server.destroy()
+  }
+}

@@ -1,0 +1,71 @@
+name: epicweb
+
+x-restricted: &restricted
+  restart: unless-stopped
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+services:
+  engine:
+    <<: *restricted
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-engine:${EPIC_RELEASE:-local}
+    build:
+      context: .
+      target: engine
+    network_mode: none
+    mem_limit: 384m
+    pids_limit: 96
+    cpus: 1
+    ulimits:
+      nofile: 1024
+      core: 0
+    volumes:
+      - control:/run/epicweb
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/epicweb/engine.sock').end()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  web:
+    <<: *restricted
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-web:${EPIC_RELEASE:-local}
+    build:
+      context: .
+      target: web
+    depends_on:
+      engine:
+        condition: service_healthy
+    mem_limit: 512m
+    pids_limit: 48
+    environment:
+      ORIGIN: ${ORIGIN:-http://localhost:8787}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8787}:8080"
+    volumes:
+      - control:/run/epicweb:ro
+      - data:/data
+      - keys:/keys
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  data:
+  keys:
+  control:

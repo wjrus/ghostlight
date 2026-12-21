@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build and exercise the native client and bridge with no external IRC traffic.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+project="epicweb-check-$(openssl rand -hex 8)"
+compose=(docker compose -p "$project")
+cleanup() {
+  "${compose[@]}" down --volumes --remove-orphans
+}
+trap cleanup EXIT
+"${compose[@]}" up --wait --build --detach engine
+image=$(docker build --quiet --target verify .)
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --ulimit nofile=1024:1024 \
+  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m \
+  --mount "type=volume,src=${project}_control,dst=/run/epicweb,readonly" \
+  "$image"
+
+if [[ ${1:-} == --browser ]]; then
+  npm --prefix client run build
+  TEST_IMAGE="$image" TEST_CONTROL="${project}_control" node --test test/browser.ts
+fi

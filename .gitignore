@@ -1,0 +1,21 @@
+.work/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+data/
+*.sqlite*
+*.log
+playwright-report/
+test-results/
+
+# Local operator files
+*.env
+*.key
+*.pem
+*setup.html
+start.html

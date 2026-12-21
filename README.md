@@ -1,0 +1,110 @@
+# EPIC Web
+
+A single-owner web IRC client with a persistent [EPIC5 3.0.3](https://ftp.epicsol.org/pub/epic/EPIC5-PRODUCTION/epic5-3.0.3.tar.xz) interpreter per network. Close the tab or sign out and the server stays on IRC. Come back from another device to the same channels, conversations, read positions and searchable scrollback.
+
+EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. The responsive Vue interface reuses [The Lounge's formatting, nick colors and input history](client/src/lounge/README.md). The service also adapts its IRC formatting and mention handling. There is no second IRC login or terminal emulator.
+
+## Try it
+
+1. Open the private setup file from the host administrator. Choose an owner password of at least 12 characters. The code is single-use. Delete the setup file after activation.
+2. Enter the IRC hostname and nickname. TLS on port 6697 is the default. For a server password or SASL PLAIN, expand **Identity, SASL & connection**. Enter any autojoin channels, then connect.
+3. Choose **EPIC scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC should print `Hello from EPIC5-3.0.3!` locally.
+4. Enable **Autoload** and save to load this file before registration on every future connection. Scripts run in filename order. To work on an existing file, use **Import script** or drop UTF-8 text into the editor.
+
+```irc
+alias webhello { echo Hello from $J! }
+alias wave { me waves at $* }
+on -connect "*" { echo Connected to $0 on $1 }
+```
+
+Use `/load hello.epic` to reload a saved file by name. The editor's **Load** button sends a load request to the selected interpreter. Check the network console for EPIC diagnostics. Saving or deleting a file does not undo live aliases or hooks. Reconnect to get a fresh process. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
+
+| Action | How |
+| --- | --- |
+| Join, leave, change nick | `/join #room`, `/part`, `/nick NewNick` |
+| Open a private conversation | Select a member or type `/query nick` |
+| Switch chats | ⌘/Ctrl K or Alt ↑/↓ |
+| Complete a nick or command | Tab |
+| Recall earlier input | ↑/↓ |
+| Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
+| Search this chat | Magnifying glass in the chat header |
+| Save a script | ⌘/Ctrl S in the editor |
+| Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+
+## Make a theme
+
+Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
+
+1. Choose a starting point. Editing a preset makes a named copy. Use **Duplicate theme** to branch off an existing custom theme.
+2. Change colors using swatches or hex values. **Text** controls the fonts, size, line height and nickname weight. **Layout** offers columns, stacked messages or inline nicks, plus timestamps, row spacing, widths, alternating rows and corner radius. Adjust the nickname palette, your own nick and the first 16 IRC colors separately.
+3. Check the sample and contrast report. **Preview workspace** shows your real chats. **Cancel** discards the draft. **Save & apply** syncs the library and the selection to other signed-in devices. Browser-specific preferences like forced monospace still apply.
+
+Use **Export theme** to save a theme as a portable JSON file. **Import theme** makes a new editable copy. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
+
+If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
+
+## IRC server certificates
+
+Leave **Use TLS** and **Verify server certificate** enabled when possible. A server can reject reverse DNS and still let you sign in. A certificate verification failure happens earlier, before EPIC sends a nickname or any saved credentials.
+
+For a network with an expired or otherwise invalid certificate, leave **Use TLS** on and uncheck **Verify server certificate** in network settings. Choose **Connect now and after restarts**, then save. This network will accept any certificate, including replacements, without a fingerprint prompt. Changing the host or port resets verification in the form.
+
+**Unverified TLS** encrypts the connection but cannot confirm who is on the other end. An impostor could read messages and passwords. Avoid sending secrets in this mode. You must explicitly clear or re-enter any saved IRC passwords when switching to it. Click the **Unverified TLS** warning in chat to reopen settings and turn verification back on.
+
+### Trust a specific certificate
+
+For a private network with an intentionally self-signed certificate, ask the operator for the **SHA-256 fingerprint of the client-facing certificate** through a trusted channel. This differs from a user certificate fingerprint for services and from a server-link public key fingerprint.
+
+1. Open **Review settings** after a failed connection, or use the sliders beside the network name. Choose **Inspect certificate**. Inspection makes a separate TLS handshake with no IRC login.
+2. Check the hostname, port, certificate name and expiration. Compare the full fingerprint with the operator's copy. If the name differs, confirm that the operator intends this certificate for this exact endpoint. Stop if anything is uncertain.
+3. Once verified, check the confirmation box, choose **Trust this certificate**, enable **Connect now and after restarts** and save. An inspection expires after ten minutes if you have not saved it.
+
+This trusts one exact certificate in place of the usual issuer and name checks for that network. Expired, future and replacement certificates are rejected. Verify a replacement separately before updating the saved fingerprint. If the server switches to a publicly trusted certificate for its hostname, choose **Use standard verification** and save. Do not use plaintext as a certificate workaround.
+
+## Run locally
+
+Use Docker with Compose v2 or newer, and Node 24.12+ for the setup helper. The first build compiles EPIC and bundles the client. It downloads the specified archive with a byte-identical Debian mirror as fallback. Both paths verify the pinned SHA-256 before extraction.
+
+```sh
+docker compose up --build --detach --wait
+private=$(mktemp -d)
+node scripts/make-setup.ts http://localhost:8787 "$private/start.html" |
+  docker compose exec -T web node server/owner.ts
+open "$private/start.html"  # macOS
+```
+
+The helper writes the private link to a new mode-0600 file and pipes only its digest to the server. Reissuing a link invalidates the previous one and works only before the initial owner password is set. Use [the local client](http://localhost:8787) for later sign-ins. For HTTPS, remote deployment and backups, see [operations](deploy/README.md).
+
+## How it works
+
+- `server/` runs on Node 24 with the built-in HTTP, TLS, crypto and SQLite modules. It authenticates the browser, verifies IRC server certificates by default, performs optional password/SASL negotiation and retains state. JSON requests carry user actions. Server-sent events carry snapshots, incremental messages and read counts.
+- `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
+- [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
+- `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
+- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. The network editor saves changes by reconnecting. The browser keeps pending drafts in memory and desktop notifications require an open tab.
+
+## Limits
+
+This is a private client for one owner with up to 12 networks. It supports public DNS hostnames on the [listed IRC ports](contract.ts), `#` and `&` channels, and EPIC-compatible ASCII nicknames up to 30 characters. Direct connections to private addresses are blocked. Plaintext IRC is opt-in and cannot use stored passwords. IRC keys or secrets typed into commands may be visible to scripts. Use the credential fields for account authentication.
+
+Each interpreter uses a single headless EPIC window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. A restart or lost server connection interrupts IRC briefly. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
+
+The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
+
+## Verify
+
+```sh
+npm ci --ignore-scripts
+npm --prefix client ci --ignore-scripts
+npm run check && npm run lint && npm test
+npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
+scripts/verify-engine --browser
+```
+
+The last command needs local Chrome, Docker and OpenSSL. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It also checks setup, certificate review and rotation, scripts, chat, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.
+
+## Upstream notices
+
+- [EPIC Software Labs and contributors](licenses/epic5.txt). The engine image also carries the original source archive with file-specific notices.
+- [The Lounge and Shout contributors](licenses/the-lounge.txt). See [adapted client files](client/src/lounge/README.md) and [server-side handling](server/irc.ts).
+- The static bundle includes dependency and IBM Plex license notices.

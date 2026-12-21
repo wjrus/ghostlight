@@ -1,0 +1,46 @@
+# Substitute the hostname and loopback port. Install the HTTP block first
+# for the ACME webroot challenge and add HTTPS after certificate issuance.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name irc.example.org;
+    access_log off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/irc.example.org/verify;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 308 https://irc.example.org$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name irc.example.org;
+    ssl_certificate /etc/letsencrypt/live/irc.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/irc.example.org/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Search queries and target names can be private. Keep small script uploads
+    # in memory and pass event stream data through immediately.
+    access_log off;
+    client_max_body_size 1m;
+    client_body_buffer_size 1m;
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 75s;
+    }
+}

@@ -1,0 +1,237 @@
+/// <reference lib="dom" />
+
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdirSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { chromium } from 'playwright-core'
+import { exerciseThemes } from './theme-browser.ts'
+
+test(
+  'real browser, web service and EPIC interoperate with a local TLS network',
+  { timeout: 60_000 },
+  async (t) => {
+    const image = process.env.TEST_IMAGE
+    const volume = process.env.TEST_CONTROL
+    if (!image || !volume) throw new Error('Use scripts/verify-engine --browser')
+    const probe = createServer().listen(0, '127.0.0.1')
+    await once(probe, 'listening')
+    const { port } = probe.address() as AddressInfo
+    probe.close()
+    await once(probe, 'close')
+    const origin = 'http://127.0.0.1:' + port
+    const code = randomBytes(32).toString('base64url')
+    const password = randomBytes(24).toString('hex')
+    const fixture = spawn(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-i',
+        '--read-only',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges',
+        '--tmpfs',
+        '/tmp:rw,nosuid,nodev,noexec,size=32m',
+        '--mount',
+        `type=volume,src=${volume},dst=/run/epicweb,readonly`,
+        '--mount',
+        `type=bind,src=${resolve('client/dist')},dst=/app/public,readonly`,
+        '--publish',
+        `127.0.0.1:${port}:8080`,
+        '--env',
+        'TEST_ORIGIN=' + origin,
+        image,
+        'node',
+        'test/browser-server.ts',
+      ],
+      { stdio: ['pipe', 'pipe', 'inherit'] },
+    )
+    t.after(() => {
+      fixture.stdin.end()
+    })
+    fixture.stdin.write(createHash('sha256').update(code).digest('hex') + '\n')
+    const [ready] = await once(fixture.stdout, 'data', { signal: AbortSignal.timeout(10_000) })
+    assert.equal(ready.toString().trim(), 'Ready')
+    const browser = await chromium.launch({ channel: 'chrome', headless: true })
+    t.after(() => browser.close())
+    const context = await browser.newContext({ viewport: { width: 1366, height: 840 } })
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.name))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push('Browser console error')
+    })
+    page.setDefaultTimeout(7500)
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const label = (name: string) => page.getByLabel(name, { exact: true })
+    const shown = (text: string) => page.getByText(text, { exact: true }).first().waitFor()
+    const box = label('Compose as Alice')
+    async function send(text: string) {
+      await box.fill(text)
+      await box.press('Enter')
+    }
+    async function capture(name: string) {
+      mkdirSync('test-results', { recursive: true })
+      await page.evaluate('document.fonts.ready.then(() => true)')
+      await page.screenshot({ path: 'test-results/' + name + '.png' })
+    }
+    await page.goto(origin + '/#setup=' + code)
+    await shown('Set up EPIC')
+    assert.equal(page.url(), origin + '/')
+    await capture('setup')
+    await label('New password').fill(password)
+    await label('Confirm password').fill(password)
+    await button('Create password').click()
+    await shown('Connect to IRC')
+    const verifyCertificate = page.getByRole('checkbox', { name: 'Verify server certificate' })
+    assert.equal(await verifyCertificate.isChecked(), true)
+    await capture('connect')
+    await label('IRC server').fill('irc.example.org')
+    await label('Nickname').fill('Alice')
+    await page.locator('[name=channels]').fill('#radio, #coffee')
+    await button('Connect').click()
+    await shown('EPIC Web integration test')
+    await button('EPIC scripts').click()
+    await button('Try an example').click()
+    await page.getByLabel(/Autoload/).check()
+    await button('Save & load').click()
+    await page.locator('.success').waitFor()
+    await capture('scripts')
+    await button('Close dialog').click()
+    await send('/webhello')
+    await shown('Hello from EPIC5-3.0.3!')
+    await send('literal <img src=x> $T; /quit')
+    await shown('literal <img src=x> $T; /quit')
+    assert.equal(await page.locator('.transcript img').count(), 0)
+    fixture.stdin.write(':bob!test@example.org PRIVMSG #radio :Hello Alice!\n')
+    await shown('Hello Alice!')
+    await send('/me waves')
+    await shown('waves')
+    await box.fill('bo')
+    await box.press('Tab')
+    assert.equal(await box.inputValue(), 'bob: ')
+    await box.clear()
+    await capture('conversation')
+    await exerciseThemes(page, capture)
+    await button('Search messages').click()
+    await label('Search this chat').fill('literal')
+    await button('Search').click()
+    await page.locator('.results').waitFor()
+    await shown('literal <img src=x> $T; /quit')
+    await button('Close search').click()
+    await shown('Hello Alice!')
+    // Exercise the opt-in path on a second hostname that doesn't match
+    // our fixture certificate. Checking a certificate never registers IRC.
+    await button('Add network').click()
+    await label('IRC server').fill('alternate.example.org')
+    await label('Nickname').fill('Second')
+    await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+    await button('Review settings').click()
+    await button('Inspect certificate').click()
+    await shown('Self-signed certificate')
+    await page
+      .locator('.certificate')
+      .getByText(/certificate name does not match/)
+      .waitFor()
+    assert.equal(await button('Trust this certificate').isDisabled(), true)
+    await capture('certificate')
+    await page.getByLabel(/I verified this fingerprint/).check()
+    await button('Trust this certificate').click()
+    await button('Save & connect').click()
+    await page
+      .locator('.subtitle')
+      .filter({ hasText: 'alternate.example.org:6697 · online' })
+      .waitFor()
+    await button('Edit alternate.example.org').click()
+    await page.getByText(/Trusted fingerprint/).waitFor()
+    await verifyCertificate.uncheck()
+    await shown('An impostor could read your passwords and messages.')
+    assert.equal(await button('Inspect certificate').count(), 0)
+    assert.equal(await label('Use TLS').isChecked(), true)
+    await capture('unverified-settings')
+    await button('Save & connect').click()
+    await shown('Unverified TLS')
+    await page
+      .locator('.subtitle')
+      .filter({ hasText: 'alternate.example.org:6697 · online' })
+      .waitFor()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await capture('unverified-phone')
+    await page.getByRole('button', { name: /^Unverified TLS/ }).click()
+    assert.equal(await verifyCertificate.isChecked(), false)
+    await capture('unverified-settings-phone')
+    assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
+    await page.getByRole('combobox', { name: 'Port' }).selectOption({ label: '6698' })
+    assert.equal(await verifyCertificate.isChecked(), true)
+    await verifyCertificate.uncheck()
+    await label('IRC server').fill('another.example.org')
+    assert.equal(await verifyCertificate.isChecked(), true)
+    await verifyCertificate.uncheck()
+    await label('Use TLS').uncheck()
+    await label('Use TLS').check()
+    assert.equal(await verifyCertificate.isChecked(), true)
+    await page.setViewportSize({ width: 1366, height: 840 })
+    await button('Cancel').click()
+    await button('Edit alternate.example.org').click()
+    assert.equal(await verifyCertificate.isChecked(), false)
+    await verifyCertificate.check()
+    await shown('Standard verification')
+    await button('Save & connect').click()
+    await button('Review settings').click()
+    assert.equal(await verifyCertificate.isChecked(), true)
+    await verifyCertificate.uncheck()
+    await button('Save & connect').click()
+    await shown('Unverified TLS')
+    await page
+      .locator('.subtitle')
+      .filter({ hasText: 'alternate.example.org:6697 · online' })
+      .waitFor()
+    await button('Edit alternate.example.org').click()
+    await button('Disconnect').click()
+    await page
+      .getByRole('region', { name: 'irc.example.org', exact: true })
+      .getByRole('button', { name: /^#?radio/ })
+      .first()
+      .click()
+    await shown('Hello Alice!')
+    await send('/query bob')
+    await page.getByRole('heading', { name: 'bob', level: 1 }).waitFor()
+    await send('Private hello')
+    await shown('Private hello')
+    await page.goto('about:blank')
+    fixture.stdin.write(':bob!test@example.org PRIVMSG #radio :Still here while you were away.\n')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(origin)
+    await shown('Still here while you were away.')
+    await capture('phone')
+    assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
+    await button('Show members').click()
+    await button('Close members').click()
+    await button('Open networks').click()
+    await button('Settings').click()
+    await page.locator('summary').filter({ hasText: 'Change password' }).click()
+    await label('Current password').fill(password)
+    await label('New password').fill(password + '2')
+    await label('Confirm new password').fill(password + '2')
+    await button('Change password').click()
+    await shown('Password changed.')
+    await button('Close dialog').click()
+    fixture.stdin.write(
+      ':carol!test@example.org PRIVMSG #radio :Reconnected after password change.\n',
+    )
+    await shown('Reconnected after password change.')
+    await button('Open networks').click()
+    await button('Settings').click()
+    await button('Sign out').click()
+    await page.getByRole('heading', { name: 'Sign in' }).waitFor()
+    await capture('phone-login')
+    assert.deepEqual(errors, [])
+  },
+)

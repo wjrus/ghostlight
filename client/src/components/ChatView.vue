@@ -1,0 +1,449 @@
+<script setup lang="ts">
+import {
+  Hash,
+  Lock,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Plug,
+  Plus,
+  Search,
+  Settings2,
+  ShieldAlert,
+  Terminal,
+  Users,
+  X,
+} from '@lucide/vue'
+import { computed, ref } from 'vue'
+import type { Chat, Message, Network } from '../../../contract.ts'
+import { errorText, post } from '../api.ts'
+import { plainText } from '../chat.ts'
+import type { Draft } from '../composer.ts'
+import type { Preferences } from '../preferences.ts'
+import Composer from './Composer.vue'
+import Formatted from './Formatted.vue'
+import Modal from './Modal.vue'
+import Transcript from './Transcript.vue'
+
+const props = defineProps<{
+  network: Network
+  chat: Chat
+  draft: Draft
+  connected: boolean
+  revision: number
+  readable: boolean
+  narrow: boolean
+  membersOpen: boolean
+  preferences: Preferences
+  send: (value: string) => Promise<void>
+}>()
+const emit = defineEmits<{
+  menu: []
+  members: []
+  edit: []
+  member: [nick: string]
+  channel: [name: string]
+  join: []
+}>()
+const search = ref(false)
+const showTopic = ref(false)
+const leaving = ref(false)
+const problem = ref('')
+const busy = ref(false)
+const transcript = ref<InstanceType<typeof Transcript>>()
+const composer = ref<InstanceType<typeof Composer>>()
+const isServer = computed(() => props.chat.kind === 'server')
+const channel = computed(() => props.chat.kind === 'channel')
+const online = computed(() => props.network.status === 'online')
+const unverified = computed(() => props.network.tls && props.network.skipCertificateVerification)
+const nick = computed(() => props.network.currentNick || props.network.nick)
+const subtitle = computed(() => {
+  const network = props.network
+  if (isServer.value) return network.host + ':' + network.port + ' · ' + network.status
+  return network.name + ' · ' + (channel.value ? 'No topic set' : 'Direct message')
+})
+
+async function action(path: 'connect' | 'join' | 'part' | 'close') {
+  if (busy.value) return
+  busy.value = true
+  problem.value = ''
+  try {
+    await post(path, { networkId: props.network.id, target: props.chat.target })
+    leaving.value = false
+  } catch (error) {
+    problem.value = errorText(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+function seedHistory(values: string[]) {
+  if (!props.draft.previous.length) props.draft.previous = values
+}
+
+function focus() {
+  if (!search.value) composer.value?.focus()
+}
+
+function showChannel(name: string) {
+  showTopic.value = false
+  emit('channel', name)
+}
+
+function append(message: Message) {
+  transcript.value?.append(message)
+}
+
+function mention(value: string) {
+  composer.value?.insertNick(value)
+}
+
+defineExpose({ focus, append, mention })
+
+function sent() {
+  search.value = false
+  transcript.value?.newest()
+}
+</script>
+
+<template>
+  <main class="chat" @keydown.esc="search = false">
+    <header class="chat-heading row">
+      <button
+        v-if="narrow"
+        type="button"
+        class="icon"
+        aria-label="Open networks"
+        @click="emit('menu')"
+      >
+        <Menu />
+      </button>
+      <div class="title-block grow">
+        <h1 class="row">
+          <Terminal v-if="isServer" />
+          <MessageCircle v-else-if="chat.kind === 'query'" />
+          <Hash v-else-if="chat.target.startsWith('#')" />
+          <span v-else>&amp;</span>
+          <span class="truncate">{{
+            isServer ? network.name : channel ? chat.target.slice(1) : chat.target
+          }}</span>
+        </h1>
+        <div class="byline">
+          <button
+            v-if="unverified"
+            type="button"
+            class="unverified"
+            title="The server’s identity is unverified. Open network settings."
+            aria-label="Unverified TLS. The server’s identity is unverified. Open network settings."
+            @click="emit('edit')"
+          >
+            <ShieldAlert /> Unverified TLS
+          </button>
+          <button
+            v-if="chat.topic"
+            type="button"
+            class="topic truncate"
+            title="View topic"
+            @click="showTopic = true"
+          >
+            {{ plainText(chat.topic) }}
+          </button>
+          <p v-else class="subtitle truncate">
+            <Lock v-if="isServer && network.tls && !unverified" />{{ subtitle }}
+          </p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button
+          v-if="isServer && online"
+          type="button"
+          class="icon"
+          title="Join channel"
+          aria-label="Join channel"
+          @click="emit('join')"
+        >
+          <Plus />
+        </button>
+        <button
+          type="button"
+          class="icon"
+          :class="{ active: search }"
+          :aria-pressed="search"
+          title="Search messages"
+          aria-label="Search messages"
+          @click="search = !search"
+        >
+          <Search />
+        </button>
+        <div v-if="channel" class="member-toggle row" :class="{ active: membersOpen }">
+          <button
+            type="button"
+            :aria-pressed="membersOpen"
+            title="Show members"
+            aria-label="Show members"
+            @click="emit('members')"
+          >
+            <Users />
+          </button>
+          <span>{{ chat.members.length }}</span>
+        </div>
+        <button
+          v-if="isServer"
+          type="button"
+          class="icon"
+          title="Network settings"
+          aria-label="Network settings"
+          @click="emit('edit')"
+        >
+          <Settings2 />
+        </button>
+        <button
+          v-else-if="channel && chat.joined"
+          type="button"
+          class="icon"
+          title="Leave channel"
+          aria-label="Leave channel"
+          @click="leaving = true"
+        >
+          <LogOut />
+        </button>
+        <button
+          v-else
+          type="button"
+          class="icon"
+          title="Close chat"
+          aria-label="Close chat"
+          :disabled="busy || !connected"
+          @click="action('close')"
+        >
+          <X />
+        </button>
+      </div>
+    </header>
+    <div v-if="!online" class="info row">
+      <span :class="['status', network.status]"></span>
+      <p class="grow">
+        {{
+          network.error ||
+          (network.status === 'offline'
+            ? 'Disconnected from ' + network.name
+            : network.status === 'reconnecting'
+              ? 'Reconnecting…'
+              : 'Connecting…')
+        }}
+      </p>
+      <button
+        v-if="network.status === 'offline' && network.error"
+        type="button"
+        class="quiet"
+        @click="emit('edit')"
+      >
+        <Settings2 /> Review settings
+      </button>
+      <button
+        v-else-if="network.status === 'offline'"
+        class="quiet"
+        type="button"
+        :disabled="busy || !connected"
+        @click="action('connect')"
+      >
+        <Plug /> Connect
+      </button>
+      <button v-else class="quiet" type="button" @click="emit('edit')">Settings</button>
+    </div>
+    <div v-else-if="channel && !chat.joined" class="info row">
+      <p class="grow">You’re not in this channel.</p>
+      <button class="quiet" type="button" :disabled="busy || !connected" @click="action('join')">
+        <Plus /> Rejoin
+      </button>
+    </div>
+    <div v-if="problem && !leaving" class="alert row" role="alert">
+      <p class="grow">{{ problem }}</p>
+      <button type="button" class="icon" aria-label="Dismiss error" @click="problem = ''">
+        <X />
+      </button>
+    </div>
+    <Transcript
+      ref="transcript"
+      v-model:search="search"
+      :chat="chat"
+      :network-id="network.id"
+      :network-name="network.name"
+      :readable="readable && !showTopic && !leaving"
+      :revision="revision"
+      :seconds="preferences.seconds"
+      :monospace="preferences.monospace"
+      @member="emit('member', $event)"
+      @channel="showChannel"
+      @history="seedHistory"
+    />
+    <Composer
+      ref="composer"
+      :chat="chat"
+      :draft="draft"
+      :nick="nick"
+      :online="online && connected"
+      :send="send"
+      @sent="sent"
+    />
+    <Modal v-if="showTopic" :title="chat.target + ' topic'" @close="showTopic = false">
+      <Formatted :text="chat.topic" @channel="showChannel" />
+    </Modal>
+    <Modal v-if="leaving" title="Leave channel?" size="small" @close="leaving = false">
+      <div class="stack">
+        <p>
+          Leave <strong>{{ chat.target }}</strong> and remove it from autojoin? You’ll keep your
+          history.
+        </p>
+        <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
+        <div class="actions">
+          <button class="button" type="button" @click="leaving = false">Cancel</button>
+          <button
+            class="button danger"
+            type="button"
+            :disabled="busy || !connected"
+            @click="action('part')"
+          >
+            Leave channel
+          </button>
+        </div>
+      </div>
+    </Modal>
+  </main>
+</template>
+
+<style scoped>
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--chat-bg);
+  height: 100%;
+}
+.chat-heading {
+  background: var(--header-bg);
+  padding: 0 16px 0 23px;
+  height: var(--header);
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  font-size: 19px;
+  gap: 5px;
+}
+h1 .lucide {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  stroke-width: 2;
+}
+.byline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.unverified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--gold);
+  font-weight: 550;
+}
+.unverified .lucide {
+  width: 14px;
+  height: 14px;
+}
+.unverified:hover {
+  text-decoration: underline;
+}
+.topic,
+.subtitle {
+  color: var(--muted);
+  max-width: 100%;
+  text-align: left;
+  display: block;
+}
+.topic:hover {
+  color: var(--ink);
+}
+.subtitle .lucide {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  color: var(--green);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.member-toggle {
+  position: relative;
+  justify-content: center;
+  padding: 5px 9px;
+  border-radius: var(--round);
+  gap: 7px;
+  font-size: 13px;
+  color: var(--subtle);
+  min-height: 34px;
+}
+.member-toggle:hover {
+  background-color: var(--hover);
+}
+.member-toggle button::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.member-toggle.active {
+  color: var(--mint);
+}
+.info {
+  padding: 7px 19px;
+  color: var(--subtle);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  background: var(--panel);
+}
+.info p,
+.stack p {
+  overflow-wrap: anywhere;
+}
+.info button {
+  color: var(--mint);
+}
+.alert {
+  margin: 12px 18px 0;
+}
+@media (max-width: 800px) {
+  .chat-heading {
+    padding: 0 7px;
+    gap: 5px;
+  }
+  .toolbar {
+    gap: 0;
+  }
+  .byline {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .member-toggle {
+    min-width: 38px;
+    min-height: 38px;
+    gap: 5px;
+  }
+  h1 {
+    font-size: 17px;
+  }
+}
+@media (max-width: 460px) {
+  .member-toggle span {
+    display: none;
+  }
+}
+</style>

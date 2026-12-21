@@ -1,0 +1,302 @@
+diff --git a/include/config.h b/include/config.h
+index 4a92f34..6cb7be1 100644
+--- a/include/config.h
++++ b/include/config.h
+@@ -341 +341 @@
+-#undef NO_BOTS			/* no bots allowed */
++#define NO_BOTS			/* keep the interpreter under supervision */
+diff --git a/source/Makefile.in b/source/Makefile.in
+index d0dc958..77d6650 100644
+--- a/source/Makefile.in
++++ b/source/Makefile.in
+@@ -23 +23 @@ OBJECTS = alias.o alist.o ara.o array.o cJSON.o clock.o commands.o compat.o \
+-	vars.o wcwidth.o who.o window.o words.o
++	vars.o wcwidth.o web.o who.o window.o words.o
+diff --git a/source/commands.c b/source/commands.c
+index 0c08f1e..aefa582 100644
+--- a/source/commands.c
++++ b/source/commands.c
+@@ -71,0 +72 @@
++#include "web.h"
+@@ -629,0 +631,2 @@ BUILT_IN_COMMAND(describe)
++		if (!web_message_fits("ACTION", target, message))
++			return;
+@@ -634 +637 @@ BUILT_IN_COMMAND(describe)
+-			put_it("* -> %s: %s %s", target, get_server_nickname(from_server), message);
++			web_chat(NULL, message, "* -> %s: %s %s", target, get_server_nickname(from_server), message);
+@@ -1862,2 +1865,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-#define MAX_LINE_SIZE BIG_BUFFER_SIZE * 5
+-	char	buffer[MAX_LINE_SIZE * 2 + 1];
++	/* A single alias can span the entire uploaded script. */
++	const size_t capacity = (size_t)file_contents_size + 1;
++	char *buffer = new_malloc(capacity);
+@@ -1880 +1884 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-            if (!string_fgets(buffer, MAX_LINE_SIZE, &file_contents, &file_contents_size))
++            if (!string_fgets(buffer, capacity, &file_contents, &file_contents_size))
+@@ -1923,2 +1927,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-		        (len < MAX_LINE_SIZE) &&
+-                        (string_fgets(&(start[len-2]), MAX_LINE_SIZE - len, &file_contents, &file_contents_size)))
++		        string_fgets(start + len - 2, capacity - (start - buffer) - len + 2,
++				     &file_contents, &file_contents_size))
+@@ -1960 +1964 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-				return;
++				goto done;
+@@ -2029 +2033 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-					return;
++					goto done;
+@@ -2099 +2103 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-				return;
++				goto done;
+@@ -2141,2 +2144,0 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+-	        if (return_exception)
+-			return;
+@@ -2144,0 +2147,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
++done:
++	new_free(&buffer);
+@@ -2228 +2232 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
+-	while (!string_feof(file_contents, file_contents_size))
++	while (this_char != EOF)
+@@ -2292,0 +2297,2 @@ BUILT_IN_COMMAND(mecmd)
++			if (!web_message_fits("ACTION", target, args))
++				return;
+@@ -2297 +2303 @@ BUILT_IN_COMMAND(mecmd)
+-				put_it("* %s %s", get_server_nickname(from_server), args);
++				web_chat(NULL, args, "* %s %s", get_server_nickname(from_server), args);
+@@ -3342 +3348 @@ struct target_type target[4] =
+-				put_it(target[i].format, current_nick, text);
++				web_chat(NULL, text, target[i].format, current_nick, text);
+@@ -3365 +3371 @@ struct target_type target[4] =
+-				put_it(target[i].format, current_nick, text);
++				web_chat(NULL, text, target[i].format, current_nick, text);
+@@ -3393,0 +3400,5 @@ struct target_type target[4] =
++		if (!web_message_fits(target[i].command, target[i].nick_list, target[i].message))
++		{
++			new_free(&target[i].nick_list);
++			continue;
++		}
+@@ -3398 +3409 @@ struct target_type target[4] =
+-		    put_it(target[i].format, target[i].nick_list,
++		    web_chat(NULL, target[i].message, target[i].format, target[i].nick_list,
+diff --git a/source/ctcp.c b/source/ctcp.c
+index 04befd1..5f98c8c 100644
+--- a/source/ctcp.c
++++ b/source/ctcp.c
+@@ -53,0 +54 @@
++#include "web.h"
+@@ -322 +323 @@ CTCP_HANDLER(do_atmosphere)
+-				put_it("* %s %s", from, args);
++				web_chat(from, args, "* %s %s", from, args);
+@@ -324 +325 @@ CTCP_HANDLER(do_atmosphere)
+-				put_it("* %s:%s %s", from, to, args);
++				web_chat(from, args, "* %s:%s %s", from, to, args);
+@@ -331 +332 @@ CTCP_HANDLER(do_atmosphere)
+-			put_it("*> %s %s", from, args);
++			web_chat(from, args, "*> %s %s", from, args);
+@@ -762 +763 @@ void	send_ctcp (int request, const char *to, const char *type, const char *forma
+-	int	len;
++	int	len, written;
+@@ -769,0 +771 @@ static	time_t	last_ctcp_reply = 0;
++	len++;	/* snprintf also needs space for its terminating NUL. */
+@@ -825 +827 @@ static	time_t	last_ctcp_reply = 0;
+-		snprintf(putbuf2, len, "%c%s %s%c",
++		written = snprintf(putbuf2, len, "%c%s %s%c",
+@@ -834 +836 @@ static	time_t	last_ctcp_reply = 0;
+-		snprintf(putbuf2, len, "%c%s%c",
++		written = snprintf(putbuf2, len, "%c%s%c",
+@@ -838,5 +840,4 @@ static	time_t	last_ctcp_reply = 0;
+-	/* XXX - Ugh.  What a hack. */
+-	putbuf2[len - 2] = CTCP_DELIM_CHAR;
+-	putbuf2[len - 1] = 0;
+-
+-	send_text(from_server, to, putbuf2, protocol, 0, 1);
++	if (written < 0 || written >= len)
++		say("CTCP exceeds IRC line length");
++	else
++		send_text(from_server, to, putbuf2, protocol, 0, 1);
+diff --git a/source/elf.c b/source/elf.c
+index a415cd2..d74615e 100644
+--- a/source/elf.c
++++ b/source/elf.c
+@@ -417 +417 @@ int	string_fgetc(const char **file_contents, off_t *file_contents_size)
+-	retval = (*file_contents)[0];
++	retval = (unsigned char)(*file_contents)[0];
+@@ -427,3 +427,3 @@ off_t	string_fgets(char *buffer, size_t buffer_size, const char **file_contents,
+-	int	read_any_byte = 0;
+-
+-	for (;;)
++	if (buffer_size < 2 || *file_contents_size <= 0)
++		return 0;
++	while (offset + 1 < buffer_size)
+@@ -433,10 +433,2 @@ off_t	string_fgets(char *buffer, size_t buffer_size, const char **file_contents,
+-		{
+-			if (!read_any_byte)
+-				return 0;
+-			else
+-				return offset;
+-		}
+-
+-		read_any_byte = 1;
+-		if (offset <= buffer_size)
+-			buffer[offset++] = next_byte;
++			break;
++		buffer[offset++] = next_byte;
+@@ -444,5 +436 @@ off_t	string_fgets(char *buffer, size_t buffer_size, const char **file_contents,
+-		{
+-			if (offset <= buffer_size)
+-				buffer[offset++] = 0;
+-			return offset;
+-		}
++			break;
+@@ -449,0 +438,2 @@ off_t	string_fgets(char *buffer, size_t buffer_size, const char **file_contents,
++	buffer[offset] = 0;
++	return offset;
+diff --git a/source/exec.c b/source/exec.c
+index 4626cd4..aa85d9d 100644
+--- a/source/exec.c
++++ b/source/exec.c
+@@ -42,0 +43 @@
++#include "web.h"
+@@ -843,0 +845,9 @@ static void 	kill_process (Process *proc, int sig)
++	/* Under the web supervisor every child shares EPIC's process group.
++	 * Only the supervisor may signal the entire group on teardown. */
++	if (web_relay_port)
++	{
++		if (!proc->exited && proc->pid > 0)
++			kill(proc->pid, sig);
++		return;
++	}
++
+@@ -1127 +1137,2 @@ static int	start_process (Process *proc)
+-		setsid();
++		if (!web_relay_port)
++			setsid();
+diff --git a/source/info.c.sh.in b/source/info.c.sh.in
+index e72d8f2..450074e 100644
+--- a/source/info.c.sh.in
++++ b/source/info.c.sh.in
+@@ -7,7 +7,3 @@ info_c_sum=`cksum @builddir@/info.c.sh`
+-comp_host=`uname -n`
+-comp_user=`id -u -n`
+-comp_time=`date | \
+-awk '{if (NF == 6) \
+-         { print $1 " "  $2 " " $3 " "  $6 " at " $4 " " $5 } \
+-else \
+-         { print $1 " "  $2 " " $3 " " $7 " at " $4 " " $5 " " $6 }}'`
++comp_host=epicweb
++comp_user=builder
++comp_time=$(date -u -d "@$SOURCE_DATE_EPOCH" '+%F %T UTC')
+@@ -33 +29 @@ const char *info_c_sum   = "$info_c_sum";
+-const char *compile_info = "Compiled by $comp_user@$comp_host on $comp_time";
++const char *compile_info = "EPIC Web build (source timestamp $comp_time)";
+diff --git a/source/irc.c b/source/irc.c
+index b784d8a..f3e8393 100644
+--- a/source/irc.c
++++ b/source/irc.c
+@@ -84,0 +85 @@ const char ridiculous_version_name[] = "Obturation";
++#include "web.h"
+@@ -1045,0 +1047,2 @@ int 	main (int argc, char *argv[])
++	if ((dumb_mode || !isatty(0)) && !web_init())
++		return 1;
+diff --git a/source/parse.c b/source/parse.c
+index 9635636..bdf3b1d 100644
+--- a/source/parse.c
++++ b/source/parse.c
+@@ -50,0 +51 @@
++#include "web.h"
+@@ -518 +519 @@ static void	p_privmsg (const char *from, const char *comm, const char **ArgList)
+-			put_it("*%s* %s <%.16s>", from, message, my_ctime(time(NULL)));
++			web_chat(from, message, "*%s* %s <%.16s>", from, message, my_ctime(time(NULL)));
+@@ -520 +521 @@ static void	p_privmsg (const char *from, const char *comm, const char **ArgList)
+-			put_it("*%s* %s", from, message);
++			web_chat(from, message, "*%s* %s", from, message);
+@@ -525 +526 @@ static void	p_privmsg (const char *from, const char *comm, const char **ArgList)
+-		put_it(hook_format, from, check_channel_type(real_target), message);
++		web_chat(from, message, hook_format, from, check_channel_type(real_target), message);
+@@ -1418 +1419 @@ static void 	p_notice (const char *from, const char *comm, const char **ArgList)
+-			put_it("-%s- %s", from, message);
++			web_chat(from, message, "-%s- %s", from, message);
+@@ -1423 +1424 @@ static void 	p_notice (const char *from, const char *comm, const char **ArgList)
+-			put_it("-%s:%s- %s", from, real_target, message);
++			web_chat(from, message, "-%s:%s- %s", from, real_target, message);
+diff --git a/source/screen.c b/source/screen.c
+index d2322ab..640181e 100644
+--- a/source/screen.c
++++ b/source/screen.c
+@@ -50,0 +51 @@
++#include "web.h"
+@@ -3078,5 +3079 @@ void 	add_to_screen (const char *buffer)
+-		add_to_lastlog(get_window_refnum(0), buffer);
+-		if (privileged_output ||
+-		    do_hook(WINDOW_LIST, "%u %s", get_window_user_refnum(0), buffer))
+-			puts(buffer);
+-		fflush(stdout);
++		web_display(buffer, NULL, NULL);
+@@ -4155 +4152 @@ static void 	do_screens (int fd)
+-			if (dgets(screen->fdin, buffer, IO_BUFFER_SIZE, 1) < 0)
++			if ((n = dgets(screen->fdin, buffer, IO_BUFFER_SIZE, 1)) < 0)
+@@ -4161,3 +4158,2 @@ static void 	do_screens (int fd)
+-			if (strlen(buffer))
+-				buffer[strlen(buffer) - 1] = 0;
+-			parse_statement(buffer, 1, NULL);
++			if (n > 0)
++				web_input(buffer, n);
+diff --git a/source/server.c b/source/server.c
+index c2ac38e..e9e39bf 100644
+--- a/source/server.c
++++ b/source/server.c
+@@ -47,0 +48 @@
++#include "web.h"
+@@ -1561 +1562,2 @@ void	do_server (int fd)
+-				    say("DNS lookup for server %d [%s] "
++				    if (!web_relay_port)
++					say("DNS lookup for server %d [%s] "
+@@ -1654 +1656,2 @@ something_broke:
+-			say("Connected to IP address %s", s->remote_paddr);
++			if (!web_relay_port)
++				say("Connected to IP address %s", s->remote_paddr);
+@@ -2072,2 +2075,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+-	if (len > (IRCD_BUFFER_SIZE - 2))
+-		buffer[IRCD_BUFFER_SIZE - 2] = 0;
++	if (len > MAX_PROTOCOL_SIZE)
++		buffer[web_prefix(buffer, MAX_PROTOCOL_SIZE)] = 0;
+@@ -2170 +2173,2 @@ int	grab_server_address (int server)
+-	say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
++	if (!web_relay_port)
++		say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
+@@ -2200 +2204,10 @@ int	grab_server_address (int server)
+-	async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
++	if (web_relay_port)
++	{
++		/* The supervising process selects and verifies the real server.
++		 * Keep the logical hostname and port intact for EPIC scripts. */
++		hints.ai_family = AF_INET;
++		hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
++		async_getaddrinfo("127.0.0.1", web_relay_port, &hints, xvfd[0]);
++	}
++	else
++		async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
+@@ -2266 +2279,3 @@ static int	connect_next_server_address (int server)
+-	    if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
++	    if (web_relay_port)
++		say("Connecting to %s:%d", s->info->host, s->info->port);
++	    else if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
+@@ -2513 +2528,3 @@ void	close_server (int refnum, const char *message)
+-			send_to_aserver(refnum, "QUIT :%s\n", final_message);
++			send_to_aserver(refnum, "QUIT :%s", final_message);
++		else if (web_relay_port)
++			send_to_aserver(refnum, "QUIT");
+@@ -2844,0 +2862,2 @@ void	register_server (int refnum, const char *nick)
++	if (web_relay_port)
++		usehost = "0";
+@@ -3167 +3186 @@ int	get_server_port (int refnum)
+-	if (is_server_open(refnum))
++	if (!web_relay_port && is_server_open(refnum))
+diff --git a/source/window.c b/source/window.c
+index e90c861..e8aab16 100644
+--- a/source/window.c
++++ b/source/window.c
+@@ -44,0 +45 @@
++#include "web.h"
+@@ -3320,0 +3322,2 @@ const char 	*get_window_echannel (int refnum)
++	if (refnum == 0 && web_hide_channel)
++		return NULL;

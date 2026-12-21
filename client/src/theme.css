@@ -1,0 +1,166 @@
+/* Workspace and editor preview share the same message rendering rules. */
+.themed {
+  color: var(--text);
+  font-family: var(--ui-font);
+  --line-dim: color-mix(in srgb, var(--line) 78%, var(--side-bg));
+  --accent-hover: color-mix(in srgb, var(--mint) 82%, var(--ink));
+  --shadow: 0 24px 100px #03050a32, 0 3px 12px #03050a14;
+}
+.themed .theme-shortcut {
+  color: var(--shortcut);
+}
+.themed .theme-shortcut:hover:enabled,
+.themed .theme-shortcut:focus-visible {
+  color: #12161e;
+  background: #edfff9;
+  outline-color: #62edc8;
+}
+.themed[data-own='true'] .own .author,
+.themed[data-own='true'] .nick.own {
+  color: var(--own);
+}
+/* A user can suppress explicit RGB spans and indexed IRC color classes
+   without losing emphasis, monospace, links, or other formatting. */
+.themed[data-irc='false'] .formatted span {
+  color: inherit !important;
+  background-color: transparent !important;
+}
+
+.messages {
+  --time-width: calc(var(--time-size) * 4.2);
+}
+.seconds .messages {
+  --time-width: calc(var(--time-size) * 5.65);
+}
+.messages .line {
+  display: grid;
+  grid-template-columns: var(--time-width) min(var(--nick-width), 25%) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 13px;
+  font: var(--font-size) / var(--line-height) var(--chat-font);
+  padding: var(--row-padding) 21px var(--row-padding) 15px;
+  border-left: 3px solid transparent;
+}
+[data-striped='true'] .messages > :nth-child(even) .line {
+  background-color: color-mix(in srgb, var(--panel) 75%, var(--chat-bg));
+}
+.messages .line:not(.highlight):hover {
+  background-color: var(--hover);
+}
+.themed .messages .line.highlight {
+  background-color: var(--mention);
+  border-left-color: var(--mention-edge);
+}
+.messages time {
+  font: var(--time-size) / calc(var(--font-size) * var(--line-height)) var(--mono);
+  text-align: end;
+  color: var(--timestamp);
+  user-select: none;
+}
+.messages .author {
+  justify-self: end;
+  max-width: 100%;
+  font-weight: var(--nick-weight);
+  unicode-bidi: isolate;
+}
+.messages button.author:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.messages .body {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.messages .no-nick .body {
+  grid-column: 2 / -1;
+}
+.messages .action .body {
+  font-style: italic;
+  color: var(--action);
+}
+.messages .event {
+  color: var(--event);
+}
+.messages .notice {
+  color: var(--notice);
+}
+.messages .output {
+  color: var(--output);
+}
+.messages .output .body,
+.messages .notice .body,
+.messages .event .body {
+  font-size: max(12px, var(--font-size) - 1px);
+}
+.messages .output .body,
+.monospace .messages .body {
+  font-family: var(--mono);
+}
+.messages .error {
+  color: var(--red);
+}
+
+[data-time='false'] .messages time {
+  display: none;
+}
+[data-time='false'] .messages .line {
+  grid-template-columns: min(var(--nick-width), 25%) minmax(0, 1fr);
+}
+[data-time='false'] .messages .no-nick .body {
+  grid-column: 1 / -1;
+}
+[data-layout='stacked'] .messages .line {
+  display: block;
+}
+[data-layout='stacked'] .messages time {
+  float: right;
+  margin-left: 9px;
+}
+[data-layout='stacked'] .messages .author {
+  display: block;
+  max-width: calc(100% - var(--time-width) - 12px);
+  justify-self: auto;
+  text-align: start;
+}
+
+[data-layout='inline'] .messages .line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+[data-layout='inline'] .messages .author {
+  display: inline;
+  overflow: visible;
+  white-space: normal;
+}
+[data-layout='inline'] .messages .author::before {
+  content: '<';
+}
+[data-layout='inline'] .messages .author::after {
+  content: '>';
+}
+[data-layout='inline'] .messages .body {
+  display: inline;
+}
+[data-layout='inline'] .messages time,
+[data-layout='inline'] .messages .author {
+  margin-right: 0.65em;
+}
+
+@media (max-width: 740px) {
+  .messages .line {
+    padding: calc(var(--row-padding) + 2px) 14px;
+  }
+  [data-layout='columns'] .messages .line {
+    display: block;
+  }
+  [data-layout='columns'] .messages time {
+    float: right;
+    margin-left: 9px;
+  }
+  [data-layout='columns'] .messages .author {
+    display: block;
+    max-width: calc(100% - var(--time-width) - 12px);
+    justify-self: auto;
+    text-align: start;
+  }
+}

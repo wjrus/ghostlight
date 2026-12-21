@@ -1,0 +1,590 @@
+<script setup lang="ts">
+import {
+  AtSign,
+  FileCode2,
+  Menu,
+  MessageCircle,
+  Palette,
+  Settings as SettingsIcon,
+  X,
+} from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { Message, Network, Session } from '../../../contract.ts'
+import { errorText } from '../api.ts'
+import { chatAt, chatKey, type Address } from '../chat.ts'
+import { useChats } from '../chats.ts'
+import { useLive } from '../live.ts'
+import { alertMessage, usePreferences } from '../preferences.ts'
+import { useThemes } from '../useThemes.ts'
+import ThemeEditor from './ThemeEditor.vue'
+import ChatView from './ChatView.vue'
+import Members from './Members.vue'
+import Modal from './Modal.vue'
+import NetworkForm from './NetworkForm.vue'
+import QuickSwitch from './QuickSwitch.vue'
+import ScriptEditor from './ScriptEditor.vue'
+import Settings from './Settings.vue'
+import Sidebar from './Sidebar.vue'
+import TargetDialog from './TargetDialog.vue'
+import Wordmark from './Wordmark.vue'
+
+type Panel =
+  | { type: 'network'; id?: string }
+  | { type: 'target'; id: string; query: boolean; initial?: string }
+  | { type: 'member'; nick: string; id: string }
+  | { type: 'scripts' | 'settings' | 'switch' | 'themes' }
+
+const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
+const panel = shallowRef<Panel>()
+const drawer = ref<'nav' | 'members'>()
+const memberProblem = ref('')
+const preferences = usePreferences()
+const desktop = window.matchMedia('(min-width: 801px)')
+const wide = window.matchMedia('(min-width: 1051px)')
+const narrow = ref(!desktop.matches)
+const overlayMembers = ref(!wide.matches)
+const nav = ref<HTMLElement>()
+const members = ref<HTMLElement>()
+const view = ref<InstanceType<typeof ChatView>>()
+const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
+const { applied, style, dark, library, preview, loading, problem, safe, refresh, save } = useThemes(
+  state,
+  connected,
+)
+const {
+  active,
+  pending,
+  cancel,
+  draft,
+  draftKeys,
+  network,
+  chat,
+  choose,
+  awaitChat,
+  openTarget,
+  send,
+  step,
+} = useChats(state)
+const hasMembers = computed(() => chat.value?.kind === 'channel')
+const membersOpen = computed(
+  () =>
+    hasMembers.value && (overlayMembers.value ? drawer.value === 'members' : preferences.members),
+)
+const modalNetwork = computed(() => {
+  const value = panel.value
+  return value && 'id' in value
+    ? state.value?.networks.find((item) => item.id === value.id)
+    : undefined
+})
+const title = computed(() => {
+  const count = state.value?.networks.reduce(
+    (total, item) => total + item.chats.reduce((sum, room) => sum + room.unread, 0),
+    0,
+  )
+  const name = network.value?.name ?? ''
+  const target = chat.value && chat.value.kind !== 'server' ? chat.value.target + ' · ' : ''
+  return (count ? '(' + count + ') ' : '') + target + (name ? name + ' · ' : '') + 'EPIC'
+})
+
+watch(
+  title,
+  (value) => {
+    document.title = value
+  },
+  { immediate: true },
+)
+watch(hasMembers, (value) => {
+  if (!value && drawer.value === 'members') drawer.value = undefined
+})
+
+function focusEntry() {
+  if (!narrow.value && !panel.value && !drawer.value) void nextTick(() => view.value?.focus())
+}
+
+function navigate(address: Address) {
+  choose(address)
+  close()
+}
+
+function received(message: Message) {
+  view.value?.append(message)
+  if (
+    preferences.notify &&
+    (document.hidden ||
+      !document.hasFocus() ||
+      !active.value ||
+      chatKey(active.value) !== chatKey(message))
+  ) {
+    alertMessage(message, () => {
+      if (!panel.value) navigate({ networkId: message.networkId, target: message.target })
+    })
+  }
+}
+
+function show(value: Panel) {
+  drawer.value = undefined
+  panel.value = value
+}
+
+function close() {
+  preview.value = undefined
+  drawer.value = undefined
+  panel.value = undefined
+  focusEntry()
+}
+
+function onSession(next: Session) {
+  emit('session', next)
+  if (next.authenticated) reconnect()
+}
+
+function edit(id?: string) {
+  show({ type: 'network', id })
+}
+
+function saved(item: Network) {
+  if (active.value?.networkId !== item.id) {
+    const first = item.autoConnect ? item.channels[0] : undefined
+    awaitChat({ networkId: item.id, target: '*' })
+    if (first) awaitChat({ networkId: item.id, target: first })
+  }
+  close()
+}
+
+function target(id: string, query: boolean, initial?: string) {
+  show({ type: 'target', id, query, initial })
+}
+
+function openLink(name: string) {
+  const owner = network.value
+  if (!owner) return
+  const item = chatAt(owner, name)
+  if (item) navigate({ networkId: owner.id, target: item.target })
+  else target(owner.id, false, name)
+}
+
+function requestTarget(name: string) {
+  const value = panel.value
+  if (value?.type !== 'target') return Promise.resolve()
+  return openTarget({ networkId: value.id, target: name }, value.query)
+}
+
+function member(nick: string) {
+  if (!network.value) return
+  memberProblem.value = ''
+  show({ type: 'member', nick, id: network.value.id })
+}
+
+async function messageMember(nick: string, id: string) {
+  try {
+    await openTarget({ networkId: id, target: nick }, true)
+    close()
+  } catch (error) {
+    memberProblem.value = errorText(error)
+  }
+}
+
+function showDrawer(value: 'nav' | 'members') {
+  if (value === 'members' && !overlayMembers.value) {
+    preferences.members = !preferences.members
+    return
+  }
+  drawer.value = drawer.value === value ? undefined : value
+  void nextTick(() => {
+    const region = drawer.value === 'nav' ? nav.value : members.value
+    region?.querySelector<HTMLElement>('button, input')?.focus()
+  })
+}
+
+function resize() {
+  narrow.value = !desktop.matches
+  overlayMembers.value = !wide.matches
+  drawer.value = undefined
+}
+
+function keyboard(event: KeyboardEvent) {
+  if (event.isComposing || document.querySelector('dialog[open]')) return
+  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyT') {
+    event.preventDefault()
+    show({ type: 'themes' })
+  } else if (event.key === 'Escape') close()
+  else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    show({ type: 'switch' })
+  } else if (
+    event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    ['ArrowUp', 'ArrowDown'].includes(event.key)
+  ) {
+    event.preventDefault()
+    step(event.key === 'ArrowUp' ? -1 : 1)
+    close()
+  }
+}
+
+onMounted(() => {
+  desktop.addEventListener('change', resize)
+  wide.addEventListener('change', resize)
+  window.addEventListener('keydown', keyboard)
+})
+onBeforeUnmount(() => {
+  desktop.removeEventListener('change', resize)
+  wide.removeEventListener('change', resize)
+  window.removeEventListener('keydown', keyboard)
+})
+
+function mention(nick: string) {
+  view.value?.mention(nick)
+  close()
+}
+</script>
+
+<template>
+  <div v-if="!state" class="center">
+    <Wordmark />
+    <p role="status" class="muted">{{ retrying ? 'Reconnecting to EPIC…' : 'Opening chats…' }}</p>
+    <button v-if="retrying" class="button" type="button" @click="reconnect">Try now</button>
+  </div>
+  <div
+    v-else
+    class="workspace themed"
+    :style="style"
+    :data-theme="applied.id"
+    :data-layout="applied.layout.messageLayout"
+    :data-striped="applied.layout.striped"
+    :data-time="applied.layout.showTime"
+    :data-own="applied.layout.ownColor"
+    :data-irc="applied.layout.ircColors"
+    :class="{ expanded: membersOpen && !overlayMembers }"
+  >
+    <button
+      v-if="drawer"
+      type="button"
+      class="scrim"
+      aria-label="Close panel"
+      @click="close"
+    ></button>
+    <div v-if="!narrow || drawer === 'nav'" ref="nav" class="nav" :inert="drawer === 'members'">
+      <Sidebar
+        :networks="state.networks"
+        :active="active"
+        :draft-keys="draftKeys"
+        @choose="navigate"
+        @network="edit"
+        @join="target"
+        @themes="show({ type: 'themes' })"
+        @settings="show({ type: 'settings' })"
+        @scripts="show({ type: 'scripts' })"
+        @jump="show({ type: 'switch' })"
+      />
+    </div>
+    <div class="stage" :inert="!!drawer">
+      <div v-if="safe" role="status" class="safe row">
+        <span class="grow">Using safe colors</span>
+        <button type="button" class="quiet" @click="show({ type: 'themes' })">Choose theme</button>
+      </div>
+      <div v-if="!connected || pending" class="connection row" role="status">
+        <template v-if="!connected">
+          <span class="grow">Reconnecting to EPIC…</span>
+          <button type="button" class="quiet" @click="reconnect">Try now</button>
+        </template>
+        <template v-else-if="pending">
+          <span class="grow truncate">Opening {{ pending.target }}…</span>
+          <button type="button" class="icon small-icon" aria-label="Stop waiting" @click="cancel">
+            <X />
+          </button>
+        </template>
+      </div>
+      <ChatView
+        v-if="active && network && chat && draft"
+        :key="chatKey(active)"
+        ref="view"
+        :network="network"
+        :chat="chat"
+        :draft="draft"
+        :connected="connected"
+        :revision="revision"
+        :preferences="preferences"
+        :narrow="narrow"
+        :members-open="membersOpen"
+        :readable="connected && !panel && !drawer"
+        :send="send"
+        @menu="showDrawer('nav')"
+        @members="showDrawer('members')"
+        @member="member"
+        @edit="edit(network.id)"
+        @join="target(network.id, false)"
+        @channel="openLink"
+      />
+      <main v-else class="first-run">
+        <header v-if="narrow" class="row">
+          <button type="button" class="icon" aria-label="Open networks" @click="showDrawer('nav')">
+            <Menu />
+          </button>
+          <Wordmark /><span class="grow"></span>
+          <button
+            class="icon theme-shortcut"
+            type="button"
+            aria-label="Themes"
+            @click="show({ type: 'themes' })"
+          >
+            <Palette />
+          </button>
+          <button
+            type="button"
+            class="icon"
+            aria-label="EPIC scripts"
+            @click="show({ type: 'scripts' })"
+          >
+            <FileCode2 />
+          </button>
+          <button
+            type="button"
+            class="icon"
+            aria-label="Settings"
+            @click="show({ type: 'settings' })"
+          >
+            <SettingsIcon />
+          </button>
+        </header>
+        <div class="setup">
+          <div>
+            <div class="landscape"></div>
+            <div class="setup-form">
+              <h1>Connect to IRC</h1>
+              <p class="note">EPIC stays connected when you close this tab.</p>
+              <NetworkForm initial @saved="saved" />
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div v-if="network && chat && membersOpen" ref="members" class="people">
+      <Members
+        :key="chat.target"
+        :members="chat.members"
+        :nick="network.currentNick"
+        :mobile="overlayMembers"
+        @pick="member"
+        @close="close"
+      />
+    </div>
+    <Teleport v-if="panel?.type === 'themes'" to="body">
+      <ThemeEditor
+        :library="library"
+        :dark="dark"
+        :safe="safe"
+        :monospace="preferences.monospace"
+        :loading="loading"
+        :problem="problem"
+        :save="save"
+        @preview="preview = $event"
+        @refresh="refresh"
+        @close="close"
+      />
+    </Teleport>
+    <Settings
+      v-else-if="panel?.type === 'settings'"
+      :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
+      @themes="show({ type: 'themes' })"
+      :model-value="preferences"
+      @close="close"
+      @session="onSession"
+    />
+    <ScriptEditor
+      v-else-if="panel?.type === 'scripts'"
+      :scripts="state.scripts"
+      :networks="state.networks"
+      :network-id="network?.id"
+      @close="close"
+    />
+    <Modal
+      v-else-if="panel?.type === 'network' && (!panel.id || modalNetwork)"
+      :title="panel.id ? 'Network settings' : 'Add network'"
+      @close="close"
+    >
+      <NetworkForm :network="modalNetwork" @close="close" @saved="saved" />
+    </Modal>
+    <QuickSwitch
+      v-else-if="panel?.type === 'switch'"
+      :networks="state.networks"
+      @choose="navigate"
+      @close="close"
+    />
+    <TargetDialog
+      v-else-if="panel?.type === 'target' && modalNetwork"
+      :query="panel.query"
+      :initial="panel.initial"
+      :network-name="modalNetwork.name"
+      :open-target="requestTarget"
+      @close="close"
+    />
+    <Modal
+      v-else-if="panel?.type === 'member' && modalNetwork"
+      :title="panel.nick"
+      size="small"
+      @close="close"
+    >
+      <div class="stack">
+        <div class="row">
+          <span class="avatar large">{{ panel.nick.charAt(0) }}</span>
+          <div class="grow truncate">{{ modalNetwork.name }}</div>
+        </div>
+        <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
+        <div class="actions">
+          <button type="button" class="button" @click="mention(panel.nick)">
+            <AtSign /> Mention
+          </button>
+          <button type="button" class="button primary" @click="messageMember(panel.nick, panel.id)">
+            <MessageCircle /> Message
+          </button>
+        </div>
+      </div>
+    </Modal>
+    <Modal v-else-if="panel" title="Network unavailable" size="small" @close="close"
+      ><p>This network has been removed.</p></Modal
+    >
+  </div>
+</template>
+
+<style scoped>
+.workspace {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: min(var(--sidebar-width), 32vw) minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--chat-bg);
+}
+.workspace.expanded {
+  grid-template-columns: min(var(--sidebar-width), 32vw) minmax(0, 1fr) min(
+      var(--members-width),
+      25vw
+    );
+}
+.nav,
+.people,
+.stage {
+  min-width: 0;
+  min-height: 0;
+}
+.stage {
+  display: flex;
+  flex-direction: column;
+}
+.safe {
+  background: #132c2a;
+  color: #ebfffd;
+  padding-inline: 15px;
+  font:
+    14px system-ui,
+    sans-serif;
+}
+.safe .quiet {
+  color: #72fed4;
+  background: #132c2a;
+}
+.connection {
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, var(--chat-bg));
+  padding: 5px 15px;
+  font-size: 14px;
+}
+.connection button {
+  color: var(--text);
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: #05090f99;
+  z-index: 1;
+}
+.first-run {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.first-run header {
+  background: var(--header-bg);
+  gap: 4px;
+  height: var(--header);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.setup {
+  flex: 1;
+  display: flex;
+  overflow: auto;
+  min-height: 0;
+  padding: 28px;
+}
+.setup > div {
+  margin: auto;
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--round) * 1.8);
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  width: min(100%, 490px);
+}
+.landscape {
+  height: 165px;
+  background: #243354 url('/relay.svg') center 50% / cover;
+}
+.setup-form {
+  padding: 26px 35px 32px;
+}
+.note {
+  font-size: 15px;
+  margin: 5px 0 21px;
+}
+@media (max-width: 1050px) {
+  .people {
+    position: fixed;
+    z-index: 2;
+    right: 0;
+    inset-block: env(safe-area-inset-top) 0;
+    width: min(308px, 84vw);
+  }
+}
+@media (max-width: 800px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nav {
+    position: fixed;
+    z-index: 2;
+    left: 0;
+    inset-block: env(safe-area-inset-top) 0;
+    width: min(300px, 84vw);
+  }
+  .setup {
+    padding: 16px;
+  }
+  .setup-form {
+    padding: 22px;
+  }
+  .landscape {
+    height: 151px;
+    background-position: center 49%;
+  }
+}
+@media (max-width: 430px) {
+  .setup {
+    padding: 0;
+  }
+  .setup > div {
+    border: none;
+    border-radius: 0;
+    margin-top: 0;
+    background: var(--chat-bg);
+    box-shadow: none;
+  }
+  .landscape {
+    height: 139px;
+  }
+}
+</style>

@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { TLSSocket } from 'node:tls'
+import type { CertificateInfo, History, Network, State } from '../contract.ts'
+import { network, fixture } from './fixture.ts'
+import { syntheticIRC } from './irc-server.ts'
+
+async function until(condition: () => Promise<boolean> | boolean, what: string) {
+  for (let i = 0; i < 250; i++) {
+    if (await condition()) return
+    await delay(30)
+  }
+  throw new Error('Timed out waiting for ' + what)
+}
+
+test(
+  'HTTP → native EPIC → verified TLS, script hooks and durable offline scrollback',
+  { timeout: 35_000 },
+  async (t) => {
+    const irc = await syntheticIRC()
+    t.after(irc.stop)
+    await assert.rejects(
+      irc.dial({ host: 'wrong.example.org', tls: true, port: 6697 }, new AbortController().signal),
+      /certificate verification failed/,
+    )
+    const app = await fixture({ dial: irc.dial })
+    t.after(app.stop)
+    let cookie = await app.login()
+    const call = async (path: string, body?: object) => {
+      const response = await app.http(path, body, cookie)
+      assert.equal(response.status, 200, 'Unexpected HTTP status for ' + path)
+      assert.ok(
+        !response.raw.includes('synthetic-pass') && !response.raw.includes('synthetic-auth'),
+      )
+      return response.json
+    }
+    const script = {
+      name: 'hello.epic',
+      content:
+        'alias hello {echo Hello from $J on $T}\non ^public "carol *" {echo Replaced by EPIC}\n',
+      autoload: true,
+    }
+    await call('script', script)
+    await call('script', { name: 'newnick', content: 'echo UNEXPECTED-SHADOW\n', autoload: false })
+    const settings = {
+      ...network,
+      autoConnect: true,
+      serverPassword: 'synthetic-pass',
+      saslUsername: 'alice',
+      saslPassword: 'synthetic-auth',
+    }
+    const { id: networkId } = (await call('network', settings)) as Network
+    const state = async () => ((await call('state')) as State).networks[0]
+    const channel = async () => (await state()).chats.find((chat) => chat.target === '#fixture')
+    const say = (target: string, text: string) => call('input', { networkId, target, text })
+    const history = async (target: string) =>
+      ((await call('history?' + new URLSearchParams({ networkId, target }))) as History).messages
+    const seen = async (target: string, text: string) =>
+      (await history(target)).some((m) => m.text === text)
+    await until(async () => (await channel())?.members.length === 3, 'automatic JOIN and NAMES')
+    assert.equal((await channel())?.topic, 'EPIC Web integration test')
+    assert.ok(irc.received.includes('CAP END'))
+    assert.ok(irc.received.includes('USER alice 0 alice :Alice Example'))
+    assert.ok(!(await seen('*', 'UNEXPECTED-SHADOW')))
+    await say('#fixture', '/hello')
+    await say('#fixture', 'literal $T ; /quit 🙂')
+    await until(() => seen('#fixture', 'Hello from EPIC5-3.0.3 on #fixture'), 'startup alias')
+    await until(
+      () => irc.received.includes('PRIVMSG #fixture :literal $T ; /quit 🙂'),
+      'literal text',
+    )
+    await call('script', {
+      name: 'live.epic',
+      content: 'alias wave {me waves at $*}\n',
+      autoload: false,
+    })
+    await call('load', { networkId, name: 'live.epic' })
+    await say('#fixture', '/wave Bob')
+    await until(
+      () => irc.received.includes('PRIVMSG #fixture :\x01ACTION waves at Bob\x01'),
+      'loaded action',
+    )
+    await call('logout', {})
+    irc.send(
+      ':bob!b@example.org PRIVMSG #fixture :Hello Alice!',
+      ':carol!c@example.org PRIVMSG #fixture :suppressed text',
+      ':bob!b@example.org PRIVMSG Alice :Private note',
+      'PING :offline',
+    )
+    await until(
+      () => irc.received.includes('PONG :offline') || irc.received.includes('PONG offline'),
+      'offline PONG',
+    )
+    cookie = (await app.http('login', { password: app.password })).cookie
+    await until(() => seen('bob', 'Private note'), 'private message')
+    assert.ok(await seen('#fixture', 'Replaced by EPIC'))
+    assert.ok(!(await seen('#fixture', 'suppressed text')))
+    assert.equal((await channel())?.mentions, 1)
+    await call('read', { networkId, target: '#fixture', through: (await channel())?.lastId })
+    assert.equal((await channel())?.unread, 0)
+    await call('join', { networkId, target: '#a$test;' })
+    await until(() => irc.received.includes('JOIN #a$test;'), 'literal channel name')
+    await until(async () => (await state()).channels.length === 2, 'joining a second channel')
+    await call('part', { networkId, target: '#a$test;' })
+    await until(async () => (await state()).channels.length === 1, 'part')
+    irc.drop()
+    await until(async () => (await state()).status === 'reconnecting', 'retry state')
+    await until(async () => (await channel())?.joined === true, 'automatic reconnect')
+    assert.ok(await seen('#fixture', 'Hello Alice!'))
+    await say('#fixture', '/hello')
+    await until(
+      async () =>
+        (await history('#fixture')).filter((m) => m.text === 'Hello from EPIC5-3.0.3 on #fixture')
+          .length === 2,
+      'autoload on reconnect',
+    )
+    await say('*', '/quit Test complete')
+    await until(async () => (await state()).status === 'offline', 'user quit')
+    assert.equal((await state()).autoConnect, false)
+    assert.ok(irc.received.includes('QUIT :Test complete'))
+    await call('network', { ...settings, id: networkId, saslPassword: 'wrong' })
+    await until(async () => (await state()).status === 'offline', 'SASL rejection')
+    assert.match((await state()).error, /SASL authentication failed/)
+    await call('network', { ...settings, id: networkId, nick: 'Taken' })
+    await until(async () => (await state()).status === 'online', 'stock nickname fallback')
+    assert.equal((await state()).currentNick, 'Taken_')
+    await say('*', '/load newnick')
+    await until(() => seen('*', 'UNEXPECTED-SHADOW'), 'explicit owner script load')
+  },
+)
+
+async function certificateFixture(t: TestContext) {
+  const original = await syntheticIRC(false)
+  t.after(original.stop)
+  const rotated = await syntheticIRC(false)
+  t.after(rotated.stop)
+  const peer = { current: original }
+  const handshakes: { protocol: string | null; fingerprint: string }[] = []
+  const app = await fixture({
+    dial: async (destination, signal) => {
+      const socket = await peer.current.dial(destination, signal)
+      if (socket instanceof TLSSocket) {
+        handshakes.push({
+          protocol: socket.getProtocol(),
+          fingerprint: socket.getPeerCertificate().fingerprint256,
+        })
+      }
+      return socket
+    },
+    inspectCertificate: (destination, signal) =>
+      peer.current.inspectCertificate(destination, signal),
+  })
+  t.after(app.stop)
+  const cookie = await app.login()
+  async function api(path: string, body?: object) {
+    const response = await app.http(path, body, cookie)
+    assert.equal(response.status, 200, path)
+    return response.json
+  }
+  const state = async (index = 0) => ((await api('state')) as State).networks[index]
+  return { api, state, original, rotated, peer, handshakes }
+}
+
+test(
+  'one verified private certificate permits EPIC login and refuses a rotated peer before PASS, SASL or NICK',
+  { timeout: 30_000 },
+  async (t) => {
+    const { api, state, original, rotated, peer } = await certificateFixture(t)
+    const config = {
+      ...network,
+      host: 'alternate.example.org',
+      autoConnect: true,
+      serverPassword: 'synthetic-pass',
+      saslUsername: 'alice',
+      saslPassword: 'synthetic-auth',
+    }
+    const { id } = (await api('network', config)) as Network
+    await until(async () => (await state()).status === 'offline', 'strict verification')
+    assert.match((await state()).error, /self-signed/)
+    const review = (await api('certificate', {
+      host: config.host,
+      port: config.port,
+    })) as CertificateInfo
+    assert.equal(review.trusted, false)
+    assert.equal(review.matchesHost, false)
+    assert.equal(review.selfSigned, true)
+    assert.equal(review.commonName, network.host)
+    assert.equal(original.lineCount(), 0)
+    await api('network', {
+      ...config,
+      id,
+      previousFingerprint: '',
+      tlsFingerprint: review.fingerprint,
+    })
+    await until(async () => (await state()).status === 'online', 'login with verified certificate')
+    assert.ok(original.received.includes('CAP END'))
+    assert.equal((await state()).tlsFingerprint, review.fingerprint)
+    await api('disconnect', { networkId: id })
+    peer.current = rotated
+    await api('connect', { networkId: id })
+    await until(async () => (await state()).status === 'offline', 'rejection of a new certificate')
+    assert.match((await state()).error, /saved fingerprint/)
+    assert.equal((await state()).autoConnect, false)
+    assert.equal(rotated.lineCount(), 0)
+    peer.current = original
+    await api('connect', { networkId: id })
+    await until(
+      async () => (await state()).status === 'online',
+      'reconnection to the original certificate',
+    )
+  },
+)
+
+test(
+  'encryption-only TLS follows certificate rotation only for the opted-in profile',
+  { timeout: 30_000 },
+  async (t) => {
+    const { api, state, original, rotated, peer, handshakes } = await certificateFixture(t)
+    const config = { ...network, host: 'alternate.example.org', autoConnect: true }
+    const { id } = (await api('network', {
+      ...config,
+      skipCertificateVerification: true,
+    })) as Network
+    await until(async () => (await state()).status === 'online', 'registration without a pin')
+    assert.ok(original.received.includes('NICK Alice'))
+
+    peer.current = rotated
+    original.drop()
+    await until(async () => (await state()).status === 'reconnecting', 'automatic retry')
+    await until(async () => (await state()).status === 'online', 'registration after rotation')
+    assert.ok(rotated.received.includes('NICK Alice'))
+    assert.equal((await state()).skipCertificateVerification, true)
+    assert.equal((await state()).tlsFingerprint, undefined)
+    assert.equal(handshakes.length, 2)
+    for (const { protocol } of handshakes) assert.match(protocol ?? '', /^TLSv1\.[23]$/)
+    assert.notEqual(handshakes[0].fingerprint, handshakes[1].fingerprint)
+
+    // A second profile for the same host must still verify the peer by default.
+    peer.current = original
+    const before = original.lineCount()
+    await api('network', { ...config, name: 'Strict' })
+    await until(async () => (await state(1)).status === 'offline', 'strict default')
+    assert.match((await state(1)).error, /self-signed/)
+    assert.equal(original.lineCount(), before)
+    assert.equal((await state()).status, 'online')
+
+    await api('network', {
+      ...config,
+      id,
+      previousSkipCertificateVerification: true,
+      skipCertificateVerification: false,
+    })
+    await until(async () => (await state()).status === 'offline', 'restored verification')
+    assert.match((await state()).error, /self-signed/)
+    assert.equal((await state()).skipCertificateVerification, false)
+    assert.equal(original.lineCount(), before)
+  },
+)

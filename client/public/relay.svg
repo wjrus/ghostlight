@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-140 0 730 550" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#101c33"/>
+      <stop offset=".33" stop-color="#25355b"/>
+      <stop offset=".52" stop-color="#575688"/>
+      <stop offset=".66" stop-color="#ea808d"/>
+      <stop offset=".81" stop-color="#ffb17a"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffe395"/>
+      <stop offset=".61" stop-color="#ff996d"/>
+      <stop offset="1" stop-color="#fc7b7b"/>
+    </linearGradient>
+    <radialGradient id="haze">
+      <stop offset=".33" stop-color="#ff9866" stop-opacity=".6"/>
+      <stop offset=".7" stop-color="#fe877c" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#fa7b84" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="beacon">
+      <stop stop-color="#9fffe3" stop-opacity=".75"/>
+      <stop offset=".24" stop-color="#61ffdf" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#44decd" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="stripes">
+      <path d="M190 185H390V276H190zM190 278H390V291H190zM190 294H390V305H190zM190 309H390V319H190zM190 324H390V332H190zM190 338H390V350H190z"/>
+    </clipPath>
+    <path id="star" d="M0-3.8.8-.7 4 0 .8.7 0 3.8-.8.7-4 0-.8-.7Z"/>
+    <path id="fir" d="M0-54-4-36-2-37-7-24-4-26-9-12-5-14-12-1-2-3-1 6H1L2-4 11-2 6-15 9-13 4-28 7-26 2-39 4-38Z"/>
+    <g id="copse">
+      <use href="#fir" transform="translate(0 4) scale(.5 .64)"/>
+      <use href="#fir" transform="translate(10 6) scale(.62 .82)"/>
+      <use href="#fir" transform="translate(26 1) scale(.79 1.13)"/>
+      <use href="#fir" transform="translate(38 1) scale(.62 .84)"/>
+      <use href="#fir" transform="translate(46 -1) scale(.48 .58)"/>
+      <use href="#fir" transform="translate(57 -3) scale(.63 .99)"/>
+      <use href="#fir" transform="translate(68 3) scale(.5 .84)"/>
+      <use href="#fir" transform="translate(76 2) scale(.51 .64)"/>
+      <use href="#fir" transform="translate(84 4) scale(.58 .77)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M-140 0h730v550H-140z"/>
+  <g fill="#d7edff">
+    <circle cx="-104" cy="135" r="1"/><circle cx="-67" cy="82" r="1.2"/>
+    <circle cx="491" cy="113" r="1.1"/><circle cx="562" cy="196" r=".8"/>
+    <circle cx="499" cy="75" r="1.2"/><circle cx="-18" cy="198" r=".7"/>
+    <use href="#star" x="-75" y="223"/><use href="#star" x="510" y="228"/>
+    <circle cx="289" cy="45" r="1.2"/><circle cx="407" cy="103" r=".7"/>
+    <circle cx="202" cy="31" r=".9"/><circle cx="371" cy="129" r="1.1"/>
+    <circle cx="51" cy="158" r="1"/><circle cx="250" cy="93" r="1.1"/>
+    <circle cx="47" cy="203" r=".8"/><circle cx="72" cy="139" r=".8"/>
+    <circle cx="129" cy="116" r=".7"/><circle cx="91" cy="184" r="1"/>
+    <circle cx="352" cy="182" r="1"/><circle cx="176" cy="68" r=".8"/>
+    <circle cx="223" cy="227" r="1.1"/><circle cx="428" cy="222" r=".9"/>
+    <circle cx="120" cy="234" r=".8"/><circle cx="322" cy="100" r=".7"/>
+    <circle cx="165" cy="149" r=".9"/><circle cx="350" cy="171" r=".7"/>
+    <circle cx="31" cy="127" r=".9"/><circle cx="305" cy="160" r=".9"/>
+    <circle cx="396" cy="73" r="1"/><circle cx="86" cy="277" r="1.2"/>
+    <circle cx="199" cy="190" r=".7"/><circle cx="252" cy="176" r="1"/>
+    <circle cx="311" cy="25" r=".6"/><circle cx="370" cy="26" r=".7"/>
+    <use href="#star" x="395" y="41"/><use href="#star" x="202" y="116"/>
+    <use href="#star" x="44" y="251"/><use href="#star" x="404" y="191"/>
+  </g>
+  <path stroke="#badbe5" stroke-width="1.5" d="m293 135 48-25" opacity=".4"/>
+  <path stroke="#ebf8ff" stroke-width="1.5" d="m293 135 16-8"/>
+  <circle fill="url(#haze)" cx="290" cy="275" r="211"/>
+  <circle fill="url(#sun)" cx="290" cy="275" r="82" clip-path="url(#stripes)"/>
+  <path fill="#ef98a1" opacity=".5" d="m550 257-209 3 184 1zM189 279l-89 2 124 1zM258 308l-150 4h118zM373 279l120 3H350z"/>
+  <path fill="#77638b" d="M-140 257-93 277-85 287-78 286-56 272-34 296-14 289 0 298l38 17 34-1 57-30 58 18 19 14 17 2 6 7 24 6 33 13 7 1 56-18 45-24 13 2 36-9 7 1L473 288 491 288 520 252 536 267 552 266 590 288V550H-140z"/>
+  <path fill="#514f7a" d="M-140 290-113 296-96 292-41 310-30 304-14 293 0 310l39-6 27 11 24 1 54 28 17-2 19-9 23 3 17 10 52 3 51-14 25-16 39-10 19-17 44-26L463 258 510 293 541 288 560 275 590 268V550H-140z"/>
+  <path fill="#353d64" d="M-140 317-112 331-94 330-51 360-7 349 0 353l32-10 53-11 47 14 55 23 39 3 40-10 16 3 53-27 26-4 19-12 17-5 10-11 21-13 22-6L477 276 529 311 570 315 590 330V550H-140z"/>
+  <path fill="#283554" d="M-140 332-94 350-57 347-26 354 0 353l27-5 27-13 27 1 31 12 26-3 24 6 41 22 38 12 25-1 32-13 33-2 50-26 31-5 38-21L472 321 506 344 539 332 566 340 590 332V550H-140z"/>
+  <g stroke="#131d33" fill="none" stroke-linejoin="round">
+    <path stroke-width="2.6" d="M114 348l28-102 28 102M142 246v-44"/>
+    <path stroke-width="1.7" d="m129 229h26m-20 9h14m-17 30h20m-25 15h30m-36 19h42m-48 23h54M141 254l7 14-16 15 25 19-36 23 44 20M143 254l-7 14 16 15-25 19 36 23-44 20"/>
+    <path stroke-width=".8" d="m142 243-85 107m85-107 81 151m-81-198v8m-13 20v10m26-10v10"/>
+  </g>
+  <circle cx="142" cy="201" r="34" fill="url(#beacon)"/>
+  <circle cx="142" cy="201" r="4.2" fill="#a2ffe4"/>
+  <g stroke="#89ffdc" fill="none" stroke-width="2.6" stroke-linecap="round">
+    <path d="M131 190a16 16 0 0 0 0 22m22-22a16 16 0 0 1 0 22"/>
+    <path opacity=".72" d="M123 182a27 27 0 0 0 0 38m38-38a27 27 0 0 1 0 38"/>
+    <path opacity=".42" d="M115 174a38 38 0 0 0 0 54m54-54a38 38 0 0 1 0 54"/>
+  </g>
+  <g fill="#18243c">
+    <path d="M-140 294-112 303-73 339-52 344-40 353-20 357 0 349l39 3 25-10 26-1 16-7h32l7-4 22 2 13 19 17 3 7 10 39 7 36 18 44 10 72 9 55 12L590 439V550H-140z"/>
+    <use href="#copse" transform="translate(-140 322) scale(.65 .73)"/>
+    <use href="#copse" transform="translate(-109 344) scale(.72 .56)"/>
+    <use href="#copse" transform="translate(-60 358) scale(.72 .62)"/>
+    <use href="#copse" transform="translate(0 360) scale(.54 .58)"/>
+    <use href="#copse" transform="translate(39 350) scale(.47 .42)"/>
+    <use href="#copse" transform="translate(71 342) scale(.39 .28)"/>
+    <use href="#copse" transform="translate(169 353) scale(.25 .26)"/>
+    <use href="#copse" transform="translate(192 366) scale(.24 .21)"/>
+    <use href="#copse" transform="translate(209 380) scale(.38 .38)"/>
+    <use href="#copse" transform="translate(231 386) scale(.4 .29)"/>
+  </g>
+  <g fill="#131e32">
+    <path d="M590 335 548 356 502 341 481 338 450 344l-39 6-14 8-23-2-27 14-21 2-24 16-25 4-36 19-53 16L-140 440V550H590z"/>
+    <use href="#copse" transform="translate(439 348) scale(.74 .59)"/>
+    <use href="#copse" transform="translate(493 353) scale(.68 .54)"/>
+    <use href="#copse" transform="translate(545 352) scale(.65 .66)"/>
+    <use href="#copse" transform="translate(413 345) scale(.54 .72)"/>
+    <use href="#copse" transform="translate(378 359) scale(.5 .65)"/>
+    <use href="#copse" transform="translate(338 373) scale(.59 .48)"/>
+    <use href="#copse" transform="translate(297 392) scale(.52 .44)"/>
+    <use href="#copse" transform="translate(263 402) scale(.48 .42)"/>
+    <use href="#copse" transform="translate(235 416) scale(.5 .31)"/>
+  </g>
+  <g fill="#101827">
+    <path d="M-140 354-122 347-71 381-51 384-19 408 0 412l83 6 44 26 89 23 62-19 53-19 48-14 71-9L491 378 520 390 590 362V550H-140z"/>
+    <use href="#copse" transform="translate(-135 384) scale(1.24 1.19)"/>
+    <use href="#copse" transform="translate(-49 419) scale(.94 .84)"/>
+    <use href="#copse" transform="translate(446 404) scale(1.15 .86)"/>
+    <use href="#copse" transform="translate(522 389) scale(1.04 1.12)"/>
+    <use href="#copse" transform="translate(181 465) scale(.91 .8)"/>
+    <use href="#copse" transform="translate(230 468) scale(.75 .82)"/>
+    <use href="#copse" transform="translate(266 452) scale(.96 .85)"/>
+    <use href="#copse" transform="translate(314 440) scale(.76 .91)"/>
+    <use href="#copse" transform="translate(0 426) scale(1.02 1.4)"/>
+    <use href="#copse" transform="translate(71 448) scale(.94 1.03)"/>
+    <use href="#copse" transform="translate(116 461) scale(.9 .88)"/>
+    <use href="#copse" transform="translate(338 433) scale(1.12 1.32)"/>
+    <use href="#copse" transform="translate(381 425) scale(1.31 1.67)"/>
+  </g>
+  <g fill="#0c1220">
+    <path d="M-140 386-90 399-40 433 0 452l111 23 49 14 70 13 130-24 90-40L500 430 584 393 590 399V550H-140z"/>
+    <use href="#copse" transform="translate(-132 447) scale(1.44 1.25)"/>
+    <use href="#copse" transform="translate(-53 471) scale(1.44 1.52)"/>
+    <use href="#copse" transform="translate(439 451) scale(1.31 1.5)"/>
+    <use href="#copse" transform="translate(524 427) scale(1.46 1.68)"/>
+    <use href="#copse" transform="translate(0 497) scale(1.6 2)"/>
+    <use href="#copse" transform="translate(116 507) scale(1.07 .97)"/>
+    <use href="#copse" transform="translate(224 510) scale(1.18 1.04)"/>
+    <use href="#copse" transform="translate(318 489) scale(1.65 2.08)"/>
+  </g>
+</svg>

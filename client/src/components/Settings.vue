@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { Bell, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
+import { ref } from 'vue'
+import type { Session } from '../../../contract.ts'
+import { post, errorText } from '../api.ts'
+import type { Preferences } from '../preferences.ts'
+import Modal from './Modal.vue'
+import SecretField from './SecretField.vue'
+
+defineProps<{ themeName: string }>()
+const preferences = defineModel<Preferences>({ required: true })
+const emit = defineEmits<{ close: []; themes: []; session: [session: Session] }>()
+const currentPassword = ref('')
+const password = ref('')
+const confirmation = ref('')
+const busy = ref(false)
+const error = ref('')
+const changed = ref(false)
+const notifications = 'Notification' in window
+
+async function enableAlerts() {
+  error.value = ''
+  if (preferences.value.notify) {
+    preferences.value.notify = false
+    return
+  }
+  try {
+    if ((await Notification.requestPermission()) === 'granted') {
+      preferences.value.notify = true
+      return
+    }
+  } catch {
+    // Display the permission guidance below.
+  }
+  error.value = 'Allow notifications in your browser’s site settings to enable alerts.'
+}
+
+async function submit(logout: boolean) {
+  if (busy.value) return
+  error.value = ''
+  changed.value = false
+  if (!logout && password.value !== confirmation.value) {
+    error.value = 'The new passwords don’t match.'
+    return
+  }
+  busy.value = true
+  try {
+    const session = logout
+      ? await post('logout')
+      : await post('password', { currentPassword: currentPassword.value, password: password.value })
+    emit('session', session)
+    currentPassword.value = password.value = confirmation.value = ''
+    changed.value = !logout
+  } catch (reason) {
+    error.value = errorText(reason)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <Modal title="Settings" @close="emit('close')">
+    <div class="stack preferences">
+      <button type="button" class="button row" aria-label="Themes" @click="emit('themes')">
+        <Palette /> Themes <span class="grow"></span
+        ><span class="small truncate">{{ themeName }}</span>
+      </button>
+      <label class="check"
+        ><input v-model="preferences.seconds" type="checkbox" /> Show seconds in timestamps</label
+      >
+      <label class="check"
+        ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
+        browser</label
+      >
+      <label class="check"
+        ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
+      >
+      <div v-if="notifications" class="row">
+        <Bell />
+        <div class="grow">
+          <div class="label">Desktop notifications</div>
+          <p class="small">Mentions and direct messages while this tab is open.</p>
+        </div>
+        <button
+          type="button"
+          class="button"
+          :aria-pressed="preferences.notify"
+          @click="enableAlerts"
+        >
+          {{ preferences.notify ? 'Disable' : 'Enable' }}
+        </button>
+      </div>
+      <details>
+        <summary><Keyboard /> Keyboard shortcuts</summary>
+        <dl>
+          <dt>Themes</dt>
+          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>T</kbd></dd>
+          <dt>Switch chats</dt>
+          <dd><kbd>⌘ / Ctrl</kbd> <kbd>K</kbd></dd>
+          <dt>Previous or next chat</dt>
+          <dd><kbd>Alt</kbd> <kbd>↑ / ↓</kbd></dd>
+          <dt>Complete a nick or command</dt>
+          <dd><kbd>Tab</kbd></dd>
+          <dt>Input history</dt>
+          <dd><kbd>↑ / ↓</kbd></dd>
+          <dt>Save a script</dt>
+          <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
+        </dl>
+      </details>
+      <details>
+        <summary><KeyRound /> Change password</summary>
+        <form class="stack" @submit.prevent="submit(false)">
+          <SecretField
+            v-model="currentPassword"
+            label="Current password"
+            autocomplete="current-password"
+            required
+          />
+          <SecretField
+            v-model="password"
+            label="New password"
+            autocomplete="new-password"
+            placeholder="At least 12 characters"
+            minlength="12"
+            required
+          />
+          <SecretField
+            v-model="confirmation"
+            label="Confirm new password"
+            autocomplete="new-password"
+            required
+          />
+          <button class="button primary" :disabled="busy">Change password</button>
+        </form>
+      </details>
+      <p v-if="changed" class="success" role="status">Password changed.</p>
+      <p v-if="error" class="alert" role="alert">{{ error }}</p>
+      <div class="row">
+        <div class="small grow">
+          <strong>EPIC5 3.0.3</strong>
+          <p>
+            Includes code from
+            <a href="/the-lounge-license.txt" target="_blank" rel="noreferrer">The Lounge</a>.
+          </p>
+        </div>
+        <button type="button" class="button" :disabled="busy" @click="submit(true)">
+          <LogOut /> Sign out
+        </button>
+      </div>
+    </div>
+  </Modal>
+</template>
+
+<style scoped>
+.preferences {
+  gap: 17px;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '+';
+  margin-left: auto;
+}
+details[open] summary::after {
+  content: '−';
+}
+details[open] summary {
+  color: var(--mint);
+  margin-bottom: 15px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 14px;
+  color: var(--subtle);
+  gap: 13px;
+}
+dd {
+  text-align: right;
+}
+</style>

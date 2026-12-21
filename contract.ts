@@ -1,0 +1,173 @@
+// Shared API. Timestamps are milliseconds since Unix epoch. JSON errors have
+// {error: string}. Send JSON with Content-Type: application/json for all POSTs.
+// No auth headers. The browser sends the HttpOnly session cookie.
+// GET /api/session -> Session. Unauthenticated protected requests return 401.
+// POST /api/setup {code,password}, /api/login {password}, /api/logout {},
+// /api/password {currentPassword,password} -> Session (new password >= 12 chars).
+// A first-run link may contain #setup=CODE. Consume and clear that fragment.
+
+export interface Session {
+  authenticated: boolean
+  needsSetup: boolean
+}
+
+export interface NetworkInput {
+  name: string
+  host: string
+  port: number
+  tls: boolean
+  nick: string
+  username: string
+  realname: string
+  channels: string[]
+  autoConnect: boolean
+  // Encryption-only TLS is an explicit per-network choice. Defaults to false.
+  // Mutually exclusive with a saved fingerprint.
+  skipCertificateVerification?: boolean
+  // Optional SHA-256 fingerprint of a certificate reviewed for this destination.
+  // Send '' to remove a pin. Omit to preserve a saved pin.
+  tlsFingerprint?: string
+  // Credentials require TLS. Omit secret fields on edit to preserve, '' to clear.
+  serverPassword?: string
+  saslUsername: string
+  saslPassword?: string
+}
+
+export interface Member {
+  nick: string
+  prefix: string
+  away: boolean
+}
+
+export interface Chat {
+  target: string // '*' for network, #channel, or nickname
+  kind: 'server' | 'channel' | 'query'
+  topic: string
+  joined: boolean
+  members: Member[]
+  unread: number
+  mentions: number
+  readThrough: number
+  lastId: number
+}
+
+export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
+  id: string
+  hasServerPassword: boolean
+  hasSaslPassword: boolean
+  currentNick: string
+  status: 'offline' | 'connecting' | 'online' | 'reconnecting'
+  error: string
+  chats: Chat[]
+}
+
+export interface Message {
+  id: number
+  networkId: string
+  target: string
+  time: number
+  kind: 'message' | 'action' | 'notice' | 'event' | 'error' | 'output'
+  nick: string
+  text: string
+  self: boolean
+  highlight: boolean
+}
+
+export interface ScriptInfo {
+  name: string // [A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}, e.g. hello.epic
+  autoload: boolean // loaded before connecting, on all networks
+  updatedAt: number
+}
+
+export interface ScriptFile extends ScriptInfo {
+  content: string
+}
+
+export interface State {
+  networks: Network[]
+  scripts: ScriptInfo[]
+  themeRevision: number
+}
+
+// POST /api/certificate {host,port}. Inspect a TLS peer only, without IRC data.
+// No identity is trusted until the owner saves the exact fingerprint.
+export interface CertificateInfo {
+  host: string
+  port: number
+  fingerprint: string
+  commonName: string
+  matchesHost: boolean
+  selfSigned: boolean
+  validFrom: number
+  validTo: number
+  trusted: boolean
+}
+
+export interface Counts extends Pick<
+  Chat,
+  'target' | 'unread' | 'mentions' | 'readThrough' | 'lastId'
+> {
+  networkId: string
+}
+
+// GET /api/state -> State
+// GET /api/events -> EventSource. Named events with JSON data
+//   state -> State, sent immediately upon (re)connect and whenever changed.
+//   message -> Message, incremental. Re-fetch active chat on (re)connect.
+//   counts -> Counts, updated per-chat activity and read position.
+//   logout -> {} when session ends. Use onerror to check /api/session.
+// GET /api/history?networkId=...&target=...[&before=ID][&q=...] -> History
+//   Newest 100 matches before ID (exclusive), ascending order. q searches text.
+export interface History {
+  messages: Message[]
+  hasMore: boolean
+}
+
+// GET /api/themes -> ThemeLibrary (themes.ts). POST /api/themes with the same
+// shape and expected revision to update. Stale writes return 409.
+// POST /api/network {id?:string,...NetworkInput,previousFingerprint?:string,
+//   previousSkipCertificateVerification?:boolean} -> Network.
+//   On edit, include the previous fingerprint (or '') and previous verification
+//   setting (defaults to false). Re-enter or clear passwords on switching to
+//   encryption-only TLS or changing destinations.
+//   New networks default to tls, port 6697, autoConnect true in UI.
+//   Supported ports 6697, 6660..6669, 6698, 6699, 7000, 7001, 7070, 9999, 443.
+// POST /api/connect {networkId}, /api/disconnect {networkId} -> {ok:true}
+//   Also enable or disable autoConnect. /api/remove {networkId} deletes history.
+// POST /api/input {networkId,target,text} -> {ok:true} one line, plain or /command.
+// POST /api/join and /api/part {networkId,target} -> {ok:true} channel actions.
+// POST /api/query {networkId,target} -> {ok:true} opens a DM
+// POST /api/close {networkId,target} -> {ok:true} hides inactive channel or DM.
+//   Use /part #room to leave active channel. History retained unless network removed.
+// POST /api/read {networkId,target,through:number} -> {ok:true}
+// GET /api/script?name=... -> ScriptFile
+// POST /api/script {name,content,autoload,updatedAt?:number} -> ScriptInfo (upsert, 128 KiB max)
+// POST /api/load {networkId,name,updatedAt?:number} -> {ok:true} loads saved script on active network.
+// POST /api/delete-script {name,updatedAt?:number} -> {ok:true} doesn't undo previously loaded code.
+// All mutations broadcast resulting State if changed. Don't persist passwords,
+// script content or raw command history in localStorage.
+
+export const ircPorts = [
+  6697, 6660, 6661, 6662, 6663, 6664, 6665, 6666, 6667, 6668, 6669, 6698, 6699, 7000, 7001, 7070,
+  9999, 443,
+]
+
+export function validNick(value: string): boolean {
+  // EPIC's check_nickname accepts the ASCII range 'A' through '}'.
+  return /^[A-}][A-}0-9-]{0,29}$/.test(value)
+}
+
+export function validChannel(value: string): boolean {
+  return /^[#&][^\s,:\x00-\x1f\x7f]+$/u.test(value) && new TextEncoder().encode(value).length <= 100
+}
+
+export function validScriptName(value: string): boolean {
+  return /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/.test(value)
+}
+
+export function validHost(value: string): boolean {
+  return (
+    value.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(value)
+  )
+}

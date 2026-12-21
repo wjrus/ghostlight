@@ -1,0 +1,382 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { DatabaseSync, type SQLTagStore } from 'node:sqlite'
+import type { Chat, Counts, History, Message, ScriptFile, ScriptInfo } from '../contract.ts'
+import { validChannel } from '../contract.ts'
+import { defaultLibrary, parseLibrary, type ThemeLibrary } from '../themes.ts'
+import type { SavedNetwork } from './certificates.ts'
+import { fold as ircFold } from './irc.ts'
+import { check, HttpError } from './validation.ts'
+
+const schema = `
+  CREATE TABLE owner (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    password TEXT,
+    setup_hash TEXT
+  ) STRICT;
+  INSERT INTO owner(id) VALUES (1);
+  CREATE TABLE sessions (
+    hash TEXT PRIMARY KEY,
+    expires INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE networks (
+    id TEXT PRIMARY KEY,
+    settings BLOB NOT NULL
+  ) STRICT;
+  CREATE TABLE scripts (
+    name TEXT PRIMARY KEY,
+    content BLOB NOT NULL,
+    autoload INTEGER NOT NULL CHECK(autoload IN (0,1)),
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE chats (
+    network TEXT NOT NULL REFERENCES networks ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    target TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    read_through INTEGER NOT NULL DEFAULT 0,
+    last_id INTEGER NOT NULL DEFAULT 0,
+    unread INTEGER NOT NULL DEFAULT 0,
+    mentions INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(network, key)
+  ) STRICT;
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    key TEXT NOT NULL,
+    time INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('message','action','notice','event','error','output')),
+    nick TEXT NOT NULL,
+    text TEXT NOT NULL,
+    self INTEGER NOT NULL CHECK(self IN (0,1)),
+    highlight INTEGER NOT NULL CHECK(highlight IN (0,1)),
+    FOREIGN KEY(network, key) REFERENCES chats ON DELETE CASCADE
+  ) STRICT;
+  CREATE INDEX chat_history ON messages(network, key, id);
+  CREATE INDEX network_history ON messages(network, id);
+  PRAGMA user_version = 1;
+`
+
+// Never merge recipients that can be distinct on an ASCII-casemapping network.
+function fold(target: string) {
+  return ircFold(target, 'ascii')
+}
+
+type SavedChat = Omit<Chat, 'topic' | 'joined' | 'members'>
+type NewMessage = Omit<Message, 'id' | 'time'>
+type NewScript = Omit<ScriptFile, 'updatedAt'> & { updatedAt?: number }
+
+function info(row: Record<string, unknown>): ScriptInfo {
+  return {
+    name: String(row.name),
+    autoload: Boolean(row.autoload),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+export class Store {
+  readonly db: DatabaseSync
+  readonly sql: SQLTagStore
+  readonly #key: Buffer
+  readonly #historyLimit: number
+  #pendingTrim = new Map<string, number>()
+
+  constructor(path: string, key: Buffer, historyLimit = 100_000) {
+    if (key.length !== 32) throw new Error('Expected a 32-byte storage key')
+    this.#key = key
+    this.#historyLimit = historyLimit
+    this.db = new DatabaseSync(path, { timeout: 5000 })
+    this.db.exec(
+      'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;',
+    )
+    this.sql = this.db.createTagStore()
+    const version = this.sql.get`PRAGMA user_version`?.user_version
+    if (version === 0) this.transaction(() => this.db.exec(schema))
+    else if (version !== 1)
+      throw new Error('Unrecognized data format. Check the release and data directory.')
+  }
+
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  // Settings and script source can contain credentials. Authenticate the row
+  // identity too. Message history remains searchable, in the private data volume.
+  #seal(purpose: string, value: string): Buffer {
+    const nonce = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', this.#key, nonce)
+    cipher.setAAD(Buffer.from(purpose))
+    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+    return Buffer.concat([nonce, cipher.getAuthTag(), encrypted])
+  }
+
+  #open(purpose: string, value: unknown): string {
+    if (!(value instanceof Uint8Array)) throw new Error('Missing encrypted data')
+    const cipher = createDecipheriv('aes-256-gcm', this.#key, value.subarray(0, 12))
+    cipher.setAAD(Buffer.from(purpose))
+    cipher.setAuthTag(value.subarray(12, 28))
+    return Buffer.concat([cipher.update(value.subarray(28)), cipher.final()]).toString('utf8')
+  }
+
+  networks(): { id: string; config: SavedNetwork }[] {
+    return this.sql.all`SELECT id, settings FROM networks ORDER BY rowid`.map((row) => {
+      const id = String(row.id)
+      return { id, config: JSON.parse(this.#open('network:' + id, row.settings)) as SavedNetwork }
+    })
+  }
+
+  saveNetwork(id: string, config: SavedNetwork): void {
+    const settings = this.#seal('network:' + id, JSON.stringify(config))
+    this.transaction(() => {
+      this.sql.run`INSERT INTO networks(id, settings) VALUES (${id}, ${settings})
+        ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`
+      this.openChat(id, '*')
+      for (const target of config.channels) this.openChat(id, target)
+    })
+  }
+
+  deleteNetwork(id: string): void {
+    this.sql.run`DELETE FROM networks WHERE id=${id}`
+    this.#pendingTrim.delete(id)
+  }
+
+  // The optional theme library is created on the owner's first save. Existing
+  // version-1 installations can start and roll back without rewriting a row.
+  themeRevision(): number {
+    if (!this.sql.get`SELECT 1 FROM sqlite_schema WHERE type='table' AND name='theme_library'`)
+      return 0
+    return Number(this.sql.get`SELECT revision FROM theme_library WHERE id=1`?.revision ?? 0)
+  }
+
+  themes(): ThemeLibrary {
+    if (!this.themeRevision()) return structuredClone(defaultLibrary)
+    const row = this.sql.get`SELECT library FROM theme_library WHERE id=1`
+    return parseLibrary(JSON.parse(this.#open('theme-library', row?.library)))
+  }
+
+  saveThemes(input: unknown): ThemeLibrary {
+    let library: ThemeLibrary
+    try {
+      library = parseLibrary(input)
+    } catch {
+      throw new HttpError(
+        400,
+        'Invalid theme library. Check the theme names, colors and layout settings.',
+      )
+    }
+    return this.transaction(() => {
+      check(
+        library.revision === this.themeRevision(),
+        'Themes changed elsewhere. Reopen Themes before saving.',
+        409,
+      )
+      if (!library.revision) {
+        this.db.exec(`CREATE TABLE IF NOT EXISTS theme_library (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          revision INTEGER NOT NULL CHECK(revision>0),
+          library BLOB NOT NULL
+        ) STRICT`)
+      }
+      library.revision++
+      const sealed = this.#seal('theme-library', JSON.stringify(library))
+      this.sql
+        .run`INSERT INTO theme_library(id,revision,library) VALUES (1,${library.revision},${sealed})
+        ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, library=excluded.library`
+      return library
+    })
+  }
+
+  scripts(): ScriptInfo[] {
+    return this.sql.all`SELECT name, autoload, updated_at FROM scripts ORDER BY name`.map(info)
+  }
+
+  script(name: string): ScriptFile {
+    const row = this.sql.get`SELECT * FROM scripts WHERE name = ${name}`
+    check(row, 'Script not found.', 404)
+    return { ...info(row), content: this.#open('script:' + name, row.content) }
+  }
+
+  allScripts(): ScriptFile[] {
+    return this.sql.all`SELECT * FROM scripts ORDER BY name`.map((row) => ({
+      ...info(row),
+      content: this.#open('script:' + row.name, row.content),
+    }))
+  }
+
+  saveScript({ name, content, autoload, updatedAt }: NewScript): ScriptInfo {
+    const existing = this.sql.get`SELECT updated_at FROM scripts WHERE name=${name}`
+    const priorTime = Number(existing?.updated_at ?? 0)
+    check(
+      updatedAt === undefined || updatedAt === priorTime,
+      'This script changed elsewhere. Reopen it before saving.',
+      409,
+    )
+    const sizes = this.sql.get`SELECT COUNT(*) AS n, COALESCE(SUM(length(content)-28), 0) AS bytes
+      FROM scripts WHERE name <> ${name}`
+    check(
+      Number(sizes?.n) < 32 && Number(sizes?.bytes) + Buffer.byteLength(content) <= 1024 * 1024,
+      'The script library is limited to 32 files and 1 MiB.',
+    )
+    const sealed = this.#seal('script:' + name, content)
+    const time = Math.max(Date.now(), priorTime + 1)
+    this.sql
+      .run`INSERT INTO scripts(name, content, autoload, updated_at) VALUES (${name}, ${sealed}, ${Number(autoload)}, ${time})
+      ON CONFLICT(name) DO UPDATE SET content=excluded.content, autoload=excluded.autoload, updated_at=excluded.updated_at`
+    return { name, autoload, updatedAt: time }
+  }
+
+  deleteScript(name: string, updatedAt?: number): void {
+    if (updatedAt !== undefined) {
+      check(
+        this.script(name).updatedAt === updatedAt,
+        'This script changed elsewhere. Reopen it before deleting.',
+        409,
+      )
+    }
+    check(this.sql.run`DELETE FROM scripts WHERE name=${name}`.changes, 'Script not found.', 404)
+  }
+
+  chats(network: string): SavedChat[] {
+    return this.sql
+      .all`SELECT * FROM chats WHERE network=${network} AND hidden=0 ORDER BY rowid`.map((row) => {
+      const target = String(row.target)
+      return {
+        target,
+        kind: target === '*' ? 'server' : validChannel(target) ? 'channel' : 'query',
+        readThrough: Number(row.read_through),
+        lastId: Number(row.last_id),
+        unread: Number(row.unread),
+        mentions: Number(row.mentions),
+      }
+    })
+  }
+
+  openChat(network: string, target: string): boolean {
+    return (
+      this.sql
+        .run`INSERT INTO chats(network,key,target) VALUES (${network},${fold(target)},${target})
+      ON CONFLICT(network,key) DO UPDATE SET hidden=0 WHERE hidden=1`.changes !== 0
+    )
+  }
+
+  isOpen(network: string, target: string): boolean {
+    return Boolean(
+      this.sql
+        .get`SELECT 1 FROM chats WHERE network=${network} AND key=${fold(target)} AND hidden=0`,
+    )
+  }
+
+  // An IRC server can introduce arbitrarily many senders. Keep their messages
+  // visible in the server console once the sidebar is full. The owner can still
+  // explicitly open a conversation, and active chats always keep their routes.
+  #boundedTarget(event: NewMessage): NewMessage {
+    if (event.self || event.target === '*' || this.isOpen(event.networkId, event.target))
+      return event
+    if (
+      !this.sql
+        .get`SELECT 1 FROM chats WHERE network=${event.networkId} AND hidden=0 LIMIT 1 OFFSET 255`
+    )
+      return event
+    return { ...event, target: '*', text: '[' + event.target + '] ' + event.text }
+  }
+
+  counts(networkId: string, target: string): Counts {
+    const row = this.sql.get`SELECT * FROM chats WHERE network=${networkId} AND key=${fold(target)}`
+    check(row, 'Chat not found.', 404)
+    return {
+      networkId,
+      target: String(row.target),
+      unread: Number(row.unread),
+      mentions: Number(row.mentions),
+      readThrough: Number(row.read_through),
+      lastId: Number(row.last_id),
+    }
+  }
+
+  hideChat(network: string, target: string): void {
+    check(target !== '*', 'The server window must stay open.')
+    this.sql.run`UPDATE chats SET hidden=1, read_through=last_id, unread=0, mentions=0
+       WHERE network=${network} AND key=${fold(target)}`
+  }
+
+  read(network: string, target: string, through: number): boolean {
+    const key = fold(target)
+    const result = this.sql.run`UPDATE chats SET read_through=min(last_id, ${through}),
+      unread=(SELECT count(*) FROM messages WHERE network=${network} AND key=${key} AND id>${through} AND self=0 AND kind IN ('message','action','notice')),
+      mentions=(SELECT count(*) FROM messages WHERE network=${network} AND key=${key} AND id>${through} AND highlight=1)
+      WHERE network=${network} AND key=${key} AND read_through<${through} AND read_through<last_id`
+    return result.changes !== 0
+  }
+
+  append(input: NewMessage): { message: Message; changed: boolean } {
+    const event = this.#boundedTarget(input)
+    const { networkId, target, kind, nick, text, self, highlight } = event
+    const time = Date.now()
+    const key = fold(target)
+    const unread = !self && ['message', 'action', 'notice'].includes(kind)
+    return this.transaction(() => {
+      const opened = this.openChat(networkId, target)
+      const { lastInsertRowid } = this.sql
+        .run`INSERT INTO messages(network,key,time,kind,nick,text,self,highlight)
+        VALUES (${networkId},${key},${time},${kind},${nick},${text},${Number(self)},${Number(highlight)})`
+      const id = Number(lastInsertRowid)
+      const row = this.sql
+        .get`UPDATE chats SET last_id=${id}, unread=unread+${Number(unread)}, mentions=mentions+${Number(highlight)}
+        WHERE network=${networkId} AND key=${key} RETURNING target`
+      const pending = (this.#pendingTrim.get(networkId) ?? 0) + 1
+      let changed = opened
+      if (pending >= Math.min(500, this.#historyLimit)) {
+        changed = this.#trim(networkId) || changed
+        this.#pendingTrim.set(networkId, 0)
+      } else this.#pendingTrim.set(networkId, pending)
+      return { message: { ...event, target: String(row?.target), time, id }, changed }
+    })
+  }
+
+  #trim(network: string): boolean {
+    const oldest = this.sql
+      .get`SELECT id FROM messages WHERE network=${network} ORDER BY id DESC LIMIT 1 OFFSET ${this.#historyLimit}`
+    if (!oldest) return false
+    const cutoff = Number(oldest.id)
+    this.sql.run`DELETE FROM messages WHERE network=${network} AND id<=${cutoff}`
+    this.sql.run`DELETE FROM chats WHERE network=${network} AND hidden=1 AND last_id<=${cutoff}`
+    const result = this.sql.run`UPDATE chats SET
+      unread=(SELECT COUNT(*) FROM messages WHERE messages.network=chats.network AND messages.key=chats.key AND id>read_through AND self=0 AND kind IN ('message','action','notice')),
+      mentions=(SELECT COUNT(*) FROM messages WHERE messages.network=chats.network AND messages.key=chats.key AND id>read_through AND highlight=1)
+      WHERE network=${network} AND read_through<${cutoff} AND (unread>0 OR mentions>0)`
+    return result.changes !== 0
+  }
+
+  history(networkId: string, target: string, before: number, query: string): History {
+    const rows = this.sql
+      .all`SELECT * FROM messages WHERE network=${networkId} AND key=${fold(target)}
+      AND id<${before} AND (${query}='' OR instr(lower(text),lower(${query}))>0)
+      ORDER BY id DESC LIMIT 101`
+    const messages = rows
+      .slice(0, 100)
+      .reverse()
+      .map((row): Message => ({
+        id: Number(row.id),
+        networkId,
+        target,
+        time: Number(row.time),
+        kind: row.kind as Message['kind'],
+        nick: String(row.nick),
+        text: String(row.text),
+        self: Boolean(row.self),
+        highlight: Boolean(row.highlight),
+      }))
+    return { messages, hasMore: rows.length > 100 }
+  }
+
+  close(): void {
+    this.db.close()
+  }
+}

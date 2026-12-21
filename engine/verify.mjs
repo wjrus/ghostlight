@@ -1,0 +1,371 @@
+// Run against the installed binary inside a networkless Linux container.
+import assert from 'node:assert/strict'
+import { isUtf8 } from 'node:buffer'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { createInterface } from 'node:readline'
+import { test } from 'node:test'
+
+const prefix = process.env.EPIC_PREFIX ?? '/opt/epic'
+const epic = prefix + '/bin/epic5'
+const stock = prefix + '/share/epic5/script'
+
+function capture(stream, parse = (line) => line) {
+  const lines = createInterface({ input: stream, crlfDelay: Infinity })[Symbol.asyncIterator]()
+  const seen = []
+  async function until(match) {
+    for (;;) {
+      const { done, value } = await lines.next()
+      assert.ok(!done, 'Stream ended before expected output')
+      const row = parse(value)
+      seen.push(row)
+      if (match(row)) return row
+    }
+  }
+  return { seen, until }
+}
+
+test('headless mode requires the separate display descriptor', () => {
+  const result = spawnSync(epic, ['-d', '-q', '-s', '-n', 'alice', '127.0.0.1:6667'], {
+    env: { LANG: 'C.UTF-8', IRCUSER: 'alice' },
+    encoding: 'utf8',
+    timeout: 2000,
+  })
+  assert.ifError(result.error)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /display pipe on fd 3/)
+})
+
+async function fixture(t) {
+  const home = mkdtempSync('/tmp/epic-test-')
+  const server = createServer()
+  t.after(() => {
+    server.close()
+    rmSync(home, { recursive: true, force: true })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const connected = once(server, 'connection')
+
+  writeFileSync(
+    home + '/startup',
+    [
+      'load ' + stock + '/builtins',
+      '^on send_public -"*"',
+      'on -connect "*" { echo Connected $0 $1 $2 on $J }',
+      '',
+    ].join('\n'),
+  )
+  const child = spawn(
+    epic,
+    ['-d', '-l', home + '/startup', '-n', 'alice', 'irc.example.org:6697'],
+    {
+      cwd: home,
+      detached: true,
+      stdio: ['pipe', 'ignore', 'pipe', 'pipe'],
+      env: {
+        LANG: 'C.UTF-8',
+        HOME: home,
+        MAIL: '/dev/null',
+        PATH: '/usr/bin:/bin',
+        IRCPATH: home + ':' + stock,
+        IRCUSER: 'sample',
+        IRCNAME: 'Alice Example',
+        EPICWEB_RELAY_PORT: String(server.address().port),
+      },
+    },
+  )
+  t.after(() => child.kill('SIGKILL'))
+  const exited = once(child, 'exit')
+  const display = capture(child.stdio[3], JSON.parse)
+  const [socket] = await connected
+  t.after(() => socket.destroy())
+  const chunks = []
+  socket.on('data', (chunk) => chunks.push(chunk))
+  const done = once(socket, 'end')
+  const wire = capture(socket)
+  const input = (target, text) => child.stdin.write(target + '\t' + text + '\n')
+  const receive = (...lines) => socket.write(lines.join('\r\n') + '\r\n')
+
+  await wire.until((line) => line === 'NICK alice')
+  assert.deepEqual(wire.seen, ['USER sample 0 sample :Alice Example', 'NICK alice'])
+  receive(
+    ':irc.example.org 001 alice :Welcome',
+    ':irc.example.org 005 alice CHANTYPES=#& :are supported',
+    ':irc.example.org 376 alice :End of MOTD',
+  )
+  await display.until(
+    (row) => row.text === 'Connected irc.example.org 6697 irc.example.org on EPIC5-3.0.3',
+  )
+  assert.ok(!display.seen.some((row) => row.text.includes('127.0.0.1')))
+
+  async function quit(command, expected) {
+    input('*', command)
+    assert.deepEqual(await exited, [0, null])
+    await done
+    const data = Buffer.concat(chunks)
+    assert.ok(isUtf8(data), 'IRC wire output should be well formed UTF-8')
+    assert.ok(data.toString().endsWith(expected + '\r\n'))
+    const quits = data
+      .toString()
+      .split('\r\n')
+      .filter((line) => line.startsWith('QUIT'))
+    assert.deepEqual(quits, [expected])
+  }
+  return { home, child, wire, display, input, receive, quit }
+}
+
+test('webinfo stays local on load, use and reload', { timeout: 5000 }, async (t) => {
+  const { home, wire, display, input, receive, quit } = await fixture(t)
+  const source = readFileSync(new URL('../epic/webinfo.epic', import.meta.url))
+  writeFileSync(home + '/webinfo.epic', source)
+
+  input('*', '/quote PING :before')
+  await wire.until((line) => line === 'PING :before')
+  const start = wire.seen.length
+  input('*', '/load webinfo.epic')
+  input('*', '/webinfo')
+  await display.until((row) => row.target === '*' && row.text === 'EPIC5-3.0.3 as alice')
+
+  receive(':alice!user@example.org NICK :alex')
+  await display.until((row) => row.text.includes('alex'))
+  input('bob', '/webinfo')
+  await display.until((row) => row.target === 'bob' && row.text === 'EPIC5-3.0.3 as alex')
+  input('*', '/load webinfo.epic')
+  input('*', '/webinfo')
+  await display.until((row) => row.target === '*' && row.text === 'EPIC5-3.0.3 as alex')
+
+  // Wait for the relay to drain before checking for any unexpected IRC commands.
+  input('*', '/quote PING :after')
+  await wire.until((line) => line === 'PING :after')
+  assert.deepEqual(wire.seen.slice(start), ['PING :after'])
+  await quit('/quit Done', 'QUIT :Done')
+})
+
+test(
+  'EPIC routes live IRC, aliases and hooks through the selected conversation',
+  {
+    timeout: 15_000,
+  },
+  async (t) => {
+    const { home, child, wire, display, input, receive, quit } = await fixture(t)
+    writeFileSync(
+      home + '/example.epic',
+      [
+        'alias inspect {echo c=$C q=$Q t=$T n=$N s=$S}',
+        'alias wave {me waves to $*}',
+        'alias webhello {echo Hello from $J!}',
+        'on ^public "custom *" {echo Custom $0/$1/$2-}',
+        'on ^input "intercept this" {echo Caught by input hook}',
+        'on ^window "% hide-me" { }',
+        'echo Loaded /webhello',
+        '',
+      ].join('\n'),
+    )
+
+    input('*', '/load example.epic')
+    await display.until((row) => row.text === 'Loaded /webhello')
+    for (const channel of ['#one', '#two']) {
+      input('*', '/join ' + channel)
+      await wire.until((line) => line === 'JOIN ' + channel)
+      receive(
+        ':alice!user@example.org JOIN :' + channel,
+        ':irc.example.org 353 alice = ' + channel + ' :@alice bob custom muted',
+        ':irc.example.org 366 alice ' + channel + ' :End of NAMES',
+      )
+      await display.until((row) => row.level === 'JOINS' && row.target === channel)
+    }
+
+    for (const [target, context] of [
+      ['#one', 'c=#one q= t=#one'],
+      ['#two', 'c=#two q= t=#two'],
+      ['bob', 'c=0 q=bob t=bob'],
+      ['*', 'c=0 q= t='],
+    ]) {
+      input(target, '/inspect')
+      const row = await display.until((row) => row.text.startsWith('c='))
+      assert.deepEqual(row, {
+        level: 'OTHER',
+        target,
+        text: context + ' n=alice s=irc.example.org',
+      })
+    }
+
+    const literal = '  $C "☀️" ; /quit \t \\'
+    input('#one', literal)
+    input('#two', '/wave friends')
+    input('bob', 'private')
+    input('bob', '/me nods')
+    input('*', '/notice bob heads up')
+    input('*', '/msg bob hello')
+    input('#two', '/webhello')
+    await display.until((row) => row.text === 'Hello from EPIC5-3.0.3!')
+    assert.deepEqual(
+      display.seen
+        .filter((row) => row.self)
+        .map((row) => [row.target, row.kind, row.nick, row.message]),
+      [
+        ['#one', 'message', 'alice', literal],
+        ['#two', 'action', 'alice', 'waves to friends'],
+        ['bob', 'message', 'alice', 'private'],
+        ['bob', 'action', 'alice', 'nods'],
+        ['bob', 'notice', 'alice', 'heads up'],
+        ['bob', 'message', 'alice', 'hello'],
+      ],
+    )
+
+    // A split write is still one input line. Use a separate round trip as a
+    // barrier, so a partial read cannot accidentally parse stale stack data.
+    child.stdin.write('#one\t/echo frag')
+    receive('PING :split')
+    await wire.until((line) => line.includes('PONG') && line.includes('split'))
+    child.stdin.write('mented\n')
+    await display.until((row) => row.text === 'fragmented' && row.target === '#one')
+
+    input('#one', 'intercept this')
+    input('*', 'server input')
+    input('*', '/me no target')
+    input('#missing', 'not joined')
+    input('#missing', '/me not joined')
+    input('#one,#two', 'multi target')
+    input('#one', 'x'.repeat(497))
+    input('#one', 'bad\rframe')
+    input('#one', 'bad\0frame')
+    input('#one', '/echo hide-me')
+    input('#one', '/ignore muted PUBLICS')
+    input('*', '/quote PING :barrier')
+    await wire.until((line) => line === 'PING :barrier')
+    assert.deepEqual(
+      wire.seen.filter((line) => /^(PRIVMSG|NOTICE) /.test(line)),
+      [
+        'PRIVMSG #one :' + literal,
+        'PRIVMSG #two :\x01ACTION waves to friends\x01',
+        'PRIVMSG bob :private',
+        'PRIVMSG bob :\x01ACTION nods\x01',
+        'NOTICE bob :heads up',
+        'PRIVMSG bob :hello',
+      ],
+    )
+
+    input('#one', '/echo ready')
+    await display.until((row) => row.text === 'ready')
+    assert.ok(display.seen.some((row) => row.text === 'Caught by input hook'))
+    assert.ok(!display.seen.some((row) => row.text === 'hide-me'))
+    receive(
+      ':bob!user@example.org PRIVMSG #one :Hello "world" 🙂',
+      ':bob!user@example.org PRIVMSG #two :Hello again',
+      ':bob!user@example.org PRIVMSG alice :Hello alice',
+      ':bob!user@example.org NOTICE alice :Hey',
+      ':bob!user@example.org PRIVMSG #one :\x01ACTION waves\x01',
+      ':muted!user@example.org PRIVMSG #one :ignored message',
+      ':custom!user@example.org PRIVMSG #one :hooked',
+    )
+    const custom = await display.until((row) => row.text === 'Custom custom/#one/hooked')
+    assert.deepEqual(custom, {
+      level: 'PUBLICS',
+      target: '#one',
+      text: 'Custom custom/#one/hooked',
+    })
+    assert.deepEqual(
+      display.seen
+        .filter((row) => row.self === false)
+        .map((row) => [row.target, row.kind, row.nick, row.message]),
+      [
+        ['#one', 'message', 'bob', 'Hello "world" 🙂'],
+        ['#two', 'message', 'bob', 'Hello again'],
+        ['bob', 'message', 'bob', 'Hello alice'],
+        ['bob', 'notice', 'bob', 'Hey'],
+        ['#one', 'action', 'bob', 'waves'],
+      ],
+    )
+    assert.ok(!display.seen.some((row) => row.text.includes('ignored message')))
+
+    // A detached runner can tear down a whole network by process group.
+    // An individual /exec -kill must still leave the IRC connection alive.
+    input('*', '/exec -name fixture -end {echo exec-finished} echo fixture-pid-$$ && exec sleep 30')
+    const job = await display.until((row) => /^fixture-pid-\d+$/.test(row.text))
+    const pid = Number(job.text.slice('fixture-pid-'.length))
+    const stat = readFileSync('/proc/' + pid + '/stat', 'utf8')
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+    assert.equal(Number(fields[2]), child.pid, '/exec joined the supervised process group')
+    input('*', '/exec -kill %fixture')
+    await display.until((row) => row.text === 'exec-finished')
+
+    await quit('/quit Test complete', 'QUIT :Test complete')
+  },
+)
+
+test(
+  'UTF-8 survives long scripts, a slow display pipe and the IRC wire boundary',
+  { timeout: 15_000 },
+  async (t) => {
+    const { home, child, wire, display, input, receive, quit } = await fixture(t)
+    // Both loaders must consume an unterminated final line without carrying
+    // bytes over from the previous line or dropping part of a code point.
+    const big = '🍎'.repeat(3000) + 'ok'
+    const tooLong = 'x' + '🍋'.repeat(32_000)
+    writeFileSync(
+      home + '/standard.epic',
+      ['alias big {echo ' + big + '}', '#' + 'a'.repeat(1024), 'echo standard-🍃'].join('\n'),
+    )
+    writeFileSync(home + '/oversized.epic', 'alias oversized {echo ' + tooLong + '}')
+    writeFileSync(home + '/formatted.epic', 'alias pf {echo PF};\necho formatted-🍉')
+    const inline = 'λ'.repeat(1850) + '🌍'
+    input('*', '/load standard.epic')
+    input('*', '/load oversized.epic')
+    input('*', '/load -pf formatted.epic')
+    input('*', '/alias inline {echo ' + inline + '}')
+    input('*', '/inline')
+    input('*', '/oversized')
+    input('*', '/echo scripts-complete')
+    await display.until((row) => row.text === 'scripts-complete')
+    assert.ok(display.seen.some((row) => row.text === 'standard-🍃'))
+    assert.ok(display.seen.some((row) => row.text === 'formatted-🍉'))
+    assert.ok(display.seen.some((row) => row.text === inline))
+    const marker = ' [truncated]'
+    const keep = Math.floor((16384 - Buffer.byteLength(marker) - 1) / Buffer.byteLength('🍋'))
+    assert.ok(display.seen.some((row) => row.text === 'x' + '🍋'.repeat(keep) + marker))
+
+    child.stdio[3].pause()
+    const buffered = once(child.stdio[3], 'readable')
+    for (let i = 0; i < 64; i++) input('*', '/big')
+    input('*', '/echo output-drained')
+    await buffered
+    child.stdio[3].resume()
+    await display.until((row) => row.text === 'output-drained')
+    assert.equal(display.seen.filter((row) => row.text === big).length, 64)
+
+    receive(':alice!user@example.org JOIN :#one')
+    await display.until((row) => row.level === 'JOINS')
+    const normal = 'x'.repeat(492) + '🍊'
+    const action = 'x'.repeat(483) + '🍊'
+    const shortAction = action.slice(1)
+    input('#one', normal)
+    input('#one', '/me ' + action)
+    input('#one', '/me ' + shortAction)
+    // Expanded aliases can exceed the limit after the web input checks.
+    input('#one', '/alias huge {me x$*}')
+    input('#one', '/huge ' + action)
+    input('#one', '/describe #one x' + action)
+    input('#one', '/msg #one x' + normal)
+    input('*', '/quote PING :wire-drained')
+    await wire.until((line) => line === 'PING :wire-drained')
+    assert.deepEqual(
+      wire.seen.filter((line) => line.startsWith('PRIVMSG')),
+      [
+        'PRIVMSG #one :' + normal,
+        'PRIVMSG #one :\x01ACTION ' + action + '\x01',
+        'PRIVMSG #one :\x01ACTION ' + shortAction + '\x01',
+      ],
+    )
+    const reason = 'x'.repeat(502)
+    await quit('/quit ' + reason + '🍊', 'QUIT :' + reason)
+  },
+)
+
+test('bare /quit uses the EPIC default reason and one CRLF', { timeout: 15_000 }, async (t) => {
+  const { quit } = await fixture(t)
+  await quit('/quit', 'QUIT :ircII EPIC5-3.0.3 -- Are we there yet?')
+})

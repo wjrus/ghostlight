@@ -1,0 +1,216 @@
+/* EPIC's dumb screen, adapted for one supervised, headless IRC connection. */
+#include "irc.h"
+#include "cJSON.h"
+#include "commands.h"
+#include "hook.h"
+#include "ircaux.h"
+#include "lastlog.h"
+#include "log.h"
+#include "names.h"
+#include "output.h"
+#include "server.h"
+#include "web.h"
+#include "window.h"
+#include <errno.h>
+
+int web_hide_channel;
+const char *web_relay_port;
+
+int web_init(void)
+{
+    const char *port = getenv("EPICWEB_RELAY_PORT");
+    int flags = fcntl(3, F_GETFL);
+    if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY ||
+        fcntl(3, F_SETFD, FD_CLOEXEC) < 0 || fcntl(3, F_SETFL, flags & ~O_NONBLOCK) < 0) {
+        fputs("Headless mode requires a display pipe on fd 3\n", stderr);
+        return 0;
+    }
+    if (port) {
+        if (strlen(port) > 5 || port[strspn(port, "0123456789")] ||
+            atoi(port) < 1 || atoi(port) > 65535) {
+            fputs("Invalid relay port\n", stderr);
+            return 0;
+        }
+        /* Keep this independent of any later /SETENV calls. */
+        web_relay_port = malloc_strdup(port);
+    }
+    return 1;
+}
+
+/* For text known to exceed the limit, stop before a UTF-8 code point
+ * straddling it. Preserve native clipping for legacy /RECODE bytes. */
+size_t web_prefix(const char *text, size_t limit)
+{
+    size_t pos = limit;
+    ptrdiff_t width;
+    while (pos && limit - pos < 3 && (text[pos] & 0xc0) == 0x80)
+        pos--;
+    if (pos < limit && next_code_point2(text + pos, &width, 0) > 0 &&
+        pos + (size_t)width > limit)
+        return pos;
+    return limit;
+}
+
+/* Aliases can grow after input validation. Refuse an overlong message
+ * before local echo rather than showing text the recipient won't get. */
+int web_message_fits(const char *command, const char *target, const char *message)
+{
+    /* "COMMAND target :message", optionally wrapped in CTCP ACTION. */
+    size_t overhead = !strcmp(command, "ACTION") ?
+        strlen("PRIVMSG  :\001ACTION \001") : strlen(command) + 3;
+    if (overhead + strlen(target) + strlen(message) <= MAX_PROTOCOL_SIZE)
+        return 1;
+    say("Message exceeds IRC line length");
+    return 0;
+}
+
+/* A target to send_text() can also mean a command, file, process, or raw
+ * connection. Only allow single IRC destinations in the routing field. */
+static int valid_target(char *target)
+{
+    size_t length = strlen(target);
+    if (!length || length > 200)
+        return 0;
+    if (!strcmp(target, "*"))
+        return 1;
+    if (!strchr("#&+!", *target))
+        return strcmp(target, "0") && check_nickname(target, 1) && strlen(target) == length;
+    for (unsigned char *p = (unsigned char *)target; *p; p++)
+        if (*p <= ' ' || *p == 127 || *p == ',' || *p == ':')
+            return 0;
+    return length > 1;
+}
+
+void web_input(char *line, size_t length)
+{
+    char *body;
+    int channel, server, joined, display, context;
+    int previous = web_hide_channel, exception = system_exception;
+
+    if (!length || length > 4097 || line[length - 1] != '\n' ||
+        memchr(line, '\0', length) || strchr(line, '\r') ||
+        !(body = strchr(line, '\t')))
+        return;
+    line[length - 1] = '\0';
+    *body++ = '\0';
+    if (!valid_target(line) || !*body)
+        return;
+
+    channel = strchr("#&+!", *line) != NULL;
+    server = *line == '*';
+    joined = channel && im_on_channel(line, from_server);
+    context = message_from(line, LEVEL_OTHER);
+
+    /* Use the native window machinery so that aliases, /ME, $T, $Q and $C
+     * all see the same destination. Do not leave a prior channel selected
+     * for commands typed in the network console or a private conversation. */
+    display = swap_window_display(0);
+    if (get_window_equery(0))
+        windowcmd_query(0, NULL);
+    if (!server && !channel) {
+        char *query = line;
+        windowcmd_query(0, &query);
+    }
+    swap_window_display(display);
+    web_hide_channel = !joined;
+    if (joined)
+        set_channel_window(line, from_server, 0, 1);
+
+    if (do_hook(INPUT_LIST, "%s", body)) {
+        if (*body == '/')
+            parse_statement(body, 1, NULL);
+        else if (server || (channel && !joined))
+            say("Choose a joined channel or private conversation to send a message");
+        else
+            send_text(from_server, line, body, NULL, 1, 0);
+    }
+
+    system_exception = exception;
+    web_hide_channel = previous;
+    pop_message_from(context);
+}
+
+/* /ECHO and script expansions can be arbitrarily long. Cap the two content
+ * fields so even fully escaped records fit the server's display protocol. */
+static void add_text(cJSON *row, const char *field, const char *value)
+{
+    const size_t limit = 16384;
+    const char marker[] = " [truncated]";
+    if (strlen(value) <= limit) {
+        cJSON_AddStringToObject(row, field, value);
+        return;
+    }
+    size_t keep = web_prefix(value, limit - (sizeof marker - 1));
+    char *shorter = new_malloc(keep + sizeof marker);
+    memcpy(shorter, value, keep);
+    memcpy(shorter + keep, marker, sizeof marker);
+    cJSON_AddStringToObject(row, field, shorter);
+    new_free(&shorter);
+}
+
+static void write_record(cJSON *row)
+{
+    char *json = cJSON_PrintUnformatted(row);
+    if (!json)
+        _exit(1);
+    size_t length = strlen(json);
+    json[length++] = '\n';
+    for (size_t written = 0; written < length;) {
+        ssize_t n = write(3, json + written, length - written);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            _exit(1);
+        written += n;
+    }
+    cJSON_free(json);
+}
+
+/* Same path as add_to_screen() in dumb mode. Build the record before calling
+ * WINDOW because hooks can recursively print and reuse EPIC's static buffer.
+ * Only stock chat output carries metadata, never lookalike lines from scripts. */
+void web_display(const char *text, const char *nick, const char *message)
+{
+    const char *target = get_who_from();
+    int level = get_who_level();
+    cJSON *row = cJSON_CreateObject();
+
+    add_to_lastlog(get_window_refnum(0), text);
+    const char *name = level_to_str(level);
+    cJSON_AddStringToObject(row, "level", strlen(name) <= 64 ? name : "OTHER");
+    cJSON_AddStringToObject(row, "target", target && *target && strlen(target) <= 512 ? target : "*");
+    add_text(row, "text", text);
+    if (message) {
+        const char *kind = level == LEVEL_ACTION ? "action" :
+                           level == LEVEL_NOTICE ? "notice" : "message";
+        cJSON_AddStringToObject(row, "kind", kind);
+        const char *sender = nick ? nick : get_server_nickname(from_server);
+        cJSON_AddStringToObject(row, "nick", strlen(sender) <= 255 ? sender : "");
+        add_text(row, "message", message);
+        cJSON_AddBoolToObject(row, "self", !nick);
+    }
+
+    if (privileged_output || do_hook(WINDOW_LIST, "%u %s", get_window_user_refnum(0), text))
+        write_record(row);
+    cJSON_Delete(row);
+}
+
+/* Keep put_it()'s display and logging semantics at the few stock chat sites.
+ * nick == NULL denotes messages originating from this EPIC process. */
+void web_chat(const char *nick, const char *message, const char *format, ...)
+{
+    char text[BIG_BUFFER_SIZE * 10 + 1];
+    va_list args;
+
+    if (!get_window_display())
+        return;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    if (!dumb_mode || !window_is_valid(0)) {
+        put_echo(text);
+        return;
+    }
+    add_to_log(0, irclog_fp, -1, text, 0, NULL);
+    web_display(text, nick, message);
+}

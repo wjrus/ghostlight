@@ -1,0 +1,462 @@
+<script setup lang="ts">
+import { ArrowDown, Hash, MessageCircle, Search, Terminal, X } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { validNick, type Chat, type Message } from '../../../contract.ts'
+import { errorText, get, post } from '../api.ts'
+import { calendarDay, chatKey, mergedMessages, timestamp } from '../chat.ts'
+import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
+import Formatted from './Formatted.vue'
+
+const props = defineProps<{
+  chat: Chat
+  networkId: string
+  networkName: string
+  revision: number
+  readable: boolean
+  seconds: boolean
+  monospace: boolean
+}>()
+const search = defineModel<boolean>('search', { required: true })
+const emit = defineEmits<{
+  channel: [name: string]
+  member: [name: string]
+  history: [texts: string[]]
+}>()
+
+// The parent keys this component by network and chat. Snapshot the unread
+// boundary on entry so marking it as read cannot move the divider.
+const address = { networkId: props.networkId, target: props.chat.target }
+const unreadAfter = props.chat.unread ? props.chat.readThrough : -1
+const messages = shallowRef<Message[]>([])
+const viewport = ref<HTMLDivElement>()
+const rows = ref<HTMLElement>()
+const searchBox = ref<HTMLInputElement>()
+const searchText = ref('')
+const query = ref('')
+const atBottom = ref(true)
+const below = ref(0)
+const failed = ref('')
+const loading = ref(false)
+const hasMore = ref(false)
+const unreadIndex = computed(() =>
+  unreadAfter < 0 || query.value
+    ? -1
+    : messages.value.findIndex(
+        (message) =>
+          message.id > unreadAfter &&
+          !message.self &&
+          ['message', 'action', 'notice'].includes(message.kind),
+      ),
+)
+let request: AbortController | undefined
+let readTimer: number | undefined
+let readThrough = props.chat.readThrough
+let observer: ResizeObserver | undefined
+let batch: Message[] = []
+let batchTimer: number | undefined
+let deferred = false
+
+function markRead() {
+  if (
+    readTimer !== undefined ||
+    query.value ||
+    loading.value ||
+    failed.value ||
+    !props.readable ||
+    !atBottom.value ||
+    !document.hasFocus() ||
+    document.hidden
+  )
+    return
+  const through = messages.value.at(-1)?.id
+  if (!through || through <= Math.max(readThrough, props.chat.readThrough)) return
+  readTimer = window.setTimeout(() => {
+    readTimer = undefined
+    if (
+      !props.readable ||
+      !atBottom.value ||
+      document.hidden ||
+      !document.hasFocus() ||
+      query.value
+    )
+      return
+    const last = messages.value.at(-1)?.id
+    if (!last || last <= Math.max(readThrough, props.chat.readThrough)) return
+    readThrough = last
+    void post('read', { ...address, through: last }).catch(() => {
+      readThrough = props.chat.readThrough
+    })
+  }, 240)
+}
+
+function newest() {
+  if (deferred) {
+    void fetchPage()
+    return
+  }
+  const node = viewport.value
+  if (!node) return
+  node.scrollTop = node.scrollHeight
+  below.value = 0
+  atBottom.value = true
+  markRead()
+}
+
+function onScroll() {
+  const node = viewport.value
+  if (!node) return
+  atBottom.value = node.scrollHeight - node.clientHeight - node.scrollTop <= 20
+  if (atBottom.value) {
+    if (deferred) {
+      void fetchPage()
+      return
+    }
+    below.value = 0
+    markRead()
+  }
+}
+
+function append(message: Message) {
+  if (query.value || chatKey(message) !== chatKey(address)) return
+  batch.push(message)
+  batchTimer ??= window.setTimeout(flush, 25)
+}
+
+// Apply a burst in one layout pass. Bound the number of live rows even
+// when reading backscroll, then catch up from SQLite on return to the end.
+function flush() {
+  batchTimer = undefined
+  const last = messages.value.at(-1)?.id ?? 0
+  const incoming = batch.filter((message) => message.id > last)
+  batch = []
+  if (!incoming.length) return
+  const follow = atBottom.value
+  if (!follow) {
+    below.value += incoming.length
+    if (below.value > 200) deferred = true
+  }
+  if (deferred) {
+    if (follow) newest()
+    return
+  }
+  const next = messages.value.concat(incoming)
+  if (follow && next.length > 500) {
+    messages.value = next.slice(-400)
+    hasMore.value = true
+  } else messages.value = next
+  if (follow) void nextTick(newest)
+}
+
+async function fetchPage(older = false) {
+  if (older && loading.value) return
+  request?.abort()
+  const pending = new AbortController()
+  request = pending
+  loading.value = true
+  failed.value = ''
+  const params: Record<string, string> = { ...address }
+  if (query.value) params.q = query.value
+  if (older && messages.value[0]) params.before = String(messages.value[0].id)
+  else {
+    batch = []
+    deferred = false
+    messages.value = []
+    hasMore.value = false
+    atBottom.value = true
+    below.value = 0
+  }
+  try {
+    const result = await get(
+      'history',
+      params,
+      AbortSignal.any([pending.signal, AbortSignal.timeout(15000)]),
+    )
+    if (pending.signal.aborted) return
+    const node = viewport.value
+    const offset = node ? node.scrollHeight - node.scrollTop : 0
+    messages.value = mergedMessages(result.messages, messages.value)
+    hasMore.value = result.hasMore
+    if (!older && !query.value) emit('history', extractInputHistory(result.messages, 60))
+    loading.value = false
+    await nextTick()
+    if (pending.signal.aborted) return
+    if (older && node) {
+      node.scrollTop = node.scrollHeight - offset
+      onScroll()
+    } else newest()
+  } catch (error) {
+    if (!pending.signal.aborted) failed.value = errorText(error)
+  } finally {
+    if (!pending.signal.aborted) loading.value = false
+  }
+}
+
+function applySearch() {
+  const value = searchText.value.trim()
+  if (!query.value && !value) return
+  query.value = value
+  void fetchPage()
+}
+
+function resize() {
+  if (atBottom.value) newest()
+}
+
+watch(
+  () => props.revision,
+  () => void fetchPage(),
+)
+watch(() => props.readable, markRead)
+watch(search, (open) => {
+  if (open) void nextTick(() => searchBox.value?.focus())
+  else {
+    searchText.value = ''
+    if (query.value) applySearch()
+  }
+})
+onMounted(() => {
+  observer = new ResizeObserver(resize)
+  if (viewport.value) observer.observe(viewport.value)
+  if (rows.value) observer.observe(rows.value)
+  window.addEventListener('focus', markRead)
+  document.addEventListener('visibilitychange', markRead)
+  void fetchPage()
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  request?.abort()
+  window.clearTimeout(readTimer)
+  window.clearTimeout(batchTimer)
+  window.removeEventListener('focus', markRead)
+  document.removeEventListener('visibilitychange', markRead)
+})
+defineExpose({ append, newest })
+</script>
+
+<template>
+  <div class="transcript">
+    <form
+      v-if="search"
+      class="search row"
+      @submit.prevent="applySearch"
+      @keydown.esc="search = false"
+    >
+      <Search />
+      <input
+        ref="searchBox"
+        v-model="searchText"
+        class="control grow"
+        placeholder="Search this chat…"
+        aria-label="Search this chat"
+        type="search"
+        maxlength="256"
+        autocomplete="off"
+      />
+      <button class="button" :disabled="loading">Search</button>
+      <button class="icon" type="button" aria-label="Close search" @click="search = false">
+        <X />
+      </button>
+    </form>
+    <div v-if="query" class="results row">
+      <span class="grow truncate"
+        >{{ messages.length }}{{ hasMore ? '+' : '' }}
+        {{ messages.length === 1 && !hasMore ? 'match' : 'matches' }} for “{{ query }}”</span
+      >
+      <button class="quiet" type="button" @click="search = false">Back to chat</button>
+    </div>
+    <div
+      ref="viewport"
+      class="scroll"
+      :class="{ seconds, monospace }"
+      role="log"
+      tabindex="0"
+      :aria-label="chat.kind === 'server' ? networkName : chat.target"
+      :aria-live="query ? 'off' : 'polite'"
+      :aria-busy="loading"
+      @scroll.passive="onScroll"
+    >
+      <div v-if="failed" class="loading">
+        <p class="alert" role="alert">{{ failed }}</p>
+        <button type="button" class="button" @click="fetchPage(messages.length > 0)">
+          Try again
+        </button>
+      </div>
+      <div v-else-if="loading || hasMore" class="loading">
+        <button type="button" class="quiet" :disabled="loading" @click="fetchPage(true)">
+          {{ loading ? 'Loading…' : query ? 'Earlier results' : 'Load earlier messages' }}
+        </button>
+      </div>
+      <div v-if="!loading && !messages.length && !failed" class="no-messages">
+        <Search v-if="query" />
+        <Hash v-else-if="chat.kind === 'channel'" />
+        <MessageCircle v-else-if="chat.kind === 'query'" />
+        <Terminal v-else />
+        <h2>
+          {{ query ? 'No matching messages' : chat.kind === 'server' ? networkName : chat.target }}
+        </h2>
+        <p>
+          {{
+            query
+              ? 'Try a different search.'
+              : chat.kind === 'server'
+                ? 'Server notices and EPIC output will appear here.'
+                : 'No messages yet.'
+          }}
+        </p>
+      </div>
+      <div ref="rows" class="messages">
+        <div
+          v-for="(message, i) in messages"
+          :key="message.id"
+          v-memo="[message.id, seconds, messages[i - 1]?.id, i === unreadIndex]"
+        >
+          <div
+            v-if="!i || calendarDay(message.time) !== calendarDay(messages[i - 1]?.time ?? 0)"
+            class="date"
+          >
+            {{ calendarDay(message.time) }}
+          </div>
+          <div v-if="i === unreadIndex" class="date unread">New messages</div>
+          <div
+            class="line"
+            :class="[
+              message.kind,
+              {
+                own: message.self,
+                highlight: message.highlight && !message.self,
+                'no-nick': !message.nick,
+              },
+            ]"
+          >
+            <time
+              :datetime="new Date(message.time).toISOString()"
+              :title="new Date(message.time).toLocaleString()"
+              >{{ timestamp(message.time, seconds) }}</time
+            >
+            <button
+              v-if="message.nick && validNick(message.nick)"
+              class="author nick truncate"
+              :class="colorClass(message.nick)"
+              type="button"
+              :title="message.nick"
+              @click="emit('member', message.nick)"
+            >
+              {{ message.kind === 'action' ? '∗ ' : '' }}{{ message.nick }}
+            </button>
+            <span v-else-if="message.nick" class="author truncate" :title="message.nick">{{
+              message.nick
+            }}</span>
+            <div class="body">
+              <Formatted :text="message.text" @channel="emit('channel', $event)" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
+      <ArrowDown /> {{ below ? below + ' new' : 'Jump to latest' }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.transcript {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.scroll {
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+  padding: 10px 0 13px;
+}
+.scroll:focus-visible {
+  outline-offset: -3px;
+}
+.search,
+.results {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.results {
+  font-size: 14px;
+  color: var(--subtle);
+  padding-block: 3px;
+}
+.loading,
+.no-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding-inline: 25px;
+}
+.no-messages {
+  min-height: 100%;
+  text-align: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.no-messages h2 {
+  font-size: 20px;
+  max-width: 100%;
+}
+.no-messages .lucide {
+  width: 32px;
+  height: 32px;
+  color: var(--mint);
+  margin-bottom: 5px;
+}
+.date {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted);
+  margin: 15px 22px;
+  font: 11px var(--mono);
+  letter-spacing: 0.03em;
+}
+.date::before,
+.date::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.unread {
+  color: var(--mint);
+}
+.unread::before,
+.unread::after {
+  background: color-mix(in srgb, var(--mint) 42%, var(--chat-bg));
+}
+.jump {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  border-radius: 40px;
+  color: var(--mint);
+  box-shadow: 0 5px 20px #06090e87;
+}
+@media (max-width: 740px) {
+  .search,
+  .results {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .search > .lucide {
+    display: none;
+  }
+  .date {
+    margin-inline: 14px;
+    letter-spacing: 0;
+  }
+}
+</style>

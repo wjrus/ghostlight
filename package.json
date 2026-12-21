@@ -1,0 +1,26 @@
+{
+  "name": "epic-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "start": "node server/main.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "format": "prettier --write contract.ts protocol.ts themes.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
+    "lint": "prettier --check contract.ts protocol.ts themes.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": false,
+    "printWidth": 100
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}
