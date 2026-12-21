@@ -167,6 +167,24 @@ const defaults = {
   channelTypes: '#&',
 }
 
+// Only keep bounded, displayable tokens from the existing ISUPPORT stream.
+// Never retain an entire reply, network name, URLs or descriptive text.
+function displayFeature(name: string, value: string) {
+  if (value.length > 106) return false
+  if (name === 'PREFIX') {
+    const match = /^\(([A-Za-z]{1,52})\)([!-~]+)$/.exec(value)
+    return match && match[1].length === match[2].length
+  }
+  if (name === 'CASEMAPPING') return /^(ascii|rfc1459|strict-rfc1459|rfc1459-strict)$/.test(value)
+  if (name === 'CHANTYPES') return /^[#!&+]{1,4}$/.test(value)
+  if (name === 'CHANMODES') return /^(?:[A-Za-z]*,){3}[A-Za-z]*$/.test(value)
+  if (name === 'CHANLIMIT') return /^[#!&+]+:\d{0,6}(?:,[#!&+]+:\d{0,6})*$/.test(value)
+  if (name === 'MAXLIST') return /^[A-Za-z]+:\d{1,6}(?:,[A-Za-z]+:\d{1,6})*$/.test(value)
+  if (/^(NICKLEN|CHANNELLEN|MAXCHANNELS|TOPICLEN|KICKLEN|AWAYLEN|MODES|MAXTARGETS)$/.test(name))
+    return /^\d{1,6}$/.test(value)
+  return !value && /^(SAFELIST|WHOX|KNOCK|UTF8ONLY)$/.test(name)
+}
+
 // One instance per EPIC process. The wire drives presence and membership only.
 // All chat text comes from an unsuppressed EPIC display, including script output.
 export class IrcState {
@@ -176,6 +194,7 @@ export class IrcState {
   private readonly pendingNicks: { nick: string; expires: number }[] = []
   private mapping: CaseMap = 'rfc1459'
   private options = { ...defaults }
+  private readonly advertised = new Map<string, string>()
 
   constructor(nick: string) {
     this.nick = nick
@@ -188,6 +207,7 @@ export class IrcState {
     this.pendingNicks.length = 0
     this.mapping = 'rfc1459'
     this.options = { ...defaults }
+    this.advertised.clear()
   }
 
   fold(target: string) {
@@ -216,10 +236,18 @@ export class IrcState {
     return channel.roster
   }
 
+  features() {
+    return Array.from(this.advertised, ([name, value]) => (value ? { name, value } : { name }))
+  }
+
   private support(tokens: string[]) {
     let mapping = this.mapping
     for (const token of tokens.slice(0, 64)) {
       const [name, value = ''] = token.split('=', 2)
+      if (name.startsWith('-')) this.advertised.delete(name.slice(1))
+      else if (token === (value ? `${name}=${value}` : name) && displayFeature(name, value))
+        this.advertised.set(name, value)
+      else this.advertised.delete(name)
       if (name === 'CASEMAPPING') {
         const next = value === 'strict-rfc1459' ? 'rfc1459-strict' : value
         if (next === 'ascii' || next === 'rfc1459' || next === 'rfc1459-strict') mapping = next

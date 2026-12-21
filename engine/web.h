@@ -6,6 +6,7 @@ extern const char *web_relay_port;
 int web_init(void);
 size_t web_prefix(const char *text, size_t limit);
 int web_message_fits(const char *command, const char *target, const char *message);
+void web_received(void);
 void web_input(char *line, size_t length);
 struct web_lookup {
     const char *type;
@@ -14,9 +15,11 @@ struct web_lookup {
 extern struct web_lookup web_current_lookup;
 void web_lookup_sent(const char *line);
 const char *web_lookup_target(int numeric, const char *nick);
-void web_flush_aliases(void);
+void web_flush_symbols(void);
+void web_flush_hooks(void);
 int web_alias_name(const char *name);
-void web_aliases(const char **names, size_t count);
+void web_names(const char *type, const char **names, size_t count);
+void web_hooks(const char **names, const size_t *counts, size_t count);
 const char *web_script_name(const char *path);
 int web_load_error(const char *issue);
 void web_loaded(const char *name, const char *digest, int errors, int line, const char *issue);

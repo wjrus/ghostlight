@@ -5,6 +5,8 @@ import { sensitive } from './irc.ts'
 
 type Command = EpicRuntime['commands'][number]
 type Load = EpicRuntime['loads'][number]
+type Action = NonNullable<EpicRuntime['actions']>[number]
+type Form = NonNullable<EpicRuntime['forms']>[number]
 const issues = new Set<Load['issue']>([
   'brace',
   'comment',
@@ -23,6 +25,12 @@ export class EpicMetadata {
   readonly #loads = new Map<string, Load>()
   readonly #commands = new Map<string, Command>()
   readonly #panels = new Map<string, string>()
+  readonly #actions = new Map<string, Action>()
+  readonly #forms = new Map<string, Form>()
+  readonly #names: Pick<EpicRuntime, 'variables' | 'settings'> = {}
+  #hooks?: EpicRuntime['hooks']
+  #status?: EpicRuntime['status']
+  #badge?: string
   #aliases = new Set<string>()
 
   constructor(config: Pick<NetworkInput, 'saslPassword' | 'serverPassword'>) {
@@ -57,6 +65,14 @@ export class EpicMetadata {
     )
   }
 
+  #label(value: unknown, limit = 64): value is string {
+    return (
+      this.#plain(value, limit) &&
+      Buffer.byteLength(value) <= limit &&
+      !this.#secrets.some((secret) => value.toLowerCase().includes(secret.toLowerCase()))
+    )
+  }
+
   #alias(value: unknown) {
     if (typeof value !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(value)) return
     const name = value.toLowerCase()
@@ -76,8 +92,53 @@ export class EpicMetadata {
         }
         if (next.size === this.#aliases.size && [...next].every((name) => this.#aliases.has(name)))
           return false
-        for (const name of this.#aliases) if (!next.has(name)) this.#commands.delete(name)
+        for (const name of this.#aliases)
+          if (!next.has(name)) {
+            this.#commands.delete(name)
+            this.#actions.delete('inline:' + name)
+            this.#actions.delete('context:' + name)
+            this.#forms.delete(name)
+          }
         this.#aliases = next
+        return true
+      }
+      case 'variables':
+      case 'settings': {
+        if (!Array.isArray(data.names) || data.names.length > 256) return false
+        const names = new Set<string>()
+        for (const value of data.names) {
+          const name = this.#alias(value)
+          if (name) names.add(name.toUpperCase())
+        }
+        const previous = this.#names[data.web]
+        if (previous?.length === names.size && previous.every((name) => names.has(name)))
+          return false
+        this.#names[data.web] = [...names]
+        return true
+      }
+      case 'hooks': {
+        if (!Array.isArray(data.hooks) || data.hooks.length > 256) return false
+        const counts = new Map<string, number>()
+        for (const item of data.hooks) {
+          if (!item || typeof item !== 'object') continue
+          const { name, count } = item
+          if (
+            typeof name !== 'string' ||
+            !/^(?:[A-Z_][A-Z_0-9]{0,63}|[0-9]{3})$/.test(name) ||
+            !this.#label(name) ||
+            !Number.isSafeInteger(count) ||
+            count < 1 ||
+            count > 1000000
+          )
+            continue
+          counts.set(name, count)
+        }
+        if (
+          this.#hooks?.length === counts.size &&
+          this.#hooks.every(({ name, count }) => count === counts.get(name))
+        )
+          return false
+        this.#hooks = Array.from(counts, ([name, count]) => ({ name, count }))
         return true
       }
       case 'load': {
@@ -143,7 +204,78 @@ export class EpicMetadata {
         this.#panels.set(title, value)
         return true
       }
+      case 'status': {
+        if (data.clear === true) {
+          if (!this.#status) return false
+          this.#status = undefined
+          return true
+        }
+        const { tone, text } = data
+        if (
+          (tone !== 'info' && tone !== 'ok' && tone !== 'warn' && tone !== 'error') ||
+          !this.#label(text) ||
+          (this.#status?.tone === tone && this.#status.text === text)
+        )
+          return false
+        this.#status = { tone, text }
+        return true
+      }
+      case 'badge': {
+        const text = data.clear === true ? undefined : data.text
+        if (data.clear !== true && (!this.#label(text, 16) || /\s/.test(text))) return false
+        if (this.#badge === text) return false
+        this.#badge = typeof text === 'string' ? text : undefined
+        return true
+      }
+      case 'action':
+      case 'form': {
+        const name = this.#alias(data.name)
+        const { label, location, type } = data
+        if (
+          !name ||
+          name === 'query' ||
+          !this.#label(label) ||
+          !this.#plain(name + ' ' + label, 129)
+        )
+          return false
+        if (data.web === 'action') {
+          if (location !== 'context' && location !== 'inline') return false
+          const id = location + ':' + name
+          if (this.#actions.size >= 16 && !this.#actions.has(id)) return false
+          if (this.#actions.get(id)?.label === label) return false
+          this.#actions.set(id, { name, location, label })
+          return true
+        }
+        if (this.#forms.size >= 8 && !this.#forms.has(name)) return false
+        if (type !== 'text' && type !== 'number' && type !== 'choice') return false
+        const form: Form = { name, type, label }
+        if (type === 'choice') {
+          if (!this.#label(data.choices, 263)) return false
+          const options = data.choices.split('|')
+          if (
+            options.length < 2 ||
+            options.length > 8 ||
+            new Set(options).size !== options.length ||
+            options.some((choice) => !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(choice))
+          )
+            return false
+          form.choices = options
+        } else if (data.choices !== undefined) return false
+        const prior = this.#forms.get(name)
+        if (
+          prior?.type === type &&
+          prior.label === label &&
+          prior.choices?.join('|') === data.choices
+        )
+          return false
+        this.#forms.set(name, form)
+        return true
+      }
       case 'clear':
+        this.#status = undefined
+        this.#badge = undefined
+        this.#actions.clear()
+        this.#forms.clear()
         this.#panels.clear()
         this.#commands.clear()
         return true
@@ -155,6 +287,17 @@ export class EpicMetadata {
   snapshot(): EpicRuntime {
     return {
       aliases: [...this.#aliases],
+      ...(this.#hooks && { hooks: this.#hooks.map((hook) => ({ ...hook })) }),
+      ...(this.#names.variables && { variables: [...this.#names.variables] }),
+      ...(this.#names.settings && { settings: [...this.#names.settings] }),
+      ...(this.#status && { status: { ...this.#status } }),
+      ...(this.#badge && { badge: this.#badge }),
+      actions: [...this.#actions.values()]
+        .filter(({ name }) => this.#aliases.has(name))
+        .map((action) => ({ ...action })),
+      forms: [...this.#forms.values()]
+        .filter(({ name }) => this.#aliases.has(name))
+        .map((form) => ({ ...form, ...(form.choices && { choices: [...form.choices] }) })),
       loads: [...this.#loads.values()],
       commands: [...this.#commands.values()]
         .filter(({ name }) => this.#aliases.has(name))

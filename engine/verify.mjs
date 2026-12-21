@@ -197,6 +197,80 @@ test(
   },
 )
 
+test(
+  'live inspection exposes names and counts without executing alias tools',
+  { timeout: 5000 },
+  async (t) => {
+    const { home, display, input, runtime, quit } = await fixture(t)
+    async function drain(label) {
+      for (const marker of [label, label + '-drained']) {
+        input('*', '/echo ' + marker)
+        await display.until((row) => row.text === marker)
+      }
+    }
+    const current = (web) => runtime.findLast((row) => row.web === web)
+    const count = () => current('hooks')?.hooks.find((row) => row.name === 'NOTICE')?.count ?? 0
+    await drain('baseline')
+    const starting = count()
+    writeFileSync(
+      home + '/tools.epic',
+      [
+        'alias inspect_track {echo private-alias-body}',
+        '^assign track_title private-song',
+        'on ^notice "private-pattern *" {echo private-hook-body}',
+        'webui status ok On air',
+        'webui badge LIVE',
+        'webui context inspect_track Show track',
+        'webui button inspect_track Inspect',
+        'webui form inspect_track text Song name',
+        'webui form inspect_track number Track number',
+        'webui form inspect_track choice vinyl|digital Pick format',
+      ].join('\n'),
+    )
+    input('*', '/load tools.epic')
+    await drain('loaded')
+    assert.ok(current('aliases').names.includes('INSPECT_TRACK'))
+    assert.ok(current('variables').names.includes('TRACK_TITLE'))
+    assert.ok(current('settings').names.includes('DISPLAY'))
+    assert.equal(count(), starting + 1)
+    assert.ok(!JSON.stringify(runtime).includes('private-'))
+    assert.ok(!display.seen.some((row) => row.text.includes('private-alias-body')))
+    assert.deepEqual(current('status'), { web: 'status', tone: 'ok', text: 'On air' })
+    assert.deepEqual(current('badge'), { web: 'badge', text: 'LIVE' })
+    assert.deepEqual(
+      runtime.filter((row) => row.web === 'action'),
+      [
+        { web: 'action', name: 'inspect_track', location: 'context', label: 'Show track' },
+        { web: 'action', name: 'inspect_track', location: 'inline', label: 'Inspect' },
+      ],
+    )
+    assert.deepEqual(
+      runtime.filter((row) => row.web === 'form'),
+      [
+        { web: 'form', name: 'inspect_track', type: 'text', label: 'Song name' },
+        { web: 'form', name: 'inspect_track', type: 'number', label: 'Track number' },
+        {
+          web: 'form',
+          name: 'inspect_track',
+          type: 'choice',
+          label: 'Pick format',
+          choices: 'vinyl|digital',
+        },
+      ],
+    )
+    input('*', '/assign -track_title')
+    input('*', '/on notice -"private-pattern *"')
+    input('*', '/webui status -')
+    input('*', '/webui badge -')
+    await drain('removed')
+    assert.ok(!current('variables').names.includes('TRACK_TITLE'))
+    assert.equal(count(), starting)
+    assert.deepEqual(current('status'), { web: 'status', clear: true })
+    assert.deepEqual(current('badge'), { web: 'badge', clear: true })
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
+
 const customScript = readFileSync(new URL('../epic/custom.epic', import.meta.url))
 
 test(

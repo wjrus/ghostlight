@@ -36,6 +36,8 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
 
 The `irc` service keeps each network connected to its EPIC process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
 
+The `lab` service starts its own runner with external networking disabled. Only the isolated `epicweb_lab` control volume is shared with `irc`, which mounts it read-only at `/run/lab`. Keep this volume separate from `epicweb_control`. The socket needs no backup. Both runners use the same image build target with independent release pins. Verify the lab's health before updating the live engine. Its health check opens the local socket without starting an EPIC process.
+
 The `web` service handles sign-in, uploads and browser event streams. It forwards authenticated commands over a private Unix socket and never automatically retries a send. It has no EPIC control socket or IRC storage key. It owns a separate web push identity and a read-only search worker. A browser can reconnect to a replacement web service with its existing session. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes. Local Compose runs the UI and API together unless you enable the `frontend` profile.
 
 **The first upgrade to the dedicated IRC service reconnects each network once.** The deploy script builds the images before stopping the old `web`, then starts `irc` against the existing data and keys. It also retires the new IRC owner before starting a legacy web service on rollback. For a manual upgrade, follow the [one-time switch](../README.md#upgrading-an-existing-installation). An installation already using the split proxy needs no nginx changes.
@@ -75,7 +77,7 @@ epic_compose ps
 curl --fail --silent --show-error https://irc.example.org/healthz
 ```
 
-All four services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
+All five services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
 
 For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Work from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes.
 

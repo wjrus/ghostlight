@@ -27,6 +27,7 @@ interface Events {
   outgoing: (line: string) => boolean
   display: (event: EpicDisplay) => void
   runtime?: (value: EpicRuntime) => void
+  latency?: (ms: number) => void
   closed: (reason: string, permanent: boolean) => void
 }
 
@@ -52,7 +53,7 @@ export class Bridge {
   #closed = false
   #deadline?: NodeJS.Timeout
   #lastTraffic = 0
-  #pingSent = false
+  #pingSent?: number
   #idle?: NodeJS.Timeout
   #budget = 2500
   #budgetStart = 0
@@ -185,10 +186,10 @@ export class Bridge {
       this.#idle = setInterval(() => {
         const idle = Date.now() - this.#lastTraffic
         if (idle > 180_000) this.#fail('The IRC server stopped responding.')
-        else if (idle > 120_000 && this.#registered && !this.#pingSent) {
+        else if (idle > 120_000 && this.#registered && this.#pingSent === undefined) {
           try {
             this.#sendIRC('PING :epic-web')
-            this.#pingSent = true
+            this.#pingSent = performance.now()
           } catch {
             this.#fail('The IRC connection stalled.')
           }
@@ -208,10 +209,13 @@ export class Bridge {
     if (this.#closed || !this.#worker) return
     this.#lastTraffic = Date.now()
     const text = bytes.toString()
-    if (this.#pingSent) {
+    if (this.#pingSent !== undefined) {
       const irc = parseIrcLine(text)
       if (irc?.command === 'PONG' && irc.params.at(-1) === 'epic-web') {
-        this.#pingSent = false
+        const elapsed = performance.now() - this.#pingSent
+        this.#pingSent = undefined
+        // Other traffic may have kept the link alive past the heartbeat timeout.
+        if (elapsed <= 60_000) this.#events.latency?.(Math.round(elapsed))
         return
       }
     }

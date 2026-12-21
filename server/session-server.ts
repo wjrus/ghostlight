@@ -5,6 +5,7 @@ import { connect } from 'node:net'
 import type { BridgeOptions } from './bridge.ts'
 import { bodyOf, bodyLimit, json } from './json.ts'
 import { portableSettings, prepareSettings } from './portable.ts'
+import { trial } from './trial.ts'
 import { Networks } from './network.ts'
 import { SessionEvents } from './session-events.ts'
 import type { Store } from './store.ts'
@@ -95,7 +96,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
           'Chat privacy changed. Check this chat before sending.',
           409,
         )
-        session.input(target, body.text, body.sendId)
+        session.input(target, body.text, body.sendId, body.connectedAt)
         break
       }
       case '/api/query':
@@ -189,6 +190,11 @@ export async function startSessions(store: Store, socketPath: string, options: B
     }
     const body = await bodyOf(request, bodyLimit(path))
     requireSession()
+    if (path === '/api/trial') {
+      const result = await trial(body)
+      requireSession()
+      return json(response, result)
+    }
     if (path === '/api/certificate') {
       const certificate = await networks.certificates.review(body)
       requireSession()

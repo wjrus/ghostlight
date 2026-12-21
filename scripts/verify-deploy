@@ -63,12 +63,12 @@ deploy() {
 }
 expect() { printf '%s\n' "$@" | diff -u - actions || { cat report; exit 1; }; }
 
-printf 'engine a\nirc i\nweb b\nfrontend c\n' >source/compose.yaml
+printf 'lab l\nengine a\nirc i\nweb b\nfrontend c\n' >source/compose.yaml
 
 # An incomplete first installation removes only the new services, in reverse order.
-FAIL_SERVICE="web:$(release 10)" deploy 10 engine,irc,web,frontend failure
-expect 'build engine irc web frontend' "up engine $(release 10)" "up irc $(release 10)" \
-  "up web $(release 10)" 'rm web' 'rm irc' 'rm engine'
+FAIL_SERVICE="web:$(release 10)" deploy 10 lab,engine,irc,web,frontend failure
+expect 'build lab engine irc web frontend' "up lab $(release 10)" "up engine $(release 10)" "up irc $(release 10)" \
+  "up web $(release 10)" 'rm web' 'rm irc' 'rm engine' 'rm lab'
 
 # Start from the legacy .release format with no frontend or per-service pins.
 legacy=$(release 1)
@@ -78,11 +78,11 @@ echo "EPIC_RELEASE=$legacy" >current/.release
 printf 'engine a\nweb b\n' >current/compose.yaml
 for name in engine web; do echo "$name initial healthy epicweb-$name:$legacy" >"running-$name"; done
 FAIL_BUILD=1 deploy 2 irc,web,frontend failure
-expect 'build irc web frontend'
+expect 'build lab irc web frontend'
 FAIL_SERVICE="frontend:$(release 2)" deploy 2 irc,web,frontend failure
-expect 'build irc web frontend' 'stop web' "up irc $(release 2)" "up web $(release 2)" \
-  "up frontend $(release 2)" 'rm frontend' 'rm irc' "up web $legacy"
-[[ ! -e running-frontend && ! -e running-irc ]]
+expect 'build lab irc web frontend' "up lab $(release 2)" 'stop web' "up irc $(release 2)" "up web $(release 2)" \
+  "up frontend $(release 2)" 'rm frontend' 'rm irc' 'rm lab' "up web $legacy"
+[[ ! -e running-frontend && ! -e running-irc && ! -e running-lab ]]
 
 # The three-service split already has a separately pinned frontend. Replacing
 # the engine too must never leave two processes registering on the same IRC.
@@ -90,10 +90,11 @@ printf 'frontend c\n' >>current/compose.yaml
 printf 'EPIC_FRONTEND_RELEASE=%s\n' "$(release 11)" >>current/.release
 echo "frontend initial healthy epicweb-frontend:$(release 11)" >running-frontend
 FAIL_SERVICE="irc:$(release 2)" deploy 2 engine,irc failure
-expect 'build engine irc web' 'stop web' "up engine $(release 2)" "up irc $(release 2)" \
-  'rm irc' "up engine $legacy" "up web $legacy"
+expect 'build lab engine irc web' "up lab $(release 2)" 'stop web' "up engine $(release 2)" "up irc $(release 2)" \
+  'rm irc' 'rm lab' "up engine $legacy" "up web $legacy"
 deploy 2 engine,irc
-expect 'build engine irc web' 'stop web' "up engine $(release 2)" "up irc $(release 2)" "up web $(release 2)"
+expect 'build lab engine irc web' "up lab $(release 2)" 'stop web' "up engine $(release 2)" "up irc $(release 2)" "up web $(release 2)"
+grep -q "^EPIC_LAB_RELEASE=$(release 2)$" current/.release
 grep -q "^EPIC_IRC_RELEASE=$(release 2)$" current/.release
 grep -q 'Verified frontend container and start time unchanged' report
 grep -q 'IRC connections will reconnect' report
@@ -104,6 +105,7 @@ expect 'build frontend' "up frontend $(release 3)" "up frontend $(release 11)"
 deploy 3 frontend
 expect 'build frontend' "up frontend $(release 3)"
 grep -q 'Verified web container and start time unchanged' report
+grep -q 'Verified lab container and start time unchanged' report
 grep -q 'Verified engine container and start time unchanged' report
 grep -q 'Verified irc container and start time unchanged' report
 deploy 4 none
@@ -112,7 +114,7 @@ grep -q "^EPIC_WEB_RELEASE=$(release 2)$" current/.release
 grep -q "^EPIC_FRONTEND_RELEASE=$(release 3)$" current/.release
 
 # A changed effective Compose setting must still update the affected service.
-printf 'engine a\nirc i\nweb b\nfrontend d\n' >source/compose.yaml
+printf 'lab l\nengine a\nirc i\nweb b\nfrontend d\n' >source/compose.yaml
 deploy 5 none
 expect 'build frontend' "up frontend $(release 5)"
 FAIL_SERVICE="web:$(release 6)" deploy 6 web failure
@@ -126,22 +128,56 @@ if grep -q 'IRC connections will reconnect' report; then exit 1; fi
 deploy 7 irc
 expect 'build irc' "up irc $(release 7)"
 grep -q 'IRC connections will reconnect' report
-deploy 8 engine
-expect 'build engine' "up engine $(release 8)"
+deploy 8 lab,engine
+expect 'build lab engine' "up lab $(release 8)" "up engine $(release 8)"
 grep -q 'IRC connections will reconnect' report
-FAIL_SERVICE="irc:$(release 9)" deploy 9 engine,irc failure
-expect 'build engine irc' 'stop irc' "up engine $(release 9)" "up irc $(release 9)" \
-  'stop irc' "up engine $(release 8)" "up irc $(release 7)"
-deploy 9 engine,irc
-expect 'build engine irc' 'stop irc' "up engine $(release 9)" "up irc $(release 9)"
+FAIL_SERVICE="irc:$(release 9)" deploy 9 lab,engine,irc failure
+expect 'build lab engine irc' "up lab $(release 9)" 'stop irc' "up engine $(release 9)" "up irc $(release 9)" \
+  'stop irc' "up lab $(release 8)" "up engine $(release 8)" "up irc $(release 7)"
+deploy 9 lab,engine,irc
+expect 'build lab engine irc' "up lab $(release 9)" 'stop irc' "up engine $(release 9)" "up irc $(release 9)"
+
+# Adopt the lab on an existing four-service deployment. Only the irc
+# definition changes (its new read-only lab socket mount). A failed lab
+# startup must leave all live IRC processes running on their previous pins.
+four=$(release 20)
+mkdir "releases/$four"
+grep -v '^lab ' current/compose.yaml >"releases/$four/compose.yaml"
+grep -v '^EPIC_LAB_RELEASE=' current/.release >"releases/$four/.release"
+ln -sfn "releases/$four" current
+rm -f running-lab
+printf 'lab l\nengine a\nirc mounted\nweb b\nfrontend d\n' >source/compose.yaml
+FAIL_SERVICE="lab:$(release 21)" deploy 21 none failure
+expect 'build lab irc' "up lab $(release 21)" 'rm lab'
+FAIL_SERVICE="irc:$(release 21)" deploy 21 none failure
+expect 'build lab irc' "up lab $(release 21)" "up irc $(release 21)" 'rm lab' "up irc $(release 9)"
+deploy 21 none
+expect 'build lab irc' "up lab $(release 21)" "up irc $(release 21)"
+grep -q "^EPIC_LAB_RELEASE=$(release 21)$" current/.release
+grep -q 'Verified engine container and start time unchanged' report
+
+# Sandbox limits may change without disturbing any other service. Roll
+# back only the lab, then reuse its previous pin during unrelated updates.
+printf 'lab stricter\nengine a\nirc mounted\nweb b\nfrontend d\n' >source/compose.yaml
+FAIL_SERVICE="lab:$(release 22)" deploy 22 none failure
+expect 'build lab' "up lab $(release 22)" "up lab $(release 21)"
+deploy 22 none
+expect 'build lab' "up lab $(release 22)"
+for service in engine irc web frontend; do
+  grep -q "Verified $service container and start time unchanged" report
+done
+if grep -q 'IRC connections will reconnect' report; then exit 1; fi
+deploy 23 frontend
+expect 'build frontend' "up frontend $(release 23)"
+grep -q "^EPIC_LAB_RELEASE=$(release 22)$" current/.release
 
 # Fail closed if the new session service cannot be removed during migration.
 ln -sfn "releases/$legacy" current
-rm -f running-irc
+rm -f running-irc running-lab
 for name in engine web; do echo "$name initial healthy epicweb-$name:$legacy" >"running-$name"; done
 echo "frontend initial healthy epicweb-frontend:$(release 11)" >running-frontend
 FAIL_REMOVE=irc FAIL_SERVICE="irc:$(release 12)" deploy 12 irc,frontend failure
-expect 'build irc web frontend' 'stop web' "up irc $(release 12)" 'rm irc'
+expect 'build lab irc web frontend' "up lab $(release 12)" 'stop web' "up irc $(release 12)" 'rm irc'
 [[ ! -e running-web ]]
 grep -q 'Rollback incomplete' report
-echo 'Selective deployment, IRC migration, image pinning and rollback passed.'
+echo 'Selective deployment, IRC migration, lab isolation, image pinning and rollback passed.'

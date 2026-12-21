@@ -8,15 +8,29 @@ cleanup() {
   "${compose[@]}" down --volumes --remove-orphans
 }
 trap cleanup EXIT
-"${compose[@]}" up --wait --build --detach engine
+"${compose[@]}" up --wait --build --detach lab engine
+# Both runners must be isolated and see only their own control volume.
+verify_runner() {
+  local service=$1 volume=$2 id layout
+  id=$("${compose[@]}" ps --quiet "$service")
+  [[ -n $id && $id != *$'\n'* ]]
+  layout=$(docker container inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{range .Mounts}}{{if ne .Type "tmpfs"}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}}{{end}}{{end}}' "$id")
+  if [[ $layout != "none true volume:${project}_${volume}:/run/epicweb:true" ]]; then
+    printf 'Isolation check failed for %s. Check network, root filesystem and mounts.\n' "$service" >&2
+    exit 1
+  fi
+}
+verify_runner lab lab
+verify_runner engine control
 image=$(docker build --quiet --target verify .)
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --ulimit nofile=1024:1024 \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m \
   --mount "type=volume,src=${project}_control,dst=/run/epicweb,readonly" \
-  "$image"
+  --mount "type=volume,src=${project}_lab,dst=/run/lab,readonly" \
+  "$image" node --test engine/verify.mjs test/integration.ts test/trial-integration.ts
 
 if [[ ${1:-} == --browser ]]; then
   npm --prefix client run build
-  TEST_IMAGE="$image" TEST_CONTROL="${project}_control" node --test test/browser.ts
+  TEST_IMAGE="$image" TEST_CONTROL="${project}_control" TEST_LAB="${project}_lab" node --test test/browser.ts
 fi

@@ -6,6 +6,10 @@
 
 ### Added
 
+- **Script workbench.** Browse live alias, variable, setting and hook names, jump to definitions, compare loaded revisions, load selected networks and review commands in a live console. Test a draft with a disposable EPIC process in a separate networkless lab. This adds the `lab` service and volume and replaces the engine and IRC services, reconnecting networks once.
+- **Connection details.** Keep the last 20 connection periods and report latency when the existing idle heartbeat gets a timely response. The client sends no extra requests to IRC.
+- **Script controls.** Show status, badges, buttons, member actions and simple forms with `/webui`. Generated commands go to the composer for review.
+
 - **Account security.** Add passkeys alongside your password, review and revoke devices, set an inactivity timeout and inspect recent sign-ins and administrative actions.
 - **History and privacy.** Choose retention by network and chat, remove individual messages or date ranges and use a foreground-only sensitive chat. Installing these controls replaces the IRC service and reconnects networks once.
 - **Backup and storage.** Export encrypted settings and optional history, restore to a fresh installation and review file expiration, cleanup and backup activity in System health.
@@ -47,6 +51,8 @@
 - **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
 
 ### Fixed
+
+- Keep commands and messages submitted immediately after joining or reconnecting in order with EPIC’s channel state.
 
 - **Desktop alerts across tabs.** Coordinate open tabs to avoid duplicate alerts and skip alerts for conversations you’re already following in the foreground. Background push settings stay the same.
 - **WHOIS in the current chat.** Replies to `/whois nick` appear in the channel or conversation where you ran the command. They are never posted to the chat. Updating the EPIC engine reconnects IRC.

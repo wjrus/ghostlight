@@ -9,6 +9,8 @@ import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
+import { exerciseScriptTools } from './script-tools-browser.ts'
+import { exerciseTrial, exerciseWebUI } from './trial-browser.ts'
 import { exerciseActivity } from './activity-browser.ts'
 import { exercisePersonal } from './personal-browser.ts'
 import { exerciseWatches } from './watches-browser.ts'
@@ -141,7 +143,9 @@ test(
   async (t) => {
     const image = process.env.TEST_IMAGE
     const volume = process.env.TEST_CONTROL
-    if (!image || !volume) throw new Error('Use scripts/verify-engine --browser')
+    const lab = process.env.TEST_LAB
+    if (!image || !volume || !lab || volume === lab)
+      throw new Error('Use scripts/verify-engine --browser')
     const probe = createServer().listen(0, '127.0.0.1')
     await once(probe, 'listening')
     const { port } = probe.address() as AddressInfo
@@ -165,6 +169,8 @@ test(
         '/tmp:rw,nosuid,nodev,noexec,size=32m',
         '--mount',
         `type=volume,src=${volume},dst=/run/epicweb,readonly`,
+        '--mount',
+        `type=volume,src=${lab},dst=/run/lab,readonly`,
         '--mount',
         `type=bind,src=${resolve('client/dist')},dst=/app/public,readonly`,
         '--publish',
@@ -263,6 +269,8 @@ test(
     await page.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
     await page.locator('.mirror .command').filter({ hasText: 'alias' }).waitFor()
     await capture('scripts')
+    await exerciseScriptTools(page, capture)
+    await exerciseTrial(page, capture)
     await editor.fill('# first\nalias invalid {echo <img src=x>\n')
     assert.equal(await page.locator('.mirror img').count(), 0)
     await label('Wrap lines').check()
@@ -289,6 +297,7 @@ test(
     assert.equal(await page.locator('.transcript img').count(), 0)
     fixture.stdin.write(':bob!test@example.org PRIVMSG #radio :Hello Alice!\n')
     await shown('Hello Alice!')
+    await exerciseWebUI(page, send)
     await send('/me waves')
     await shown('waves')
     await box.fill('bo')

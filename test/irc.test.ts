@@ -370,3 +370,33 @@ test('the EPIC event boundary rejects partial chat fields, wrong types and overs
   ])
     assert.equal(isEpicDisplay(bad), false)
 })
+
+test('connection details retain only bounded ISUPPORT tokens until withdrawal or reset', () => {
+  const state = online()
+  state.receive(
+    ':s 005 Alice PREFIX=(qaohv)~&@%+ CHANMODES=beI,k,l,imnpst MAXLIST=beI:25 NICKLEN=20 WHOX :are supported',
+  )
+  state.receive(
+    ':s 005 Alice CHANLIMIT=#:10,&:20 NICKLEN=24 NETWORK=private URL=https://example.test HIDDEN :more',
+  )
+  assert.deepEqual(state.features(), [
+    { name: 'PREFIX', value: '(qaohv)~&@%+' },
+    { name: 'CHANMODES', value: 'beI,k,l,imnpst' },
+    { name: 'MAXLIST', value: 'beI:25' },
+    { name: 'NICKLEN', value: '24' },
+    { name: 'WHOX' },
+    { name: 'CHANLIMIT', value: '#:10,&:20' },
+  ])
+  state.receive(
+    ':s 005 Alice -WHOX -PREFIX NICKLEN=20=hidden CHANNELLEN=1234567 PREFIX=(ov)@ TOPICLEN=bad SAFELIST=bad',
+  )
+  state.receive(
+    ':s 005 Alice MAXLIST=' + 'b'.repeat(110) + ':10 CHANTYPES=#private CASEMAPPING=invalid',
+  )
+  assert.deepEqual(state.features(), [
+    { name: 'CHANMODES', value: 'beI,k,l,imnpst' },
+    { name: 'CHANLIMIT', value: '#:10,&:20' },
+  ])
+  state.reset()
+  assert.deepEqual(state.features(), [])
+})

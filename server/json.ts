@@ -34,5 +34,9 @@ export async function bodyOf(request: IncomingMessage, limit: number) {
 }
 
 export function bodyLimit(path: string) {
-  return path === '/api/script' ? 1024 * 1024 : path === '/api/themes' ? 96 * 1024 : 32 * 1024
+  return path === '/api/script' || path === '/api/trial'
+    ? 1024 * 1024
+    : path === '/api/themes'
+      ? 96 * 1024
+      : 32 * 1024
 }

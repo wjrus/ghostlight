@@ -157,6 +157,14 @@ Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB can play inline with brows
 - Turn off **Preview external images and videos** to hide external thumbnails and direct media while keeping local uploads and card text.
 - Turn off **Show image and video previews** to hide all media, including uploads.
 
+## Develop EPIC scripts
+
+In **EPIC scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings on a network. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands. **Networks** compares the saved file to the last reported load on each network. Choose which online networks should load that exact revision.
+
+**Test draft** runs the current editor text in a separate container with no external network access. EPIC starts with a synthetic conversation between Alice and Bob in #lab. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
+
+**Console** runs commands in the selected live interpreter. Review the destination and command carefully. A command or alias can send messages or change the connection. Use [script controls](epic/README.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
+
 ## Make a theme
 
 Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
@@ -249,6 +257,7 @@ If a live interpreter needs recovery, open its network settings and choose **Res
 - The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. A read-only worker searches SQLite with a bounded, disposable in-memory trigram index. Server-sent events carry snapshots, incremental messages, roster edits and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
 - The `irc` service owns the IRC connections, talks to EPIC and records messages in SQLite even while `web` is down. It verifies IRC certificates by default and handles optional password and SASL negotiation. Both services run on Node 24.
 - `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
+- The `lab` service runs the same EPIC binary with a separate socket, temporary filesystem and process namespace. It has no access to the live engine socket or persistent data. If it is unavailable, draft tests fail closed.
 - [The EPIC adapter](engine/README.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](contract.ts) and [runner protocol](protocol.ts).
 - Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab. A lost send response triggers a check against the interpreter bridge’s recent acceptances. This cannot prove delivery to other IRC users. The browser never automatically resends an uncertain line.
@@ -271,6 +280,7 @@ npm ci --ignore-scripts
 npm --prefix client ci --ignore-scripts
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
+node --test test/security-browser.ts
 scripts/verify-deploy
 scripts/verify-engine --browser
 ```

@@ -1,5 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Counts, EpicRuntime, Message, Network, ScriptFile, State } from '../contract.ts'
+import type {
+  ConnectionPeriod,
+  Counts,
+  EpicRuntime,
+  Message,
+  Network,
+  ScriptFile,
+  State,
+} from '../contract.ts'
 import { validChannel, validNick } from '../irc-rules.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
@@ -70,6 +78,8 @@ export class NetworkSession {
   #connectedAt = 0
   #lastDisconnectAt = 0
   #registrations = 0
+  #attemptStarted = 0
+  readonly #connections: ConnectionPeriod[] = []
 
   constructor(
     id: string,
@@ -110,6 +120,13 @@ export class NetworkSession {
       connectedAt: this.#connectedAt || undefined,
       lastDisconnectAt: this.#lastDisconnectAt || undefined,
       reconnectCount: Math.max(0, this.#registrations - 1),
+      connections: this.#connections.map((entry) => ({ ...entry })),
+      features: this.#irc
+        .features()
+        .filter(
+          ({ value }) =>
+            ![serverPassword, saslPassword].some((secret) => secret && value?.includes(secret)),
+        ),
       epic: this.#epic,
       currentNick: this.#irc.nick,
       status: this.#status,
@@ -249,6 +266,7 @@ export class NetworkSession {
   #connect() {
     this.#error = ''
     this.#status = 'connecting'
+    this.#attemptStarted = performance.now()
     const bridge = new Bridge(
       this.#config,
       {
@@ -260,6 +278,13 @@ export class NetworkSession {
           return Boolean(change.self && change.quit)
         },
         display: (event) => this.#display(event),
+        latency: (ms) => {
+          const current = this.#connections[0]
+          if (!this.#connectedAt || !current) return
+          current.latencyMs = ms
+          current.measuredAt = Date.now()
+          this.#updates.changed()
+        },
         runtime: (runtime) => {
           this.#epic = runtime
           this.#updates.changed()
@@ -281,6 +306,11 @@ export class NetworkSession {
       if (!this.#connectedAt) {
         this.#connectedAt = Date.now()
         this.#registrations++
+        this.#connections.unshift({
+          connectedAt: this.#connectedAt,
+          registrationMs: Math.round(performance.now() - this.#attemptStarted),
+        })
+        if (this.#connections.length > 20) this.#connections.pop()
       }
       this.#joinPending = true
       this.#joinTimer = setTimeout(() => this.#autojoin(), 5_000)
@@ -409,7 +439,10 @@ export class NetworkSession {
     this.#epic = undefined
     this.#irc.reset(this.#config.nick)
     this.#channelChanges.clear()
-    if (this.#connectedAt) this.#lastDisconnectAt = Date.now()
+    if (this.#connectedAt) {
+      this.#lastDisconnectAt = Date.now()
+      this.#connections[0].disconnectedAt = this.#lastDisconnectAt
+    }
     this.#connectedAt = 0
     this.#joinPending = false
     clearTimeout(this.#joinTimer)
@@ -445,7 +478,7 @@ export class NetworkSession {
     return this.#accepted.has(id)
   }
 
-  input(target: string, value: unknown, sendId?: unknown) {
+  input(target: string, value: unknown, sendId?: unknown, connectedAt?: unknown) {
     const text = inputText(target, value)
     const id = sendId === undefined ? undefined : inputId(sendId)
     const digest = id
@@ -461,6 +494,12 @@ export class NetworkSession {
       )
       return
     }
+    if (connectedAt !== undefined)
+      check(
+        connectedAt === this.#connectedAt && this.#status === 'online',
+        'The connection changed. Review this action again.',
+        409,
+      )
     if (validChannel(target) && (!text.startsWith('/') || /^\/me(?:\s|$)/i.test(text))) {
       check(this.#joined(target), 'Join this channel before sending a message.', 409)
     }

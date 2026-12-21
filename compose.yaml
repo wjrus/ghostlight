@@ -13,6 +13,32 @@ x-restricted: &restricted
       max-file: "2"
 
 services:
+  # A second runner for script trials. No IRC traffic, keys, saved scripts
+  # or live interpreter sockets are available inside this sandbox.
+  lab:
+    <<: *restricted
+    image: ${COMPOSE_PROJECT_NAME:-epicweb}-lab:${EPIC_LAB_RELEASE:-${EPIC_RELEASE:-local}}
+    build:
+      context: .
+      target: engine
+    network_mode: none
+    mem_limit: 192m
+    pids_limit: 32
+    cpus: 0.5
+    ulimits:
+      nofile: 1024
+      core: 0
+    volumes:
+      - lab:/run/epicweb
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/epicweb/engine.sock').end()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
   engine:
     <<: *restricted
     image: ${COMPOSE_PROJECT_NAME:-epicweb}-engine:${EPIC_ENGINE_RELEASE:-${EPIC_RELEASE:-local}}
@@ -50,6 +76,7 @@ services:
     pids_limit: 48
     volumes:
       - control:/run/epicweb:ro
+      - lab:/run/lab:ro
       - sessions:/run/sessions
       - data:/data
       - keys:/keys
@@ -116,4 +143,5 @@ volumes:
   keys:
   notifications:
   control:
+  lab:
   sessions:

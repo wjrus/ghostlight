@@ -9,10 +9,10 @@ const sha = 'a'.repeat(40)
 test('the single-file release pins every build and keeps sandboxing, loopback and storage', () => {
   const compose = standaloneCompose(source, sha)
   const contexts = [...compose.matchAll(/^      context: (.*)$/gm)].map((match) => match[1])
-  assert.deepEqual(contexts, Array(4).fill('https://github.com/wjrus/epicweb.git#' + sha))
+  assert.deepEqual(contexts, Array(5).fill('https://github.com/wjrus/epicweb.git#' + sha))
   assert.deepEqual(
     [...compose.matchAll(/^      target: (.*)$/gm)].map((match) => match[1]),
-    ['engine', 'irc', 'web', 'frontend'],
+    ['engine', 'engine', 'irc', 'web', 'frontend'],
   )
   assert.doesNotMatch(compose, /^    image:|EPIC_RELEASE/m)
   assert.match(compose, /^name: epicweb-selfhost$/m)
@@ -37,6 +37,7 @@ test('the IRC socket is private and only the session service mounts the engine s
   const frontend = compose.slice(compose.indexOf('\n  frontend:'), compose.indexOf('\nvolumes:'))
   for (const mount of [
     'control:/run/epicweb:ro',
+    'lab:/run/lab:ro',
     'sessions:/run/sessions',
     'keys:/keys',
     'data:/data',
@@ -45,6 +46,36 @@ test('the IRC socket is private and only the session service mounts the engine s
   assert.doesNotMatch(irc, /ports:/)
   assert.ok(web.includes('sessions:/run/sessions:ro'))
   assert.ok(web.includes('data:/data'))
-  assert.doesNotMatch(web, /control:|keys:/)
+  assert.doesNotMatch(web, /control:|keys:|lab:/)
   assert.doesNotMatch(frontend, /volumes:/)
+})
+
+test('script trials use their own restricted runner and isolated read-only socket mount', () => {
+  const compose = standaloneCompose(source, sha)
+  const section = (name: string, next: string) =>
+    compose.slice(compose.indexOf('\n  ' + name + ':'), compose.indexOf('\n  ' + next + ':'))
+  const lab = section('lab', 'engine')
+  const engine = section('engine', 'irc')
+  const irc = section('irc', 'web')
+  assert.match(source, /image: .*?-lab:\$\{EPIC_LAB_RELEASE:-/)
+  assert.match(lab, /<<: \*restricted/)
+  assert.match(lab, /network_mode: none/)
+  assert.match(lab, /target: engine/)
+  assert.match(lab, /mem_limit: 192m/)
+  assert.match(lab, /pids_limit: 32/)
+  assert.match(lab, /cpus: 0\.5/)
+  assert.match(lab, /size=16m/)
+  assert.match(lab, /\/run\/epicweb\/engine\.sock/)
+  assert.deepEqual(
+    [...lab.matchAll(/^      - (.+)$/gm)].map((match) => match[1]),
+    ['lab:/run/epicweb', '/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777'],
+  )
+  assert.doesNotMatch(
+    lab,
+    /ports:|network[s]?:|environment:|depends_on:|control:|data:|keys:|sessions:|notifications:/,
+  )
+  assert.doesNotMatch(engine, /lab:/)
+  assert.match(irc, /lab:\/run\/lab:ro/)
+  assert.equal(compose.match(/ - lab:\//g)?.length, 2)
+  assert.match(compose, /^  lab:$/m)
 })

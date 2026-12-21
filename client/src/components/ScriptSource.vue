@@ -4,7 +4,17 @@ import { highlight } from '../epic-script.ts'
 
 const source = defineModel<string>({ required: true })
 defineProps<{ disabled: boolean; errorLine?: number; wrap: boolean }>()
+const emit = defineEmits<{ line: [value: string] }>()
 const input = ref<HTMLTextAreaElement>()
+function cursor() {
+  const field = input.value
+  if (!field) return
+  const end = field.value.indexOf('\n', field.selectionStart)
+  const start = field.selectionStart
+    ? field.value.lastIndexOf('\n', field.selectionStart - 1) + 1
+    : 0
+  emit('line', field.value.slice(start, Math.min(start + 128, end < 0 ? field.value.length : end)))
+}
 const lines = computed(() => source.value.split(/\r\n?|\n/))
 const lineHeight = 24
 const left = ref(0)
@@ -36,6 +46,7 @@ function goTo(line: number) {
   field.scrollTop = Math.max(0, (line - 3) * lineHeight)
   field.scrollLeft = 0
   sync()
+  cursor()
 }
 
 defineExpose({ goTo })
@@ -93,6 +104,10 @@ onBeforeUnmount(() => observer.disconnect())
         spellcheck="false"
         :wrap="wrap ? 'soft' : 'off'"
         @scroll="sync"
+        @input="cursor"
+        @keyup="cursor"
+        @click="cursor"
+        @focus="cursor"
       ></textarea>
     </div>
   </div>

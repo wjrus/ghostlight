@@ -8,6 +8,7 @@ import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 import './session-integration.ts'
 import './resilience-integration.ts'
+import './order-integration.ts'
 
 async function until(condition: () => Promise<boolean> | boolean, what: string) {
   for (let i = 0; i < 250; i++) {
@@ -69,6 +70,16 @@ test(
       (await history(target)).some((m) => m.text === text)
     await until(async () => (await channel())?.members.length === 3, 'automatic JOIN and NAMES')
     assert.equal((await channel())?.topic, 'EPIC Web integration test')
+    const initial = await state()
+    assert.deepEqual(initial.features, [
+      { name: 'CHANTYPES', value: '#&' },
+      { name: 'PREFIX', value: '(ov)@+' },
+      { name: 'CASEMAPPING', value: 'ascii' },
+    ])
+    assert.equal(initial.connections?.length, 1)
+    assert.equal(initial.connections[0].connectedAt, initial.connectedAt)
+    assert.ok(initial.connections[0].registrationMs >= 0)
+    assert.equal(initial.connections[0].latencyMs, undefined)
     assert.ok(irc.received.includes('CAP END'))
     assert.ok(irc.received.includes('USER alice 0 alice :Alice Example'))
     assert.ok(!(await seen('*', 'UNEXPECTED-SHADOW')))
@@ -133,8 +144,17 @@ test(
     assert.ok(!(await history('*')).some((message) => message.text.includes('broken.epic')))
     await call('script', {
       name: 'live.epic',
-      content:
-        'alias wave {me waves at $*}\nwebui command wave 3 Wave at someone\nwebui panel Studio On air\n',
+      content: [
+        'alias wave {me waves at $*}',
+        '^assign radio_display private-display-value',
+        'webui command wave 3 Wave at someone',
+        'webui panel Studio On air',
+        'webui status ok Connected',
+        'webui badge LIVE',
+        'webui context wave Greet',
+        'webui button wave Wave',
+        'webui form wave choice hello|goodbye Greeting',
+      ].join('\n'),
       autoload: false,
     })
     await call('load', { networkId, name: 'live.epic' })
@@ -145,7 +165,22 @@ test(
         ) === true,
       'command registration',
     )
-    assert.deepEqual((await state()).epic?.panels, [{ title: 'Studio', value: 'On air' }])
+    const tools = (await state()).epic!
+    assert.deepEqual(tools.panels, [{ title: 'Studio', value: 'On air' }])
+    assert.deepEqual(tools.status, { tone: 'ok', text: 'Connected' })
+    assert.equal(tools.badge, 'LIVE')
+    assert.ok(tools.hooks?.some((item) => item.name === 'PUBLIC' && item.count > 0))
+    assert.ok(tools.settings?.includes('DISPLAY'))
+    assert.ok(tools.variables?.includes('RADIO_DISPLAY'))
+    assert.ok(!JSON.stringify(tools).includes('private-display-value'))
+    assert.deepEqual(tools.actions, [
+      { name: 'wave', location: 'context', label: 'Greet' },
+      { name: 'wave', location: 'inline', label: 'Wave' },
+    ])
+    assert.deepEqual(tools.forms, [
+      { name: 'wave', type: 'choice', label: 'Greeting', choices: ['hello', 'goodbye'] },
+    ])
+    assert.ok(!irc.received.some((line) => line.includes('waves at')))
     // Presentation changes must preserve even aliases which are not autoloaded.
     const live = irc.received.length
     const lines = irc.lineCount()
@@ -229,7 +264,29 @@ test(
     await until(async () => (await state()).channels.length === 1, 'part')
     irc.drop()
     await until(async () => (await state()).status === 'reconnecting', 'retry state')
+    const retry = await state()
+    assert.deepEqual(retry.features, [])
+    assert.equal(retry.connections?.[0].disconnectedAt, retry.lastDisconnectAt)
     await until(async () => (await channel())?.joined === true, 'automatic reconnect')
+    const reconnected = await state()
+    assert.deepEqual(reconnected.features, initial.features)
+    assert.equal(reconnected.reconnectCount, 1)
+    const stale = await app.http(
+      'input',
+      {
+        networkId,
+        target: '#fixture',
+        text: 'stale action',
+        connectedAt: initial.connectedAt,
+      },
+      cookie,
+    )
+    assert.equal(stale.status, 409)
+    assert.ok(!irc.received.includes('PRIVMSG #fixture :stale action'))
+    assert.equal(reconnected.connections?.length, 2)
+    assert.equal(reconnected.connections[0].connectedAt, reconnected.connectedAt)
+    assert.equal(reconnected.connections[0].disconnectedAt, undefined)
+    assert.deepEqual(reconnected.connections[1], retry.connections?.[0])
     await say('#fixture', '/shrug')
     await until(
       () => irc.received.includes('PRIVMSG #fixture :¯\\_(ツ)_/¯'),

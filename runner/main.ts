@@ -28,6 +28,9 @@ class Engine {
   #client?: Socket
   #process?: ChildProcess
   #started = false
+  #delivered = 0
+  #processed = 0
+  readonly #pending: { after: number; input: string }[] = []
 
   constructor(control: Socket) {
     this.#control = control
@@ -151,6 +154,13 @@ class Engine {
         256 * 1024,
         (line) => {
           const event = object(JSON.parse(line.toString()))
+          if (event.web === 'received') {
+            check(this.#processed < this.#delivered && child.stdin, 'Unexpected relay receipt')
+            ++this.#processed
+            while (this.#pending[0]?.after === this.#processed)
+              write(child.stdin, this.#pending.shift()!.input)
+            return
+          }
           if (event.lookup) {
             const lookup = object(event.lookup)
             if (typeof lookup.id === 'string') lookup.id = lookupPrefix + lookup.id
@@ -182,6 +192,17 @@ class Engine {
     )
   }
 
+  // EPIC can service stdin before its relay socket. A JOIN on the latter
+  // must take effect before the first command in the joined channel.
+  #input(input: string) {
+    if (this.#processed === this.#delivered) {
+      check(this.#process?.stdin, 'EPIC unavailable')
+      return write(this.#process.stdin, input)
+    }
+    check(this.#pending.length < 128, 'EPIC input queue is full')
+    this.#pending.push({ after: this.#delivered, input })
+  }
+
   #handle(frame: Record<string, unknown>) {
     if (frame.type === 'start') return this.#start(frame)
     check(this.#started, 'Not started')
@@ -193,11 +214,12 @@ class Engine {
     check(this.#client && this.#process?.stdin, 'EPIC unavailable')
     if (frame.type === 'receive') {
       write(this.#client, Buffer.concat([wireBytes(frame.data, 16_384), Buffer.from('\r\n')]))
+      ++this.#delivered
     } else if (frame.type === 'load') {
-      write(this.#process.stdin, '*\t/load ' + this.#scripts + '/' + scriptName(frame.name) + '\n')
+      this.#input('*\t/load ' + this.#scripts + '/' + scriptName(frame.name) + '\n')
     } else if (frame.type === 'input') {
       const target = targetName(frame.target)
-      write(this.#process.stdin, target + '\t' + inputText(target, frame.text) + '\n')
+      this.#input(target + '\t' + inputText(target, frame.text) + '\n')
     } else this.#fail()
   }
 }

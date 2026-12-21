@@ -13,66 +13,103 @@ index d0dc958..77d6650 100644
 -	vars.o wcwidth.o who.o window.o words.o
 +	vars.o wcwidth.o web.o who.o window.o words.o
 diff --git a/source/alias.c b/source/alias.c
-index e56eb8c..ab0572d 100644
+index e56eb8c..6062f4c 100644
 --- a/source/alias.c
 +++ b/source/alias.c
 @@ -36,0 +37 @@
 +#include "web.h"
-@@ -135,0 +137,20 @@ static alist globals = 	{ NULL, 0, 0, my_strncmp, HASH_INSENSITIVE };
-+/* Publish one snapshot after a batch of alias mutations, even if a
-+ * script changes hundreds. Never expand stubs or include alias bodies. */
-+static int web_aliases_changed;
-+void web_flush_aliases(void)
+@@ -135,0 +137,31 @@ static alist globals = 	{ NULL, 0, 0, my_strncmp, HASH_INSENSITIVE };
++/* Publish names once per mutation batch. Read the active global table
++ * directly, without loading stubs, resolving locals or expanding values. */
++static int web_aliases_changed, web_vars_changed = 1, web_sets_changed = 1;
++void web_flush_symbols(void)
 +{
-+	const char *names[512];
-+	size_t count = 0;
++	const char *aliases[512], *vars[256], *settings[256];
++	size_t a = 0, v = 0, s = 0;
 +
-+	if (!web_relay_port || !web_aliases_changed)
++	if (!web_relay_port || !(web_aliases_changed || web_vars_changed || web_sets_changed))
 +		return;
-+	web_aliases_changed = 0;
-+	for (int i = 0; i < globals.max && count < 512; i++)
++	for (int i = 0; i < globals.max; i++)
 +	{
-+		Symbol *s = globals.list[i]->data;
-+		if (s->user_command && !s->user_command_stub && web_alias_name(s->name))
-+			names[count++] = s->name;
++		Symbol *item = globals.list[i]->data;
++		if (web_aliases_changed && a < 512 && item->user_command &&
++		    !item->user_command_stub && web_alias_name(item->name))
++			aliases[a++] = item->name;
++		if (web_vars_changed && v < 256 && item->user_variable &&
++		    !item->user_variable_stub && web_alias_name(item->name))
++			vars[v++] = item->name;
++		if (web_sets_changed && s < 256 && item->builtin_variable && web_alias_name(item->name))
++			settings[s++] = item->name;
 +	}
-+	web_aliases(names, count);
++	if (web_aliases_changed)
++		web_names("aliases", aliases, a);
++	if (web_vars_changed)
++		web_names("variables", vars, v);
++	if (web_sets_changed)
++		web_names("settings", settings, s);
++	web_aliases_changed = web_vars_changed = web_sets_changed = 0;
 +}
 +
-@@ -230,0 +252 @@ void	flush_all_symbols (void)
-+	web_aliases_changed = 1;
-@@ -345 +367,4 @@ BUILT_IN_COMMAND(aliascmd)
+@@ -230,0 +263 @@ void	flush_all_symbols (void)
++	web_aliases_changed = web_vars_changed = web_sets_changed = 1;
+@@ -345 +378,4 @@ BUILT_IN_COMMAND(aliascmd)
 -			say("Unmatched lparen in ALIAS %s", real_name);
 +		    {
 +			if (!web_load_error("alias"))
 +			    say("Unmatched lparen in ALIAS %s", real_name);
 +		    }
-@@ -352 +377 @@ BUILT_IN_COMMAND(aliascmd)
+@@ -352 +388 @@ BUILT_IN_COMMAND(aliascmd)
 -			if (!*ptr)
 +			if (!*ptr && !web_load_error("alias"))
-@@ -373 +398,4 @@ BUILT_IN_COMMAND(aliascmd)
+@@ -373 +409,4 @@ BUILT_IN_COMMAND(aliascmd)
 -			say("Unmatched brace in ALIAS %s", real_name);
 +		    {
 +			if (!web_load_error("alias"))
 +			    say("Unmatched brace in ALIAS %s", real_name);
 +		    }
-@@ -381 +409 @@ BUILT_IN_COMMAND(aliascmd)
+@@ -381 +420 @@ BUILT_IN_COMMAND(aliascmd)
 -			if (*ptr)
 +			if (*ptr && !web_load_error("alias"))
-@@ -1245,0 +1274 @@ void	add_cmd_alias	(const char *orig_name, ArgList *arglist, const char *stuff)
+@@ -1113,0 +1153,2 @@ void	add_var_alias	(const char *orig_name, const char *stuff, int noisy)
++		if (!tmp->user_variable || tmp->user_variable_stub)
++			web_vars_changed = 1;
+@@ -1169,0 +1211 @@ void	add_var_stub_alias  (const char *orig_name, const char *stuff)
++	web_vars_changed = 1;
+@@ -1245,0 +1288 @@ void	add_cmd_alias	(const char *orig_name, ArgList *arglist, const char *stuff)
 +	web_aliases_changed = 1;
-@@ -1284,0 +1314 @@ void	add_cmd_stub_alias  (const char *orig_name, const char *stuff)
+@@ -1284,0 +1328 @@ void	add_cmd_stub_alias  (const char *orig_name, const char *stuff)
 +	web_aliases_changed = 1;
-@@ -1590,0 +1621 @@ static void	delete_cmd_alias (const char *orig_name, int noisy)
+@@ -1353,0 +1398 @@ void	add_builtin_variable_alias (const char *name, IrcVariable *var)
++	web_sets_changed = 1;
+@@ -1567,0 +1613 @@ static void	delete_var_alias (const char *orig_name, int noisy)
++		web_vars_changed = 1;
+@@ -1590,0 +1637 @@ static void	delete_cmd_alias (const char *orig_name, int noisy)
 +		web_aliases_changed = 1;
-@@ -2218,0 +2250 @@ static	void	destroy_cmd_aliases (alist *my_alist)
+@@ -1665,0 +1713 @@ void	delete_builtin_variable (const char *orig_name)
++		web_sets_changed = 1;
+@@ -2218,0 +2267 @@ static	void	destroy_cmd_aliases (alist *my_alist)
 +		web_aliases_changed = 1;
-@@ -2909,0 +2942 @@ int	stack_pop_cmd_alias (const char *name)
+@@ -2243,0 +2293,2 @@ static	void	destroy_var_aliases (alist *my_alist)
++		if (my_alist == &globals)
++			web_vars_changed = 1;
+@@ -2329,0 +2381 @@ static	void	destroy_builtin_variables (alist *my_alist)
++		web_sets_changed = 1;
+@@ -2829,0 +2882 @@ int	stack_pop_var_alias (const char *name)
++	web_vars_changed = 1;
+@@ -2909,0 +2963 @@ int	stack_pop_cmd_alias (const char *name)
 +	web_aliases_changed = 1;
-@@ -3452,0 +3486 @@ char    *symbolctl      (char *input)
+@@ -3216,0 +3271 @@ int	stack_pop_builtin_var_alias (const char *name)
++	web_sets_changed = 1;
+@@ -3447,0 +3503 @@ char    *symbolctl      (char *input)
++		    web_vars_changed = 1;
+@@ -3452,0 +3509 @@ char    *symbolctl      (char *input)
 +		    web_aliases_changed = 1;
-@@ -3612,0 +3647 @@ char    *symbolctl      (char *input)
+@@ -3464,0 +3522 @@ char    *symbolctl      (char *input)
++		    web_sets_changed = 1;
+@@ -3612,0 +3671 @@ char    *symbolctl      (char *input)
 +		web_aliases_changed = 1;
+@@ -3639,0 +3699 @@ char    *symbolctl      (char *input)
++		web_vars_changed = 1;
 diff --git a/source/commands.c b/source/commands.c
 index 0c08f1e..3007c6e 100644
 --- a/source/commands.c
@@ -333,6 +370,48 @@ index 4626cd4..aa85d9d 100644
 -		setsid();
 +		if (!web_relay_port)
 +			setsid();
+diff --git a/source/hook.c b/source/hook.c
+index f8af9e5..957c3fd 100644
+--- a/source/hook.c
++++ b/source/hook.c
+@@ -46,0 +47 @@
++#include "web.h"
+@@ -255,0 +257,25 @@ static int	 hook_functions_initialized = 0;
++/* Only report event names and binding counts, never patterns or bodies. */
++static int web_hooks_changed = 1;
++void web_flush_hooks(void)
++{
++	const char *names[256];
++	size_t counts[256], total = 0;
++
++	if (!web_relay_port || !hook_functions_initialized || !web_hooks_changed)
++		return;
++	web_hooks_changed = 0;
++	for (int i = 0; i < NUMBER_OF_LISTS && total < 256; i++)
++	{
++		const Hookables *event = &hook_functions[i];
++		size_t count = event->implied ? 1 : 0;
++		for (const Hook *item = event->list; item; item = item->next)
++			count++;
++		if (count)
++		{
++			names[total] = event->name;
++			counts[total++] = count;
++		}
++	}
++	web_hooks(names, counts, total);
++}
++
+@@ -499,0 +526 @@ static int	add_hook (int which, char *nick, ArgList *arglist, char *stuff, int n
++	web_hooks_changed = 1;
+@@ -516,0 +544 @@ static void remove_hook (int which, char *nick, int sernum, int quiet)
++	web_hooks_changed = 1;
+@@ -1463,0 +1492 @@ void	do_stack_on (int type, char *args)
++		web_hooks_changed = 1;
+@@ -1488,0 +1518 @@ void	do_stack_on (int type, char *args)
++		web_hooks_changed = 1;
+@@ -2577,0 +2608 @@ char *hookctl (char *input)
++								web_hooks_changed = 1;
 diff --git a/source/info.c.sh.in b/source/info.c.sh.in
 index e72d8f2..450074e 100644
 --- a/source/info.c.sh.in
@@ -352,15 +431,16 @@ index e72d8f2..450074e 100644
 -const char *compile_info = "Compiled by $comp_user@$comp_host on $comp_time";
 +const char *compile_info = "EPIC Web build (source timestamp $comp_time)";
 diff --git a/source/irc.c b/source/irc.c
-index b784d8a..3024887 100644
+index b784d8a..e9b17e3 100644
 --- a/source/irc.c
 +++ b/source/irc.c
 @@ -84,0 +85 @@ const char ridiculous_version_name[] = "Obturation";
 +#include "web.h"
-@@ -1000,0 +1002,2 @@ static	int		level = 0,
-+	web_flush_aliases();
+@@ -1000,0 +1002,3 @@ static	int		level = 0,
++	web_flush_symbols();
++	web_flush_hooks();
 +
-@@ -1045,0 +1049,2 @@ int 	main (int argc, char *argv[])
+@@ -1045,0 +1050,2 @@ int 	main (int argc, char *argv[])
 +	if ((dumb_mode || !isatty(0)) && !web_init())
 +		return 1;
 diff --git a/source/numbers.c b/source/numbers.c
@@ -444,21 +524,23 @@ index c2ac38e..6ce3e3d 100644
 -			say("Connected to IP address %s", s->remote_paddr);
 +			if (!web_relay_port)
 +				say("Connected to IP address %s", s->remote_paddr);
-@@ -2072,2 +2075,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -1891,0 +1895 @@ void	do_server (int fd)
++					web_received();
+@@ -2072,2 +2076,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 -	if (len > (IRCD_BUFFER_SIZE - 2))
 -		buffer[IRCD_BUFFER_SIZE - 2] = 0;
 +	if (len > MAX_PROTOCOL_SIZE)
 +		buffer[web_prefix(buffer, MAX_PROTOCOL_SIZE)] = 0;
-@@ -2083,0 +2087,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -2083,0 +2088,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 +	{
 +		web_lookup_sent(buffer);
-@@ -2084,0 +2090 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -2084,0 +2091 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 +	}
-@@ -2170 +2176,2 @@ int	grab_server_address (int server)
+@@ -2170 +2177,2 @@ int	grab_server_address (int server)
 -	say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
 +	if (!web_relay_port)
 +		say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
-@@ -2200 +2207,10 @@ int	grab_server_address (int server)
+@@ -2200 +2208,10 @@ int	grab_server_address (int server)
 -	async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
 +	if (web_relay_port)
 +	{
@@ -470,20 +552,20 @@ index c2ac38e..6ce3e3d 100644
 +	}
 +	else
 +		async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
-@@ -2266 +2282,3 @@ static int	connect_next_server_address (int server)
+@@ -2266 +2283,3 @@ static int	connect_next_server_address (int server)
 -	    if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
 +	    if (web_relay_port)
 +		say("Connecting to %s:%d", s->info->host, s->info->port);
 +	    else if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
-@@ -2513 +2531,3 @@ void	close_server (int refnum, const char *message)
+@@ -2513 +2532,3 @@ void	close_server (int refnum, const char *message)
 -			send_to_aserver(refnum, "QUIT :%s\n", final_message);
 +			send_to_aserver(refnum, "QUIT :%s", final_message);
 +		else if (web_relay_port)
 +			send_to_aserver(refnum, "QUIT");
-@@ -2844,0 +2865,2 @@ void	register_server (int refnum, const char *nick)
+@@ -2844,0 +2866,2 @@ void	register_server (int refnum, const char *nick)
 +	if (web_relay_port)
 +		usehost = "0";
-@@ -3167 +3189 @@ int	get_server_port (int refnum)
+@@ -3167 +3190 @@ int	get_server_port (int refnum)
 -	if (is_server_open(refnum))
 +	if (!web_relay_port && is_server_open(refnum))
 diff --git a/source/window.c b/source/window.c

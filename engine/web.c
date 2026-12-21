@@ -176,6 +176,22 @@ const char *web_lookup_target(int numeric, const char *nick)
     return NULL;
 }
 
+/* The loopback relay and stdin are independent descriptors. Let the runner
+ * order input after the last complete server line, even when a script
+ * suppressed all visible output for that line. This never goes on IRC. */
+void web_received(void)
+{
+    static const char record[] = "{\"web\":\"received\"}\n";
+    ssize_t n;
+    if (!web_relay_port)
+        return;
+    do {
+        n = write(3, record, sizeof record - 1);
+    } while (n < 0 && errno == EINTR);
+    if (n != (ssize_t)(sizeof record - 1))
+        _exit(1);
+}
+
 void web_input(char *line, size_t length)
 {
     char *body;
@@ -284,12 +300,26 @@ int web_alias_name(const char *name)
     return 1;
 }
 
-void web_aliases(const char **names, size_t count)
+void web_names(const char *type, const char **names, size_t count)
 {
-    cJSON *row = metadata("aliases");
-    cJSON *aliases = cJSON_AddArrayToObject(row, "names");
+    cJSON *row = metadata(type);
+    cJSON *items = cJSON_AddArrayToObject(row, "names");
     for (size_t i = 0; i < count; i++)
-        cJSON_AddItemToArray(aliases, cJSON_CreateString(names[i]));
+        cJSON_AddItemToArray(items, cJSON_CreateString(names[i]));
+    write_record(row);
+    cJSON_Delete(row);
+}
+
+void web_hooks(const char **names, const size_t *counts, size_t count)
+{
+    cJSON *row = metadata("hooks");
+    cJSON *hooks = cJSON_AddArrayToObject(row, "hooks");
+    for (size_t i = 0; i < count; i++) {
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddStringToObject(item, "name", names[i]);
+        cJSON_AddNumberToObject(item, "count", counts[i]);
+        cJSON_AddItemToArray(hooks, item);
+    }
     write_record(row);
     cJSON_Delete(row);
 }
@@ -323,6 +353,16 @@ void web_loaded(const char *name, const char *digest, int errors, int line, cons
     cJSON_Delete(row);
 }
 
+/* Registration emits a declaration only. EPIC never receives a callback
+ * body, a variable expansion or a command to run from these records. */
+static const char *option(const char *value, const char *const *choices)
+{
+    for (size_t i = 0; value && choices[i]; i++)
+        if (!my_stricmp(value, choices[i]))
+            return choices[i];
+    return NULL;
+}
+
 BUILT_IN_COMMAND(webui)
 {
     if (!web_relay_port)
@@ -346,9 +386,53 @@ BUILT_IN_COMMAND(webui)
         cJSON_AddStringToObject(row, "name", name);
         cJSON_AddStringToObject(row, "key", key);
         cJSON_AddStringToObject(row, "description", args);
+    } else if (action && !my_stricmp(action, "STATUS") && name) {
+        const char *tones[] = { "info", "ok", "warn", "error", NULL };
+        const char *tone = option(name, tones);
+        if (!strcmp(name, "-") && (!args || !*args)) {
+            row = metadata("status");
+            cJSON_AddBoolToObject(row, "clear", 1);
+        } else if (tone && args && *args && strlen(args) <= 64) {
+            row = metadata("status");
+            cJSON_AddStringToObject(row, "tone", tone);
+            cJSON_AddStringToObject(row, "text", args);
+        } else
+            goto usage;
+    } else if (action && !my_stricmp(action, "BADGE") && name &&
+               strlen(name) <= 16 && (!args || !*args)) {
+        row = metadata("badge");
+        if (!strcmp(name, "-"))
+            cJSON_AddBoolToObject(row, "clear", 1);
+        else
+            cJSON_AddStringToObject(row, "text", name);
+    } else if (action && (!my_stricmp(action, "CONTEXT") || !my_stricmp(action, "BUTTON")) &&
+               web_alias_name(name) && args && *args && strlen(args) <= 64) {
+        row = metadata("action");
+        cJSON_AddStringToObject(row, "name", name);
+        cJSON_AddStringToObject(row, "location", !my_stricmp(action, "CONTEXT") ? "context" : "inline");
+        cJSON_AddStringToObject(row, "label", args);
+    } else if (action && !my_stricmp(action, "FORM") && web_alias_name(name)) {
+        const char *types[] = { "text", "number", "choice", NULL };
+        const char *type = option(next_arg(args, &args), types);
+        const char *choices = NULL;
+        if (!type)
+            goto usage;
+        if (!strcmp(type, "choice")) {
+            choices = next_arg(args, &args);
+            if (!choices || strlen(choices) > 263)
+                goto usage;
+        }
+        if (!args || !*args || strlen(args) > 64)
+            goto usage;
+        row = metadata("form");
+        cJSON_AddStringToObject(row, "name", name);
+        cJSON_AddStringToObject(row, "type", type);
+        cJSON_AddStringToObject(row, "label", args);
+        if (choices)
+            cJSON_AddStringToObject(row, "choices", choices);
     } else {
 usage:
-        my_error("Usage: /WEBUI COMMAND alias 1-9|- description, PANEL title text, or CLEAR");
+        my_error("Usage: /WEBUI COMMAND, PANEL, STATUS, BADGE, CONTEXT, BUTTON, FORM or CLEAR");
         return;
     }
     write_record(row);

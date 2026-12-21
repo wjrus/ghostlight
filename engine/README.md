@@ -48,6 +48,10 @@ address and native TLS status therefore describe the local relay.
   or a departed channel cannot fall through to a previous conversation.
   EPIC rejects ordinary messages and actions that exceed the 510-byte
   IRC line after alias expansion. This includes the verb and destination.
+- EPIC acknowledges each processed relay line on descriptor 3, including lines
+  hidden by hooks. The runner holds a maximum of 128 pending inputs and loads
+  until EPIC has processed the preceding lines. These acknowledgements stay
+  inside the runner. Disconnecting discards queued input.
 - Descriptor 3 carries one JSON object per visible EPIC line, after ignore
   rules and hooks. Each object has `level`, `target` and `text`. Default chat
   output adds `kind` (`message`, `action` or `notice`), `nick`, `message` and
@@ -78,6 +82,12 @@ address and native TLS status therefore describe the local relay.
 alias webhello {echo Hello from $J!}
 echo Loaded /webhello
 ```
+
+## Draft tests
+
+A second instance of the runner runs in the networkless `lab` container. The IRC service can reach its private control socket at `/run/lab/engine.sock`. A draft test never uses the live control socket. It sends a synthetic welcome and join to a fresh EPIC process, loads only the draft and captures a bounded sample of display and outgoing lines. Closing the control connection retires the process group. The runner cannot reach saved scripts, storage keys or IRC sockets.
+
+The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](../epic/README.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the owner to review generated commands before sending.
 
 ## Limits and trust
 

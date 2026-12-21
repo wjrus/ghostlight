@@ -46,6 +46,7 @@ import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
 import type { SwitchAction } from '../quick-switch.ts'
 import QuickSwitch from './QuickSwitch.vue'
+import ScriptTrial from './ScriptTrial.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import Drafts from './Drafts.vue'
 import PastesManager from './PastesManager.vue'
@@ -95,6 +96,7 @@ const view = ref<InstanceType<typeof ChatView>>()
 const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
 const personal = providePersonal()
 const watches = useWatches(revision)
+const scriptEditor = ref<InstanceType<typeof ScriptEditor>>()
 const watchPanel = ref<InstanceType<typeof WatchPanel>>()
 const { applied, style, dark, library, preview, loading, problem, safe, refresh, save } = useThemes(
   state,
@@ -446,6 +448,7 @@ function received(message: Message) {
   view.value?.append(message)
   watchView.value?.append(message)
   catchUp.value?.append(message)
+  scriptEditor.value?.append(message)
   watchPanel.value?.append(message)
   if (preferences.notify && (personal.until(message) ?? 0) <= Date.now())
     alertMessage(
@@ -1053,11 +1056,14 @@ function mention(nick: string) {
     />
     <ScriptEditor
       v-else-if="panel?.type === 'scripts'"
+      ref="scriptEditor"
+      @choose="navigate"
       :scripts="state.scripts"
       :networks="state.networks"
       :network-id="network?.id"
       @close="close"
-    />
+      ><template #sandbox="{ draft, busy }"><ScriptTrial :draft="draft" :busy="busy" /></template
+    ></ScriptEditor>
     <Modal
       v-else-if="panel?.type === 'network' && (!panel.id || modalNetwork)"
       :title="panel.id ? 'Network settings' : 'Add network'"
@@ -1100,6 +1106,16 @@ function mention(nick: string) {
         </div>
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>
         <PrivateNote :item="{ networkId: panel.id, target: panel.nick, kind: 'nick' }" />
+        <button
+          v-for="command in modalNetwork.epic?.actions?.filter((a) => a.location === 'context')"
+          :key="command.name"
+          type="button"
+          class="button"
+          :title="'Insert /' + command.name"
+          @click="insert('/' + command.name + ' ' + panel.nick)"
+        >
+          EPIC · {{ command.label }}
+        </button>
         <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
           <Focus /> Focus conversation
         </button>

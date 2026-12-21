@@ -7,8 +7,8 @@ export function standaloneCompose(source: string, sha: string): string {
   const context = 'https://github.com/wjrus/epicweb.git#' + sha
   if (
     !source.startsWith('name: epicweb\n') ||
-    source.match(/^      context: \.$/gm)?.length !== 4 ||
-    source.match(/^    image: .+$/gm)?.length !== 4
+    source.match(/^      context: \.$/gm)?.length !== 5 ||
+    source.match(/^    image: .+$/gm)?.length !== 5
   )
     throw new Error('Review the changed Compose layout before packaging a release.')
 

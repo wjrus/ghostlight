@@ -15,7 +15,7 @@ if [[ $previous != none && ! $previous =~ ^releases/[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 plan=$(node scripts/release-plan.ts "${previous#releases/}" "$revision")
-[[ $plan =~ ^(none|(engine|irc|web|frontend)(,(engine|irc|web|frontend))*)$ ]]
+[[ $plan =~ ^(none|(lab|engine|irc|web|frontend)(,(lab|engine|irc|web|frontend))*)$ ]]
 suffix=$(openssl rand -hex 8)
 printf 'Uploading %s\n' "$revision"
 git archive --format=tar "$revision" | "${remote[@]}" \

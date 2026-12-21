@@ -211,6 +211,15 @@ export interface Chat {
   lastId: number
 }
 
+export interface ConnectionPeriod {
+  connectedAt: number
+  disconnectedAt?: number
+  registrationMs: number
+  // Latest response to the existing idle heartbeat, when one was observed.
+  latencyMs?: number
+  measuredAt?: number
+}
+
 export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
   id: string
   history?: HistoryPolicy
@@ -219,6 +228,9 @@ export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPass
   connectedAt?: number
   lastDisconnectAt?: number
   reconnectCount?: number
+  // Advertised details for the current connection, most recent sessions first.
+  features?: { name: string; value?: string }[]
+  connections?: ConnectionPeriod[]
   connectionRevision?: string
   epic?: EpicRuntime
   hasServerPassword: boolean
@@ -231,6 +243,15 @@ export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPass
 
 export interface EpicRuntime {
   aliases: string[]
+  // Optional on older interpreters. Inspection includes names and counts
+  // only, never values, hook patterns or script bodies.
+  hooks?: { name: string; count: number }[]
+  variables?: string[]
+  settings?: string[]
+  status?: { tone: 'info' | 'ok' | 'warn' | 'error'; text: string }
+  badge?: string
+  actions?: { name: string; location: 'context' | 'inline'; label: string }[]
+  forms?: { name: string; type: 'text' | 'number' | 'choice'; label: string; choices?: string[] }[]
   loads: {
     name: string
     updatedAt: number
@@ -255,6 +276,13 @@ export interface Message {
   self: boolean
   highlight: boolean
   muted?: boolean // Muted on delivery. History keeps this flag after unmuting.
+}
+
+export interface Trial {
+  lines: { kind: 'wire' | 'display'; text: string }[]
+  errors?: number
+  line?: number
+  stopped: 'complete' | 'closed' | 'limit' | 'timeout'
 }
 
 export interface ScriptInfo {
@@ -464,7 +492,7 @@ export interface History {
 // POST /api/connect {networkId}, /api/disconnect {networkId} -> {ok:true}
 //   Also enable or disable autoConnect. /api/remove {networkId} deletes history.
 // GET /api/input-status?networkId=...&sendId=... -> {accepted:boolean}, not an IRC delivery receipt.
-// POST /api/input {networkId,target,text,sendId?:string} -> {ok:true} one line, plain or /command.
+// POST /api/input {networkId,target,text,sendId?:string,connectedAt?:number} -> {ok:true} one line, plain or /command.
 // POST /api/join and /api/part {networkId,target} -> {ok:true} channel actions.
 // POST /api/query {networkId,target} -> {ok:true} opens a DM
 // POST /api/close {networkId,target} -> {ok:true} hides inactive channel or DM.

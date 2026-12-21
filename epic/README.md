@@ -37,3 +37,18 @@ webui panel Studio Live
 Open **Chat options → EPIC tools** or press **Alt+Shift+2** to insert `/station ` for review. Add a track name and press Enter to run it. Choose a digit from 1 through 9 or `-` to omit the shortcut. The latest binding wins. Use `/webui panel Studio Off air` to replace that panel or `/webui clear` to clear all tool declarations for the network. The aliases remain available.
 
 Each interpreter accepts 32 command declarations and 12 panels. Use a single word for the panel title. Titles, values and command descriptions allow 40, 256 and 128 UTF-8 bytes respectively. Keep secrets out of these fields. Autoload the declarations to restore them on reconnect.
+
+The following example adds a status indicator and a badge on the network, plus actions that prepare a command in the composer.
+
+```irc
+alias station {echo Studio $*}
+webui status ok On air
+webui badge LIVE
+webui button station Check studio
+webui context station Check member
+webui form station choice main|remote Pick a studio
+```
+
+**Button** inserts the alias, **Context** adds the selected nickname and **Form** asks for an argument. A form can use `text`, `number` or `choice`. Supply two to eight pipe-separated option tokens for a choice. Use one form per alias. The browser restricts input to a short phrase, a decimal number or a listed option. Treat arguments as data. Never evaluate user input as EPIC source.
+
+Each interpreter can expose 16 actions and eight forms. Action and form labels take up to 64 UTF-8 bytes. A badge is one token up to 16 bytes. Use `info`, `ok`, `warn` or `error` for status and up to 64 bytes of text. `webui status -` and `webui badge -` remove them individually.

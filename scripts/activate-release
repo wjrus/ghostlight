@@ -13,11 +13,11 @@ upload=".upload-$suffix.tar"
 candidate=".env-$suffix"
 link=".current-$suffix"
 stage=
-services=(engine irc web frontend)
+services=(lab engine irc web frontend)
 changed=()
 legacy=0
 declare -A prior pinned preserved attempted=()
-unset EPIC_RELEASE EPIC_ENGINE_RELEASE EPIC_IRC_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
+unset EPIC_RELEASE EPIC_LAB_RELEASE EPIC_ENGINE_RELEASE EPIC_IRC_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
 up=(up --no-deps --pull never --no-build --detach --wait --wait-timeout 90)
 
 fail() {
@@ -38,7 +38,7 @@ rollback() {
   local service failed=0
   # Retire newly introduced services first. In particular, never bring a
   # legacy web process back while the new IRC owner could still be online.
-  for service in frontend web irc engine; do
+  for service in frontend web irc engine lab; do
     if [[ ${attempted[$service]:-} && ! ${prior[$service]:-} ]]; then
       if ! next rm --stop --force "$service"; then
         if [[ $service == irc && $legacy == 1 ]]; then
@@ -131,7 +131,7 @@ for service in "${services[@]}"; do
       preserved[$service]=$state
     fi
   else
-    [[ $previous == none || $service == irc || $service == frontend ]] || fail "Missing previous $service definition."
+    [[ $previous == none || $service == lab || $service == irc || $service == frontend ]] || fail "Missing previous $service definition."
     if [[ $previous != none && $service == irc ]]; then legacy=1; fi
     id=$(next ps --all --quiet "$service")
     [[ -z $id ]] || fail "Unexpected existing $service container."
@@ -148,6 +148,12 @@ next config --quiet
 if (( ${#changed[@]} )); then
   printf 'Building %s.\n' "${changed[*]}"
   next build "${changed[@]}"
+  # The lab is independent. Validate its sandbox before stopping any
+  # existing IRC owner, even on the first upgrade from four services.
+  if [[ ! ${preserved[lab]:-} ]]; then
+    attempted[lab]=1
+    next "${up[@]}" lab
+  fi
   if [[ $previous != none && ( ! ${preserved[engine]:-} || ! ${preserved[irc]:-} ) ]]; then
     printf 'IRC connections will reconnect after this runtime update.\n'
   fi
@@ -162,6 +168,7 @@ if (( ${#changed[@]} )); then
     old stop irc
   fi
   for service in "${changed[@]}"; do
+    if [[ $service == lab ]]; then continue; fi
     attempted[$service]=1
     next "${up[@]}" "$service"
   done

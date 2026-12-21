@@ -29,6 +29,7 @@ import Composer from './Composer.vue'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
 import Transcript from './Transcript.vue'
+import EpicActions from './EpicActions.vue'
 import SensitiveTranscript from './SensitiveTranscript.vue'
 
 const props = defineProps<{
@@ -373,6 +374,11 @@ function sent() {
       @member="emit('member', $event)"
       @channel="showChannel"
       @history="seedHistory"
+    />
+    <EpicActions
+      v-if="online && network.epic && !chat.history?.sensitive"
+      :epic="network.epic"
+      @insert="insert"
     />
     <Composer
       ref="composer"

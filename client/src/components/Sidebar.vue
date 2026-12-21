@@ -216,6 +216,12 @@ watch(
             <span class="status" :class="network.status"></span>
             <span class="truncate">{{ network.name }}</span>
             <span
+              v-if="network.epic?.badge"
+              class="badge truncate"
+              :title="'EPIC script · ' + network.epic.badge"
+              >{{ network.epic.badge }}</span
+            >
+            <span
               v-if="draftKeys.has(chatKey({ networkId: network.id, target: '*' }))"
               class="draft"
               >Draft</span

@@ -1,0 +1,62 @@
+/// <reference lib="dom" />
+
+import assert from 'node:assert/strict'
+import type { Page, Request } from 'playwright-core'
+
+export async function exerciseScriptTools(page: Page, capture: (name: string) => Promise<void>) {
+  const editor = page.getByRole('dialog', { name: 'EPIC scripts' })
+  const button = (name: string) => editor.getByRole('button', { name, exact: true })
+  const count = { input: 0, load: 0 }
+  function track(request: Request) {
+    const path = new URL(request.url()).pathname
+    if (path === '/api/input') count.input++
+    if (path === '/api/load') count.load++
+  }
+  page.on('request', track)
+  try {
+    await button('Explore').click()
+    await editor.getByLabel('Search EPIC names').fill('webhello')
+    await editor
+      .getByRole('region', { name: 'Live EPIC names' })
+      .getByText('webhello', { exact: true })
+      .waitFor()
+    assert.ok(
+      await editor.getByLabel('Search EPIC names').evaluate((node) => node.clientWidth > 200),
+    )
+    await capture('script-explorer')
+    await editor.getByRole('button').filter({ hasText: 'Line 1' }).click()
+    const field = editor.getByLabel('EPIC script', { exact: true })
+    assert.equal(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart), 0)
+    await editor.getByText('alias name { … }', { exact: true }).waitFor()
+    await button('Networks').click()
+    await editor.getByRole('checkbox', { name: 'Load on Radio Room' }).check()
+    await capture('script-loads')
+    await button('Review selected networks').click()
+    assert.equal(count.load, 0)
+    await button('Load on 1 network').click()
+    await editor.getByText(/Sent \/load to 1 of 1/).waitFor()
+    await editor.getByText('Waiting for a new EPIC report…').waitFor({ state: 'hidden' })
+    assert.equal(count.load, 1)
+    await button('Console').click()
+    const command = editor.getByLabel('Live EPIC command')
+    await command.fill('/echo Synthetic console check')
+    await button('Review command').click()
+    await button('Edit').click()
+    await button('Review command').click()
+    assert.equal(count.input, 0)
+    await button('Run command').click()
+    await editor
+      .getByRole('log', { name: 'EPIC server output' })
+      .getByText(/Synthetic console check/)
+      .waitFor()
+    assert.equal(count.input, 1)
+    const viewport = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+    await capture('script-console-phone')
+    await page.setViewportSize(viewport)
+    await button('Source').click()
+  } finally {
+    page.off('request', track)
+  }
+}

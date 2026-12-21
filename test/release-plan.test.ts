@@ -65,10 +65,11 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'engine/web.h',
     'runner/main.ts',
   ])
-    assert.deepEqual(affected(path), ['engine'], path)
+    assert.deepEqual(affected(path), ['lab', 'engine'], path)
   for (const path of [
     'server/session-main.ts',
     'server/portable.ts',
+    'server/trial.ts',
     'server/session-server.ts',
     'server/session-events.ts',
     'server/network.ts',
@@ -85,10 +86,10 @@ test('native, supervisor and shared runtime inputs select the affected services'
     assert.deepEqual(affected(path), ['irc', 'web', 'frontend'], path)
   assert.deepEqual(affected('server/seal.ts'), ['irc', 'web'])
   assert.deepEqual(affected('server/database.ts'), ['irc', 'web'])
-  assert.deepEqual(affected('protocol.ts'), ['engine', 'irc'])
+  assert.deepEqual(affected('protocol.ts'), ['lab', 'engine', 'irc'])
   assert.deepEqual(affected('themes.ts'), ['irc', 'frontend'])
   for (const path of ['server/validation.ts', 'irc-rules.ts'])
-    assert.deepEqual(affected(path), ['engine', 'irc', 'web', 'frontend'], path)
+    assert.deepEqual(affected(path), ['lab', 'engine', 'irc', 'web', 'frontend'], path)
 })
 
 test('changes to web API types and upload limits preserve both session services', () => {
@@ -111,14 +112,15 @@ test('Dockerfile changes are scoped to the stages used at runtime', () => {
     'FROM base AS ' + stage + '\nCOPY ' + value + ' .\n'
   const services = (stage: string) => affected('Dockerfile', file(stage, 'a'), file(stage, 'b'))
   assert.deepEqual(services('verify'), [])
-  assert.deepEqual(services('epic-build'), ['engine'])
-  assert.deepEqual(services('engine'), ['engine'])
+  assert.deepEqual(services('epic-build'), ['lab', 'engine'])
+  assert.deepEqual(services('engine'), ['lab', 'engine'])
   assert.deepEqual(services('irc'), ['irc'])
   assert.deepEqual(services('server-deps'), ['web', 'frontend'])
   assert.deepEqual(services('client-build'), ['frontend'])
   assert.deepEqual(services('frontend'), ['frontend'])
   assert.deepEqual(services('web'), ['web', 'frontend'])
   assert.deepEqual(affected('Dockerfile', 'ARG NODE_IMAGE=a', 'ARG NODE_IMAGE=b'), [
+    'lab',
     'engine',
     'irc',
     'web',
@@ -138,13 +140,28 @@ test('every module copied into the IRC image participates in session release sel
   }
 })
 
+test('the trial runner follows every shared engine input', () => {
+  const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8')
+  const engine = dockerfile.split(' AS engine\n')[1]?.split('\nFROM ')[0]
+  assert.ok(engine?.includes('runner/main.ts'))
+  for (const [, copy] of engine.matchAll(/^COPY (.+)$/gm)) {
+    if (copy.startsWith('--from=')) continue
+    for (const path of copy.split(/\s+/).slice(0, -1)) {
+      if (path === 'package.json' || path === 'licenses/') continue
+      const file = path === 'runner/' ? 'runner/main.ts' : path
+      const affectedServices = affected(file)
+      assert.ok(affectedServices.includes('engine') && affectedServices.includes('lab'), file)
+    }
+  }
+})
+
 test('development dependencies and package scripts do not cause restarts', () => {
   const before = { type: 'module', scripts: { test: 'node --test' } }
   const changed = (fields: object) =>
     affected('package.json', JSON.stringify(before), JSON.stringify({ ...before, ...fields }))
   assert.deepEqual(changed({ devDependencies: { linter: '1' }, scripts: {} }), [])
   assert.deepEqual(changed({ dependencies: { parser: '1' } }), ['web', 'frontend'])
-  assert.deepEqual(changed({ type: 'commonjs' }), ['engine', 'irc', 'web', 'frontend'])
+  assert.deepEqual(changed({ type: 'commonjs' }), ['lab', 'engine', 'irc', 'web', 'frontend'])
   const lock = (version: string, dev: boolean) =>
     JSON.stringify({ packages: { '': {}, 'node_modules/example': { version, dev } } })
   assert.deepEqual(affected('package-lock.json', lock('1', true), lock('2', true)), [])
