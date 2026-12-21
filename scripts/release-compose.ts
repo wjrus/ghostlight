@@ -1,0 +1,40 @@
+import { execFileSync } from 'node:child_process'
+
+// Derive the single-file download from the same sandbox, health checks and
+// volumes as the source checkout. Never render a release with host .env values.
+export function standaloneCompose(source: string, sha: string): string {
+  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Use the full public release commit SHA.')
+  const context = 'https://github.com/wjrus/epicweb.git#' + sha
+  if (
+    !source.startsWith('name: epicweb\n') ||
+    source.match(/^      context: \.$/gm)?.length !== 3 ||
+    source.match(/^    image: .+$/gm)?.length !== 3
+  )
+    throw new Error('Review the changed Compose layout before packaging a release.')
+
+  const yaml = source
+    .replace('name: epicweb\n', 'name: epicweb-selfhost\n')
+    .replace(/^    image: .+\n/gm, '')
+    .replace(/^      context: \.$/gm, '      context: ' + context)
+    .replaceAll('http://localhost:8787}', 'http://localhost:${WEB_PORT:-8787}}')
+  return `# EPIC Web · single-owner installation
+# See https://github.com/wjrus/epicweb/tree/${sha} for source and instructions.
+# In an empty directory, save this file as docker-compose.yml and run
+#   docker compose up --build --detach --wait
+# For a new installation, create a private one-time setup page
+#   private=$(mktemp -d)
+#   (umask 077; docker compose exec -T web node server/owner.ts --setup-html > "$private/start.html")
+# Open "$private/start.html" locally, then delete it after choosing a password.
+# Open http://localhost:8787 by default. For a reverse proxy set ORIGIN to
+# the exact public HTTPS origin without a trailing slash before starting.
+# Keep the same project name and preserve the data and keys volumes on upgrade.
+${yaml}`
+}
+
+if (import.meta.main) {
+  const sha = process.argv[2]
+  if (!/^[a-f0-9]{40}$/.test(sha))
+    throw new Error('Usage: node scripts/release-compose.ts <public-sha>')
+  const source = execFileSync('git', ['show', sha + ':compose.yaml'], { encoding: 'utf8' })
+  process.stdout.write(standaloneCompose(source, sha))
+}

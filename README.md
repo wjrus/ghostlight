@@ -4,7 +4,7 @@ A single-owner web IRC client with a persistent [EPIC5 3.0.3](https://ftp.epicso
 
 EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. The responsive Vue interface reuses [The Lounge's formatting, nick colors and input history](client/src/lounge/README.md). The service also adapts its IRC formatting and mention handling. There is no second IRC login or terminal emulator.
 
-[Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Custom aliases](epic/README.md) · [Deploy](deploy/README.md)
+[Self-host the beta](#self-host-the-beta) · [Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Custom aliases](epic/README.md) · [Deploy](deploy/README.md)
 
 ![EPIC Web showing a channel, a local EPIC alias and a pasted image ready to send on a test network](docs/chat.png)
 
@@ -98,9 +98,28 @@ For a private network with an intentionally self-signed certificate, ask the ope
 
 This trusts one exact certificate in place of the usual issuer and name checks for that network. Expired, future and replacement certificates are rejected. Verify a replacement separately before updating the saved fingerprint. If the server switches to a publicly trusted certificate for its hostname, choose **Use standard verification** and save. Do not use plaintext as a certificate workaround.
 
+## Self-host the beta
+
+Download [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.1/docker-compose.yml) from the [first beta release](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) into an empty directory. You need Docker with Compose v2 or newer and internet access for the first build. Docker fetches the pinned source commit, builds EPIC5 and bundles the web client. No separate Node installation or Git checkout is needed.
+
+Review the file, then run these commands from its directory in a macOS or Linux shell.
+
+```sh
+docker compose up --build --detach --wait
+private=$(mktemp -d)
+(umask 077; docker compose exec -T web node server/owner.ts --setup-html > "$private/start.html")
+printf 'Open %s/start.html in your browser\n' "$private"
+```
+
+Open the private HTML file, choose your owner password and delete the file. **Keep the redirection to a private file.** The page contains a one-time login secret. Issuing a new page invalidates the previous one. After setup, sign in at [localhost:8787](http://localhost:8787). Use [Try it](#try-it) to connect to IRC and load your first script.
+
+The default port binds to loopback. To change it, set `WEB_PORT=8877` in a `.env` file before starting. For a public server, set `ORIGIN=https://irc.example.org` to your exact HTTPS origin, configure the [reverse proxy](deploy/README.md) and keep the Docker ports private. With the default two services, send all requests to the web port. The split nginx example requires the optional `frontend` profile.
+
+The download uses Compose project `epicweb-selfhost`. Its named volumes preserve settings, history, uploads and encryption keys. Back up both data and keys before upgrading. Keep the project name, replace the Compose file with the next release and rerun the first command. Rebuilding the session services interrupts IRC briefly. Never use `docker compose down -v` on an installation you want to keep.
+
 ## Run locally
 
-Use Docker with Compose v2 or newer, and Node 24.12+ for the setup helper. The first build compiles EPIC and bundles the client. It downloads the specified archive with a byte-identical Debian mirror as fallback. Both paths verify the pinned SHA-256 before extraction.
+From a source checkout, use the included `compose.yaml`, Docker with Compose v2 or newer, and Node 24.12+ for the local setup helper. The first build compiles EPIC and bundles the client. It downloads the specified archive with a byte-identical Debian mirror as fallback. Both paths verify the pinned SHA-256 before extraction.
 
 ```sh
 docker compose up --build --detach --wait
