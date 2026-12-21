@@ -61,6 +61,8 @@
 
 ### Fixed
 
+- Separate the sender from the message preview in Message actions, align the private note button with other actions and leave more space before Delete local copy.
+
 - Inset the message action button from the highlighted row edges and center its three dots, bookmark and reminder icons on hover and keyboard focus.
 
 - Bound large EPIC channel lists to keep networks online and reject reviewed actions if the connection changed. This update replaces the IRC service once and includes an optional registration signal for a host ident responder. No public listener is installed by the application.

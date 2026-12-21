@@ -338,6 +338,39 @@ test(
     )
     await messageButton.screenshot({ path: 'test-results/message-button.png' })
     await messageButton.locator('..').screenshot({ path: 'test-results/message-row.png' })
+    await page
+      .locator('.line')
+      .filter({ hasText: 'Hello Alice!' })
+      .getByRole('button', { name: 'Message actions' })
+      .click()
+    const actions = page.getByRole('dialog', { name: 'Message actions' })
+    const excerpt = actions.locator('.excerpt')
+    assert.equal((await excerpt.locator('strong').innerText()).trim(), 'bob')
+    assert.equal(await excerpt.textContent(), 'bob Hello Alice!')
+    const nickGap = await excerpt.evaluate((node) => {
+      const message = document.createRange()
+      message.selectNodeContents(node.lastChild!)
+      return (
+        message.getBoundingClientRect().left -
+        node.querySelector('strong')!.getBoundingClientRect().right
+      )
+    })
+    assert.ok(nickGap >= 4, 'Message should be separated from nickname')
+    const icons = await Promise.all(
+      [
+        'Quote in reply',
+        'Bookmark message',
+        'Add private note',
+        'Remind me',
+        'Delete local copy…',
+      ].map(async (name) => (await button(name).locator('svg').boundingBox())!.x),
+    )
+    assert.ok(Math.max(...icons) - Math.min(...icons) <= 0.5, 'Action icons should align')
+    const reminder = (await button('Remind me').boundingBox())!
+    const deletion = (await button('Delete local copy…').boundingBox())!
+    assert.ok(deletion.y - reminder.y - reminder.height >= 16, 'Separate destructive actions')
+    await actions.screenshot({ path: 'test-results/message-actions.png' })
+    await button('Close dialog').click()
     await button('Connection details for Radio Room').click()
     const details = page.getByRole('dialog', { name: 'Radio Room · Connection details' })
     await details.getByText('CHANTYPES', { exact: true }).waitFor()

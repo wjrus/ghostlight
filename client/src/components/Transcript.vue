@@ -17,6 +17,7 @@ import {
   Quote,
   Search,
   Terminal,
+  Trash2,
   X,
 } from '@lucide/vue'
 import {
@@ -897,7 +898,9 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
       @close="selected = undefined"
     >
       <p class="excerpt">
-        <strong v-if="selected.nick">{{ selected.nick }} </strong>{{ plainText(selected.text) }}
+        <strong v-if="selected.nick">{{ selected.nick + ' ' }}</strong>{{
+          plainText(selected.text)
+        }}
       </p>
       <div class="options">
         <button v-if="chat.kind !== 'server'" type="button" class="button" @click="action('quote')">
@@ -918,7 +921,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
           <Bell /> {{ reminders?.has(selected.id) ? 'Edit reminder' : 'Remind me' }}
         </button>
         <button type="button" class="quiet danger" @click="action('erase')">
-          Delete local copy…
+          <Trash2 /> Delete local copy…
         </button>
       </div>
     </Modal>
@@ -996,12 +999,21 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   margin-bottom: 16px;
   color: var(--subtle);
 }
+.excerpt strong {
+  margin-inline-end: 0.5em;
+  color: var(--ink);
+}
 .options {
   display: grid;
   gap: 8px;
 }
-.options button {
+.options > :deep(button) {
   justify-content: flex-start;
+}
+.options > .danger {
+  margin-top: 12px;
+  padding-inline: 16px;
+  justify-self: start;
 }
 .context {
   margin: 0 12px 8px;
