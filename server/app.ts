@@ -2,11 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
+import { pipeline } from 'node:stream/promises'
+import { MAX_UPLOAD_BYTES } from '../contract.ts'
 import { Auth } from './auth.ts'
 import type { BridgeOptions } from './bridge.ts'
 import { Events } from './events.ts'
 import { Networks } from './network.ts'
 import type { Store } from './store.ts'
+import type { Uploads } from './uploads.ts'
 import {
   check,
   HttpError,
@@ -43,7 +46,7 @@ function headers(response: ServerResponse) {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'",
+    "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'",
   )
   response.setHeader('X-Content-Type-Options', 'nosniff')
   response.setHeader('X-Frame-Options', 'DENY')
@@ -58,12 +61,11 @@ function json(response: ServerResponse, data: unknown, status = 200) {
   response.end(JSON.stringify(data))
 }
 
-async function bodyOf(request: IncomingMessage, limit: number) {
-  check(
-    request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase() === 'application/json',
-    'Send a JSON request.',
-    415,
-  )
+function contentType(request: IncomingMessage) {
+  return request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase() ?? ''
+}
+
+async function bytesOf(request: IncomingMessage, limit: number) {
   check(!request.headers['content-encoding'], 'Content encoding is not supported.', 415)
   check(Number(request.headers['content-length'] ?? 0) <= limit, 'Request is too large.', 413)
   const parts: Buffer[] = []
@@ -73,10 +75,14 @@ async function bodyOf(request: IncomingMessage, limit: number) {
     check(length <= limit, 'Request is too large.', 413)
     parts.push(chunk)
   }
+  return Buffer.concat(parts, length)
+}
+
+async function bodyOf(request: IncomingMessage, limit: number) {
+  check(contentType(request) === 'application/json', 'Send a JSON request.', 415)
+  const bytes = await bytesOf(request, limit)
   try {
-    return object(
-      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts))),
-    )
+    return object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
   } catch {
     throw new HttpError(400, 'Invalid JSON request.')
   }
@@ -101,6 +107,7 @@ export function publicOrigin(value: string): URL {
 export interface Options extends BridgeOptions {
   origin: string
   publicDir?: string
+  uploads?: Uploads
 }
 
 export function createApp(store: Store, options: Options) {
@@ -112,6 +119,8 @@ export function createApp(store: Store, options: Options) {
   const auth = new Auth(store, secure)
   const events: Events = new Events(auth, () => networks.state())
   const networks: Networks = new Networks(store, events, options)
+  const uploads = options.uploads
+  let uploading = false
   let closing = false
 
   function read(path: string, params: URLSearchParams) {
@@ -205,6 +214,27 @@ export function createApp(store: Store, options: Options) {
       'Unexpected host.',
       403,
     )
+    if (get && uploads && path.startsWith('/uploads/')) {
+      // A random link grants read access to one raster image. No session,
+      // script execution, directory listing or original filename is needed.
+      const { file, mime, size } = await uploads.open(path.slice('/uploads/'.length))
+      response.setHeader('Content-Type', mime)
+      response.setHeader('Content-Length', size)
+      response.setHeader('Content-Disposition', 'inline')
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
+      )
+      response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+      if (request.method === 'HEAD') {
+        await file.close()
+        response.end()
+      } else {
+        await pipeline(file.createReadStream(), response)
+      }
+      return
+    }
     if (get && !path.startsWith('/api/')) {
       const file = files.get(path === '/' ? '/index.html' : path)
       check(file, 'Not found.', 404)
@@ -229,6 +259,19 @@ export function createApp(store: Store, options: Options) {
     if (get) {
       if (path === '/api/events' && request.method === 'GET') return events.open(response, session)
       return json(response, read(path, url.searchParams))
+    }
+    if (path === '/api/upload') {
+      check(uploads, 'Image uploads are unavailable.', 503)
+      check(!uploading, 'Another image is uploading. Try again shortly.', 429)
+      uploading = true
+      try {
+        const data = await bytesOf(request, MAX_UPLOAD_BYTES)
+        check(!closing && auth.active(session), 'Sign in to continue.', 401)
+        const name = await uploads.save(data, contentType(request))
+        return json(response, { url: new URL('/uploads/' + name, origin).href })
+      } finally {
+        uploading = false
+      }
     }
     const limit =
       path === '/api/script' ? 1024 * 1024 : path === '/api/themes' ? 96 * 1024 : 32 * 1024

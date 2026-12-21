@@ -9,7 +9,12 @@ export function useChats(state: ShallowRef<State | undefined>) {
   const pending = shallowRef<Address>()
   const drafts = reactive(new Map<string, Draft>())
   const draftKeys = computed(
-    () => new Set([...drafts].filter(([, value]) => value.text || value.unsent).map(([id]) => id)),
+    () =>
+      new Set(
+        [...drafts]
+          .filter(([, value]) => value.text || value.unsent || value.image)
+          .map(([id]) => id),
+      ),
   )
   const draftsKey = computed(() => (active.value ? chatKey(active.value) : ''))
   const draft = computed(() => drafts.get(draftsKey.value))

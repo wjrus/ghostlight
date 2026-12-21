@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { createApp } from '../server/app.ts'
 import { Store } from '../server/store.ts'
+import { Uploads } from '../server/uploads.ts'
 import { syntheticIRC } from './irc-server.ts'
 
 const irc = await syntheticIRC()
@@ -15,6 +16,7 @@ store.sql.run`UPDATE owner SET setup_hash=${digest}`
 const app = createApp(store, {
   origin: process.env.TEST_ORIGIN ?? '',
   publicDir: '/app/public',
+  uploads: new Uploads('/tmp/images'),
   dial: irc.dial,
   inspectCertificate: irc.inspectCertificate,
 })

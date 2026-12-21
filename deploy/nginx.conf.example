@@ -27,10 +27,10 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
-    # Search queries and target names can be private. Keep small script uploads
-    # in memory and pass event stream data through immediately.
+    # Chat searches and image links can be private. Stream uploads directly to
+    # the app for session checks and per-route limits before buffering a body.
     access_log off;
-    client_max_body_size 1m;
+    client_max_body_size 8m;
     client_body_buffer_size 1m;
     location / {
         proxy_pass http://127.0.0.1:8787;
@@ -39,6 +39,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Connection "";
+        proxy_request_buffering off;
         proxy_buffering off;
         proxy_cache off;
         proxy_read_timeout 75s;

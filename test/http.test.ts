@@ -1,11 +1,47 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
+import { MAX_UPLOAD_BYTES } from '../contract.ts'
 import { publicOrigin } from '../server/app.ts'
+import { Uploads } from '../server/uploads.ts'
 import { fixture, network, origin } from './fixture.ts'
+
+test('image publication requires an owner session, same origin, raw image type and a bounded body', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'epic-upload-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const app = await fixture({ uploads: new Uploads(directory) })
+  t.after(app.stop)
+  const cookie = await app.login()
+  const type = { 'Content-Type': 'image/webp' }
+  const image = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
+  const upload = (extra: Record<string, string>) =>
+    app.http('upload', image, cookie, { ...type, ...extra })
+  assert.equal((await app.http('upload', image, '', type)).status, 401)
+  assert.equal((await upload({ Origin: 'https://other.example.org' })).status, 403)
+  assert.equal((await upload({ 'Sec-Fetch-Site': 'cross-site' })).status, 403)
+  assert.equal((await upload({ 'Content-Type': 'image/png' })).status, 415)
+  assert.equal((await upload({ 'Content-Encoding': 'gzip' })).status, 415)
+  // Close this connection because we intentionally omit the advertised body.
+  const oversized = await upload({
+    'Content-Length': String(MAX_UPLOAD_BYTES + 1),
+    Connection: 'close',
+  })
+  assert.equal(oversized.status, 413)
+  assert.deepEqual(readdirSync(directory), [])
+  const response = await upload({})
+  assert.equal(response.status, 200)
+  const files = readdirSync(directory)
+  assert.equal(files.length, 1)
+  assert.deepEqual(response.json, { url: origin + '/uploads/' + files[0] })
+  await app.http('logout', {}, cookie)
+  assert.equal((await upload({})).status, 401)
+})
 
 test('the private API requires a valid session and the expected browser origin', async (t) => {
   const { http, stop } = await fixture()

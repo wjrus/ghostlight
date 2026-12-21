@@ -1,4 +1,5 @@
 import type { ThemeLibrary } from '../../themes.ts'
+import { validUploadUrl } from './uploads.ts'
 import type {
   CertificateInfo,
   History,
@@ -91,4 +92,16 @@ export function post<K extends keyof Post>(path: K, payload: object = {}) {
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
   })
+}
+
+export async function uploadImage(image: Blob) {
+  const result = await request<{ url?: unknown }>('upload', {
+    method: 'POST',
+    headers: { 'Content-Type': image.type },
+    body: image,
+    signal: AbortSignal.timeout(60000),
+  })
+  if (!validUploadUrl(result?.url, location.origin))
+    throw new ApiError(502, 'The upload returned an invalid image link.')
+  return result.url
 }

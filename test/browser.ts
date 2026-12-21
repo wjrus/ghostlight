@@ -9,6 +9,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium } from 'playwright-core'
+import { exerciseImages } from './image-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
 
 test(
@@ -120,6 +121,7 @@ test(
     await box.clear()
     await capture('conversation')
     await exerciseThemes(page, capture)
+    await exerciseImages(page, capture)
     await button('Search messages').click()
     await label('Search this chat').fill('literal')
     await button('Search').click()

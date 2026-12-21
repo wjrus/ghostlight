@@ -1,0 +1,97 @@
+import { MAX_UPLOAD_BYTES } from '../../contract.ts'
+
+const formats = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const
+export const acceptedImages = Object.keys(formats).join(',')
+type Mime = keyof typeof formats
+
+export interface PreparedImage {
+  state: 'ready'
+  blob: Blob
+  type: Mime
+  width: number
+  height: number
+}
+
+export type ImageAttachment = PreparedImage | { state: 'preparing' }
+export class ImageError extends Error {}
+
+function supported(type: string): type is Mime {
+  return Object.hasOwn(formats, type)
+}
+
+export function validUploadUrl(value: unknown, origin: string): value is string {
+  const prefix = origin + '/uploads/'
+  return (
+    typeof value === 'string' &&
+    value.startsWith(prefix) &&
+    /^[A-Za-z0-9_-]{32}\.(png|jpg|webp)$/.test(value.slice(prefix.length))
+  )
+}
+
+// Account for the complete link before a public upload is made.
+export function expectedImageUrl(origin: string, type: Mime) {
+  return origin + '/uploads/' + 'x'.repeat(32) + '.' + formats[type]
+}
+
+export function imageMessage(url: string, caption: string) {
+  return caption.trim() ? url + ' ' + caption.trim() : url
+}
+
+// Do not hand pasted HTML, SVG or a mislabeled file to the image decoder.
+function matchesHeader(type: Mime, data: Uint8Array) {
+  const starts = (signature: number[], offset = 0) =>
+    signature.every((byte, i) => data[i + offset] === byte)
+  if (type === 'image/png') return starts([137, 80, 78, 71, 13, 10, 26, 10])
+  if (type === 'image/jpeg') return starts([255, 216, 255])
+  return starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8)
+}
+
+export async function checkImage(file: Blob) {
+  if (file.size > MAX_UPLOAD_BYTES) throw new ImageError('Choose an image no larger than 8 MiB.')
+  if (
+    !supported(file.type) ||
+    !matchesHeader(file.type, new Uint8Array(await file.slice(0, 12).arrayBuffer()))
+  )
+    throw new ImageError('Choose a PNG, JPEG or WebP image.')
+}
+
+function encode(canvas: HTMLCanvasElement, type: string) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob?.size) resolve(blob)
+        else reject(new ImageError('Couldn’t prepare this image. Try a different file.'))
+      },
+      type,
+      0.94,
+    )
+  })
+}
+
+// Draw only decoded pixels. The file name, location metadata, and additional
+// animation frames never enter the upload or its preview.
+export async function prepareImage(file: Blob): Promise<PreparedImage> {
+  await checkImage(file)
+  const image = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  try {
+    const { width, height } = image
+    if (!width || !height || width > 8192 || height > 8192 || width * height > 24_000_000)
+      throw new ImageError('Choose an image up to 24 megapixels and 8192 pixels per side.')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new ImageError('This browser couldn’t prepare the image.')
+    context.drawImage(image, 0, 0)
+    let blob = await encode(canvas, file.type)
+    if (blob.size > MAX_UPLOAD_BYTES && blob.type !== 'image/webp')
+      blob = await encode(canvas, 'image/webp')
+    if (blob.size > MAX_UPLOAD_BYTES)
+      throw new ImageError('The prepared image exceeds 8 MiB. Try a smaller image.')
+    if (!supported(blob.type)) throw new ImageError('This browser couldn’t encode the image.')
+    return { state: 'ready', blob, type: blob.type, width, height }
+  } finally {
+    image.close()
+    canvas.width = canvas.height = 0
+  }
+}

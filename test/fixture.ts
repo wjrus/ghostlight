@@ -3,8 +3,7 @@ import { once } from 'node:events'
 import { request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { NetworkInput } from '../contract.ts'
-import { createApp } from '../server/app.ts'
-import type { BridgeOptions } from '../server/bridge.ts'
+import { createApp, type Options } from '../server/app.ts'
 import { Store } from '../server/store.ts'
 
 export const network: NetworkInput = {
@@ -22,7 +21,7 @@ export const network: NetworkInput = {
 
 export const origin = 'https://epic.example.org'
 
-export async function fixture(options: BridgeOptions = {}) {
+export async function fixture(options: Omit<Options, 'origin'> = {}) {
   const store = new Store(':memory:', randomBytes(32))
   const code = randomBytes(32).toString('base64url')
   const password = randomBytes(18).toString('hex')
@@ -61,7 +60,7 @@ export function api(server: Server) {
         ...extra,
       },
     })
-    req.end(body ? JSON.stringify(body) : undefined)
+    req.end(Buffer.isBuffer(body) ? body : body ? JSON.stringify(body) : undefined)
     const [res] = await once(req, 'response')
     let raw = ''
     for await (const chunk of res) raw += chunk.toString()

@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { ArrowUp, CornerDownLeft, Slash, X } from '@lucide/vue'
-import { computed, nextTick, ref } from 'vue'
+import { ArrowUp, CornerDownLeft, Paperclip, Slash, X } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { Chat } from '../../../contract.ts'
-import { errorText } from '../api.ts'
+import { errorText, uploadImage } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
 import { bytesLeft, commands, completions, type Draft } from '../composer.ts'
+import {
+  acceptedImages,
+  expectedImageUrl,
+  ImageError,
+  imageMessage,
+  prepareImage,
+} from '../uploads.ts'
+import ComposerImage from './ComposerImage.vue'
 
 const props = defineProps<{
   chat: Chat
@@ -15,23 +23,50 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ sent: [] }>()
 const entry = ref<HTMLTextAreaElement>()
+const picker = ref<HTMLInputElement>()
+const dragging = ref(false)
 const hidden = ref(false)
 const selected = ref(-1)
 const historyPosition = ref(-1)
 let cycle: ReturnType<typeof completions> = []
 let cycleIndex = -1
 let savedText = ''
+let mounted = true
+onBeforeUnmount(() => {
+  mounted = false
+})
 
+const attached = computed(() => props.draft.image)
+const uploading = computed(() => !!attached.value && props.draft.busy)
+const canAttach = computed(
+  () => props.chat.kind !== 'server' && !props.draft.busy && !props.draft.unsent && !attached.value,
+)
 const placeholder = computed(() => {
   if (!props.online) return 'Offline · draft a message'
   if (props.chat.kind === 'server') return 'Enter an EPIC command…'
   if (props.chat.kind === 'channel' && !props.chat.joined) return 'Join to send a message'
+  if (attached.value) return 'Add a caption…'
   return 'Message ' + props.chat.target
 })
-const left = computed(() => bytesLeft(props.chat.target, props.draft.text))
+const left = computed(() => {
+  const image = attached.value
+  const text =
+    image?.state === 'ready'
+      ? imageMessage(expectedImageUrl(location.origin, image.type), props.draft.text)
+      : props.draft.text
+  return bytesLeft(props.chat.target, text)
+})
+const canSend = computed(
+  () =>
+    !props.draft.busy &&
+    !props.draft.unsent &&
+    props.online &&
+    (attached.value ? attached.value.state === 'ready' : !!props.draft.text.trim()) &&
+    left.value >= 0,
+)
 const suggestions = computed(() => {
   const value = props.draft.text.toLowerCase()
-  if (hidden.value || !/^\/[a-z]*$/.test(value)) return []
+  if (attached.value || hidden.value || !/^\/[a-z]*$/.test(value)) return []
   return commands.filter(([name]) => name.startsWith(value)).slice(0, 6)
 })
 
@@ -65,6 +100,7 @@ function showCommands() {
 }
 
 function insertNick(nick: string) {
+  if (uploading.value) return
   const text = props.draft.text
   setValue(text ? text + (text.endsWith(' ') ? '' : ' ') + nick + ' ' : nick + ': ')
   edit()
@@ -116,11 +152,14 @@ function navigate(direction: number) {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return
+  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || uploading.value) return
   if (event.key === 'Tab') {
     if (complete(event.shiftKey)) event.preventDefault()
   } else if (event.key === 'Escape') {
-    if (suggestions.value.length) {
+    if (attached.value) {
+      event.stopPropagation()
+      removeImage()
+    } else if (suggestions.value.length) {
       event.stopPropagation()
       hidden.value = true
       selected.value = -1
@@ -131,16 +170,97 @@ function keydown(event: KeyboardEvent) {
     if (item) choose(item[0])
     else void submit()
   } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    if (event.shiftKey) return
+    if (event.shiftKey || attached.value) return
     event.preventDefault()
     navigate(event.key === 'ArrowUp' ? -1 : 1)
   }
 }
 
+async function attach(files: FileList) {
+  const draft = props.draft
+  const file = files[0]
+  if (!file || draft.busy || draft.unsent) return
+  if (props.chat.kind === 'server') {
+    draft.failure = 'Choose a channel or conversation to share an image.'
+    return
+  }
+  if (files.length !== 1 || draft.image) {
+    draft.failure = 'Attach one image at a time.'
+    return
+  }
+  draft.failure = ''
+  draft.image = { state: 'preparing' }
+  const pending = draft.image
+  focus()
+  try {
+    const image = await prepareImage(file)
+    if (draft.image === pending) draft.image = image
+  } catch (error) {
+    if (draft.image !== pending) return
+    draft.image = undefined
+    draft.failure =
+      error instanceof ImageError ? error.message : 'Couldn’t read this image. Try another file.'
+  }
+}
+
+function pick(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  if (input.files) void attach(input.files)
+  input.value = ''
+}
+
+function paste(event: ClipboardEvent) {
+  const files = event.clipboardData?.files
+  if (!files?.length) return
+  event.preventDefault()
+  void attach(files)
+}
+
+function drag(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  dragging.value = canAttach.value
+  event.dataTransfer.dropEffect = dragging.value ? 'copy' : 'none'
+}
+
+function drop(event: DragEvent) {
+  dragging.value = false
+  const files = event.dataTransfer?.files
+  if (!files?.length) return
+  event.preventDefault()
+  void attach(files)
+}
+
+function removeImage() {
+  if (props.draft.busy) return
+  props.draft.image = undefined
+  props.draft.failure = ''
+  focus()
+}
+
 async function submit() {
   const draft = props.draft
-  const text = draft.text
-  if (!text.trim() || draft.busy || draft.unsent || !props.online) return
+  const image = draft.image
+  let text = draft.text
+  if (
+    (!image && !text.trim()) ||
+    image?.state === 'preparing' ||
+    draft.busy ||
+    draft.unsent ||
+    !props.online
+  )
+    return
+  if (
+    image &&
+    (props.chat.kind === 'server' || (props.chat.kind === 'channel' && !props.chat.joined))
+  ) {
+    draft.failure = 'Choose a conversation or join this channel before sharing an image.'
+    return
+  }
+  if (image && text.trimStart().startsWith('/')) {
+    draft.failure = 'Remove the image before running an EPIC command.'
+    return
+  }
   if (left.value < 0) {
     draft.failure = 'Shorten this line by ' + -left.value + ' UTF-8 bytes.'
     return
@@ -152,18 +272,33 @@ async function submit() {
   }
   draft.busy = true
   draft.failure = ''
-  draft.text = ''
-  edit()
-  focus()
   try {
+    if (image) {
+      const url = await uploadImage(image.blob)
+      text = imageMessage(url, text)
+      draft.image = undefined
+      draft.text = text
+      // send() resolves the active address at call time. The keyed composer
+      // unmounts on navigation, so leave the link in the original draft.
+      await nextTick()
+      if (!mounted || !props.online || left.value < 0) {
+        draft.failure = 'Image uploaded. The link is in this draft and hasn’t been sent.'
+        return
+      }
+    }
+    draft.text = ''
+    edit()
+    focus()
     await props.send(text)
     if (safeToRecall(text, props.chat.target) && draft.previous[0] !== text)
       draft.previous = [text, ...draft.previous].slice(0, 60)
     emit('sent')
   } catch (error) {
     draft.failure = errorText(error)
-    if (!draft.text) draft.text = text
-    else draft.unsent = text
+    if (!draft.image) {
+      if (!draft.text) draft.text = text
+      else draft.unsent = text
+    }
   } finally {
     draft.busy = false
   }
@@ -182,7 +317,13 @@ defineExpose({ focus, insertNick })
 </script>
 
 <template>
-  <form class="composer" @submit.prevent="submit">
+  <form
+    class="composer"
+    @submit.prevent="submit"
+    @dragover="drag"
+    @dragleave="dragging = false"
+    @drop="drop"
+  >
     <div v-if="draft.failure" class="alert row" role="alert">
       <span class="grow">{{ draft.failure }}</span>
       <button v-if="draft.unsent" type="button" class="button" @click="restore">Restore</button>
@@ -204,44 +345,69 @@ defineExpose({ focus, insertNick })
         <CornerDownLeft v-if="selected === index" />
       </button>
     </div>
-    <div class="compose-line row">
-      <button
-        type="button"
-        class="icon slash"
-        aria-label="EPIC command suggestions"
-        title="EPIC commands"
-        :disabled="!!draft.text && !/^\/[a-z]*$/i.test(draft.text)"
-        @click="showCommands"
-      >
-        <Slash />
-      </button>
-      <textarea
-        ref="entry"
-        v-model="draft.text"
-        rows="1"
-        :aria-label="'Compose as ' + nick"
-        :placeholder="placeholder"
-        autocomplete="off"
-        autocapitalize="sentences"
-        enterkeyhint="send"
-        @input="edit"
-        @keydown="keydown"
-      ></textarea>
-      <span
-        v-if="left < 70"
-        class="remaining"
-        :class="{ danger: left < 0 }"
-        title="Remaining UTF-8 bytes"
-        >{{ left }}</span
-      >
-      <button
-        class="send"
-        :disabled="draft.busy || !!draft.unsent || !online || !draft.text.trim() || left < 0"
-        title="Send (Enter)"
-        aria-label="Send"
-      >
-        <ArrowUp />
-      </button>
+    <div class="compose-box" :class="{ dragging }">
+      <ComposerImage
+        v-if="attached"
+        :image="attached"
+        :uploading="uploading"
+        @remove="removeImage"
+      />
+      <div class="compose-line row">
+        <button
+          v-if="!attached"
+          type="button"
+          class="icon slash"
+          aria-label="EPIC command suggestions"
+          title="EPIC commands"
+          :disabled="!!draft.text && !/^\/[a-z]*$/i.test(draft.text)"
+          @click="showCommands"
+        >
+          <Slash />
+        </button>
+        <textarea
+          ref="entry"
+          v-model="draft.text"
+          rows="1"
+          :aria-label="'Compose as ' + nick"
+          :placeholder="placeholder"
+          autocomplete="off"
+          autocapitalize="sentences"
+          enterkeyhint="send"
+          :readonly="uploading"
+          @paste="paste"
+          @input="edit"
+          @keydown="keydown"
+        ></textarea>
+        <span
+          v-if="left < 70"
+          class="remaining"
+          :class="{ danger: left < 0 }"
+          title="Remaining UTF-8 bytes"
+          >{{ left }}</span
+        >
+        <button
+          v-if="chat.kind !== 'server' && !attached"
+          type="button"
+          class="icon attach"
+          title="Attach image (PNG, JPEG or WebP, up to 8 MiB)"
+          aria-label="Attach image"
+          :disabled="!canAttach"
+          @click="picker?.click()"
+        >
+          <Paperclip />
+        </button>
+        <input
+          ref="picker"
+          hidden
+          type="file"
+          :accept="acceptedImages"
+          aria-label="Choose image"
+          @change="pick"
+        />
+        <button class="send" :disabled="!canSend" title="Send (Enter)" aria-label="Send">
+          <ArrowUp />
+        </button>
+      </div>
     </div>
   </form>
 </template>
@@ -256,19 +422,26 @@ defineExpose({ focus, insertNick })
   margin-bottom: 9px;
   padding: 6px 10px 6px 14px;
 }
-.compose-line {
-  min-height: 53px;
-  padding: 8px 9px;
-  gap: 8px;
+.compose-box {
   border: 1px solid var(--edge);
   border-radius: calc(var(--round) * 1.5);
   background: var(--composer);
+}
+.compose-box.dragging {
+  outline: 2px dashed var(--mint);
+  outline-offset: 3px;
+}
+.compose-line {
+  min-height: 51px;
+  padding: 8px 9px;
+  gap: 8px;
   align-items: flex-end;
 }
-.compose-line:focus-within {
+.compose-box:focus-within {
   border-color: color-mix(in srgb, var(--mint) 52%, var(--edge));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--mint) 5%, transparent);
 }
+.attach,
 .slash {
   color: var(--muted);
 }
@@ -277,6 +450,7 @@ defineExpose({ focus, insertNick })
   height: 17px;
   transform: rotate(-22deg);
 }
+.attach:hover:enabled,
 .slash:hover:enabled {
   color: var(--mint);
 }
@@ -292,6 +466,9 @@ textarea {
   max-height: min(150px, 25dvh);
   field-sizing: content;
   font: var(--font-size)/1.6 var(--chat-font);
+}
+.attachment + .compose-line {
+  padding-left: 14px;
 }
 .remaining {
   font: 12px/34px var(--mono);
@@ -362,6 +539,7 @@ code {
     gap: 4px;
     padding-left: 2px;
   }
+  .attach,
   .slash {
     min-height: 34px;
   }

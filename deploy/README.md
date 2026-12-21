@@ -19,7 +19,7 @@ The example below assumes a Linux host running Docker Compose, nginx, Certbot an
    ```
 
 3. From a verified local Git checkout, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds both images on the destination, then starts Compose project `epicweb` and waits for health checks. It updates `/srv/epicweb/current` only after success. A failed health check attempts to restore the prior release. Replacing the running application disconnects its IRC sessions until auto-connect finishes.
-4. Install the complete HTTPS virtual host, test nginx and reload. Keep the Docker port bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Avoid recording query strings in logs. Check the certificate renewal timer.
+4. Install the complete HTTPS virtual host, test nginx and reload. Keep the Docker port bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Allow 8 MiB request bodies for image uploads and turn off request buffering. Keep access logs off to avoid recording chat searches or private image links. Check the certificate renewal timer.
 5. From the local machine, generate a private setup file. Replace both example hostnames.
 
    ```sh
@@ -57,6 +57,7 @@ docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
 ## Data and credentials
 
 - `epicweb_data` contains `/data/epic.sqlite` and its WAL. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, theme libraries and script source use AES-256-GCM with a separate key.
+- Uploaded images live separately in `/data/uploads` in the same volume. Only a signed-in owner can upload. The application serves exact random image links without requiring sign-in and stops serving each file after 30 days. Expired files are removed at startup, hourly and on subsequent uploads. Storage is limited to 512 MiB and 2048 files. The SQLite backup below excludes images. If restoring a separate image backup, preserve file modification times to preserve expiry.
 - The optional `theme_library` table is created on the first theme save. Earlier versions can read the database and ignore this table. Before rolling back to a version without certificate support, disconnect networks using private certificates. Older versions use standard TLS verification and cannot edit saved trust settings safely.
 - `epicweb_keys` holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
 - Chat history, nicknames, topics printed to chat, script filenames and search terms can contain private information. The message database is readable by a host administrator. Treat the entire database, the key and their backups as secrets.

@@ -1,5 +1,6 @@
 import type { Member } from '../../contract.ts'
 import { fold } from './chat.ts'
+import type { ImageAttachment } from './uploads.ts'
 
 export interface Draft {
   text: string
@@ -7,6 +8,7 @@ export interface Draft {
   busy: boolean
   failure: string
   unsent: string
+  image?: ImageAttachment
 }
 
 export function emptyDraft(): Draft {

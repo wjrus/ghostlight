@@ -11,6 +11,10 @@ export interface Session {
   needsSetup: boolean
 }
 
+// POST /api/upload raw PNG, JPEG or WebP with matching Content-Type.
+// Returns {url: string}. Anyone with this URL can GET or HEAD it for 30 days.
+export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
 export interface NetworkInput {
   name: string
   host: string

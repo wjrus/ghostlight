@@ -4,6 +4,10 @@ A single-owner web IRC client with a persistent [EPIC5 3.0.3](https://ftp.epicso
 
 EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. The responsive Vue interface reuses [The Lounge's formatting, nick colors and input history](client/src/lounge/README.md). The service also adapts its IRC formatting and mention handling. There is no second IRC login or terminal emulator.
 
+[Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Example script](epic/webinfo.epic) · [Deploy](deploy/README.md)
+
+![EPIC Web showing a channel, a local EPIC alias and a pasted image ready to send on a test network](docs/chat.png)
+
 ## Try it
 
 1. Open the private setup file from the host administrator. Choose an owner password of at least 12 characters. The code is single-use. Delete the setup file after activation.
@@ -28,8 +32,17 @@ Use `/load hello.epic` to reload a saved file by name. The editor's **Load** but
 | Recall earlier input | ↑/↓ |
 | Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
 | Search this chat | Magnifying glass in the chat header |
+| Attach an image | Paste, drag into the input bar or use the paperclip |
 | Save a script | ⌘/Ctrl S in the editor |
 | Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+
+## Share an image
+
+In a channel or private chat, paste a screenshot into the message box with ⌘V or Ctrl+V. Check the preview, add an optional caption and press **Enter** or **Send**. Press **Escape** or select **Remove image** to cancel before uploading. The preview stays in the current browser until you send it.
+
+EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for 30 days**, even if you shared it in a private conversation. Recipients and preview services can keep copies. If you change chats during the upload, the completed link stays in the original draft for you to send.
+
+Attach one PNG, JPEG or WebP up to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before uploading to omit the original filename and metadata. Animated images become still images.
 
 ## Make a theme
 
