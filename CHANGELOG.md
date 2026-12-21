@@ -2,90 +2,75 @@
 
 [All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](README.md#self-host-the-beta)
 
-## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.1...main)
+## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.2...main)
+
+## [0.1.0-beta.2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) — 2026-12-21
+
+Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and more control over what gets saved, shared and previewed. [Download docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/docker-compose.yml) · [Compare with Beta 1](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.1...v0.1.0-beta.2)
+
+### Upgrading from Beta 1
+
+- **Expect one IRC reconnect per network.** Keep the same Compose project and volumes. Back up `data` and `keys`, build the new images, stop the old `web` service, then start the stack. Skip owner setup. The new `irc` service keeps connections, live aliases and history running through later `web` or `frontend` restarts. [Manual upgrade steps](README.md#upgrading-an-existing-installation) · [Managed upgrades](deploy/README.md#updates-without-interrupting-irc) [`d06e8c2`][d06e8c2]
+- **Back up the new `notifications` volume**, even on HTTP. It holds keys for private notes, saved searches, watches and push subscriptions. [`d6436af`][d6436af] [`35a883a`][35a883a]
+- **Finish drafts and refresh every browser** to enable update notices and draft recovery. Update all devices before using sensitive chats. Disable affected networks before rolling back to a version that could record those chats again. [`f7a75c4`][f7a75c4] [`27e0b64`][27e0b64] [`ebec8d4`][ebec8d4]
 
 ### Added
 
-- **ANSI and EPIC colors.** Messages, script output and MOTDs now display foreground and background colors. [Import and load the updated custom script](epic/README.md) to send `/rainbow <text>` in channels and private chats. Installing the display update replaces the IRC service and reconnects networks once.
+#### Catch up and search
 
-- **Optional ident.** [Install the Linux host helper](deploy/ident/README.md) to answer matching IPv4 queries with the configured IRC username during registration. This takes effect on the next connection without restarting existing networks.
+- **Catch up** brings together mentions, highlights and direct messages across networks. Choose **All unread** for ordinary channel messages or **While you were away** for a summary by conversation. Preview nearby messages without changing your read position. Undo a dismissal or mark a chat read through a specific line. [`d6436af`][d6436af] [`74e1ab2`][74e1ab2] [`35a883a`][35a883a]
+- **Search and watches.** Filter by sender, chat, date, image or mention. Save a search as a live sidebar view. Watch phrases, nicknames, arrivals, topic changes or operator status. In a chat, jump to a date, browse links and media or focus on a participant. [`74e1ab2`][74e1ab2] [`35a883a`][35a883a]
+- **Message actions.** Quote a selection, save a bookmark or schedule a reminder. Add a private note to a message, chat or nickname. Notes, reminders and chat snoozes follow you across devices. [`d6436af`][d6436af] [`35a883a`][35a883a]
 
-- **Workspace layouts.** Save named layouts across networks, resize desktop panes, adjust density and timestamps, group consecutive senders and toggle focus mode. Reassign workspace shortcuts or turn them off.
-- **Mobile and alerts.** Jump to unread chats, opt into swipe navigation and keep the composer visible above the keyboard. Show unread counts in the favicon and page title. Choose a browser sound and local quiet hours or snooze alerts on this device.
+#### Writing and sharing
 
-- **Channel directory and controls.** Browse EPIC’s channel list and review topic, mode, access list and member changes before sending. Inspect a member’s shared channels, recent messages and WHOIS output. Network details show connection history, the latest heartbeat and advertised limits.
-- **Presence.** Set preferred nicknames, automatic recovery and idle away for this browser. Manual commands and recent activity from other signed-in devices take priority.
-- **Paste previews.** Share a readable page with link metadata and a raw text option. Both links expire together. The description includes size and expiration without quoting the paste.
+- **Composer.** Type `:sm` to choose an emoji in a message or caption. Tab completion favors recent speakers. Style text, save templates in this browser and review multiline messages before sending. An optional send delay gives you time to cancel a message or image. [`d1f81f1`][d1f81f1] [`5c47f1f`][5c47f1f]
+- **Drafts and updates.** Browse drafts in this tab. When a new client is available, reload at your convenience. A same-tab refresh restores eligible messages, captions and prepared images without sending them. The update button warns when recovery is unavailable. [Draft recovery limits](README.md#try-it) [`f7a75c4`][f7a75c4] [`27e0b64`][27e0b64] [`5c47f1f`][5c47f1f]
+- **Images and pastes.** Reorder, caption, crop, annotate or redact up to four images before sending. Share longer text as a readable paste with a raw text link. Link cards list size and expiry without quoting the paste. Anyone with a link can access it until it expires. [`5c47f1f`][5c47f1f] [`0f391f6`][0f391f6]
+- **Link lifetimes.** Choose one hour, one day, seven days or 30 days. Expire links early in **Settings → Uploaded media** or **Shared pastes**. Expiration deletes the file and leaves the IRC message and any downloaded copies intact. [`18d649a`][18d649a] [`d6436af`][d6436af] [`5c47f1f`][5c47f1f]
+- **Preview controls.** Select **Previews** beside search in a channel or **Chat options → Link previews** in a direct message. Follow account defaults, expand automatically, choose **Media only**, wait for a click or turn previews off. Choices sync across devices. **Images only** becomes **Media only**. [`e980d0e`][e980d0e] [`ebec8d4`][ebec8d4]
+- **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links open paused in supported browsers. The authenticated proxy streams up to 128 MiB when the host supports byte ranges. Whole files are limited to 16 MiB. Use **Retry** if playback fails. [`e980d0e`][e980d0e] [`d9ccc47`][d9ccc47]
 
-- **Script workbench.** Browse live alias, variable, setting and hook names, jump to definitions, compare loaded revisions, load selected networks and review commands in a live console. Test a draft with a disposable EPIC process in a separate networkless lab. This adds the `lab` service and volume and replaces the engine and IRC services, reconnecting networks once.
-- **Connection details.** Keep the last 20 connection periods and report latency when the existing idle heartbeat gets a timely response. The client sends no extra requests to IRC.
-- **Script controls.** Show status, badges, buttons, member actions and simple forms with `/webui`. Generated commands go to the composer for review.
+#### Workspace and alerts
 
-- **Account security.** Add passkeys alongside your password, review and revoke devices, set an inactivity timeout and inspect recent sign-ins and administrative actions.
-- **History and privacy.** Choose retention by network and chat, remove individual messages or date ranges and use a foreground-only sensitive chat. Installing these controls replaces the IRC service and reconnects networks once.
-- **Backup and storage.** Export encrypted settings and optional history, restore to a fresh installation and review file expiration, cleanup and backup activity in System health.
+- **Layouts.** Pin and group chats, watch a second chat in split view, resize panes and save named layouts in this browser. Adjust density, timestamps and sender grouping, use focus mode and customize keyboard shortcuts. [`d6436af`][d6436af] [`3e5639e`][3e5639e]
+- **Navigation.** Use ⌘/Ctrl K for chats, actions and live EPIC aliases. Filter by chat and network together, press Alt U for unread chats or start with `>` for actions and `/` for commands. Alt Shift ↑/↓ jumps between unread chats. On phones, tap the unread button or enable swipe navigation. [`74e1ab2`][74e1ab2] [`3e5639e`][3e5639e]
+- **Notifications.** Choose alerts and highlight phrases by chat. Mute a nickname from a direct message, its nickname menu or **Settings → Muted senders**. Mutes sync per network and keep new messages searchable without alerts, highlights or unread badges. [`e980d0e`][e980d0e] [`d6436af`][d6436af]
+- **Home screen and background alerts.** Install EPIC as a web app and opt into push on supported HTTPS browsers. Push alerts omit chat text. The page title and favicon show unread activity. Choose a tone, snooze alerts or set quiet hours for this browser. Quiet hours silence tones and desktop alerts. Background push stays visible and requests silent delivery. [`d6436af`][d6436af] [`3e5639e`][3e5639e]
 
-- **Find and follow conversations.** Save searches as live views, watch phrases, nicknames and channel activity, and review unread chats grouped by conversation. Focus on a participant, jump to a date or browse shared links and media.
-- **Private notes and snoozes.** Keep a note on a message, chat or nickname. Pause notifications for a chat across devices. Preserve the `notifications` volume on HTTP and HTTPS installations for encrypted notes, saved searches and watches.
+#### EPIC and IRC
 
-- **Compose and review.** Preview multiline messages, create expiring plain-text pastes, format text and insert personal templates. Add a short cancel window in Settings. Review unsent drafts and resume a conversation from one list.
-- **Image groups and editing.** Attach up to four images with individual captions and lifetimes. Reorder, crop, draw, highlight and redact before uploading. Reload recovery keeps eligible groups together.
-
-- **System health.** Inspect network uptime, reconnections, browser rendering delay, stream recovery, upload cleanup and storage from Settings. Restart a single interpreter or stage a compatible engine for one network. Installing this capability replaces the IRC and engine services and reconnects all networks once.
-
-- **Catch up.** Review mentions, highlights and direct messages across networks with nearby conversation, read through a specific line and search by sender, chat, date or image. Bookmark messages, schedule reminders and quote excerpts in a draft.
-- **All unread.** Include ordinary channel messages in Catch up. Browse older results, apply search filters from a form and see matching text in context. New activity waits while you read. Undo a dismissal or set a reminder without leaving the inbox.
-- **Keyboard navigation.** Use Alt Shift ↑/↓ to skip to unread chats. In ⌘/Ctrl K, combine chat and network names, press Alt U to see unread chats, or start with `>` for actions and `/` for commands.
-- **Chat options.** Pin chats, organize groups, choose alerts and highlight phrases. Watch a second chat on wide screens. Use ⌘/Ctrl K for recent chats, actions and live EPIC aliases.
-- **EPIC tools.** Scripts can define text panels and shortcuts with `/webui`. The editor includes syntax coloring, line numbers, load reports and the last ten encrypted revisions. Collapse private WHOIS, WHOWAS and LINKS replies.
-- **Install and choose alerts.** Add EPIC to the home screen and opt in to background notifications on supported HTTPS browsers. Preserve the new web-only `notifications` volume for the push identity. No chat text is included.
-- **Image lifetimes.** Choose one hour, one day, seven days or the existing 30-day lifetime for each upload.
-
-- **Uploaded media.** Visit **Settings → Uploaded media** to review active image links and expire individual links before 30 days. Expiring a link deletes the file immediately and removes previews from connected tabs. Messages and downloaded copies remain.
-- **Draft recovery.** Refreshing in the same tab restores unsent messages and prepared images in open chats without sending anything. The update button warns about excluded commands, sensitive conversations and storage failures. Finish existing drafts before the first refresh to enable recovery.
-- **Update notice.** Open chats now show a banner when a new web client is available. Reload when ready or dismiss that update. Refresh existing tabs once to enable these notices.
-- **Emoji suggestions.** Type `:sm` in a message or image caption to see matching emoji. Choose with ↑/↓ and press Tab or Enter, or tap a suggestion. Escape keeps the original text.
-- **Mute senders per network.** Use the bell in a direct message, click a nickname or open **Settings → Muted senders**. Messages and notices remain searchable without desktop alerts, highlights or unread badges. Mutes sync across devices.
-- **Channel preview controls.** Select **Previews** beside search to follow account defaults, expand automatically, show only media, load on click or turn previews off. Existing **Images only** choices carry over to **Media only**.
-- **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links open in a paused player when the browser supports the format. The authenticated preview proxy streams videos up to 128 MiB from hosts supporting byte ranges. Whole-file previews remain limited to 16 MiB. Failed previews now offer **Retry**.
+- **Script workbench.** Explore live aliases, variables, settings and hooks. Use syntax coloring and line numbers, jump to definitions and inspect load reports. Restore one of ten encrypted revisions into a draft or load a saved revision on selected networks. The console runs reviewed commands on a live interpreter. [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
+- **Test draft.** The new `lab` service runs a disposable, networkless EPIC process. Compare displayed output with the lines EPIC would send without touching live connections or saved scripts. [`c11b2e3`][c11b2e3]
+- **Script controls.** Use `/webui` for panels, badges, buttons, shortcuts, member actions and forms. Generated commands open in the composer for review. [Script guide](epic/README.md#add-commands-and-panels-to-chat-options) [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
+- **Colors.** Messages, script output and MOTDs display ANSI and EPIC foreground and background colors. [Import and load the updated custom script](epic/README.md) to send `/rainbow <text>` in channels or private chats. [`c54522b`][c54522b]
+- **Channel tools.** Browse the channel directory and review topic, mode, access list and member changes before sending. Inspect shared channels, recent messages and WHOIS results. Choose preferred nicknames, automatic recovery and idle away per browser. Manual commands take priority. [`0f391f6`][0f391f6]
+- **System health.** Review the last 20 connection periods, advertised limits and latency from existing heartbeats. Check stream recovery, browser delay and storage cleanup. Restart one network’s interpreter or [stage a compatible engine](deploy/README.md#stage-an-individual-engine) for it without reconnecting other networks. [`7108bf6`][7108bf6] [`c11b2e3`][c11b2e3] [`0f391f6`][0f391f6]
+- **Optional ident.** A [separate Linux helper](deploy/ident/README.md) for the `epicweb` Compose project answers matching IPv4 registration queries with a `UNIX` username. The standalone download leaves it disabled. [Port aliases](deploy/ident/README.md#server-port-aliases) support explicit rules and `IDENT_PORT_ALIASES=auto` for unambiguous matches. Strict matching is the default. [Update the helper separately](deploy/ident/README.md#disable-upgrade-or-remove) for the next connection. [`c947541`][c947541] [`f8b68b5`][f8b68b5] [`29fd206`][29fd206] [`03f6bba`][03f6bba]
 
 ### Changed
 
-- **Confirmations.** EPIC now asks for confirmation inside the app, including over open dialogs. Cancel or press Escape to return to your work. Network settings explain which username ident uses. Browsers still control warnings when leaving a page with unsaved edits.
-
-- **Channel joins.** Select **Joined #channel** to expand the original join notice, topic, member list, modes and creation time, including in saved history. Turn off **Collapse channel activity** in Settings to keep all lines visible.
-
-- **Safer input.** Tab completion prioritizes recent participants. The composer warns about pasted commands and likely credentials. Multiline review blocks command fragments and preserves unsent lines if a send fails.
-
-- **Long conversations and reconnects.** Distant lines use measured placeholders, previews reserve space and search pages stay bounded. Compatible tabs share a live connection. Short interruptions can replay missed activity without fetching the entire conversation again.
-
-- **Return to reading.** Go back to your previous position after jumping to a message. Split view also remembers the second chat when you reload the tab.
-- **Reading and performance.** Recover the same spot after switching chats or reloading. Jump to the first unread line even beyond one page. Search runs in a separate worker. Large rosters send incremental updates, and distant previews release memory while keeping their space.
-- **Reliability.** Short storage failures buffer history without dropping IRC. Longer failures report gaps. Network edits check for stale changes and lost send confirmations trigger a receipt check. This upgrade replaces the interpreter and IRC service, reconnecting networks once. Later palette and display-only changes leave IRC running.
-
-- **IRC stays connected during web updates.** A dedicated `irc` service keeps EPIC sessions, live aliases and message history running while `web` or `frontend` restarts. The first upgrade reconnects once. `scripts/deploy` handles the switch. For manual upgrades, [build first and stop the old web service](README.md#upgrading-an-existing-installation) before starting the new services with the same volumes.
+- **Reading position.** Resume at the same line after switching chats or reloading, including in split view. Reach the first unread line beyond the newest page and return to your previous spot after a jump. New inbox results wait while you read. [`d6436af`][d6436af] [`74e1ab2`][74e1ab2]
+- **Long conversations.** The transcript reserves space for distant lines and media. Search runs in a separate worker, large rosters update incrementally and compatible tabs share a live feed. Short interruptions can replay missed activity. [`d6436af`][d6436af] [`7108bf6`][7108bf6]
+- **Channel joins.** Expand **Joined #channel** to see your original join notice, topic, members, modes and creation time. Disable **Collapse channel activity** to keep every line visible. [`efb7fcf`][efb7fcf]
+- **Confirmations.** Themed dialogs keep your edits in place when you cancel. The composer warns about pasted commands and likely credentials, blocks multiline command fragments and keeps unsent lines after an error. [`5c47f1f`][5c47f1f] [`27096c0`][27096c0]
 
 ### Fixed
 
-- **Ident replies.** The optional Linux helper now reports `UNIX` so ircu can accept the username. Set [`IDENT_PORT_ALIASES=auto`](deploy/ident/README.md#server-port-aliases) to handle different internal server ports across networks when the peer and public client port identify one registration. Existing strict matching and manual rules remain available. [Update the installed responder](deploy/ident/README.md#disable-upgrade-or-remove) separately. Existing connections are unchanged until they reconnect.
+- **Nickname persistence.** A server-confirmed `/nick` becomes the saved nickname for reconnects. Rejected changes, forced renames, temporary login nicknames and stale settings edits leave the preferred nickname intact. [`0f77105`][0f77105]
+- **Private replies.** `/whois` replies appear where you requested them and stay private. Collapse grouped WHOIS, WHOWAS and LINKS output when finished. [`1e7cb78`][1e7cb78] [`d6436af`][d6436af]
+- **IRC reliability.** Large channel lists stay bounded. Commands sent just after a join or reconnect follow EPIC’s channel state. EPIC Web detects stale edits and rejects reviewed actions if the connection changed. [`0f391f6`][0f391f6] [`c11b2e3`][c11b2e3] [`d6436af`][d6436af]
+- **History and delivery.** EPIC Web buffers history during brief storage failures while IRC stays connected. It reports gaps if the buffer fills. If a send confirmation is lost, the browser checks for a bridge receipt without automatically resending. [`d6436af`][d6436af]
+- **Focus and scrolling.** Returning to a desktop tab restores typing focus without stealing it from a selection or another control. Image-heavy chats follow the latest message as previews load unless you scroll up. Compatible tabs coordinate desktop alerts to avoid duplicates. [`d1f81f1`][d1f81f1] [`27e0b64`][27e0b64] [`74e1ab2`][74e1ab2]
+- **Message actions.** The hover button stays inside its row. Dialogs separate the sender from the preview and leave more room around **Delete local copy**. [`0e64563`][0e64563] [`a928235`][a928235] [`526156d`][526156d]
+- **Small screens.** Settings headers and search actions stay visible. Channel names and multiline drafts have more space, and member filtering, suggestions and formatting controls fit above the phone keyboard. [`f345d47`][f345d47] [`efb7fcf`][efb7fcf]
 
-- **Chat spacing.** Aligned message timestamps, sidebar badges, member rows and composer controls. Narrow screens now leave more room for channel names and multiline drafts. Member filtering, suggestions and formatting controls stay within the visible area above the phone keyboard.
+### Security
 
-- Keep action labels and icons aligned across dialogs and menus. Keep the Settings header visible while scrolling and give controls room on narrow screens, including separate Save search and Refresh buttons in Catch up.
-
-- Separate the sender from the message preview in Message actions, align the private note button with other actions and leave more space before Delete local copy.
-
-- Inset the message action button from the highlighted row edges and center its three dots, bookmark and reminder icons on hover and keyboard focus.
-
-- Bound large EPIC channel lists to keep networks online and reject reviewed actions if the connection changed. This update replaces the IRC service once and includes an optional registration signal for a host ident responder. No public listener is installed by the application.
-
-- Keep commands and messages submitted immediately after joining or reconnecting in order with EPIC’s channel state.
-
-- **Desktop alerts across tabs.** Coordinate open tabs to avoid duplicate alerts and skip alerts for conversations you’re already following in the foreground. Background push settings stay the same.
-- **WHOIS in the current chat.** Replies to `/whois nick` appear in the channel or conversation where you ran the command. They are never posted to the chat. Updating the EPIC engine reconnects IRC.
-- **Follow the latest message.** Image-heavy chats stay at the bottom as previews load after a refresh or a tab switch. Scrolling up to read older messages still holds your place.
-- **Resume typing after a tab switch.** On desktop, returning from another tab restores the message box when the page or transcript had focus. Search, dialogs, other controls and selected text keep their focus.
-- **Keep your nickname on reconnect.** Once the server accepts `/nick NewNick`, EPIC Web saves it for that network without interrupting the session. Rejected changes, forced renames and temporary login nicknames leave your preference intact. Saving an unrelated edit from an older settings tab also preserves the new nickname. [`0f77105`][0f77105]
+- **Account access.** Add passkeys on HTTPS or localhost, review and revoke devices, set an inactivity timeout and inspect recent security activity. Keep your password for recovery, account changes and backups. [`ebec8d4`][ebec8d4]
+- **Local history.** Set retention by network or chat. Shortening it can delete history immediately. Remove one message, clear a chat or choose which side of a date to delete. [`ebec8d4`][ebec8d4]
+- **Sensitive chats.** New messages appear only in a focused, open chat. EPIC Web skips saved history, draft recovery, automatic previews and alerts. Missed messages cannot be recovered. IRC servers, recipients and EPIC scripts can still see the traffic. [`ebec8d4`][ebec8d4]
+- **Portable backups.** Export encrypted settings and optional history with a separate passphrase. Restore into an empty installation. Networks start offline with script autoload disabled. Re-enter IRC credentials and review certificate settings because the export omits passwords and certificate exceptions. Passkeys, sessions, subscriptions, uploads and pastes stay outside the archive. [Backup and restore](README.md#control-sign-in-and-storage) [`ebec8d4`][ebec8d4]
 
 ## [0.1.0-beta.1](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) — 2026-12-21
 
@@ -129,3 +114,31 @@ The first public beta brought persistent EPIC5 sessions, native scripting and a 
 [4b2b0de]: https://github.com/wjrus/epicweb/commit/4b2b0ded1cc5f44f0d75f6c911f976069fcd943c
 [34139be]: https://github.com/wjrus/epicweb/commit/34139bea92915c2faba83285bf99048404efe3b4
 [0f77105]: https://github.com/wjrus/epicweb/commit/0f77105a7d0a4527476c5117cbd31853a284d965
+[e980d0e]: https://github.com/wjrus/epicweb/commit/e980d0efb64aa50d8bd634b6b98a071f1009cb4e
+[d1f81f1]: https://github.com/wjrus/epicweb/commit/d1f81f11554a54d97ed01201400a241ac7378ace
+[f7a75c4]: https://github.com/wjrus/epicweb/commit/f7a75c410650f3c990554e969e3064e4a2411090
+[27e0b64]: https://github.com/wjrus/epicweb/commit/27e0b64b0e4707aedf7a8f1a3a2a61735b34c7f0
+[18d649a]: https://github.com/wjrus/epicweb/commit/18d649a89773e8eac06223e63b463b1026f8dd44
+[1e7cb78]: https://github.com/wjrus/epicweb/commit/1e7cb78940b8a12f9fcb5db35c82b4e3f82254c7
+[d06e8c2]: https://github.com/wjrus/epicweb/commit/d06e8c2b368cc7b819f2ad6047c748b9d72ae16c
+[d6436af]: https://github.com/wjrus/epicweb/commit/d6436afff1a137b5087b417b29a99fcb734f81cd
+[74e1ab2]: https://github.com/wjrus/epicweb/commit/74e1ab257c47d7c33bf3f0de56d836f2e760baed
+[7108bf6]: https://github.com/wjrus/epicweb/commit/7108bf6abebff143910c7e059dd505f5c9d1ec63
+[5c47f1f]: https://github.com/wjrus/epicweb/commit/5c47f1f5d7234f5af7ff7049140edd369b5afda9
+[35a883a]: https://github.com/wjrus/epicweb/commit/35a883a860836ea49e7178d025583054cac8e9cc
+[ebec8d4]: https://github.com/wjrus/epicweb/commit/ebec8d49a09e72d7c6b41c889317c7c646bdb2d6
+[c11b2e3]: https://github.com/wjrus/epicweb/commit/c11b2e39dd93353b35c77b56668aaf3232dad60a
+[0f391f6]: https://github.com/wjrus/epicweb/commit/0f391f6003cc726d10c07acfd705e4cb764f56d5
+[3e5639e]: https://github.com/wjrus/epicweb/commit/3e5639eed989236065f0dab5003a52a840b9bcb2
+[0e64563]: https://github.com/wjrus/epicweb/commit/0e64563e69f0779816823d3f0fa6302af53f21de
+[a928235]: https://github.com/wjrus/epicweb/commit/a928235d0058f157c169e9721180ee628dab9872
+[c947541]: https://github.com/wjrus/epicweb/commit/c947541d98d05e41fbcfd537ee4607dd17329638
+[526156d]: https://github.com/wjrus/epicweb/commit/526156de5a8937d09f12edbfc36c240afafc51d8
+[f345d47]: https://github.com/wjrus/epicweb/commit/f345d47731ef8eff2a6e4998f5a9496e054ae217
+[c54522b]: https://github.com/wjrus/epicweb/commit/c54522be4bcdb9bffe347b61826256927f96844d
+[efb7fcf]: https://github.com/wjrus/epicweb/commit/efb7fcfde5b9ef0255b19d627d52e77efeff7e61
+[f8b68b5]: https://github.com/wjrus/epicweb/commit/f8b68b536e1a2ca8c77be47e785ff575802bda23
+[29fd206]: https://github.com/wjrus/epicweb/commit/29fd206f2d1f6a667043be3b6150e308dc8f4452
+[27096c0]: https://github.com/wjrus/epicweb/commit/27096c042368be928a8d9d0a0ee616302033b510
+[03f6bba]: https://github.com/wjrus/epicweb/commit/03f6bba243d6dfd7036c5531b49b060bd74a69a1
+[d9ccc47]: https://github.com/wjrus/epicweb/commit/d9ccc47d65d953917b1c10584a800469d5b5df9b

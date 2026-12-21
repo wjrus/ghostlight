@@ -158,9 +158,9 @@ Attach up to four PNG, JPEG or WebP images. Select each to edit the caption, set
 
 ## Choose which links expand
 
-Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings** with the channel selected. The choice syncs across devices for that channel on that network.
+Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
 
-| Channel setting | What happens |
+| Preview setting | What happens |
 | --- | --- |
 | Account defaults | Follow **Settings → Preview defaults**. |
 | Expand automatically | Show page cards and allowed media as you scroll. |
@@ -225,7 +225,7 @@ This trusts one exact certificate in place of the usual issuer and name checks f
 
 ## Self-host the beta
 
-Download [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.1/docker-compose.yml) from the [first beta release](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) into an empty directory. You need Docker with Compose v2 or newer and internet access for the first build. Docker fetches the pinned source commit, builds EPIC5 and bundles the web client. No separate Node installation or Git checkout is needed.
+Download [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/docker-compose.yml) from [0.1.0 Beta 2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) into an empty directory. You can verify it against [SHA256SUMS](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/SHA256SUMS). You need Docker with Compose v2 or newer and internet access for the first build. Docker fetches the pinned source commit, builds EPIC5 and bundles the web client. No separate Node installation or Git checkout is needed.
 
 Review the file, then run these commands from its directory in a macOS or Linux shell.
 
@@ -240,11 +240,11 @@ Open the private HTML file, choose your owner password and delete the file. **Ke
 
 The default port binds to loopback. To change it, set `WEB_PORT=8877` in a `.env` file before starting. For a public server, set `ORIGIN=https://irc.example.org` to your exact HTTPS origin, configure the [reverse proxy](deploy/README.md) and keep the Docker ports private. By default, send all requests to the web port. The split nginx example requires the optional `frontend` profile.
 
-The first beta download uses Compose project `epicweb-selfhost` and runs IRC inside `web`. The current source has a separate `irc` service. Follow the [upgrade steps](#upgrading-an-existing-installation) when moving an existing installation to that layout.
+Both beta downloads use Compose project `epicweb-selfhost`. Beta 2 moves IRC out of `web` into a separate `irc` service. If you already run Beta 1, follow the [upgrade steps](#upgrading-an-existing-installation) before starting Beta 2.
 
 ## Upgrading an existing installation
 
-Back up the data and storage key, keep your Compose project name and preserve the named volumes. Never use `docker compose down -v` on an installation you want to keep. [Managed deployments](deploy/README.md#updates-without-interrupting-irc) handle the switch automatically.
+Keep your Compose project name and preserve all named volumes. Back up `data` and `keys` before upgrading. Starting with Beta 2, include `notifications` in [protected backups](deploy/README.md#data-and-credentials) even on HTTP. It holds the key for private notes, saved searches and watches. Never use `docker compose down -v` on an installation you want to keep. [Managed deployments](deploy/README.md#updates-without-interrupting-irc) handle the switch automatically.
 
 For a manual upgrade from an installation without `irc`, use the updated Compose file in the same project. Build first, then stop the old IRC owner before starting the new one. This reconnects each network once. Keep your existing password and skip setup.
 

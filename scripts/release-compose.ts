@@ -32,7 +32,8 @@ export function standaloneCompose(source: string, sha: string): string {
 # Open "$private/start.html" locally, then delete it after choosing a password.
 # Open http://localhost:8787 by default. For a reverse proxy set ORIGIN to
 # the exact public HTTPS origin without a trailing slash before starting.
-# Keep the same project name and preserve the data and keys volumes on upgrade.
+# Keep the same project name and all named volumes on upgrade. Back up data,
+# keys and notifications, even on HTTP installations.
 ${yaml}`
 }
 

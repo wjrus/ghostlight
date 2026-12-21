@@ -104,7 +104,9 @@ docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
 
 The frontend fetches page metadata, images and video clips for signed-in clients. It needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
 
-Each fetch has a ten-second deadline. The service reads at most 256 KiB of decoded HTML, validates raster images up to 8 MiB and checks the MIME type and container signature of videos up to 16 MiB. Thumbnails require a separate request for the original page. Up to four downloads can run at once, with at most 48 new requests per minute. Each instance caches up to 128 results and 24 MiB of media in memory. If outbound requests are blocked, users can still follow the original links and view local uploads.
+Initial preview requests have a ten-second deadline. The service reads at most 256 KiB of decoded HTML, validates raster images up to 8 MiB and checks the MIME type and container signature of videos. Thumbnails require a separate request for the original page. Up to four initial downloads can run at once, with at most 48 new requests per minute. Each instance caches up to 128 results and 24 MiB of media in memory. If outbound requests are blocked, users can still follow the original links and view local uploads.
+
+Whole-file video previews are limited to 16 MiB. For hosts supporting byte ranges, the frontend streams videos up to 128 MiB to the session that requested them. It fetches chunks of up to 2 MiB with a 15-second deadline per chunk. Playback allows four concurrent requests and up to 256 chunk requests per minute.
 
 ## Data and credentials
 
