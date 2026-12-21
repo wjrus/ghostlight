@@ -1,0 +1,52 @@
+# EPIC Web changelog
+
+[All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](README.md#self-host-the-beta)
+
+## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.1...main)
+
+### Fixed
+
+- **Keep your nickname on reconnect.** Once the server accepts `/nick NewNick`, EPIC Web saves it for that network without interrupting the session. Rejected changes, forced renames and temporary login nicknames leave your preference intact. Saving an unrelated edit from an older settings tab also preserves the new nickname. [`0f77105`][0f77105]
+
+## [0.1.0-beta.1](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) — 2026-12-21
+
+The first public beta brought persistent EPIC5 sessions, native scripting and a browser client together in a [single Docker Compose download](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.1/docker-compose.yml).
+
+### December 20 · First public build ([`805edf1`][805edf1])
+
+- **Persistent IRC.** Each network runs its own EPIC5 3.0.3 interpreter. Closing the browser leaves it connected. Channels, private conversations, read positions and searchable scrollback follow you across devices.
+- **Native scripting.** The browser editor can load EPIC aliases and hooks live or autoload scripts on reconnect. The chat interface uses The Lounge’s formatting, nickname colors and input history.
+- **Certificate pinning.** Inspect an IRC server’s certificate before signing in and trust that exact certificate for one host and port.
+- **Custom themes.** Start with eight presets, edit colors, typography and message layout, and preview changes in your chats. The theme library syncs across devices and supports JSON import and export.
+- **Local diagnostics.** The sample `/webinfo` alias displays the EPIC version and your current nickname without sending anything to IRC.
+- **Legacy TLS servers.** Networks can opt out of certificate verification individually. TLS still encrypts the connection, but the server’s identity goes unchecked. Verification stays on by default.
+
+### December 20 · Images and aliases
+
+- **Paste to upload.** Paste an image into the composer, preview it and add a caption. Uploading starts when you send. Anyone with the resulting IRC link can view the image for up to 30 days. [`11a956e`][11a956e]
+- **Inline images.** Uploads and direct image links from other people appear in chat and scrollback. Collapse a thumbnail or open it in the larger viewer. [`fc05e48`][fc05e48]
+- **Reloadable aliases.** [`custom.epic`](epic/custom.epic) combines `/webinfo` with `/shrug`. Use `/shrug` with optional text to send `¯\_(ツ)_/¯` in the current channel. [`70427e2`][70427e2]
+
+### December 21 · Networks and conversations
+
+- **Fewer reconnects.** Renaming a network or editing its autojoin list keeps the interpreter running. Split deployments can replace the frontend while IRC stays connected. [`df97a83`][df97a83]
+- **Sidebar and chat.** Give each network a custom heading. Link cards show page titles, descriptions and thumbnails, with an option to wait for a click before loading previews. Consecutive joins, parts and mode changes fold into one expandable row. Search still finds individual events. [`b51e412`][b51e412]
+- **Channel controls.** Activity summaries now include quits and nickname changes. Choose **Images only** in a channel to keep pictures visible and skip page cards when a bot already posts titles. [`9869a41`][9869a41]
+- **Shared preferences.** Reorder whole network groups by dragging, tapping or using the keyboard. Network order, preview choices, activity grouping and timestamp precision sync across devices. Each tab restores its own chat on reload. [`3b2710e`][3b2710e]
+
+### December 21 · Packaging the beta
+
+- **Standalone installation.** The Compose file builds from the exact release commit. A container command creates the private setup page. No local Node.js installation or Git checkout is required. [`4b2b0de`][4b2b0de]
+- **Upstream source.** The [engine guide](engine/README.md) identifies the official EPIC5 repository and the `epic5-3.0.3` tag that matches the release archive. [`34139be`][34139be]
+
+[805edf1]: https://github.com/wjrus/epicweb/commit/805edf153d931a74b83ed4e30046593134b91323
+[11a956e]: https://github.com/wjrus/epicweb/commit/11a956ee3583ad48aabe22b0fa13f4242380f4b1
+[fc05e48]: https://github.com/wjrus/epicweb/commit/fc05e487a7d2473af64d3733cb39f73a7a1b891a
+[70427e2]: https://github.com/wjrus/epicweb/commit/70427e22f949973fd1cac91e438c333bbc8fea8b
+[df97a83]: https://github.com/wjrus/epicweb/commit/df97a83680408fc5849995751954fb4765a2e061
+[b51e412]: https://github.com/wjrus/epicweb/commit/b51e4124d386a81de5e28c14c6c4b6db09263c77
+[9869a41]: https://github.com/wjrus/epicweb/commit/9869a41d2e21838964a9c5586735a1e3b0708f36
+[3b2710e]: https://github.com/wjrus/epicweb/commit/3b2710e1e29cf6176dcbe4e6154d7b8f474e80ff
+[4b2b0de]: https://github.com/wjrus/epicweb/commit/4b2b0ded1cc5f44f0d75f6c911f976069fcd943c
+[34139be]: https://github.com/wjrus/epicweb/commit/34139bea92915c2faba83285bf99048404efe3b4
+[0f77105]: https://github.com/wjrus/epicweb/commit/0f77105a7d0a4527476c5117cbd31853a284d965

@@ -4,7 +4,7 @@ A single-owner web IRC client with a persistent [EPIC5 3.0.3](https://ftp.epicso
 
 EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. The responsive Vue interface reuses [The Lounge's formatting, nick colors and input history](client/src/lounge/README.md). The service also adapts its IRC formatting and mention handling. There is no second IRC login or terminal emulator.
 
-[Self-host the beta](#self-host-the-beta) · [Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Custom aliases](epic/README.md) · [Deploy](deploy/README.md)
+[Self-host the beta](#self-host-the-beta) · [Changelog](CHANGELOG.md) · [Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Custom aliases](epic/README.md) · [Deploy](deploy/README.md)
 
 ![EPIC Web showing a channel, a local EPIC alias and a pasted image ready to send on a test network](docs/chat.png)
 

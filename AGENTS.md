@@ -25,6 +25,12 @@ For an interactive instance use [Run locally](README.md#run-locally) with a loca
 - Keep custom aliases together in `epic/custom.epic`. [Live script loading](epic/README.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
 - Preserve upstream notices for EPIC and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
 
+## Keep the changelog current
+
+Update [CHANGELOG.md](CHANGELOG.md) in the same commit as each change that affects users, script authors or operators. Add a short entry under **Unreleased**, grouped by **Added**, **Changed**, **Fixed**, **Removed** or **Security** as needed. Describe the effect, including any upgrade steps or reconnects. Combine related work and skip routine internal changes.
+
+Use only public commit links. A new entry can ship without its own commit hash. Fill in missing links from the public history when preparing the next release.
+
 ## Verify
 
 Run the relevant focused tests first, then the applicable checks below from the root. TypeScript runs directly under Node. The lint scripts check Prettier formatting. Keep dependency changes scoped to the relevant lockfile.
@@ -49,5 +55,7 @@ Follow [deploy/README.md](deploy/README.md) for the host layout, health checks, 
 - Verify the active release, all three service health checks, public HTTPS, anonymous API rejection and the served browser build. For frontend-only changes confirm unchanged service start times and live IRC connections. Keep the pinned images and volumes needed for rollback. Never remove deployment volumes.
 
 ## Packaging a public release
+
+Before tagging, compare the public changes since the last tag with **Unreleased** and check for omissions. Move those entries into a dated section linked to the new GitHub release. Leave **Unreleased** at the top and update its comparison link to run from the new tag to `main`. Use the versioned section as the basis for the GitHub release notes.
 
 When a release is requested, align both package versions and lockfiles, update the README download links, and test the public commit. Generate the standalone asset with `node scripts/release-compose.ts <full-public-sha> > docker-compose.yml` in a temporary output directory outside the source tree. It derives the container restrictions and volumes from the committed `compose.yaml` and pins the remote builds to the same public SHA. Smoke-test the download in an empty directory with a unique Compose project, a free loopback port and synthetic owner credentials. Check setup, restart and sign-in. Publish prereleases with the prerelease flag, attach the verified Compose file and checksum, then confirm the published tag resolves to the tested commit.
