@@ -102,6 +102,9 @@ export async function startSessions(store: Store, socketPath: string, options: B
       case '/api/connect':
         session.connect(true)
         break
+      case '/api/restart':
+        session.restart(body.connectedAt)
+        break
       case '/api/disconnect':
         session.connect(false)
         break

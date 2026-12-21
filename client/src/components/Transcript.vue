@@ -71,6 +71,8 @@ const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
 const query = ref('')
+// Local search uses the same bounded cursor paging as Catch up.
+const searchPages = shallowRef<number[]>([])
 const failed = ref('')
 const loading = ref(false)
 const hasMore = ref(!!saved.cached?.hasMore)
@@ -81,20 +83,6 @@ const missing = ref(false)
 const backlog = ref(false)
 const expanded = reactive(new Set<number>())
 const collapsed = reactive(new Set<string>())
-const {
-  viewport,
-  atBottom,
-  hasNewer,
-  below,
-  pauseRead,
-  position,
-  restore,
-  onScroll,
-  row,
-  visible,
-} = useReading(checkRead, save, saved.position)
-hasNewer.value = !!saved.cached?.hasNewer
-pauseRead.value = !!saved.origin && !!saved.position
 const through = ref(props.chat.readThrough)
 const boundary = ref(saved.cached?.firstUnread)
 // Keep the divider stationary even when this window advances the read marker.
@@ -119,6 +107,23 @@ const timeline = computed(() => {
     }))
   return timelineRows(messages.value, unreadIndex.value, group ? expanded : undefined, collapsed)
 })
+const {
+  viewport,
+  rendered,
+  reservation,
+  updateFocus,
+  atBottom,
+  hasNewer,
+  below,
+  pauseRead,
+  position,
+  restore,
+  onScroll,
+  row,
+  visible,
+} = useReading(checkRead, save, timeline, saved.position)
+hasNewer.value = !!saved.cached?.hasNewer
+pauseRead.value = !!saved.origin && !!saved.position
 const unread = computed(() => {
   if (query.value || !props.chat.unread) return
   if (boundary.value && boundary.value > through.value) return boundary.value
@@ -137,6 +142,7 @@ const unread = computed(() => {
 })
 let request: AbortController | undefined
 let batch: Message[] = []
+let skipped = 0
 let batchTimer: number | undefined
 let readTimer: number | undefined
 let readingNow = false
@@ -241,6 +247,12 @@ async function toggleActivity(message: Message, event: MouseEvent) {
 
 function append(message: Message) {
   if (query.value || chatKey(message) !== chatKey(address)) return
+  // During a slow history fetch or throttled background timers, retain the
+  // newest window only. The server still owns the complete transcript.
+  if (batch.length >= 500) {
+    skipped += batch.length - 400
+    batch = batch.slice(-400)
+  }
   batch.push(message)
   batchTimer ??= window.setTimeout(flush, 25)
 }
@@ -250,17 +262,25 @@ function flush() {
   if (loading.value || !batch.length) return
   const last = messages.value.at(-1)?.id ?? 0
   const incoming = batch.filter((message) => message.id > last)
+  const dropped = (batch[0]?.id ?? 0) > last ? skipped : 0
   batch = []
+  skipped = 0
   if (!incoming.length) return
-  if (!boundary.value || boundary.value <= through.value) {
+  if (!dropped && (!boundary.value || boundary.value <= through.value)) {
     boundary.value = unread.value ?? incoming.find(unreadMessage)?.id
   }
-  if (!atBottom.value) below.value += incoming.length
-  if (hasNewer.value || (!atBottom.value && messages.value.length + incoming.length > 500)) {
+  if (!atBottom.value) below.value += incoming.length + dropped
+  if (
+    hasNewer.value ||
+    (!atBottom.value && (dropped || messages.value.length + incoming.length > 500))
+  ) {
     hasNewer.value = true
     return
   }
-  messages.value = messages.value.concat(incoming)
+  if (dropped) {
+    hasMore.value = true
+    messages.value = incoming
+  } else messages.value = messages.value.concat(incoming)
   if (messages.value.length > 500) {
     messages.value = messages.value.slice(-400)
     hasMore.value = true
@@ -285,8 +305,18 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
   missing.value = false
   const params: Record<string, string> = { ...address }
   if (query.value) params.q = query.value
-  if (older && messages.value[0]) params.before = String(messages.value[0].id)
-  else if (newer && messages.value.length) params.after = String(messages.value.at(-1)!.id)
+  const pages = !query.value
+    ? []
+    : older && messages.value[0]
+      ? [...searchPages.value, messages.value[0].id]
+      : newer
+        ? searchPages.value.slice(0, -1)
+        : searchPages.value
+  const before = pages.at(-1)
+  if (before) params.before = String(before)
+  else if (older && messages.value[0]) params.before = String(messages.value[0].id)
+  else if (newer && messages.value.length && !query.value)
+    params.after = String(messages.value.at(-1)!.id)
   else if (location) params.around = String(location.id)
   try {
     const result = await get(
@@ -299,12 +329,18 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
       boundary.value = result.firstUnread
       divider.value ??= result.firstUnread
     }
-    if (older || newer) {
+    if (query.value) {
+      searchPages.value = pages
+      messages.value = result.messages
+      hasMore.value = result.hasMore
+      hasNewer.value = false
+      location = newer && result.messages[0] ? { id: result.messages[0].id, offset: 0 } : undefined
+    } else if (older || newer) {
       location = position()
       if (older) {
         messages.value = mergedMessages(result.messages, messages.value)
         hasMore.value = result.hasMore
-        if (!query.value && messages.value.length > 500) {
+        if (messages.value.length > 500) {
           messages.value = messages.value.slice(0, 400)
           hasNewer.value = true
         }
@@ -420,7 +456,9 @@ function applySearch() {
   }
   highlight.value = undefined
   query.value = value
+  searchPages.value = []
   batch = []
+  skipped = 0
   messages.value = []
   void fetchPage('refresh', value ? undefined : beforeSearch)
 }
@@ -578,7 +616,7 @@ defineExpose({ append, newest, jump, firstUnread, live })
       role="log"
       tabindex="0"
       :aria-label="chat.kind === 'server' ? networkName : chat.target"
-      :aria-live="query ? 'off' : 'polite'"
+      :aria-live="query || !atBottom ? 'off' : 'polite'"
       :aria-busy="loading"
       @scroll.passive="onScroll"
     >
@@ -609,15 +647,17 @@ defineExpose({ append, newest, jump, firstUnread, live })
           }}
         </p>
       </div>
-      <div ref="rows" class="messages">
+      <div ref="rows" class="messages" @focusin="updateFocus" @focusout="updateFocus">
         <div
           v-for="({ message, summary, open, command }, i) in timeline"
           :key="message.id"
           :data-message-id="message.id"
-          :class="{ destination: message.id === highlight }"
+          :style="reservation(i, message)"
+          :class="{ destination: message.id === highlight, placeholder: !rendered(i, message.id) }"
           :aria-current="message.id === highlight ? 'location' : undefined"
           v-memo="[
             message.id,
+            rendered(i, message.id),
             preferences.seconds,
             preferences.imagePreviews,
             preferences.externalPreviews,
@@ -633,100 +673,107 @@ defineExpose({ append, newest, jump, firstUnread, live })
             open,
           ]"
         >
-          <div
-            v-if="
-              !i || calendarDay(message.time) !== calendarDay(timeline[i - 1]?.message.time ?? 0)
-            "
-            class="date"
-          >
-            {{ calendarDay(message.time) }}
-          </div>
-          <div v-if="message.id === divider && !query" class="date unread">New messages</div>
-          <div v-if="summary" class="activity-group">
-            <time :datetime="new Date(message.time).toISOString()">{{
-              timestamp(message.time, preferences.seconds)
-            }}</time>
-            <button
-              type="button"
-              :aria-label="
-                (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
+          <template v-if="rendered(i, message.id)">
+            <div
+              v-if="
+                !i || calendarDay(message.time) !== calendarDay(timeline[i - 1]?.message.time ?? 0)
               "
-              :title="
-                (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
-              "
-              :aria-expanded="open"
-              :aria-describedby="'activity-' + message.id"
-              @click="toggleActivity(message, $event)"
+              class="date"
             >
-              <ChevronDown v-if="open" /><ChevronRight v-else />
-            </button>
-            <span :id="'activity-' + message.id" class="activity-summary">
-              <template v-for="(count, index) in summary.split(' · ')" :key="count">
-                {{ index ? ' · ' : '' }}<span>{{ count }}</span>
-              </template>
-            </span>
-          </div>
-          <div
-            v-if="!summary || open"
-            class="line"
-            :class="[
-              message.kind,
-              {
-                own: message.self,
-                highlight: message.highlight && !message.self,
-                'no-nick': !message.nick,
-              },
-            ]"
-          >
-            <time
-              :datetime="new Date(message.time).toISOString()"
-              :title="new Date(message.time).toLocaleString()"
-              >{{ timestamp(message.time, preferences.seconds) }}</time
-            >
-            <button
-              v-if="message.nick && validNick(message.nick)"
-              class="author nick truncate"
-              :class="colorClass(message.nick)"
-              type="button"
-              :title="message.nick"
-              @click="emit('member', message.nick)"
-            >
-              {{ message.kind === 'action' ? '∗ ' : '' }}{{ message.nick }}
-            </button>
-            <span v-else-if="message.nick" class="author truncate" :title="message.nick">{{
-              message.nick
-            }}</span>
-            <div class="body">
-              <Formatted
-                :text="message.text"
-                :message-id="message.id"
-                :preferences="
-                  ['message', 'action', 'notice'].includes(message.kind) ? preferences : undefined
-                "
-                @channel="emit('channel', $event)"
-                @view="viewer = $event"
-              />
+              {{ calendarDay(message.time) }}
             </div>
-            <button
-              type="button"
-              class="actions"
-              :class="{ saved: bookmarks?.has(message.id) || reminders?.has(message.id) }"
-              title="Message actions"
-              aria-label="Message actions"
-              aria-haspopup="dialog"
-              @click="selected = message"
+            <div v-if="message.id === divider && !query" class="date unread">New messages</div>
+            <div v-if="summary" class="activity-group">
+              <time :datetime="new Date(message.time).toISOString()">{{
+                timestamp(message.time, preferences.seconds)
+              }}</time>
+              <button
+                type="button"
+                :aria-label="
+                  (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
+                "
+                :title="
+                  (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : 'channel activity')
+                "
+                :aria-expanded="open"
+                :aria-describedby="'activity-' + message.id"
+                @click="toggleActivity(message, $event)"
+              >
+                <ChevronDown v-if="open" /><ChevronRight v-else />
+              </button>
+              <span :id="'activity-' + message.id" class="activity-summary">
+                <template v-for="(count, index) in summary.split(' · ')" :key="count">
+                  {{ index ? ' · ' : '' }}<span>{{ count }}</span>
+                </template>
+              </span>
+            </div>
+            <div
+              v-if="!summary || open"
+              class="line"
+              :class="[
+                message.kind,
+                {
+                  own: message.self,
+                  highlight: message.highlight && !message.self,
+                  'no-nick': !message.nick,
+                },
+              ]"
             >
-              <Bookmark v-if="bookmarks?.has(message.id)" />
-              <Bell v-else-if="reminders?.has(message.id)" />
-              <Ellipsis v-else />
+              <time
+                :datetime="new Date(message.time).toISOString()"
+                :title="new Date(message.time).toLocaleString()"
+                >{{ timestamp(message.time, preferences.seconds) }}</time
+              >
+              <button
+                v-if="message.nick && validNick(message.nick)"
+                class="author nick truncate"
+                :class="colorClass(message.nick)"
+                type="button"
+                :title="message.nick"
+                @click="emit('member', message.nick)"
+              >
+                {{ message.kind === 'action' ? '∗ ' : '' }}{{ message.nick }}
+              </button>
+              <span v-else-if="message.nick" class="author truncate" :title="message.nick">{{
+                message.nick
+              }}</span>
+              <div class="body">
+                <Formatted
+                  :text="message.text"
+                  :message-id="message.id"
+                  :preferences="
+                    ['message', 'action', 'notice'].includes(message.kind) ? preferences : undefined
+                  "
+                  @channel="emit('channel', $event)"
+                  @view="viewer = $event"
+                />
+              </div>
+              <button
+                type="button"
+                class="actions"
+                :class="{ saved: bookmarks?.has(message.id) || reminders?.has(message.id) }"
+                title="Message actions"
+                aria-label="Message actions"
+                aria-haspopup="dialog"
+                @click="selected = message"
+              >
+                <Bookmark v-if="bookmarks?.has(message.id)" />
+                <Bell v-else-if="reminders?.has(message.id)" />
+                <Ellipsis v-else />
+              </button>
+            </div>
+            <button v-if="query" type="button" class="quiet context" @click="jump(message.id)">
+              <MessagesSquare /> Show in context
             </button>
-          </div>
-          <button v-if="query" type="button" class="quiet context" @click="jump(message.id)">
-            <MessagesSquare /> Show in context
-          </button>
+          </template>
         </div>
       </div>
-      <div v-if="hasNewer && !query" class="loading more">
+      <div v-if="query && searchPages.length" class="loading more">
+        <button type="button" class="quiet" :disabled="loading" @click="fetchPage('newer')">
+          Newer results
+        </button>
+      </div>
+      <div v-else-if="hasNewer && !query" class="loading more">
         <button type="button" class="quiet" :disabled="loading" @click="fetchPage('newer')">
           Load newer messages
         </button>
@@ -774,6 +821,9 @@ defineExpose({ append, newest, jump, firstUnread, live })
 .destination .line {
   outline: 2px solid var(--mint);
   outline-offset: -2px;
+}
+.messages > div {
+  display: flow-root;
 }
 .messages .line {
   position: relative;

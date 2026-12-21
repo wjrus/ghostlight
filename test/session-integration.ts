@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { request, type IncomingMessage, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer, connect, type AddressInfo } from 'node:net'
+import { individualSocket, socketPath } from '../protocol.ts'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -76,7 +77,10 @@ test(
     })
 
     let connections = 0
+    const primary = join(directory, 'runner')
+    symlinkSync(socketPath, primary)
     sessions = await startSessions(store, socket, {
+      engineSocket: primary,
       dial(destination, signal) {
         connections++
         return irc.dial(destination, signal)
@@ -153,6 +157,81 @@ test(
         .filter((line) => /^(?:CAP|NICK|USER|QUIT|JOIN|PART)(?: |$)/.test(line)),
       [],
     )
+    // Replacing one network's interpreter must not restart its neighbour.
+    const second = (await call('network', {
+      ...network,
+      nick: 'Erin',
+      name: 'Second',
+      autoConnect: true,
+    })) as Network
+    const snapshot = async (id: string) => {
+      const item = ((await call('state')) as State).networks.find((entry) => entry.id === id)
+      assert.ok(item)
+      return item
+    }
+    const secondStart = await t.waitFor(async () => {
+      const next = await snapshot(second.id)
+      assert.ok(next.chats.some((room) => room.joined))
+      assert.ok(next.connectedAt)
+      return next.connectedAt
+    })
+    assert.equal(connections, 2)
+    // Proxy the optional per-network socket to the same verified native
+    // runner, proving selection without staging an untested second image.
+    let staged = 0
+    const candidate = createServer((client) => {
+      staged++
+      const runner = connect(socketPath)
+      client.on('error', () => runner.destroy())
+      runner.on('error', () => client.destroy())
+      client.pipe(runner).pipe(client)
+    })
+    const pathForNetwork = individualSocket(second.id, primary)
+    assert.ok(pathForNetwork)
+    candidate.listen(pathForNetwork)
+    await once(candidate, 'listening')
+    t.after(() => candidate.close())
+    const restart = { networkId: second.id, connectedAt: secondStart }
+    assert.equal((await web.http('restart', restart)).status, 401)
+    assert.equal((await web.http('restart', { ...restart, connectedAt: 1 }, cookie)).status, 409)
+    await call('restart', restart)
+    await t.waitFor(
+      async () => {
+        const next = await snapshot(second.id)
+        assert.equal(next.reconnectCount, 1)
+        assert.equal(next.individualEngine, true)
+        assert.equal(staged, 1)
+        assert.ok(next.connectedAt && next.connectedAt > secondStart)
+        assert.ok(next.lastDisconnectAt)
+        assert.ok(next.chats.some((room) => room.joined))
+      },
+      { timeout: 7500 },
+    )
+    assert.equal((await web.http('restart', restart, cookie)).status, 409)
+    assert.equal((await snapshot(networkId)).connectedAt, restored.networks[0].connectedAt)
+    await input('/checklive neighbour')
+    await t.waitFor(() => assert.ok(irc.received.includes('PRIVMSG #fixture :alias-neighbour')))
+    assert.equal(connections, 3)
+    assert.equal(irc.received.filter((line) => line.startsWith('QUIT ')).length, 1)
+    // Stop taking new connections. The next restart falls back to the
+    // shared engine, leaving the first network on its original interpreter.
+    candidate.close()
+    await call('restart', {
+      networkId: second.id,
+      connectedAt: (await snapshot(second.id)).connectedAt,
+    })
+    await t.waitFor(
+      async () => {
+        const next = await snapshot(second.id)
+        assert.equal(next.reconnectCount, 2)
+        assert.ok(!next.individualEngine)
+        assert.equal(next.status, 'online')
+      },
+      { timeout: 7500 },
+    )
+    assert.equal(connections, 4)
+    assert.equal(staged, 1)
+    assert.equal((await snapshot(networkId)).connectedAt, restored.networks[0].connectedAt)
     await call('logout', {})
     await stream.read('logout')
     await t.waitFor(() => assert.ok(stream?.response.destroyed))

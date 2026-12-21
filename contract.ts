@@ -4,6 +4,10 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 // Shared API. Timestamps are milliseconds since Unix epoch. JSON errors have
 // {error: string}. Send JSON with Content-Type: application/json except for raw uploads.
 // No auth headers. The browser sends the HttpOnly session cookie.
+// GET /api/stream-key -> {key: string}, scoped to one authenticated browser session.
+// GET /api/events?sync=1&cursor=new opens a resumable stream. Reconnect with
+// the last received cursor. A missing replay window yields a fresh state.
+// POST /api/restart {networkId, connectedAt} replaces only the selected interpreter.
 // GET /api/session -> Session. Unauthenticated protected requests return 401.
 // POST /api/setup {code,password}, /api/login {password}, /api/logout {},
 // /api/password {currentPassword,password} -> Session (new password >= 12 chars).
@@ -12,6 +16,39 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 export interface Session {
   authenticated: boolean
   needsSetup: boolean
+}
+
+// GET /api/health -> SystemHealth. Only aggregate diagnostics are returned.
+// Network details already arrive in the authenticated event stream.
+export interface SystemHealth {
+  checkedAt: number
+  uptimeSeconds: number
+  memoryBytes: number
+  sessionService: boolean
+  database: {
+    bytes: number
+    reusableBytes: number
+    walBytes?: number
+    availableBytes?: number
+  } | null
+  uploads?: {
+    maxCount: number
+    maxBytes: number
+    cleanupFailed: boolean
+    usage?: {
+      checkedAt: number
+      removed: number
+      count: number
+      bytes: number
+    }
+  }
+  streams?: {
+    streams: number
+    detached: number
+    replayBytes: number
+    resumed: number
+    resets: number
+  }
 }
 
 // POST /api/upload raw PNG, JPEG or WebP with matching Content-Type.
@@ -116,6 +153,10 @@ export interface Chat {
 export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
   id: string
   historyPaused?: boolean
+  individualEngine?: boolean
+  connectedAt?: number
+  lastDisconnectAt?: number
+  reconnectCount?: number
   connectionRevision?: string
   epic?: EpicRuntime
   hasServerPassword: boolean

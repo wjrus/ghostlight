@@ -112,12 +112,24 @@ async function save() {
   }
 }
 
-async function change(action: 'remove' | 'connect' | 'disconnect') {
+async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   if (busy.value || !props.network) return
+  if (
+    action === 'restart' &&
+    !window.confirm(
+      'Reconnect ' +
+        props.network.name +
+        ' with a fresh EPIC interpreter? Unsaved aliases and temporary state on this network will be lost. Other networks stay connected.',
+    )
+  )
+    return
   busy.value = true
   failure.value = ''
   try {
-    await post(action, { networkId: props.network.id })
+    await post(action, {
+      networkId: props.network.id,
+      connectedAt: action === 'restart' ? props.network.connectedAt : undefined,
+    })
     emit('close')
   } catch (error) {
     failure.value = errorText(error)
@@ -162,6 +174,22 @@ async function change(action: 'remove' | 'connect' | 'disconnect') {
           <Unplug /> Disconnect
         </button>
       </div>
+      <button
+        v-if="network.status === 'online' && network.connectedAt && !removing"
+        class="quiet"
+        type="button"
+        :disabled="busy || network.historyPaused"
+        @click="change('restart')"
+      >
+        Restart EPIC on this network
+      </button>
+      <p v-if="network.individualEngine" class="small">
+        Using the individually staged EPIC engine.
+      </p>
+      <details>
+        <summary class="small">Engine network ID</summary>
+        <code class="small">{{ network.id }}</code>
+      </details>
       <p v-if="network.error" class="small danger">{{ network.error }}</p>
     </div>
     <template v-if="network && removing">

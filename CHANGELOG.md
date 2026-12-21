@@ -6,6 +6,8 @@
 
 ### Added
 
+- **System health.** Inspect network uptime, reconnections, browser rendering delay, stream recovery, upload cleanup and storage from Settings. Restart a single interpreter or stage a compatible engine for one network. Installing this capability replaces the IRC and engine services and reconnects all networks once.
+
 - **Catch up.** Review mentions, highlights and direct messages across networks with nearby conversation, read through a specific line and search by sender, chat, date or image. Bookmark messages, schedule reminders and quote excerpts in a draft.
 - **All unread.** Include ordinary channel messages in Catch up. Browse older results, apply search filters from a form and see matching text in context. New activity waits while you read. Undo a dismissal or set a reminder without leaving the inbox.
 - **Keyboard navigation.** Use Alt Shift ↑/↓ to skip to unread chats. In ⌘/Ctrl K, combine chat and network names, press Alt U to see unread chats, or start with `>` for actions and `/` for commands.
@@ -23,6 +25,8 @@
 - **Inline video.** Direct MP4, M4V, MOV, WebM and OGV links up to 16 MiB open in a paused player when the browser supports the format. The preview proxy fetches videos under the same privacy controls as external images.
 
 ### Changed
+
+- **Long conversations and reconnects.** Distant lines use measured placeholders, previews reserve space and search pages stay bounded. Compatible tabs share a live connection. Short interruptions can replay missed activity without fetching the entire conversation again.
 
 - **Return to reading.** Go back to your previous position after jumping to a message. Split view also remembers the second chat when you reload the tab.
 - **Reading and performance.** Recover the same spot after switching chats or reloading. Jump to the first unread line even beyond one page. Search runs in a separate worker. Large rosters send incremental updates, and distant previews release memory while keeping their space.

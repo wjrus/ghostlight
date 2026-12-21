@@ -3,6 +3,13 @@ import type { ScriptFile } from './contract.ts'
 
 export const socketPath = '/run/epicweb/engine.sock'
 
+// An operator may stage a compatible runner for just one network. Never
+// accept an arbitrary socket path or a name controlled by an IRC peer.
+export function individualSocket(id: string, base = socketPath) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return
+  return base + '.' + id
+}
+
 // The IRC service initiates one Unix stream per EPIC process. No passwords
 // or login/session data are part of the runner protocol.
 export type ToRunner =

@@ -1,5 +1,6 @@
 import type { History, Message } from '../../contract.ts'
 import { activityRows } from './activity.ts'
+import { clearMediaSizes, saveMediaSizes } from './mediaSize.ts'
 
 export interface Position {
   id: number
@@ -74,6 +75,7 @@ export function reading(key: string) {
     save(location: Position | undefined, page: Cached, origin?: ReadingOrigin) {
       // The workspace clears this cache before its children unmount on logout.
       if (session !== generation) return
+      saveMediaSizes()
       const saved = positions()
       saved.delete(key)
       if (location || origin) saved.set(key, { position: location, origin })
@@ -98,6 +100,7 @@ export function reading(key: string) {
 export function clearReading() {
   generation++
   windows.clear()
+  clearMediaSizes()
   try {
     sessionStorage.removeItem(storageKey)
   } catch {

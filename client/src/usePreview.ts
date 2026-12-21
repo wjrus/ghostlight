@@ -1,14 +1,14 @@
 import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { previewImage } from './api.ts'
+import { mediaSize, recordSize } from './mediaSize.ts'
 import { previewHistory, type Preview } from './previews.ts'
 
 const history = previewHistory(() => sessionStorage)
 
 // Reuse geometry across chat switches. No URLs, pixels or remote page data
 // need to outlive the mounted card.
-const dimensions = new Map<string, { width: number; height: number }>()
 export function useImageSize(id: string) {
-  const size = ref(dimensions.get(id))
+  const size = ref(mediaSize(id))
   const frame = computed(() => {
     if (!size.value) return
     const { width, height } = size.value
@@ -22,9 +22,7 @@ export function useImageSize(id: string) {
     const { naturalWidth: width, naturalHeight: height } = image
     if (!width || !height) return
     size.value = { width, height }
-    dimensions.delete(id)
-    dimensions.set(id, size.value)
-    if (dimensions.size > 512) dimensions.delete(dimensions.keys().next().value!)
+    recordSize(id, width, height)
   }
   return { frame, measure }
 }
@@ -91,7 +89,7 @@ export function usePreview(props: PreviewProps) {
     history.set(props.previewId, collapsed.value)
   }
 
-  return { collapsed, active, toggle }
+  return { collapsed, active, toggle, tile }
 }
 
 export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {

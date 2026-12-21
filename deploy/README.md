@@ -44,6 +44,24 @@ The `web` service handles sign-in, uploads and browser event streams. It forward
 
 Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Updates to browser authentication, uploads or HTTP routing can replace `web` without reconnecting IRC. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](../epic/README.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
 
+## Stage an individual engine
+
+For a compatible engine update or recovery on one network, run an additional pinned engine image with the same restrictions and control volume. This optional operation is separate from replacing the default engine. Never mount data, keys or a Docker socket in the engine. Use a tested candidate with the same runner protocol and `runner/individual.ts`. A missing entrypoint must fail before it starts a runner.
+
+On the deployment host set `network` to **Network settings → Engine network ID** and `candidate` to the full release SHA of the locally built and verified engine image. From the deployment directory, in Bash:
+
+```bash
+[[ $network =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ && $candidate =~ ^[a-f0-9]{40}$ ]] &&
+  docker image inspect "epicweb-engine:$candidate" >/dev/null &&
+  EPIC_ENGINE_RELEASE="$candidate" docker compose -p epicweb --env-file app.env \
+    --env-file current/.release -f current/compose.yaml run --no-deps --detach --rm \
+    --name "epicweb-stage-$network" engine node runner/individual.ts "$network"
+```
+
+Verify the candidate container stays running. Only a new connection to that exact network will use it. Choose **Restart EPIC on this network** and check for **Using the individually staged EPIC engine** and a new connection time. If the staged socket is absent or refuses the connection, the default engine takes over before any startup script executes. No command is retried against a second engine.
+
+To return to the default, stop just the confirmed candidate container with `docker stop "epicweb-stage-$network"`. Its network reconnects after the normal backoff. Check the staged indicator has disappeared and the default service is healthy. A staged runner has no restart policy. Retire it before a protocol upgrade. A crashed runner can leave a stale socket. Check for a live listener and remove only the verified stale per-network socket before staging that ID again. Never remove the shared socket or its volume.
+
 ## Health and rollback
 
 On the host, use the same project, environment and release every time.

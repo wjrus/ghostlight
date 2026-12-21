@@ -3,10 +3,12 @@ import { ChevronDown, ChevronUp, ExternalLink, Link2 } from '@lucide/vue'
 import { computed, ref, shallowRef, useId, watch } from 'vue'
 import type { LinkCard } from '../../../previews.ts'
 import { previewPage } from '../api.ts'
+import { mediaSize, recordSize } from '../mediaSize.ts'
 import { usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps & { thumbnails: boolean }>()
-const { active, collapsed, toggle } = usePreview(props)
+const { active, collapsed, toggle, tile } = usePreview(props)
+const reserved = mediaSize(props.previewId)
 const card = shallowRef<LinkCard>()
 const failed = ref(false)
 const hostId = useId()
@@ -18,6 +20,19 @@ const {
   unavailable,
   failed: unavailableThumbnail,
 } = usePreviewImage(props.preview, thumbnail)
+
+watch(
+  [tile, card, collapsed],
+  ([node, content, hidden], _, cleanup) => {
+    if (!node || !content || hidden) return
+    const observer = new ResizeObserver(() => {
+      recordSize(props.previewId, node.offsetWidth, node.offsetHeight)
+    })
+    observer.observe(node)
+    cleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 
 watch(active, async (load, _, cleanup) => {
   if (!load || failed.value || card.value) return
@@ -40,6 +55,7 @@ watch(active, async (load, _, cleanup) => {
     ref="tile"
     class="link-card"
     :class="{ collapsed }"
+    :style="!card && !collapsed && reserved ? { height: reserved.height + 'px' } : undefined"
     :aria-labelledby="hostId"
   >
     <div class="host-row">

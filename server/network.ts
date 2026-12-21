@@ -68,6 +68,8 @@ export class NetworkSession {
   readonly #channelChanges = new Map<string, { joined: boolean; expires: number }>()
   #attempts = 0
   #connectedAt = 0
+  #lastDisconnectAt = 0
+  #registrations = 0
 
   constructor(
     id: string,
@@ -103,6 +105,10 @@ export class NetworkSession {
       id: this.id,
       connectionRevision: this.#connectionRevision,
       historyPaused: this.#history.paused,
+      individualEngine: this.#bridge?.individualEngine || undefined,
+      connectedAt: this.#connectedAt || undefined,
+      lastDisconnectAt: this.#lastDisconnectAt || undefined,
+      reconnectCount: Math.max(0, this.#registrations - 1),
       epic: this.#epic,
       currentNick: this.#irc.nick,
       status: this.#status,
@@ -226,6 +232,19 @@ export class NetworkSession {
     this.start()
   }
 
+  restart(connectedAt: unknown) {
+    check(
+      this.#status === 'online' && this.#connectedAt === connectedAt && this.#config.autoConnect,
+      'This connection has changed. Reopen network settings.',
+      409,
+    )
+    check(!this.#history.paused, 'Wait for history storage to recover.', 503)
+    // Do not toggle autoconnect. A shutdown mid-restart must not leave the
+    // selected network permanently offline. Other bridges are independent.
+    this.stop()
+    this.start()
+  }
+
   #connect() {
     this.#error = ''
     this.#status = 'connecting'
@@ -247,6 +266,7 @@ export class NetworkSession {
         closed: (error, permanent) => this.#closed(error, permanent),
       },
       this.#options,
+      this.id,
     )
     this.#bridge = bridge
     void bridge.connect()
@@ -257,7 +277,10 @@ export class NetworkSession {
     const change = this.#irc.receive(line)
     if (change.welcome) {
       this.#status = 'online'
-      this.#connectedAt = Date.now()
+      if (!this.#connectedAt) {
+        this.#connectedAt = Date.now()
+        this.#registrations++
+      }
       this.#joinPending = true
       this.#joinTimer = setTimeout(() => this.#autojoin(), 5_000)
     } else if (this.#joinPending && /^(376|422)$/.test(parseIrcLine(line)?.command ?? '')) {
@@ -385,6 +408,7 @@ export class NetworkSession {
     this.#epic = undefined
     this.#irc.reset(this.#config.nick)
     this.#channelChanges.clear()
+    if (this.#connectedAt) this.#lastDisconnectAt = Date.now()
     this.#connectedAt = 0
     this.#joinPending = false
     clearTimeout(this.#joinTimer)

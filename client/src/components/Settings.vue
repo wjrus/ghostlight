@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PushSettings from './PushSettings.vue'
-import { Bell, Images, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
+import { Activity, Bell, Images, KeyRound, Keyboard, LogOut, Palette } from '@lucide/vue'
 import { ref, useId } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
@@ -26,6 +26,7 @@ const emit = defineEmits<{
   close: []
   themes: []
   uploads: []
+  health: []
   session: [session: Session]
   retry: []
   discard: []
@@ -89,6 +90,9 @@ async function submit(logout: boolean) {
       </button>
       <button type="button" class="button row" @click="emit('uploads')">
         <Images /> Uploaded media <span class="grow"></span>
+      </button>
+      <button type="button" class="button row" @click="emit('health')">
+        <Activity /> System health <span class="grow"></span>
       </button>
       <div v-if="saveError" class="alert" role="alert">
         Settings not saved. {{ saveError }}

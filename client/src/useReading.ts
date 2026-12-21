@@ -1,9 +1,15 @@
-import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, type Ref } from 'vue'
+import { useTranscriptWindow } from './useTranscriptWindow.ts'
 import type { Position } from './reading.ts'
 
 // The viewport follows the live edge or holds an explicit row in place.
 // ResizeObserver runs for both delayed media and changes to the pane itself.
-export function useReading(checkRead: () => void, save: () => void, initial?: Position) {
+export function useReading(
+  checkRead: () => void,
+  save: () => void,
+  timeline: Readonly<Ref<{ message: { id: number } }[]>>,
+  initial?: Position,
+) {
   const viewport = ref<HTMLDivElement>()
   const rows = useTemplateRef<HTMLElement>('rows')
   // A notification can jump into this chat before its first history page
@@ -15,6 +21,13 @@ export function useReading(checkRead: () => void, save: () => void, initial?: Po
   let observer: ResizeObserver | undefined
   let adjustedTop: number | undefined
   let anchor = initial
+  const {
+    target: pivot,
+    height,
+    rendered,
+    reservation,
+    updateFocus,
+  } = useTranscriptWindow(rows, timeline, initial?.id, resize)
 
   function row(id: number) {
     return rows.value?.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
@@ -63,12 +76,14 @@ export function useReading(checkRead: () => void, save: () => void, initial?: Po
           offset: first.getBoundingClientRect().top - top,
         }
     }
+    pivot.value = anchor?.id
     checkRead()
   }
 
   function restore(location?: Position) {
     const node = viewport.value
     if (!node) return
+    pivot.value = location?.id
     const target = location && row(location.id)
     if (target && location) {
       anchor = location
@@ -87,6 +102,7 @@ export function useReading(checkRead: () => void, save: () => void, initial?: Po
 
   function resize() {
     if (document.hidden) return
+    height.value = viewport.value?.clientHeight ?? 0
     if (atBottom.value || anchor) restore(position())
   }
   function visibility() {
@@ -110,6 +126,9 @@ export function useReading(checkRead: () => void, save: () => void, initial?: Po
   })
   return {
     viewport,
+    rendered,
+    reservation,
+    updateFocus,
     atBottom,
     hasNewer,
     below,

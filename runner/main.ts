@@ -202,24 +202,30 @@ class Engine {
   }
 }
 
-const sockets = new Set<Socket>()
-rmSync(socketPath, { force: true })
-const server = createServer((control) => {
-  sockets.add(control)
-  control.once('close', () => sockets.delete(control))
-  try {
-    new Engine(control)
-  } catch {
-    control.destroy()
-  }
-})
-server.maxConnections = 24
-server.listen(socketPath)
+export function startEngine(path: string) {
+  const sockets = new Set<Socket>()
+  const server = createServer((control) => {
+    sockets.add(control)
+    control.once('close', () => sockets.delete(control))
+    try {
+      new Engine(control)
+    } catch {
+      control.destroy()
+    }
+  })
+  server.maxConnections = 24
+  server.listen(path)
 
-function shutdown() {
-  server.close()
-  for (const socket of sockets) socket.destroy()
+  function shutdown() {
+    server.close()
+    for (const socket of sockets) socket.destroy()
+  }
+
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
 }
 
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
+if (import.meta.main) {
+  rmSync(socketPath, { force: true })
+  startEngine(socketPath)
+}

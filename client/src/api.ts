@@ -11,11 +11,13 @@ import type {
   ScriptInfo,
   Session,
   State,
+  SystemHealth,
   UploadInfo,
 } from '../../contract.ts'
 
 type Get = {
   session: Session
+  health: SystemHealth
   state: State
   themes: ThemeLibrary
   history: History
@@ -41,6 +43,7 @@ type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
     | 'join'
     | 'part'
     | 'connect'
+    | 'restart'
     | 'disconnect'
     | 'remove'
     | 'input'

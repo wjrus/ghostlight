@@ -5,6 +5,7 @@ import { displayDefaults, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { Auth } from './auth.ts'
 import type { Database } from './database.ts'
 import { Events } from './events.ts'
+import { systemHealth } from './health.ts'
 import { HistoryReader } from './history.ts'
 import { createHttp, type WebOptions } from './http.ts'
 import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
@@ -65,7 +66,7 @@ export function createWeb(database: Database, options: Options) {
       check(!closing, 'Shutting down.', 503)
       throw new HttpError(401, 'Sign in to continue.')
     }
-    if (stream) return events.open(response, session, reply)
+    if (stream) return events.open(response, session, reply, new URL(path, origin).searchParams)
     response.writeHead(reply.statusCode ?? 502, {
       'Content-Type': 'application/json; charset=utf-8',
     })
@@ -101,6 +102,12 @@ export function createWeb(database: Database, options: Options) {
     const login = path === '/api/login' || path === '/api/setup'
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
     if (get) {
+      if (path === '/api/health') {
+        const result = await systemHealth(database, sessions, uploads, events.stats())
+        check(auth.active(session), 'Sign in to continue.', 401)
+        return json(response, result)
+      }
+      if (path === '/api/stream-key') return json(response, { key: events.key(session) })
       if (path === '/api/reading') return json(response, readingList(database))
       if (path === '/api/push')
         return json(response, push?.status(session) ?? { publicKey: '', enabled: false })
@@ -116,6 +123,7 @@ export function createWeb(database: Database, options: Options) {
         return json(response, { uploads: list })
       }
       check(path !== '/api/events' || request.method === 'GET', 'Not found.', 404)
+      if (path === '/api/events' && events.resume(response, session, url.searchParams)) return
       return forward(response, session, path + url.search)
     }
     if (path === '/api/upload') {

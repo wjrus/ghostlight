@@ -200,6 +200,16 @@ open "$private/start.html"  # macOS
 
 The helper writes the private link to a new mode-0600 file and pipes only its digest to the server. Reissuing a link invalidates the previous one and works only before the initial owner password is set. Use [the local client](http://localhost:8787) for later sign-ins. For HTTPS, remote deployment and backups, see [operations](deploy/README.md).
 
+## System health and recovery
+
+Open **Settings → System health** or search for **System health** in ⌘/Ctrl K. Check how long each network has been connected, whether the IRC service answers, local database space and upload cleanup. **Stream diagnostics** shows how often a connection resumed, how much replay data the web service holds and this tab’s recent rendering delay. Samples measure frame timing in the visible tab. They exclude time in transit from IRC.
+
+Tabs with the same session and client build can share a single connection using a SharedWorker. Browsers without this feature open a connection per tab. The server keeps a short replay window in memory. A dropped connection can resume for up to 30 seconds, within 512 events and 512 KiB per stream. If a gap is too large, the browser refreshes state and history. Replacing the web service clears replay data. Logging out retires the stream.
+
+The transcript keeps a moving window of full rows with placeholders for distant lines. A focused row or selection can stay mounted. Load older pages in a chat search without keeping every earlier result on screen at once.
+
+If a live interpreter needs recovery, open its network settings and choose **Restart EPIC on this network**. Confirm to reconnect only that network using its saved settings and autoload scripts. Temporary aliases disappear. Other connections and unsent drafts stay in place. Operators can [stage an individual engine](deploy/README.md#stage-an-individual-engine) for this action.
+
 ## How it works
 
 - The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. A read-only worker searches SQLite with a bounded, disposable in-memory trigram index. Server-sent events carry snapshots, incremental messages, roster edits and read counts. After a web restart, browsers reconnect and fetch the latest state and history.

@@ -7,6 +7,8 @@ import { uploadFormats } from './raster.ts'
 import { check, HttpError } from './validation.ts'
 
 const hour = 60 * 60 * 1000
+const maxCount = 2048
+const maxBytes = 512 * 1024 * 1024
 // Existing links keep their on-disk names and 30-day lifetime. The shorter
 // lifetimes are private suffixes, published atomically with the image.
 const suffixes = new Map([
@@ -41,6 +43,8 @@ function available(stat: Stats, lifetime: number) {
 export class Uploads {
   readonly #directory: string
   #idle = Promise.resolve()
+  #usage?: { checkedAt: number; removed: number; count: number; bytes: number }
+  #cleanupFailed = false
 
   constructor(directory: string) {
     this.#directory = resolve(directory)
@@ -65,6 +69,7 @@ export class Uploads {
     check((await fs.lstat(this.#directory)).isDirectory(), 'Image storage unavailable.', 500)
     let count = 0
     let bytes = 0
+    let removed = 0
     const uploads: UploadInfo[] = []
     for (const filename of await fs.readdir(this.#directory)) {
       const stored = storedName(filename)
@@ -77,17 +82,43 @@ export class Uploads {
         if (temporary || !available(stat, lifetime)) continue
         const uploadedAt = Math.ceil(stat.mtimeMs)
         uploads.push({ name, size: stat.size, uploadedAt, expiresAt: uploadedAt + lifetime })
-      } else if (temporary || stat.mtimeMs <= Date.now() - lifetime) await fs.unlink(path)
-      else {
+      } else if (temporary || stat.mtimeMs <= Date.now() - lifetime) {
+        await fs.unlink(path)
+        removed++
+      } else {
         count++
         bytes += stat.size
       }
     }
-    return { count, bytes, uploads }
+    return { count, bytes, removed, uploads }
+  }
+
+  // The normal cleanup already counts files for quota enforcement. Reading
+  // diagnostics must never queue another directory scan ahead of uploads.
+  stats() {
+    return {
+      maxCount,
+      maxBytes,
+      cleanupFailed: this.#cleanupFailed,
+      usage: this.#usage && { ...this.#usage },
+    }
+  }
+
+  async #cleanup() {
+    try {
+      const { count, bytes, removed } = await this.#scan('prune')
+      this.#cleanupFailed = false
+      this.#usage = { checkedAt: Date.now(), count, bytes, removed }
+      return this.#usage
+    } catch (error) {
+      this.#cleanupFailed = true
+      this.#usage = undefined
+      throw error
+    }
   }
 
   async prune() {
-    await this.#serialize(() => this.#scan('prune'))
+    await this.#serialize(() => this.#cleanup())
   }
 
   async list() {
@@ -97,12 +128,16 @@ export class Uploads {
 
   async expire(name: string, active: () => boolean) {
     await this.#serialize(async () => {
-      const { file, filename } = await this.open(name)
+      const { file, filename, size } = await this.open(name)
       await file.close()
       // Require the exact published name even on a case-insensitive volume.
       check((await fs.readdir(this.#directory)).includes(filename), 'Image not found.', 404)
       check(active(), 'Sign in to continue.', 401)
       await fs.unlink(join(this.#directory, filename))
+      if (this.#usage) {
+        this.#usage.count = Math.max(0, this.#usage.count - 1)
+        this.#usage.bytes = Math.max(0, this.#usage.bytes - size)
+      }
     })
   }
 
@@ -113,14 +148,20 @@ export class Uploads {
     const format = uploadFormats.find((entry) => entry.mime === mime)
     check(format && format.valid(data), 'Expected a valid PNG, JPEG or WebP image.', 415)
     return this.#serialize(async () => {
-      const { count, bytes } = await this.#scan('prune')
-      check(count < 2048 && bytes + data.length <= 512 * 1024 * 1024, 'Image storage is full.', 507)
+      const usage = await this.#cleanup()
+      check(
+        usage.count < maxCount && usage.bytes + data.length <= maxBytes,
+        'Image storage is full.',
+        507,
+      )
       const name = randomBytes(24).toString('base64url') + '.' + format.extension
       const filename = name + suffix
       const temporary = join(this.#directory, '.' + filename)
       try {
         await fs.writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
         await fs.rename(temporary, join(this.#directory, filename))
+        usage.count++
+        usage.bytes += data.length
       } catch (error) {
         await fs.rm(temporary, { force: true })
         throw error

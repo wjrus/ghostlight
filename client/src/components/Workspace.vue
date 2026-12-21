@@ -15,6 +15,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { Message, Network, Session, RoomOptions } from '../../../contract.ts'
 import { clearReading } from '../reading.ts'
 import { useReadingList } from '../useReadingList.ts'
+import { measureFrame, clearFrames } from '../performance.ts'
 import { adjacentChat, restoredChat } from '../navigation.ts'
 import { refreshPush, useDesktopAlerts } from '../push.ts'
 import CatchUp from './CatchUp.vue'
@@ -37,6 +38,7 @@ import NetworkForm from './NetworkForm.vue'
 import type { SwitchAction } from '../quick-switch.ts'
 import QuickSwitch from './QuickSwitch.vue'
 import ScriptEditor from './ScriptEditor.vue'
+import SystemHealth from './SystemHealth.vue'
 import Settings from './Settings.vue'
 import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
@@ -49,7 +51,7 @@ type Panel =
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' }
-  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' }
+  | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' | 'health' }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
@@ -350,6 +352,7 @@ const notifyOnce = useDesktopAlerts(() =>
     : undefined,
 )
 function received(message: Message) {
+  if (active.value && chatKey(active.value) === chatKey(message) && view.value?.live) measureFrame()
   view.value?.append(message)
   watchView.value?.append(message)
   catchUp.value?.append(message)
@@ -531,6 +534,7 @@ onBeforeUnmount(() => {
   pushChannel?.close()
   navigator.serviceWorker?.removeEventListener('message', pushMessage)
   rememberWatch()
+  clearFrames()
   clearReading()
   desktop.removeEventListener('change', resize)
   wide.removeEventListener('change', resize)
@@ -850,6 +854,12 @@ function mention(nick: string) {
         </div>
       </div>
     </Modal>
+    <SystemHealth
+      v-else-if="panel?.type === 'health'"
+      :networks="networks"
+      :connected="connected"
+      @close="close"
+    />
     <UploadedMedia v-else-if="panel?.type === 'uploads'" @close="close" />
     <Settings
       v-else-if="panel?.type === 'settings'"
@@ -866,6 +876,7 @@ function mention(nick: string) {
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
       @themes="show({ type: 'themes' })"
       @uploads="show({ type: 'uploads' })"
+      @health="show({ type: 'health' })"
       :model-value="preferences"
       @close="close"
       @session="onSession"

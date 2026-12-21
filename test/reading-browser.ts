@@ -91,6 +91,7 @@ export async function exerciseReading(page: Page) {
   }, state)
   let historyRequests = 0
   let failReturn = false
+  let media: ReturnType<typeof Promise.withResolvers<void>> | undefined
   await tab.route('**/api/**', async (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
@@ -102,6 +103,8 @@ export async function exerciseReading(page: Page) {
       if (pathname === '/api/history') historyRequests++
       return route.fulfill({ json: await reader.read(pathname, searchParams) })
     }
+    if (media && ['/api/link-preview', '/api/link-thumbnail', '/api/preview'].includes(pathname))
+      await media.promise
     if (pathname === '/api/link-preview')
       return route.fulfill({
         json: { title: 'Synthetic article', description: '', thumbnail: true },
@@ -208,8 +211,33 @@ export async function exerciseReading(page: Page) {
     assert.deepEqual(reads, [])
     await button('Load newer messages').click()
     await line(200).waitFor()
-    assert.equal(await log.locator('.line').count(), 200)
+    // All 200 messages are addressable, but only nearby controls, formatted
+    // text and previews should occupy the DOM. Verify every line by scrolling.
+    assert.equal(await log.locator('[data-message-id]').count(), 200)
+    assert.ok((await log.locator('.line').count()) <= 120)
+    const displayed = new Set<string>()
+    for (const id of [1, 65, 125, 180, 200]) {
+      await line(id).evaluate((node) => node.scrollIntoView({ block: 'start' }))
+      await line(id).locator('.line').waitFor()
+      for (const text of await log.locator('.line .formatted').allTextContents())
+        displayed.add(text)
+    }
+    assert.deepEqual(
+      displayed,
+      new Set(Array.from({ length: 200 }, (_, index) => 'Synthetic row ' + (index + 1))),
+    )
+    await line(1).locator('.line').waitFor({ state: 'detached' })
+    assert.ok((await log.locator('.line').count()) <= 120)
     await button('Search messages').click()
+    await tab.getByLabel('Search this chat').fill('Synthetic row')
+    await button('Search').click()
+    await line(310).locator('.context').waitFor()
+    await button('Earlier results').click()
+    await line(210).locator('.context').waitFor()
+    assert.equal(await log.locator('.line').count(), 100)
+    await button('Newer results').click()
+    await line(310).locator('.context').waitFor()
+    assert.equal(await log.locator('.line').count(), 100)
     await tab.getByLabel('Search this chat').fill('Synthetic row 123')
     await button('Search').click()
     await button('Show in context').click()
@@ -320,11 +348,104 @@ export async function exerciseReading(page: Page) {
     await button('Jump to latest').click()
     await thumbnail.waitFor()
     await last.getByAltText('Shared image').waitFor()
+    // Reload with the full image and page metadata deliberately stalled.
+    // The fresh DOM must reserve their dimensions before a response arrives.
+    media = Promise.withResolvers<void>()
+    await tab.reload()
+    await last.waitFor()
+    await card.locator('.loading').waitFor()
+    assert.equal(await last.locator('img').count(), 0)
+    assert.ok(
+      Math.abs((await card.evaluate((node) => node.getBoundingClientRect().height)) - cardHeight) <
+        1,
+    )
+    assert.ok(
+      Math.abs((await last.evaluate((node) => node.getBoundingClientRect().height)) - height) < 1,
+    )
     await tab.waitForFunction(() => {
       const log = document.querySelector('[role="log"]')!
       return log.scrollHeight - log.clientHeight - log.scrollTop < 1
     })
+    media.resolve()
+    await thumbnail.waitFor()
+    await last.getByAltText('Shared image').waitFor()
+    await tab.waitForFunction(() => {
+      const log = document.querySelector('[role="log"]')!
+      return log.scrollHeight - log.clientHeight - log.scrollTop < 1
+    })
+
+    // An event replay can arrive in one burst. Keep the live edge and
+    // keyboard focus, then verify a fast jump can reach the evicted pages.
+    await chat('#reading')
+    await followLive(next + 1)
+    const replay = Array.from(
+      { length: 1500 },
+      (_, i) =>
+        store.append({
+          ...message,
+          self: true,
+          text:
+            i % 20 === 0
+              ? 'https://images.example.org/' + i + '.png'
+              : 'Replay ' + i + ' ' + 'text '.repeat(i % 61),
+        }).message,
+    )
+    await tab.evaluate((messages) => {
+      for (const detail of messages)
+        window.dispatchEvent(new CustomEvent('fixture-message', { detail }))
+    }, replay)
+    const tail = replay.at(-1)!.id
+    await followLive(tail)
+    const rendered = log.locator('.line')
+    assert.ok((await rendered.count()) <= 120)
+    assert.ok((await log.locator('[data-message-id]').count()) <= 500)
+    await line(tail).locator('.author').focus()
+    await log.evaluate((node) => {
+      node.scrollTop = 0
+    })
+    await log.locator('[data-message-id]').first().locator('.line').waitFor()
+    assert.ok(
+      await line(tail)
+        .locator('.author')
+        .evaluate((node) => node === document.activeElement),
+    )
+    await log.focus()
+    await line(tail).locator('.line').waitFor({ state: 'detached' })
+    const head = Number(
+      await log.locator('[data-message-id]').first().getAttribute('data-message-id'),
+    )
+    const top = await line(head).evaluate(
+      (node) =>
+        node.getBoundingClientRect().top -
+        node.closest('[role="log"]')!.getBoundingClientRect().top,
+    )
+    await button('Load earlier messages').click()
+    await line(head - 100).waitFor()
+    await tab.waitForFunction(
+      ({ id, top }) => {
+        const row = document.querySelector('[data-message-id="' + id + '"]')
+        return (
+          row &&
+          Math.abs(
+            row.getBoundingClientRect().top -
+              row.closest('[role="log"]')!.getBoundingClientRect().top -
+              top,
+          ) < 2
+        )
+      },
+      { id: head, top },
+    )
+    await log.evaluate((node) => {
+      node.scrollTop = 0
+    })
+    await line(head - 100)
+      .locator('.line')
+      .waitFor()
+    assert.ok((await rendered.count()) <= 120)
+    await button('Jump to latest').click()
+    await followLive(tail)
   } finally {
+    media?.resolve()
     await tab.close()
     await reader.stop()
     store.close()

@@ -2,7 +2,15 @@ import { connect, type Socket } from 'node:net'
 import type { EpicRuntime, ScriptFile } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
 import { EpicMetadata } from './epic-runtime.ts'
-import { lines, send, socketPath, wireBytes, write, type ToRunner } from '../protocol.ts'
+import {
+  individualSocket,
+  lines,
+  send,
+  socketPath,
+  wireBytes,
+  write,
+  type ToRunner,
+} from '../protocol.ts'
 import { isEpicDisplay, parseIrcLine, type EpicDisplay } from './irc.ts'
 import { ConnectionFailure, dial, Registration, type Dial } from './transport.ts'
 import { check, object } from './validation.ts'
@@ -31,6 +39,12 @@ export class Bridge {
   readonly #metadata: EpicMetadata
   #update?: NodeJS.Timeout
   #worker?: Socket
+  readonly #networkId?: string
+  #individual = false
+
+  get individualEngine() {
+    return this.#individual
+  }
   #server?: Socket
   #started = false
   #ready = false
@@ -43,7 +57,8 @@ export class Bridge {
   #budget = 2500
   #budgetStart = 0
 
-  constructor(config: SavedNetwork, events: Events, options: BridgeOptions) {
+  constructor(config: SavedNetwork, events: Events, options: BridgeOptions, networkId?: string) {
+    this.#networkId = networkId
     this.#config = config
     this.#events = events
     this.#options = options
@@ -53,17 +68,8 @@ export class Bridge {
 
   async connect() {
     this.#deadline = setTimeout(() => this.#fail('IRC registration timed out.'), 60_000)
-    const {
-      host,
-      port,
-      tls,
-      nick,
-      username,
-      realname,
-      skipCertificateVerification,
-      tlsFingerprint,
-      pinnedCertificate,
-    } = this.#config
+    const { host, port, tls, skipCertificateVerification, tlsFingerprint, pinnedCertificate } =
+      this.#config
     try {
       const server = await (this.#options.dial ?? dial)(
         { host, port, tls, skipCertificateVerification, tlsFingerprint, pinnedCertificate },
@@ -77,40 +83,62 @@ export class Bridge {
       server.setNoDelay()
       server.on('error', () => this.#fail('Lost the IRC connection.'))
       server.once('close', () => this.#fail('The IRC server closed the connection.'))
-      const worker = connect(this.#options.engineSocket ?? socketPath)
-      this.#worker = worker
-      const engineFailure = () => this.#fail('The EPIC process stopped.')
-      worker.on('error', engineFailure)
-      worker.once('close', engineFailure)
-      worker.once('connect', () => {
-        if (this.#closed) return
-        try {
-          const scripts = this.#events.scripts()
-          for (const script of scripts) this.#metadata.put(script)
-          send(worker, {
-            type: 'start',
-            host,
-            port,
-            nick,
-            username,
-            realname,
-            scripts,
-          })
-          this.#started = true
-        } catch {
-          engineFailure()
-        }
-      })
-      lines(
-        worker,
-        256 * 1024,
-        (line) => this.#fromEngine(object(JSON.parse(line.toString()))),
-        engineFailure,
-      )
+      const primary = this.#options.engineSocket ?? socketPath
+      const alternate = this.#networkId && individualSocket(this.#networkId, primary)
+      this.#openEngine(alternate || primary, alternate ? primary : undefined)
     } catch (error) {
       if (error instanceof ConnectionFailure) this.#fail(error.message, error.permanent)
       else this.#fail('Failed to connect to the IRC server.')
     }
+  }
+
+  #openEngine(path: string, fallback?: string) {
+    if (this.#closed) return
+    const { host, port, nick, username, realname } = this.#config
+    const worker = connect(path)
+    this.#worker = worker
+    const engineFailure = () => {
+      if (this.#worker === worker) this.#fail('The EPIC process stopped.')
+    }
+    worker.on('error', (error: NodeJS.ErrnoException) => {
+      // Fail over only before a runner has accepted the connection. Never
+      // replay EPIC startup scripts or commands against a second process.
+      if (
+        fallback &&
+        !this.#individual &&
+        !this.#started &&
+        (error.code === 'ENOENT' || error.code === 'ECONNREFUSED')
+      )
+        this.#openEngine(fallback)
+      else engineFailure()
+    })
+    worker.once('close', engineFailure)
+    worker.once('connect', () => {
+      if (this.#closed) return
+      try {
+        this.#individual = Boolean(fallback)
+        const scripts = this.#events.scripts()
+        for (const script of scripts) this.#metadata.put(script)
+        send(worker, {
+          type: 'start',
+          host,
+          port,
+          nick,
+          username,
+          realname,
+          scripts,
+        })
+        this.#started = true
+      } catch {
+        engineFailure()
+      }
+    })
+    lines(
+      worker,
+      256 * 1024,
+      (line) => this.#fromEngine(object(JSON.parse(line.toString()))),
+      engineFailure,
+    )
   }
 
   #sendIRC(data: string | Buffer) {
