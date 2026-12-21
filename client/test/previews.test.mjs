@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { effectScope, ref } from 'vue'
 import { ApiError, previewImage, previewPage } from '../src/api.ts'
 import { textRuns } from '../src/chat.ts'
-import { displayPreferences, useImagesOnly } from '../src/preferences.ts'
+import { displayPreferences } from '../src/preferences.ts'
 import { previewHistory, previewSources } from '../src/previews.ts'
 
 const images = {
@@ -17,67 +16,6 @@ const origin = 'https://irc.example.org'
 const upload = origin + '/uploads/' + 'Aa_1-B9c'.repeat(4) + '.png'
 const external = 'https://images.example.org/photo.jpeg?size=medium'
 const cdn = 'https://cdn.example.org/resize?fm=webp'
-
-test('image-only exceptions follow one channel on one network, including across tabs', (t) => {
-  const values = new Map()
-  const browser = new EventTarget()
-  const scope = effectScope()
-  t.after(() => scope.stop())
-  const storage = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: (key) => values.delete(key),
-  }
-  for (const [key, value] of Object.entries({ window: browser, localStorage: storage })) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key)
-    Object.defineProperty(globalThis, key, { configurable: true, value })
-    t.after(() => {
-      if (previous) Object.defineProperty(globalThis, key, previous)
-      else delete globalThis[key]
-    })
-  }
-  const room = { networkId: 'one', target: '#radio' }
-  const active = ref(room)
-  const only = scope.run(() => useImagesOnly(active))
-  assert.equal(only.value, false)
-  only.value = true
-  assert.equal(scope.run(() => useImagesOnly(ref(room))).value, true)
-  for (const address of [
-    { ...room, networkId: 'two' },
-    { ...room, target: '#radio2' },
-    { ...room, target: '&radio' },
-    { ...room, target: '*' },
-    { ...room, target: 'Radio' },
-    undefined,
-  ]) {
-    active.value = address
-    assert.equal(only.value, false)
-  }
-  only.value = true
-  assert.equal(only.value, false)
-  active.value = { ...room, target: '#RADIO' }
-  assert.equal(only.value, true)
-  const key = values.keys().next().value
-  storage.removeItem(key)
-  browser.dispatchEvent(Object.assign(new Event('storage'), { key }))
-  assert.equal(only.value, false)
-  only.value = true
-  only.value = false
-  assert.equal(values.size, 0)
-
-  // A blocked storage API still allows independent in-memory settings.
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    get() {
-      throw new Error('Storage disabled')
-    },
-  })
-  only.value = true
-  active.value = { ...room, target: '#music' }
-  assert.equal(only.value, false)
-  active.value = room
-  assert.equal(only.value, true)
-})
 
 test('image previews use canonical IRC links and preserve the displayed caption and anchors', () => {
   const text = 'look (' + external + ') ' + upload + ' ' + cdn

@@ -8,11 +8,82 @@ import { mkdirSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
-import { chromium } from 'playwright-core'
+import { chromium, type Page } from 'playwright-core'
 import { exerciseActivity } from './activity-browser.ts'
 import { exerciseImages } from './image-browser.ts'
-import { exerciseLinks } from './link-browser.ts'
+import { exerciseLinks, savePreference } from './link-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
+
+async function exerciseSharedPreferences(page: Page, password: string) {
+  const origin = new URL(page.url()).origin
+  const radio = 'Radio Room'
+  const alternate = 'alternate.example.org'
+  const button = (tab: Page, name: string) => tab.getByRole('button', { name, exact: true })
+  async function order(tab: Page, first: string, second: string) {
+    const groups = tab.getByRole('navigation', { name: 'IRC networks' }).getByRole('region')
+    await groups.first().getByText(first, { exact: true }).waitFor()
+    assert.deepEqual(
+      await groups.evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label'))),
+      [first, second],
+    )
+  }
+  async function settings(tab: Page, imagesOnly: boolean) {
+    await button(tab, 'Settings').click()
+    for (const [name, enabled] of [
+      ['Images only in #radio', imagesOnly],
+      ['Preview external images', !imagesOnly],
+      ['Collapse channel activity', !imagesOnly],
+    ] as const) {
+      const toggle = tab.getByRole('checkbox', { name, exact: true })
+      assert.equal(await toggle.isChecked(), !enabled, name)
+      await savePreference(tab, () => toggle.setChecked(enabled))
+    }
+    await button(tab, 'Close dialog').click()
+  }
+
+  await order(page, radio, alternate)
+  await savePreference(page, () =>
+    button(page, 'Reorder ' + alternate).dragTo(button(page, 'Reorder ' + radio)),
+  )
+  await order(page, alternate, radio)
+  await settings(page, true)
+
+  // A separate browser context signs in without inheriting cookies or local preferences.
+  const other = await page.context().browser()!.newPage()
+  other.setDefaultTimeout(7500)
+  const previews: string[] = []
+  other.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path))
+      previews.push(path)
+  })
+  try {
+    await other.goto(origin)
+    await other.getByLabel('Password', { exact: true }).fill(password)
+    await button(other, 'Sign in').click()
+    await order(other, alternate, radio)
+    await other.getByTitle('#radio', { exact: true }).click()
+    const log = other.getByRole('log', { name: '#radio' })
+    await log.getByText(/Signoff: eli/).waitFor()
+    await log.getByAltText('Shared image').first().waitFor()
+    assert.equal(await log.getByAltText('Shared image').count(), 1)
+    assert.equal(await log.locator('.link-card').count(), 0)
+    assert.deepEqual(previews, [], 'Saved settings apply before fetching previews')
+    await other.getByTitle('#coffee', { exact: true }).click()
+    await other.getByText('Evening & light', { exact: true }).waitFor()
+    assert.equal(await other.getByAltText('Link thumbnail').count(), 0)
+
+    await other.getByTitle('#radio', { exact: true }).click()
+    await settings(other, false)
+    await savePreference(other, () => button(other, 'Reorder ' + radio).press('ArrowUp'))
+    await order(other, radio, alternate)
+    await order(page, radio, alternate)
+    await page.getByAltText('Link thumbnail').waitFor()
+    await button(page, 'Show channel activity').first().waitFor()
+  } finally {
+    await other.close()
+  }
+}
 
 test(
   'real browser, web service and EPIC interoperate with a local TLS network',
@@ -235,6 +306,9 @@ test(
     await page.getByRole('heading', { name: 'bob', level: 1 }).waitFor()
     await send('Private hello')
     await shown('Private hello')
+    await page.getByTitle('#radio', { exact: true }).click()
+    await exerciseSharedPreferences(page, password)
+    await page.getByTitle('#radio', { exact: true }).click()
     await page.goto('about:blank')
     fixture.stdin.write(':bob!test@example.org PRIVMSG #radio :Still here while you were away.\n')
     await page.setViewportSize({ width: 390, height: 844 })

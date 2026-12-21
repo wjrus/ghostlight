@@ -7,10 +7,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
-import { MAX_UPLOAD_BYTES } from '../contract.ts'
+import { MAX_UPLOAD_BYTES, type State } from '../contract.ts'
 import { publicOrigin } from '../server/origin.ts'
 import { Uploads } from '../server/uploads.ts'
 import { fixture, network, origin } from './fixture.ts'
+
+const emptyState: State = {
+  networks: [],
+  scripts: [],
+  themeRevision: 0,
+  preferences: { revision: 0, display: {}, imagesOnly: {}, order: [] },
+}
 
 test('image publication requires an owner session, same origin, raw image type and a bounded body', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'epic-upload-'))
@@ -52,7 +59,8 @@ test('the private API requires a valid session and the expected browser origin',
   assert.match(first.headers['content-security-policy'], /frame-ancestors 'none'/)
   for (const route of ['state', 'events', 'script', 'history', 'themes', 'certificate'])
     assert.equal((await http(route)).status, 401)
-  for (const route of ['certificate', 'themes']) assert.equal((await http(route, {})).status, 401)
+  for (const route of ['certificate', 'themes', 'preferences'])
+    assert.equal((await http(route, {})).status, 401)
   assert.equal((await http('network', network)).status, 401)
   assert.equal((await http('session', undefined, '', { Host: 'evil.example.org' })).status, 403)
   assert.equal((await http('setup', {}, '', { Origin: 'https://example.org' })).status, 403)
@@ -163,16 +171,18 @@ test('offline networks never return secrets and script conflicts fail safely', a
   assert.equal((await api('load', { name: script.name, networkId })).status, 409)
   assert.equal((await api('delete-script', saved.json as object)).status, 200)
   assert.equal((await api('remove', { networkId })).status, 200)
-  assert.deepEqual((await api('state')).json, { networks: [], scripts: [], themeRevision: 0 })
+  assert.deepEqual((await api('state')).json, emptyState)
 })
 
 test(
   'event stream delivers state updates and closes immediately on logout',
   { timeout: 8000 },
   async (t) => {
-    const { http, login, stop, server } = await fixture()
+    const { http, login, stop, server, password } = await fixture()
     t.after(stop)
     const cookie = await login()
+    const other = await http('login', { password })
+    assert.equal(other.status, 200)
     const req = request({
       host: '127.0.0.1',
       port: (server.address() as AddressInfo).port,
@@ -182,23 +192,25 @@ test(
     req.end()
     const [response] = (await once(req, 'response')) as [IncomingMessage]
     const events = createInterface({ input: response })[Symbol.asyncIterator]()
-    assert.equal((await events.next()).value, 'event: state')
-    assert.equal(
-      (await events.next()).value,
-      'data: {"networks":[],"scripts":[],"themeRevision":0}',
-    )
-    await events.next()
+    async function readState(): Promise<State> {
+      assert.equal((await events.next()).value, 'event: state')
+      const data = (await events.next()).value ?? ''
+      assert.match(data, /^data: /)
+      assert.equal((await events.next()).value, '')
+      return JSON.parse(data.slice(6))
+    }
+    assert.deepEqual(await readState(), emptyState)
     await http('themes', { revision: 0, selected: 'system', themes: [] }, cookie)
-    assert.equal((await events.next()).value, 'event: state')
-    assert.equal(
-      (await events.next()).value,
-      'data: {"networks":[],"scripts":[],"themeRevision":1}',
-    )
-    await events.next()
+    assert.deepEqual(await readState(), { ...emptyState, themeRevision: 1 })
+    const display = { linkPreviews: false }
+    assert.equal((await http('preferences', { display }, other.cookie)).status, 200)
+    assert.deepEqual(await readState(), {
+      ...emptyState,
+      themeRevision: 1,
+      preferences: { ...emptyState.preferences, revision: 1, display },
+    })
     await http('network', network, cookie)
-    assert.equal((await events.next()).value, 'event: state')
-    assert.match((await events.next()).value ?? '', /irc\.example\.org/)
-    await events.next()
+    assert.equal((await readState()).networks[0].host, network.host)
     await http('logout', {}, cookie)
     assert.equal((await events.next()).value, 'event: logout')
     for await (const chunk of events) assert.ok(!chunk.startsWith('event:'))

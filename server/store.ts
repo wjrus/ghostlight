@@ -1,10 +1,19 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { DatabaseSync, type SQLTagStore } from 'node:sqlite'
-import type { Chat, Counts, History, Message, ScriptFile, ScriptInfo } from '../contract.ts'
+import type {
+  AccountPreferences,
+  Chat,
+  Counts,
+  History,
+  Message,
+  ScriptFile,
+  ScriptInfo,
+} from '../contract.ts'
 import { validChannel } from '../contract.ts'
 import { defaultLibrary, parseLibrary, type ThemeLibrary } from '../themes.ts'
 import type { SavedNetwork } from './certificates.ts'
 import { fold as ircFold } from './irc.ts'
+import { updatePreferences } from './preferences.ts'
 import { check, HttpError } from './validation.ts'
 
 const schema = `
@@ -143,8 +152,45 @@ export class Store {
   }
 
   deleteNetwork(id: string): void {
-    this.sql.run`DELETE FROM networks WHERE id=${id}`
+    this.transaction(() => {
+      this.sql.run`DELETE FROM networks WHERE id=${id}`
+      const current = this.preferences()
+      const order = current.order.filter((item) => item !== id)
+      const entries = Object.entries(current.imagesOnly)
+      const kept = entries.filter(([key]) => !key.startsWith(id + '/'))
+      if (order.length !== current.order.length || kept.length !== entries.length)
+        this.#writePreferences({ ...current, order, imagesOnly: Object.fromEntries(kept) })
+    })
     this.#pendingTrim.delete(id)
+  }
+
+  preferences(): AccountPreferences {
+    if (!this.sql.get`SELECT 1 FROM sqlite_schema WHERE type='table' AND name='preferences'`)
+      return { revision: 0, display: {}, imagesOnly: {}, order: [] }
+    const row = this.sql.get`SELECT settings FROM preferences WHERE id=1`
+    return JSON.parse(this.#open('preferences', row?.settings)) as AccountPreferences
+  }
+
+  #writePreferences(next: AccountPreferences) {
+    if (!next.revision)
+      this.db.exec(`CREATE TABLE IF NOT EXISTS preferences (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings BLOB NOT NULL
+      ) STRICT`)
+    next.revision++
+    const settings = this.#seal('preferences', JSON.stringify(next))
+    this.sql.run`INSERT INTO preferences(id,settings) VALUES (1,${settings})
+      ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`
+  }
+
+  savePreferences(patch: Record<string, unknown>): AccountPreferences {
+    return this.transaction(() => {
+      const current = this.preferences()
+      const ids = this.sql.all`SELECT id FROM networks`.map((row) => String(row.id))
+      const next = updatePreferences(current, patch, ids, (id, target) => this.isOpen(id, target))
+      if (next !== current) this.#writePreferences(next)
+      return next
+    })
   }
 
   // The optional theme library is created on the owner's first save. Existing

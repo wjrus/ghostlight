@@ -51,6 +51,11 @@ export function createApp(store: Store, options: Options) {
   }
 
   function mutate(path: string, body: Record<string, unknown>) {
+    if (path === '/api/preferences') {
+      const preferences = store.savePreferences(body)
+      events.changed()
+      return preferences
+    }
     if (path === '/api/themes') {
       const library = store.saveThemes(body)
       events.changed()

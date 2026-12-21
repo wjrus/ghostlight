@@ -1,0 +1,49 @@
+# EPIC Web contributor guide
+
+EPIC Web is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. Read [README.md](README.md) for the user-facing behavior and limits.
+
+## Start on another computer
+
+Use a full clone of the public repository. Check `git status -sb`, `git branch -vv`, `git remote -v` and `docker context show` before changing anything. A fresh clone uses `origin/main`. Work from its current tip. Some older development checkouts have a private local `main` with a separate history and a `public` branch tracking `origin/main`. Never push or merge private history into the public repository. If those branches exist, port only reviewed changes onto the public tip. Use a public-safe Git identity and inspect the staged diff before committing.
+
+Use Node 24.12+ in the Node 24 line, npm, OpenSSL, Docker with Compose v2 or newer, and local Google Chrome. Install both locked dependency sets from the repository root.
+
+```sh
+npm ci --ignore-scripts
+npm --prefix client ci --ignore-scripts
+```
+
+For an interactive instance use [Run locally](README.md#run-locally) with a local Docker context. The first build downloads and verifies EPIC5, then compiles it. The setup file contains a one-use code. Keep it private and delete it after setup. A fresh clone needs no production database, keys or credentials. The automated fixtures use their own temporary account and loopback IRC server.
+
+## Where changes belong
+
+- `client/src/components/Workspace.vue` wires together Vue 3, the sidebar, chat and dialogs. `live.ts` handles server-sent events. `chats.ts` keeps drafts in memory and restores the active chat from tab storage only if the server still lists it. Preserve selection by network ID and ASCII-folded target.
+- `contract.ts` describes the HTTP API and shared validation helpers. `server/app.ts` handles authenticated routes, `server/events.ts` broadcasts snapshots and deltas, and `server/store.ts` owns SQLite. Keep new storage backward-compatible. Use bound SQL and the existing encryption helpers for sensitive settings.
+- `client/src/preferences.ts` imports old browser choices. `POST /api/preferences` merges individual edits through `server/preferences.ts`. Server choices take precedence during import. Apply the initial snapshot before fetching previews. Network order only changes presentation. Never reconfigure a live IRC session to reorder it.
+- `server/network.ts` owns network sessions. `server/bridge.ts` connects the transport to the isolated runner over a Unix socket. `protocol.ts` defines their messages. `runner/` supervises the processes. The pinned EPIC source and patch are described in [engine/README.md](engine/README.md).
+- `themes.ts` validates the shared theme library. Preserve the `?theme=safe` recovery path. Keep external previews behind the authenticated, bounded proxy in `server/`. IRC certificate exceptions apply to one IRC network only.
+- Keep custom aliases together in `epic/custom.epic`. [Live script loading](epic/README.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
+- Preserve upstream notices for EPIC and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
+
+## Verify
+
+Run the relevant focused tests first, then the applicable checks below from the root. TypeScript runs directly under Node. The lint scripts check Prettier formatting. Keep dependency changes scoped to the relevant lockfile.
+
+```sh
+npm run check && npm run lint && npm test
+npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
+scripts/verify-deploy
+scripts/verify-engine --browser
+```
+
+`scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
+
+## Releases and privacy
+
+A source push and an application deployment are separate actions. Deploy only with explicit authorization. Get the target SSH alias and HTTPS origin through the operator's private handoff. Keep them, setup links, sessions, real channels, private logs, images, database copies and keys out of Git. Never send test messages to production channels.
+
+Follow [deploy/README.md](deploy/README.md) for the host layout, health checks, backups and rollback. Deploy from a clean checkout of the tested public commit with the previous release commit available locally. Inspect `node scripts/release-plan.ts <deployed-sha> HEAD` before running `scripts/deploy <ssh-alias>`. The deploy script archives HEAD and also checks effective Compose changes on the host.
+
+- Production `frontend` serves assets and previews. Client-only releases should keep both `web` and `engine` running. Documentation, tests and sample script changes alone require no container replacement.
+- `web` owns the IRC sockets, database and engine connections. Replacing either `web` or `engine` interrupts IRC, even if the other container stays up. Call this out before rollout and verify reconnection afterward. Track runtime inputs in `scripts/release-plan.ts` and its tests when changing build boundaries.
+- Verify the active release, all three service health checks, public HTTPS, anonymous API rejection and the served browser build. For frontend-only changes confirm unchanged service start times and live IRC connections. Keep the pinned images and volumes needed for rollback. Never remove deployment volumes.

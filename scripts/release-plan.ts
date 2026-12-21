@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { stripTypeScriptTypes } from 'node:module'
 
 const services = ['engine', 'web', 'frontend'] as const
 type Service = (typeof services)[number]
@@ -47,6 +48,12 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   }
   if (path === 'package-lock.json')
     return productionPackages(before) === productionPackages(after) ? [] : ['web', 'frontend']
+  // Only the runtime helpers in the shared API ship executable changes to
+  // the engine. A type-only addition to the browser API needs no restart.
+  if (path === 'contract.ts' && before && after) {
+    const runtime = (source: string) => stripTypeScriptTypes(source, { mode: 'transform' })
+    if (runtime(before) === runtime(after)) return []
+  }
   if (path === 'contract.ts' || path === 'server/validation.ts') return services
   if (path === 'protocol.ts') return ['engine', 'web']
   if (path === 'themes.ts') return ['web', 'frontend']
@@ -68,7 +75,7 @@ if (import.meta.main) {
     const files = git('diff', '--no-renames', '--name-only', '-z', previous, revision, '--')
     const changed = new Set<Service>()
     for (const path of files.split('\0')) {
-      const diff = ['Dockerfile', 'package.json', 'package-lock.json'].includes(path)
+      const diff = ['Dockerfile', 'package.json', 'package-lock.json', 'contract.ts'].includes(path)
       const read = (ref: string) => (diff ? git('show', ref + ':' + path) : '')
       for (const service of affected(path, read(previous), read(revision))) changed.add(service)
     }

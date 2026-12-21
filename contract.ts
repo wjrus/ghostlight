@@ -120,10 +120,38 @@ export interface ScriptFile extends ScriptInfo {
   content: string
 }
 
+export interface SharedDisplay {
+  seconds: boolean
+  imagePreviews: boolean
+  externalPreviews: boolean
+  linkPreviews: boolean
+  previewsCollapsed: boolean
+  collapseActivity: boolean
+}
+
+export interface AccountPreferences {
+  revision: number
+  display: Partial<SharedDisplay>
+  // Keys are network ID + '/' + ASCII-folded channel. Explicit false prevents
+  // an older browser from importing a setting the owner already turned off.
+  imagesOnly: Record<string, boolean>
+  order: string[]
+}
+
+// POST /api/preferences -> AccountPreferences. Merge only the supplied fields.
+// An import fills unset choices only. A reorder must include every network ID.
+export interface PreferencePatch {
+  display?: Partial<SharedDisplay>
+  channels?: { networkId: string; target: string; imagesOnly: boolean }[]
+  order?: string[]
+  importOnly?: boolean
+}
+
 export interface State {
   networks: Network[]
   scripts: ScriptInfo[]
   themeRevision: number
+  preferences: AccountPreferences
 }
 
 // POST /api/certificate {host,port}. Inspect a TLS peer only, without IRC data.

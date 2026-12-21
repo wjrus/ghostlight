@@ -25,6 +25,31 @@ export function useChats(state: ShallowRef<State | undefined>) {
     network.value && active.value ? chatAt(network.value, active.value.target) : undefined,
   )
   let timer: number | undefined
+  const selection = 'epic-active-chat'
+
+  function remember(key?: string) {
+    try {
+      if (key) sessionStorage.setItem(selection, key)
+      else sessionStorage.removeItem(selection)
+    } catch {
+      // Navigation still works when the browser blocks session storage.
+    }
+  }
+
+  function restore(next: State) {
+    let key: string | null
+    try {
+      key = sessionStorage.getItem(selection)
+    } catch {
+      return
+    }
+    if (!key) return
+    // Match a visible chat from the first authenticated snapshot. A stale
+    // selection must never join a channel or reopen a closed conversation.
+    const owner = next.networks.find((item) => key.startsWith(item.id + '/'))
+    const room = owner && chatAt(owner, key.slice(owner.id.length + 1))
+    if (owner && room) activate({ networkId: owner.id, target: room.target })
+  }
 
   function cancel() {
     window.clearTimeout(timer)
@@ -35,6 +60,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
     const key = chatKey(address)
     if (!drafts.has(key)) drafts.set(key, emptyDraft())
     active.value = address
+    remember(key)
   }
 
   function found(address: Address) {
@@ -62,8 +88,9 @@ export function useChats(state: ShallowRef<State | undefined>) {
 
   watch(
     state,
-    (next) => {
+    (next, previous) => {
       if (!next) return
+      if (!previous && !active.value) restore(next)
       for (const key of drafts.keys()) {
         if (!next.networks.some((item) => key.startsWith(item.id + '/'))) drafts.delete(key)
       }
@@ -79,6 +106,7 @@ export function useChats(state: ShallowRef<State | undefined>) {
       const owner = network.value ?? next.networks[0]
       if (!owner) {
         active.value = undefined
+        remember()
         return
       }
       const room = owner.chats.find((item) => item.joined) ?? owner.chats[0]
@@ -122,7 +150,10 @@ export function useChats(state: ShallowRef<State | undefined>) {
     if (next) choose(next)
   }
 
-  onBeforeUnmount(cancel)
+  onBeforeUnmount(() => {
+    cancel()
+    remember()
+  })
   return {
     active,
     pending,

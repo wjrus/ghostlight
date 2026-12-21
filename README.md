@@ -38,6 +38,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 
 ## Organize a network
 
+Drag a network heading or its dotted handle to move the whole group, including channels and direct messages. You can also tap the handle for **Up** and **Down** buttons or focus it and use the arrow keys. The order syncs across devices. Reloading a tab returns to the chat you were viewing there, as long as it's still open.
+
 Select the sliders beside a network heading, edit **Network name** and choose **Save changes**. The name syncs across browsers. Renaming, saving unchanged settings and editing **Autojoin channels** keep the current connection. Adding or removing channels while online sends JOIN or PART. Changing the server, IRC identity, credentials or TLS settings reconnects that network.
 
 By default, consecutive joins, parts, quits, nickname changes and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
@@ -56,9 +58,11 @@ Your uploads and direct image links from other people appear beneath the origina
 
 EPIC Web previews up to three distinct links per message. A web page can supply a title, description and thumbnail. A card always shows the linked hostname. Pages without usable metadata stay clickable. Direct PNG, JPEG, WebP and GIF links also work, including common `format` and `fm` query parameters.
 
-Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab. **Settings** includes these browser-specific controls.
+Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
 
-- If a bot already posts link titles, open that channel and select **Settings → Images only in #channel**. EPIC Web skips page and thumbnail requests there. Uploads and direct image links still follow the image settings below. Each network and channel has its own choice in this browser. Uncheck it to follow the global setting again.
+**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Notifications, forced monospace and the member list stay local to the browser.
+
+- If a bot already posts link titles, open that channel and select **Settings → Images only in #channel**. EPIC Web skips page and thumbnail requests there. Uploads and direct image links still follow the image settings below. Each network and channel has its own choice. Uncheck it to follow the global setting again.
 - **Start previews collapsed** waits for you to open a card or image before loading it.
 - **Show link previews** controls page cards. An earlier opt-out from external images keeps page cards off until you enable them.
 - Turn off **Preview external images** to hide external thumbnails and direct images while keeping local uploads and card text.

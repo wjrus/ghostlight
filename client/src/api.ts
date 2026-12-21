@@ -2,6 +2,7 @@ import type { LinkCard } from '../../previews.ts'
 import type { ThemeLibrary } from '../../themes.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
+  AccountPreferences,
   CertificateInfo,
   History,
   Network,
@@ -20,6 +21,7 @@ type Get = {
 }
 
 type Post = Record<'setup' | 'login' | 'logout' | 'password', Session> & {
+  preferences: AccountPreferences
   network: Network
   rename: Network
   certificate: CertificateInfo
@@ -109,6 +111,7 @@ export function get<K extends keyof Get>(
 export function post<K extends keyof Post>(path: K, payload: object = {}) {
   return request<Post[K]>(path, {
     method: 'POST',
+    keepalive: path === 'preferences',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),

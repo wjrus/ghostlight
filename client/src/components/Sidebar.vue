@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   FileCode2,
+  GripVertical,
   Hash,
   MessageCircle,
   MessageSquarePlus,
@@ -12,15 +15,22 @@ import {
   Settings,
   Settings2,
 } from '@lucide/vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import type { Network } from '../../../contract.ts'
 import { chatAt, chatKey, fold, type Address } from '../chat.ts'
+import { useNetworkOrder } from '../useNetworkOrder.ts'
 import Wordmark from './Wordmark.vue'
 
-const props = defineProps<{ networks: Network[]; active?: Address; draftKeys: Set<string> }>()
+const props = defineProps<{
+  networks: Network[]
+  active?: Address
+  draftKeys: Set<string>
+  reordering?: boolean
+}>()
 const emit = defineEmits<{
   choose: [address: Address]
   network: [id?: string]
+  reorder: [ids: string[]]
   join: [id: string, query: boolean]
   scripts: []
   settings: []
@@ -29,14 +39,33 @@ const emit = defineEmits<{
 }>()
 const collapsed = reactive(new Set<string>())
 const list = ref<HTMLElement>()
+const reorderHint = useId()
+const { drag, menu, announcement, move, press, track, release, cancel, guardClick, escape } =
+  useNetworkOrder(props, list, (ids) => emit('reorder', ids))
 const user = computed(() => {
   const network = props.networks.find((item) => item.id === props.active?.networkId)
   return network?.currentNick || network?.nick
 })
 
 function select(id: string, target: string) {
+  menu.value = undefined
   collapsed.delete(id)
   emit('choose', { networkId: id, target })
+}
+
+async function toggleMoves(id: string) {
+  if (props.reordering) return
+  menu.value = menu.value === id ? undefined : id
+  await nextTick()
+  list.value?.querySelector('.network-move')?.scrollIntoView({ block: 'nearest' })
+}
+
+function leaveGroup(event: FocusEvent) {
+  if (
+    event.relatedTarget instanceof Node &&
+    !(event.currentTarget as HTMLElement).contains(event.relatedTarget)
+  )
+    menu.value = undefined
 }
 
 function chosen(id: string, target: string) {
@@ -108,12 +137,32 @@ watch(
         <Plus />
       </button>
     </div>
-    <div ref="list" class="network-list grow">
+    <span :id="reorderHint" class="sr-only"
+      >Drag to move the entire network. Use the up and down arrow keys or press to show move
+      buttons.</span
+    >
+    <span class="sr-only" role="status">{{ announcement }}</span>
+    <div
+      ref="list"
+      class="network-list grow"
+      :class="{ dragging: drag }"
+      @pointermove="track"
+      @pointerup="release"
+      @pointercancel="cancel"
+      @lostpointercapture="cancel"
+      @keydown.esc="escape"
+    >
       <section
-        v-for="network in networks"
+        v-for="(network, i) in networks"
         :key="network.id"
         class="network"
+        :class="{
+          moving: drag?.from === i,
+          'drop-before': drag?.to === i && drag.from > i,
+          'drop-after': drag?.to === i && drag.from < i,
+        }"
         :aria-label="network.name"
+        @focusout="leaveGroup"
       >
         <div class="network-bar" :class="{ selected: chosen(network.id, '*') }">
           <button
@@ -130,6 +179,8 @@ watch(
             class="network-name row grow"
             :aria-current="chosen(network.id, '*') ? 'page' : undefined"
             :title="network.name + ' · ' + network.status"
+            @pointerdown="press($event, i)"
+            @click.capture="guardClick"
             @click="select(network.id, '*')"
           >
             <span class="status" :class="network.status"></span>
@@ -144,6 +195,47 @@ watch(
             @click="emit('network', network.id)"
           >
             <Settings2 />
+          </button>
+          <button
+            v-if="networks.length > 1"
+            type="button"
+            class="icon small-icon network-grip"
+            :class="{ active: menu === network.id }"
+            :aria-label="'Reorder ' + network.name"
+            :aria-describedby="reorderHint"
+            :aria-expanded="menu === network.id"
+            :aria-disabled="reordering"
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            title="Drag to reorder, or use ↑ and ↓"
+            @pointerdown="press($event, i)"
+            @contextmenu.prevent
+            @click.capture="guardClick"
+            @click="toggleMoves(network.id)"
+            @keydown.up.exact.stop.prevent="move(i, i - 1)"
+            @keydown.down.exact.stop.prevent="move(i, i + 1)"
+          >
+            <GripVertical />
+          </button>
+        </div>
+        <div v-if="menu === network.id" class="network-move row">
+          <span class="small grow">{{ i + 1 }} of {{ networks.length }}</span>
+          <button
+            type="button"
+            class="quiet"
+            :aria-label="'Move ' + network.name + ' up'"
+            :disabled="!i || reordering"
+            @click="move(i, i - 1)"
+          >
+            <ArrowUp /> Up
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            :aria-label="'Move ' + network.name + ' down'"
+            :disabled="i === networks.length - 1 || reordering"
+            @click="move(i, i + 1)"
+          >
+            <ArrowDown /> Down
           </button>
         </div>
         <div v-if="!collapsed.has(network.id)" class="rooms">
@@ -198,6 +290,16 @@ watch(
           </template>
         </div>
       </section>
+      <div
+        v-if="drag && networks[drag.from]"
+        :style="{ top: drag.top + 'px' }"
+        class="drag-label row"
+        aria-hidden="true"
+      >
+        <GripVertical />
+        <span class="grow truncate">{{ networks[drag.from]?.name }}</span>
+        <span>{{ drag.to < 0 ? 'Cancel' : drag.to + 1 + ' / ' + networks.length }}</span>
+      </div>
       <p v-if="!networks.length" class="empty small">
         Your networks and channels will appear here.
       </p>
@@ -245,9 +347,84 @@ header {
   margin: 14px 17px 8px 21px;
 }
 .network-list {
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 11px 18px;
+}
+.network-grip {
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.network-grip[aria-disabled='true'] {
+  cursor: wait;
+}
+.network-move {
+  gap: 2px;
+  margin-block: 3px;
+  border-radius: var(--round);
+  padding: 3px 4px 3px 9px;
+  background: var(--raised);
+}
+.network-move .quiet {
+  padding-inline: 6px;
+  gap: 3px;
+}
+.network-move .lucide {
+  width: 15px;
+}
+.network-move span {
+  white-space: nowrap;
+}
+.network-bar,
+.dragging {
+  user-select: none;
+}
+.dragging,
+.dragging .network-grip,
+.dragging .network-name {
+  cursor: grabbing;
+}
+.moving {
+  opacity: 0.4;
+}
+.drop-before,
+.drop-after {
+  position: relative;
+}
+.drop-before::before,
+.drop-after::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--mint);
+}
+.drop-before::before {
+  top: 0;
+}
+.drop-after::after {
+  bottom: -8px;
+}
+.drag-label {
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  inset-inline: 14px;
+  height: 38px;
+  color: var(--ink);
+  border-radius: var(--round);
+  border: 1px solid var(--mint);
+  background: var(--panel);
+  padding: 0 10px;
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+.drag-label span:last-child {
+  color: var(--mint);
+  font: 12px var(--mono);
 }
 .network + .network {
   margin-top: 15px;
@@ -271,7 +448,7 @@ header {
 .network-name:hover {
   color: var(--mint);
 }
-.network .icon:not(:hover) {
+.network .icon:not(:hover, .active) {
   color: var(--muted);
 }
 .rooms {

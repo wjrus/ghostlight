@@ -436,10 +436,17 @@ export class Networks {
   }
 
   state(): State {
+    const preferences = this.#store.preferences()
+    const networks = Array.from(this.#sessions.values(), (session) => session.snapshot())
+    // Sort the snapshot only. New networks follow ranked ones in creation order.
+    const ranks = new Map(preferences.order.map((id, index) => [id, index]))
+    const rank = (item: Network) => ranks.get(item.id) ?? ranks.size
+    networks.sort((a, b) => rank(a) - rank(b))
     return {
-      networks: Array.from(this.#sessions.values(), (session) => session.snapshot()),
+      networks,
       scripts: this.#store.scripts(),
       themeRevision: this.#store.themeRevision(),
+      preferences,
     }
   }
 

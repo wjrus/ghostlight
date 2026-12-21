@@ -7,6 +7,60 @@ const news = 'https://news.example.org'
 const story = news + '/stories/sunset'
 const picture = 'https://pictures.example.org/sunset.png?variant=small'
 
+export async function savePreference(page: Page, change: () => Promise<void>) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (reply) =>
+        reply.request().method() === 'POST' && new URL(reply.url()).pathname === '/api/preferences',
+    ),
+    change(),
+  ])
+  assert.equal(response.status(), 200)
+}
+
+async function checkTabSelections(page: Page, radioLink: string) {
+  const coffee = page.getByRole('log', { name: '#coffee' })
+  const other = await page.context().newPage()
+  other.setDefaultTimeout(7500)
+  try {
+    await other.goto(new URL(page.url()).origin)
+    await other.getByTitle('#radio', { exact: true }).click()
+    const radio = other.getByRole('log', { name: '#radio' })
+    await radio.waitFor()
+    await page.reload()
+    await coffee.getByAltText('Link thumbnail').waitFor()
+    await other.reload()
+    await radio.getByRole('link', { name: radioLink }).waitFor()
+    assert.equal(await radio.locator('.link-card').count(), 0)
+    assert.ok(await coffee.isVisible())
+
+    // A stale tab should choose an open chat without trying to rejoin the old one.
+    await other.evaluate(() => {
+      const key = 'epic-active-chat'
+      const selected = sessionStorage.getItem(key)
+      if (!selected?.endsWith('/#radio')) throw new Error('Missing tab selection')
+      sessionStorage.setItem(key, selected.replace(/#radio$/, '#closed'))
+    })
+    const attempts: string[] = []
+    other.on('request', (request) => {
+      const url = new URL(request.url())
+      if (
+        ['/api/join', '/api/query'].includes(url.pathname) ||
+        url.searchParams.get('target') === '#closed'
+      )
+        attempts.push(url.pathname)
+    })
+    await other.reload()
+    await radio.getByRole('link', { name: radioLink }).waitFor()
+    assert.deepEqual(attempts, [])
+    assert.ok(
+      await other.evaluate(() => sessionStorage.getItem('epic-active-chat')?.endsWith('/#radio')),
+    )
+  } finally {
+    await other.close()
+  }
+}
+
 async function exerciseChannelOverride(
   page: Page,
   capture: (name: string) => Promise<void>,
@@ -17,7 +71,7 @@ async function exerciseChannelOverride(
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const toggle = page.getByRole('checkbox', { name: 'Images only in ' + channel, exact: true })
     assert.equal(await toggle.isChecked(), !enabled)
-    await toggle.setChecked(enabled)
+    await savePreference(page, () => toggle.setChecked(enabled))
     if (channel === '#radio' && enabled) await capture('channel-settings')
     await page.getByRole('button', { name: 'Close dialog' }).click()
   }
@@ -71,6 +125,8 @@ async function exerciseChannelOverride(
   assert.equal(requestCount(), after)
   await imagesOnly('#coffee', false)
   await thumbnail.waitFor()
+
+  await checkTabSelections(page, fresh)
   await page.getByTitle('#radio', { exact: true }).click()
   await link.waitFor()
   assert.equal(await radio.locator('.link-card').count(), 0)
@@ -107,7 +163,7 @@ export async function exerciseLinks(
 
   let direct = 0
   const external = /^https:\/\/(?:news|pictures)\.example\.org\//
-  await page.route(external, (route) => {
+  await page.context().route(external, (route) => {
     direct++
     return route.abort()
   })
@@ -181,7 +237,7 @@ export async function exerciseLinks(
     assert.equal(direct, 0, 'The browser must not contact the linked site')
   } finally {
     page.off('request', track)
-    await page.unroute(external)
+    await page.context().unroute(external)
     await page.setViewportSize(viewport)
   }
 }

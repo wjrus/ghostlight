@@ -14,7 +14,7 @@ import { errorText } from '../api.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { useLive } from '../live.ts'
-import { alertMessage, useImagesOnly, usePreferences } from '../preferences.ts'
+import { alertMessage, usePreferences } from '../preferences.ts'
 import { useThemes } from '../useThemes.ts'
 import ThemeEditor from './ThemeEditor.vue'
 import ChatView from './ChatView.vue'
@@ -38,7 +38,6 @@ const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
 const drawer = ref<'nav' | 'members'>()
 const memberProblem = ref('')
-const preferences = usePreferences()
 const desktop = window.matchMedia('(min-width: 801px)')
 const wide = window.matchMedia('(min-width: 1051px)')
 const narrow = ref(!desktop.matches)
@@ -65,7 +64,17 @@ const {
   send,
   step,
 } = useChats(state)
-const imagesOnly = useImagesOnly(active)
+const {
+  preferences,
+  imagesOnly,
+  networks,
+  reorder,
+  reordering,
+  saving,
+  problem: preferenceProblem,
+  retry,
+  discard,
+} = usePreferences(state, active)
 const chatPreferences = computed(() =>
   imagesOnly.value ? { ...preferences, linkPreviews: false } : preferences,
 )
@@ -271,7 +280,9 @@ function mention(nick: string) {
     ></button>
     <div v-if="!narrow || drawer === 'nav'" ref="nav" class="nav" :inert="drawer === 'members'">
       <Sidebar
-        :networks="state.networks"
+        :networks="networks"
+        :reordering="reordering"
+        @reorder="reorder"
         :active="active"
         :draft-keys="draftKeys"
         @choose="navigate"
@@ -284,6 +295,15 @@ function mention(nick: string) {
       />
     </div>
     <div class="stage" :inert="!!drawer">
+      <div
+        v-if="preferenceProblem && panel?.type !== 'settings'"
+        role="alert"
+        class="connection row"
+      >
+        <span class="grow">Settings not saved. {{ preferenceProblem }}</span>
+        <button type="button" class="quiet" @click="retry">Retry</button>
+        <button type="button" class="quiet" @click="discard">Discard</button>
+      </div>
       <div v-if="safe" role="status" class="safe row">
         <span class="grow">Using safe colors</span>
         <button type="button" class="quiet" @click="show({ type: 'themes' })">Choose theme</button>
@@ -391,6 +411,10 @@ function mention(nick: string) {
     <Settings
       v-else-if="panel?.type === 'settings'"
       v-model:images-only="imagesOnly"
+      :saving="saving"
+      :save-error="preferenceProblem"
+      @retry="retry"
+      @discard="discard"
       :channel="chat?.kind === 'channel' ? chat.target : undefined"
       :network-name="network?.name"
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
@@ -415,7 +439,7 @@ function mention(nick: string) {
     </Modal>
     <QuickSwitch
       v-else-if="panel?.type === 'switch'"
-      :networks="state.networks"
+      :networks="networks"
       @choose="navigate"
       @close="close"
     />

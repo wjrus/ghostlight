@@ -98,8 +98,25 @@ test(
       autoload: false,
     })
     await call('load', { networkId, name: 'live.epic' })
-    // Renaming must preserve even the aliases which are not autoloaded.
+    // Presentation changes must preserve even aliases which are not autoloaded.
     const live = irc.received.length
+    const lines = irc.lineCount()
+    const offline = (await call('network', { ...network, name: 'Offline' })) as Network
+    await call('preferences', { order: [offline.id, networkId] })
+    await call('preferences', {
+      display: { previewsCollapsed: true },
+      channels: [{ networkId, target: '#fixture', imagesOnly: true }],
+    })
+    const moved = (await call('state')) as State
+    assert.deepEqual(
+      moved.networks.map((item) => item.id),
+      [offline.id, networkId],
+    )
+    assert.equal(moved.networks[1].status, 'online')
+    assert.equal(moved.preferences.imagesOnly[networkId + '/#fixture'], true)
+    assert.equal(moved.preferences.display.previewsCollapsed, true)
+    assert.equal(irc.lineCount(), lines)
+    await call('remove', { networkId: offline.id })
     const rename = { networkId, previousName: settings.name, name: '  Test radio  ' }
     const renamed = (await call('rename', rename)) as Network
     assert.equal(renamed.name, 'Test radio')

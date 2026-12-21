@@ -7,10 +7,22 @@ import type { Preferences } from '../preferences.ts'
 import Modal from './Modal.vue'
 import SecretField from './SecretField.vue'
 
-defineProps<{ themeName: string; channel?: string; networkName?: string }>()
+defineProps<{
+  themeName: string
+  channel?: string
+  networkName?: string
+  saving: boolean
+  saveError: string
+}>()
 const preferences = defineModel<Preferences>({ required: true })
 const imagesOnly = defineModel<boolean>('imagesOnly', { required: true })
-const emit = defineEmits<{ close: []; themes: []; session: [session: Session] }>()
+const emit = defineEmits<{
+  close: []
+  themes: []
+  session: [session: Session]
+  retry: []
+  discard: []
+}>()
 const currentPassword = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -69,15 +81,19 @@ async function submit(logout: boolean) {
         <Palette /> Themes <span class="grow"></span
         ><span class="small truncate">{{ themeName }}</span>
       </button>
+      <div v-if="saveError" class="alert" role="alert">
+        Settings not saved. {{ saveError }}
+        <div class="actions">
+          <button type="button" class="button" @click="emit('discard')">Discard changes</button>
+          <button type="button" class="button primary" @click="emit('retry')">Retry</button>
+        </div>
+      </div>
+      <div class="row">
+        <h3 class="eyebrow grow">Across devices</h3>
+        <span class="small" role="status">{{ saving ? 'Saving…' : '' }}</span>
+      </div>
       <label class="check"
         ><input v-model="preferences.seconds" type="checkbox" /> Show seconds in timestamps</label
-      >
-      <label class="check"
-        ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
-        browser</label
-      >
-      <label class="check"
-        ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
       >
       <label class="check">
         <input v-model="preferences.collapseActivity" type="checkbox" />
@@ -129,6 +145,14 @@ async function submit(logout: boolean) {
           previews load only when you open them.
         </p>
       </div>
+      <h3 class="eyebrow">This browser</h3>
+      <label class="check"
+        ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
+        browser</label
+      >
+      <label class="check"
+        ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
+      >
       <div v-if="notifications" class="row">
         <Bell />
         <div class="grow">

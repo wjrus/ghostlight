@@ -1,31 +1,32 @@
-import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
-import { validChannel, type Message } from '../../contract.ts'
+import { computed, onScopeDispose, reactive, ref, shallowRef, toRefs, watch, type Ref } from 'vue'
+import {
+  validChannel,
+  type AccountPreferences,
+  type Message,
+  type PreferencePatch,
+  type SharedDisplay,
+  type State,
+} from '../../contract.ts'
+import { errorText, post } from './api.ts'
 import { chatKey, type Address } from './chat.ts'
 
-export interface Preferences {
-  seconds: boolean
+export interface Preferences extends SharedDisplay {
   monospace: boolean
   notify: boolean
   members: boolean
-  imagePreviews: boolean
-  externalPreviews: boolean
-  linkPreviews: boolean
-  previewsCollapsed: boolean
-  collapseActivity: boolean
+}
+
+const defaults: SharedDisplay = {
+  seconds: false,
+  imagePreviews: true,
+  externalPreviews: true,
+  linkPreviews: true,
+  previewsCollapsed: false,
+  collapseActivity: true,
 }
 
 export function displayPreferences(saved: unknown): Preferences {
-  const prefs: Preferences = {
-    seconds: false,
-    monospace: false,
-    notify: false,
-    members: true,
-    imagePreviews: true,
-    externalPreviews: true,
-    linkPreviews: true,
-    previewsCollapsed: false,
-    collapseActivity: true,
-  }
+  const prefs: Preferences = { ...defaults, monospace: false, notify: false, members: true }
   if (saved && typeof saved === 'object') {
     for (const name of Object.keys(prefs) as (keyof Preferences)[]) {
       const value: unknown = Reflect.get(saved, name)
@@ -42,64 +43,209 @@ export function displayPreferences(saved: unknown): Preferences {
   return prefs
 }
 
-export function usePreferences() {
-  const key = 'epic-display'
+const storageKey = 'epic-display'
+const channelPrefix = 'epic-images-only:'
+
+function readBrowser() {
+  const channels = new Set<string>()
   let saved: unknown
   try {
-    saved = JSON.parse(localStorage.getItem(key) || '{}')
-  } catch {
-    // Storage can be disabled or contain settings from an older version.
-  }
-  const prefs = reactive(displayPreferences(saved))
-  if (!('Notification' in window) || Notification.permission !== 'granted') prefs.notify = false
-  watch(prefs, () => {
-    try {
-      localStorage.setItem(key, JSON.stringify(prefs))
-    } catch {
-      // Preferences still apply for the lifetime of this page.
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(channelPrefix) && localStorage.getItem(key) === '1')
+        channels.add(key.slice(channelPrefix.length))
     }
-  })
-  return prefs
+    saved = JSON.parse(localStorage.getItem(storageKey) || '{}')
+  } catch {
+    // Storage can be disabled or contain malformed settings.
+  }
+  const { monospace, members, notify, ...old } = displayPreferences(saved)
+  const allowed = 'Notification' in window && Notification.permission === 'granted'
+  const device = reactive({ monospace, members, notify: notify && allowed })
+  // Import only non-default choices. Visiting from an empty browser must
+  // leave room for another device's existing opt-outs.
+  const legacy: Partial<SharedDisplay> = {}
+  for (const key of Object.keys(defaults) as (keyof SharedDisplay)[]) {
+    if (old[key] !== defaults[key]) legacy[key] = old[key]
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ ...device, ...legacy }))
+    } catch {
+      // Server preferences still work with storage disabled.
+    }
+  }
+  watch(device, persist)
+  return { device, channels, legacy, persist }
 }
 
-// Store each channel separately so changing a preference in one tab cannot
-// overwrite another tab's exceptions. An absent key follows the global setting.
-export function useImagesOnly(active: Readonly<Ref<Address | undefined>>) {
-  const key = computed(() => {
-    const chat = active.value
-    return chat && validChannel(chat.target) ? 'epic-images-only:' + chatKey(chat) : ''
+export function usePreferences(
+  state: Readonly<Ref<State | undefined>>,
+  active: Readonly<Ref<Address | undefined>>,
+) {
+  const { device, channels, legacy, persist } = readBrowser()
+  const saved = shallowRef<AccountPreferences>()
+  const queue = shallowRef<PreferencePatch[]>([])
+  const problem = ref('')
+  const saving = ref(false)
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
   })
-  const temporary = new Map<string, boolean>()
-  const enabled = ref(false)
-  function read() {
-    const name = key.value
+
+  // A broadcast can arrive before the POST returns. Never roll a newer
+  // revision back, or write the whole snapshot over another device's edits.
+  function accept(next: AccountPreferences) {
+    if (!saved.value || saved.value.revision < next.revision) saved.value = next
+  }
+
+  async function flush() {
+    if (saving.value || disposed) return
+    problem.value = ''
+    saving.value = true
     try {
-      enabled.value = temporary.get(name) ?? (!!name && localStorage.getItem(name) === '1')
-    } catch {
-      enabled.value = temporary.get(name) ?? false
+      while (queue.value[0] && !disposed) {
+        const patch = queue.value[0]
+        const result = await post('preferences', patch)
+        if (disposed) return
+        accept(result)
+        queue.value = queue.value.slice(1)
+        if (patch.importOnly) clearImported()
+      }
+    } catch (error) {
+      // Keep pending choices in effect until the owner retries or discards
+      // them. A failed save must not silently enable external requests.
+      problem.value = errorText(error)
+    } finally {
+      saving.value = false
     }
   }
-  function sync(event: StorageEvent) {
-    if (event.key === key.value || event.key === null) read()
+
+  function change(patch: PreferencePatch) {
+    queue.value = [...queue.value, patch]
+    void flush()
   }
-  watch(key, read, { immediate: true, flush: 'sync' })
-  window.addEventListener('storage', sync)
-  onScopeDispose(() => window.removeEventListener('storage', sync))
-  return computed({
-    get: () => enabled.value,
-    set(value: boolean) {
-      const name = key.value
-      if (!name) return
-      enabled.value = value
+
+  function discard() {
+    queue.value = []
+    problem.value = ''
+  }
+
+  function clearImported() {
+    const current = saved.value
+    if (!current) return
+    for (const key of channels) {
+      if (current.imagesOnly[key] === undefined) continue
+      channels.delete(key)
+      // An older tab interprets removing this key as permission to fetch
+      // page previews. Leave its opt-out in place until explicitly disabled.
+      if (current.imagesOnly[key]) continue
       try {
-        if (value) localStorage.setItem(name, '1')
-        else localStorage.removeItem(name)
-        temporary.delete(name)
+        localStorage.removeItem(channelPrefix + key)
       } catch {
-        temporary.set(name, value)
+        // importOnly also protects against stale copies in other browsers.
       }
+    }
+    let changed = false
+    for (const name of Object.keys(legacy) as (keyof SharedDisplay)[]) {
+      if (current.display[name] !== undefined) {
+        delete legacy[name]
+        changed = true
+      }
+    }
+    if (changed) persist()
+  }
+
+  // Apply legacy choices before the first transcript can request previews.
+  // Closed channels wait until they reappear in an authenticated snapshot.
+  watch(
+    () => state.value?.preferences,
+    (next) => {
+      if (!next || !state.value) return
+      accept(next)
+      if (!channels.size && !Object.keys(legacy).length) return
+      clearImported()
+      if (queue.value.some((patch) => patch.importOnly)) return
+      if (Object.keys(legacy).length) change({ importOnly: true, display: { ...legacy } })
+      if (!channels.size) return
+      const entries = state.value.networks.flatMap(({ id, chats }) =>
+        chats.flatMap(({ target, kind }) =>
+          kind === 'channel' && channels.has(chatKey({ networkId: id, target }))
+            ? [{ networkId: id, target, imagesOnly: true }]
+            : [],
+        ),
+      )
+      // Leave room for JSON escaping and UTF-8 in the API's 32 KiB limit.
+      while (entries.length) change({ importOnly: true, channels: entries.splice(0, 80) })
+    },
+    { immediate: true, flush: 'sync' },
+  )
+
+  function setting(key: keyof SharedDisplay) {
+    return computed({
+      get: () =>
+        queue.value.findLast((item) => item.display?.[key] !== undefined)?.display?.[key] ??
+        saved.value?.display[key] ??
+        defaults[key],
+      set: (value: boolean) => change({ display: { [key]: value } }),
+    })
+  }
+  const preferences = reactive({
+    ...toRefs(device),
+    seconds: setting('seconds'),
+    imagePreviews: setting('imagePreviews'),
+    externalPreviews: setting('externalPreviews'),
+    linkPreviews: setting('linkPreviews'),
+    previewsCollapsed: setting('previewsCollapsed'),
+    collapseActivity: setting('collapseActivity'),
+  })
+  const imagesOnly = computed({
+    get: () => {
+      if (!active.value || !validChannel(active.value.target)) return false
+      const key = chatKey(active.value)
+      const pending = queue.value.flatMap((patch) => patch.channels ?? [])
+      return (
+        pending.findLast((entry) => chatKey(entry) === key)?.imagesOnly ??
+        saved.value?.imagesOnly[key] ??
+        false
+      )
+    },
+    set(value: boolean) {
+      if (active.value && validChannel(active.value.target))
+        change({ channels: [{ ...active.value, imagesOnly: value }] })
     },
   })
+
+  const reordering = computed(() => queue.value.some((patch) => patch.order))
+  function reorder(order: string[]) {
+    if (!reordering.value) change({ order })
+  }
+  const networks = computed(() => {
+    const list = state.value?.networks ?? []
+    // The snapshot is already ordered. Only sort during an optimistic move
+    // or between its acknowledgement and the next server broadcast.
+    const move = queue.value.find((item) => item.order)
+    if (!move && state.value?.preferences?.revision === saved.value?.revision) return list
+    const order = move?.order ?? saved.value?.order
+    if (!order?.length) return list
+    const ranks = new Map(order.map((id, index) => [id, index]))
+    return list.toSorted(
+      (a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size),
+    )
+  })
+
+  return {
+    preferences,
+    imagesOnly,
+    networks,
+    reorder,
+    reordering,
+    problem,
+    saving,
+    retry: flush,
+    discard,
+  }
 }
 
 export function alertMessage(message: Message, open: () => void) {

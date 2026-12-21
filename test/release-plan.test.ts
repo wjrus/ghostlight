@@ -43,6 +43,18 @@ test('native, supervisor and shared runtime inputs select the affected services'
     assert.deepEqual(affected(path), ['engine', 'web', 'frontend'], path)
 })
 
+test('changes to API types preserve the engine while runtime contract changes still deploy', () => {
+  const runtime = 'export const ports = [6697]\n'
+  const before = runtime + 'export interface State { name: string }'
+  const after = runtime + 'export interface State { name: string; settings: boolean }'
+  assert.deepEqual(affected('contract.ts', before, after), [])
+  assert.deepEqual(affected('contract.ts', before, after.replace('6697', '7000')), [
+    'engine',
+    'web',
+    'frontend',
+  ])
+})
+
 test('Dockerfile changes are scoped to the stages used at runtime', () => {
   const file = (stage: string, value: string) =>
     'FROM base AS ' + stage + '\nCOPY ' + value + ' .\n'
