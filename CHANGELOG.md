@@ -7,6 +7,8 @@
 ### Added
 
 - **Catch up.** Review mentions, highlights and direct messages across networks with nearby conversation, read through a specific line and search by sender, chat, date or image. Bookmark messages, schedule reminders and quote excerpts in a draft.
+- **All unread.** Include ordinary channel messages in Catch up. Browse older results, apply search filters from a form and see matching text in context. New activity waits while you read. Undo a dismissal or set a reminder without leaving the inbox.
+- **Keyboard navigation.** Use Alt Shift ↑/↓ to skip to unread chats. In ⌘/Ctrl K, combine chat and network names, press Alt U to see unread chats, or start with `>` for actions and `/` for commands.
 - **Chat options.** Pin chats, organize groups, choose alerts and highlight phrases. Watch a second chat on wide screens. Use ⌘/Ctrl K for recent chats, actions and live EPIC aliases.
 - **EPIC tools.** Scripts can define text panels and shortcuts with `/webui`. The editor includes syntax coloring, line numbers, load reports and the last ten encrypted revisions. Collapse private WHOIS, WHOWAS and LINKS replies.
 - **Install and choose alerts.** Add EPIC to the home screen and opt in to background notifications on supported HTTPS browsers. Preserve the new web-only `notifications` volume for the push identity. No chat text is included.
@@ -22,6 +24,7 @@
 
 ### Changed
 
+- **Return to reading.** Go back to your previous position after jumping to a message. Split view also remembers the second chat when you reload the tab.
 - **Reading and performance.** Recover the same spot after switching chats or reloading. Jump to the first unread line even beyond one page. Search runs in a separate worker. Large rosters send incremental updates, and distant previews release memory while keeping their space.
 - **Reliability.** Short storage failures buffer history without dropping IRC. Longer failures report gaps. Network edits check for stale changes and lost send confirmations trigger a receipt check. This upgrade replaces the interpreter and IRC service, reconnecting networks once. Later palette and display-only changes leave IRC running.
 
@@ -29,6 +32,7 @@
 
 ### Fixed
 
+- **Desktop alerts across tabs.** Coordinate open tabs to avoid duplicate alerts and skip alerts for conversations you’re already following in the foreground. Background push settings stay the same.
 - **WHOIS in the current chat.** Replies to `/whois nick` appear in the channel or conversation where you ran the command. They are never posted to the chat. Updating the EPIC engine reconnects IRC.
 - **Follow the latest message.** Image-heavy chats stay at the bottom as previews load after a refresh or a tab switch. Scrolling up to read older messages still holds your place.
 - **Resume typing after a tab switch.** On desktop, returning from another tab restores the message box when the page or transcript had focus. Search, dialogs, other controls and selected text keep their focus.

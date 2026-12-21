@@ -1,26 +1,166 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { setImmediate } from 'node:timers/promises'
-import { notifyOnce, pushEnabled } from '../src/push.ts'
+import { DesktopAlerts, pushEnabled } from '../src/push.ts'
+import { alertMessage } from '../src/preferences.ts'
 
-test('a burst in multiple tabs produces one desktop alert per ID, with push taking priority', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const ids = []
-  const alert = (id) => notifyOnce(id, () => ids.push(id))
+const room = '6cc4dde7-0657-461f-ba03-5fc913538191/#fixture'
+
+function tab(t, locks = navigator.locks) {
+  const desktop = new DesktopAlerts(locks)
   t.after(() => {
+    desktop.close()
     pushEnabled.value = false
   })
-  alert(41)
-  alert(41)
-  alert(42)
-  await setImmediate()
-  await setImmediate()
-  assert.deepEqual(ids.toSorted(), [41, 42])
+  return desktop
+}
+
+test('a focused live view suppresses alerts in another tab even if the background event arrives first', async (t) => {
+  const focused = tab(t)
+  const background = tab(t)
+  const alerts = []
+  const show = () => {
+    alerts.push('shown')
+  }
+  await focused.read(room)
+  await t.waitFor(async () => {
+    const { held } = await navigator.locks.query()
+    assert.ok(held.some((item) => item.name.startsWith('epic-view-')))
+    assert.ok(!JSON.stringify(held).includes('fixture'))
+  })
+  await background.notify(room, 41, show)
+  assert.equal(alerts.length, 0)
+  await focused.notify(room, 41, show)
+  await background.notify(room + '2', 42, show)
+  assert.equal(alerts.length, 1)
+  await focused.read(undefined)
+  await t.waitFor(async () => {
+    const { held } = await navigator.locks.query()
+    assert.ok(!held.some((item) => item.name.startsWith('epic-view-')))
+  })
+  await background.notify(room, 41, show)
+  assert.equal(alerts.length, 1)
+  await background.notify(room, 43, show)
+  assert.equal(alerts.length, 2)
   pushEnabled.value = true
-  alert(43)
-  await setImmediate()
-  assert.equal(ids.length, 2)
-  t.mock.timers.tick(3001)
+  await background.notify(room, 44, show)
+  assert.equal(alerts.length, 2)
+})
+
+test('two background tabs claim an eligible message once, release notices on logout, and suppress later duplicates', async (t) => {
+  const first = tab(t)
+  const second = tab(t)
+  const notices = []
+  const show = () => {
+    const notice = {
+      onclick() {},
+      close() {
+        this.closed = true
+      },
+    }
+    notices.push(notice)
+    return notice
+  }
+  const firstClaim = first.notify(room, 42, show)
+  const secondClaim = second.notify(room, 42, show)
+  await t.waitFor(() => assert.equal(notices.length, 1))
+  const { held } = await navigator.locks.query()
+  assert.equal(held.filter((entry) => entry.name.startsWith('epic-alert-')).length, 1)
+  assert.ok(!JSON.stringify(held).includes('fixture'))
+  notices[0].onclose()
+  await Promise.all([firstClaim, secondClaim])
+  await first.notify(room, 42, show)
+  await second.notify(room, 42, show)
+  assert.equal(notices.length, 1)
+  const next = first.notify(room, 43, show)
+  await t.waitFor(() => assert.equal(notices.length, 2))
+  first.close()
+  await next
+  assert.equal(notices[1].closed, true)
+  assert.equal(notices[1].onclick, null)
+  await first.notify(room, 44, show)
+  assert.equal(notices.length, 2)
+})
+
+test('a quick room switch or logout cancels stale async work', async (t) => {
+  const current = tab(t)
+  const second = tab(t)
+  const shown = []
+  const show = () => {
+    shown.push('shown')
+  }
+  await Promise.all([current.read(room), current.read(room + '2')])
+  await second.notify(room, 1, show)
+  await second.notify(room + '2', 2, show)
+  assert.equal(shown.length, 1)
+  const later = current.notify(room, 3, show)
+  current.close()
+  await later
+  assert.equal(shown.length, 1)
+  await second.notify(room + '2', 4, show)
+  assert.equal(shown.length, 2)
+})
+
+test('the fallback shares opaque reader and receipt tokens, never addresses or raw IDs', async (t) => {
+  const frames = []
+  const monitor = new BroadcastChannel('epic-desktop')
+  monitor.onmessage = (event) => frames.push(event.data)
+  t.after(() => monitor.close())
+  const first = tab(t, null)
+  const second = tab(t, null)
+  const shown = []
+  const show = () => {
+    shown.push('shown')
+  }
+  await first.read(room)
+  await t.waitFor(() => assert.ok(frames.some((item) => item.reading)))
+  await second.notify(room, 9222441, show)
+  assert.equal(shown.length, 0)
+  first.close()
+  await t.waitFor(() => assert.ok(frames.some((item) => item.left)))
+  await second.notify(room, 9222442, show)
+  assert.equal(shown.length, 1)
+  await t.waitFor(() => assert.ok(frames.some((item) => item.seen)))
+  assert.doesNotMatch(JSON.stringify(frames), /fixture|6cc4dde7|922244/)
+})
+
+test('desktop alert eligibility runs before coordinating with other tabs', (t) => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'Notification')
+  globalThis.Notification = class {
+    static permission = 'granted'
+  }
+  globalThis.window = { Notification }
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, 'window', before)
+    else delete globalThis.window
+    if (old) Object.defineProperty(globalThis, 'Notification', old)
+    else delete globalThis.Notification
+  })
+  const calls = []
+  const message = {
+    id: 1,
+    networkId: 'network',
+    target: '#Fixture',
+    nick: 'Bob',
+    kind: 'message',
+    text: 'private fixture',
+  }
+  const notify = (data, mode = 'default', mutes) =>
+    alertMessage(
+      data,
+      () => {},
+      mutes,
+      mode,
+      (address, id) => calls.push({ address, id }),
+    )
+  notify(message)
+  notify(message, 'all')
+  notify({ ...message, highlight: true }, 'none')
+  notify({ ...message, highlight: true }, 'default', ['bob'])
+  notify({ ...message, self: true }, 'all')
+  notify({ ...message, kind: 'event' }, 'all')
+  notify({ ...message, muted: true }, 'all')
+  assert.deepEqual(calls, [{ address: 'network/#fixture', id: 1 }])
 })
 
 test('worker leaves chat content out of alerts and opens the same message in a new or existing tab', async (t) => {

@@ -195,6 +195,8 @@ async function submit(logout: boolean) {
           <dd><kbd>⌘ / Ctrl</kbd> <kbd>K</kbd></dd>
           <dt>Previous or next chat</dt>
           <dd><kbd>Alt</kbd> <kbd>↑ / ↓</kbd></dd>
+          <dt>Previous or next unread chat</dt>
+          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>↑ / ↓</kbd></dd>
           <dt>Complete a nick or command</dt>
           <dd><kbd>Tab</kbd></dd>
           <dt>Input history</dt>

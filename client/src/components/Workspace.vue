@@ -15,7 +15,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { Message, Network, Session, RoomOptions } from '../../../contract.ts'
 import { clearReading } from '../reading.ts'
 import { useReadingList } from '../useReadingList.ts'
-import { refreshPush, notifyOnce, pushEnabled } from '../push.ts'
+import { adjacentChat, restoredChat } from '../navigation.ts'
+import { refreshPush, useDesktopAlerts } from '../push.ts'
 import CatchUp from './CatchUp.vue'
 import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
@@ -33,6 +34,7 @@ import ChannelPreviews from './ChannelPreviews.vue'
 import Members from './Members.vue'
 import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
+import type { SwitchAction } from '../quick-switch.ts'
 import QuickSwitch from './QuickSwitch.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import Settings from './Settings.vue'
@@ -46,7 +48,6 @@ type Panel =
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'member'; nick: string; id: string }
-  | { type: 'remind'; message: Message }
   | { type: 'room' | 'split' | 'catchup' | 'search' }
   | { type: 'scripts' | 'settings' | 'switch' | 'themes' | 'previews' | 'uploads' }
 
@@ -80,7 +81,6 @@ const {
   awaitChat,
   openTarget,
   send,
-  step,
 } = useChats(state)
 const {
   preferences,
@@ -122,6 +122,34 @@ const recent = ref<string[]>([])
 const watchAddress = shallowRef<Address>()
 const watchView = ref<InstanceType<typeof Transcript>>()
 const watchSearch = ref(false)
+const watchKey = 'epic-watch'
+function rememberWatch(address?: Address) {
+  try {
+    if (address) sessionStorage.setItem(watchKey, chatKey(address))
+    else sessionStorage.removeItem(watchKey)
+  } catch {
+    // The second pane works even if tab storage is unavailable.
+  }
+}
+watch(watchAddress, (address) => {
+  rememberWatch(address)
+  watchSearch.value = false
+})
+watch(
+  () => !!state.value,
+  (ready) => {
+    if (!ready) return
+    try {
+      const saved = restoredChat(networks.value, sessionStorage.getItem(watchKey))
+      if (saved && active.value && chatKey(saved) !== chatKey(active.value))
+        watchAddress.value = saved
+      else rememberWatch()
+    } catch {
+      // Session storage can be disabled.
+    }
+  },
+  { once: true },
+)
 const watchNetwork = computed(() =>
   networks.value.find((net) => net.id === watchAddress.value?.networkId),
 )
@@ -148,7 +176,6 @@ const watchPreferences = computed(() => {
 })
 function watchRoom(address: Address) {
   watchAddress.value = address
-  watchSearch.value = false
   close()
 }
 function clearProblem() {
@@ -168,7 +195,6 @@ watch(active, (address, previous) => {
   recent.value = [key, ...recent.value.filter((k) => k !== key)].slice(0, 8)
   if (watchAddress.value && chatKey(watchAddress.value) === key) {
     watchAddress.value = previous
-    watchSearch.value = false
   }
 })
 watch(watchChat, (value) => {
@@ -178,55 +204,45 @@ function saveRoom(options: RoomOptions) {
   if (active.value) change({ room: { ...active.value, options } })
   close()
 }
-const reminderTime = computed(() => {
-  const modal = panel.value
-  return modal?.type === 'remind'
-    ? list.value.reminders.find((item) => item.id === modal.message.id)?.due
-    : undefined
-})
+const reminder = shallowRef<Message>()
+const reminderTime = computed(
+  () => list.value.reminders.find((item) => item.id === reminder.value?.id)?.due,
+)
 function remind(message: Message) {
-  show({ type: 'remind', message })
+  reminder.value = message
+}
+function dismissReminder() {
+  reminder.value = undefined
+  if (!panel.value && !narrow.value) void nextTick(focusEntry)
 }
 async function schedule(when: number) {
-  const modal = panel.value
-  if (
-    modal?.type === 'remind' &&
-    (await updateList(modal.message.id, { due: when })) &&
-    modal === panel.value
-  )
-    close()
+  const item = reminder.value
+  if (item && (await updateList(item.id, { due: when })) && reminder.value === item)
+    dismissReminder()
 }
 function insert(text: string) {
   close()
   void nextTick(() => view.value?.insert(text))
 }
-function action(
-  name:
-    | 'scripts'
-    | 'settings'
-    | 'themes'
-    | 'uploads'
-    | 'catchup'
-    | 'search'
-    | 'room'
-    | 'split'
-    | 'unread'
-    | 'latest',
-) {
+function action(name: SwitchAction) {
   if (name === 'unread' || name === 'latest') {
     close()
     if (name === 'unread') view.value?.firstUnread()
     else view.value?.newest()
   } else show({ type: name })
 }
-function jump(message: Message) {
+function jump(message: Message, quote = false) {
   const owner = networks.value.find((net) => net.id === message.networkId)
   if (!owner || !chatAt(owner, message.target)) {
     readingProblem.value = 'That conversation is closed.'
     return
   }
   navigate({ networkId: message.networkId, target: message.target })
-  void nextTick(() => view.value?.jump(message.id))
+  void nextTick(() => {
+    if (!active.value || chatKey(active.value) !== chatKey(message)) return
+    view.value?.jump(message.id)
+    if (quote) view.value?.quote(message)
+  })
 }
 const requested = ref<number>()
 let stopped = false
@@ -322,30 +338,34 @@ function navigate(address: Address) {
   close()
 }
 
+const catchUp = ref<InstanceType<typeof CatchUp>>()
+const notifyOnce = useDesktopAlerts(() =>
+  connected.value &&
+  !panel.value &&
+  !drawer.value &&
+  !reminder.value &&
+  view.value?.live &&
+  active.value
+    ? chatKey(active.value)
+    : undefined,
+)
 function received(message: Message) {
   view.value?.append(message)
   watchView.value?.append(message)
-  if (
-    preferences.notify &&
-    (document.hidden ||
-      !document.hasFocus() ||
-      !active.value ||
-      chatKey(active.value) !== chatKey(message))
-  ) {
-    notifyOnce(message.id, () =>
-      alertMessage(
-        message,
-        () => {
-          if (!panel.value) jump(message)
-          else requested.value = message.id
-        },
-        mutedNicks.value[message.networkId],
-        rooms.value[chatKey(message)]?.notifications,
-      ),
+  catchUp.value?.append(message)
+  if (preferences.notify)
+    alertMessage(
+      message,
+      () => {
+        if (!panel.value && !reminder.value && !document.querySelector('dialog[open]'))
+          jump(message)
+        else requested.value = message.id
+      },
+      mutedNicks.value[message.networkId],
+      rooms.value[chatKey(message)]?.notifications,
+      notifyOnce,
     )
-  }
 }
-
 function show(value: Panel) {
   drawer.value = undefined
   panel.value = value
@@ -467,8 +487,17 @@ function keyboard(event: KeyboardEvent) {
     ['ArrowUp', 'ArrowDown'].includes(event.key)
   ) {
     event.preventDefault()
-    step(event.key === 'ArrowUp' ? -1 : 1)
-    close()
+    const next = adjacentChat(
+      networks.value,
+      rooms.value,
+      active.value,
+      event.key === 'ArrowUp' ? -1 : 1,
+      event.shiftKey,
+    )
+    if (next) {
+      navigate(next)
+      if (event.shiftKey) void nextTick(() => view.value?.firstUnread())
+    }
   } else if (
     !event.defaultPrevented &&
     !event.ctrlKey &&
@@ -500,8 +529,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopped = true
   pushChannel?.close()
-  pushEnabled.value = false
   navigator.serviceWorker?.removeEventListener('message', pushMessage)
+  rememberWatch()
   clearReading()
   desktop.removeEventListener('change', resize)
   wide.removeEventListener('change', resize)
@@ -646,7 +675,7 @@ function mention(nick: string) {
         :muted="chat.kind === 'query' && nickMuted(mutedNicks[network.id], chat.target)"
         :narrow="narrow"
         :members-open="membersOpen"
-        :readable="connected && !panel && !drawer"
+        :readable="connected && !panel && !drawer && !reminder"
         :send="send"
         @menu="showDrawer('nav')"
         @members="showDrawer('members')"
@@ -771,6 +800,9 @@ function mention(nick: string) {
       v-else-if="panel?.type === 'catchup' || panel?.type === 'search'"
       :networks="networks"
       :list="list"
+      ref="catchUp"
+      :revision="revision"
+      @quote="jump($event, true)"
       :search="panel.type === 'search'"
       :problem="readingProblem"
       @jump="jump"
@@ -778,14 +810,6 @@ function mention(nick: string) {
       @remind="remind"
       @handle="(message, handled) => updateList(message.id, { handled })"
       @close="close"
-    />
-    <ReminderDialog
-      v-else-if="panel?.type === 'remind'"
-      :message="panel.message"
-      :problem="readingProblem"
-      :due="reminderTime"
-      @close="close"
-      @schedule="schedule"
     />
     <RoomSettings
       v-else-if="panel?.type === 'room' && active && network"
@@ -911,6 +935,14 @@ function mention(nick: string) {
     <Modal v-else-if="panel" title="Network unavailable" size="small" @close="close"
       ><p>This network has been removed.</p></Modal
     >
+    <ReminderDialog
+      v-if="reminder"
+      :message="reminder"
+      :problem="readingProblem"
+      :due="reminderTime"
+      @close="dismissReminder"
+      @schedule="schedule"
+    />
   </div>
 </template>
 

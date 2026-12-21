@@ -12,6 +12,7 @@ import {
 } from '../../contract.ts'
 import { errorText, post } from './api.ts'
 import { chatKey, fold, type Address } from './chat.ts'
+import type { NotifyOnce } from './push.ts'
 
 export function nickMuted(list: readonly string[] | undefined, nick: string) {
   const key = fold(nick)
@@ -281,6 +282,7 @@ export function alertMessage(
   open: () => void,
   mutedNicks?: readonly string[],
   mode = 'default',
+  notify?: NotifyOnce,
 ) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
   if (message.muted || nickMuted(mutedNicks, message.nick || message.target)) return
@@ -292,22 +294,30 @@ export function alertMessage(
     return
   if (message.self || !(mode === 'all' || message.highlight || !/^[#&*]/.test(message.target)))
     return
-  try {
-    const notification = new Notification('EPIC', {
-      body: message.highlight
-        ? 'You were mentioned on IRC.'
-        : /^[#&]/.test(message.target)
-          ? 'New activity on IRC.'
-          : 'New direct message.',
-      tag: 'epic-' + message.id,
-    })
-    notification.onclick = () => {
-      notification.close()
-      window.focus()
-      open()
+  function show() {
+    try {
+      const notification = new Notification('EPIC', {
+        body: message.highlight
+          ? 'You were mentioned on IRC.'
+          : /^[#&]/.test(message.target)
+            ? 'New activity on IRC.'
+            : 'New direct message.',
+        tag: 'epic-' + message.id,
+      })
+      notification.onclick = () => {
+        notification.close()
+        window.focus()
+        open()
+      }
+      return notification
+    } catch {
+      // Some mobile browsers offer permissions but require a service worker.
+      return undefined
     }
-    window.setTimeout(() => notification.close(), 8000)
-  } catch {
-    // Some mobile browsers offer permissions but require a service worker.
+  }
+  if (notify) notify(chatKey(message), message.id, show)
+  else {
+    const notification = show()
+    if (notification) window.setTimeout(() => notification.close(), 8000)
   }
 }

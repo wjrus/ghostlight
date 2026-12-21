@@ -13,6 +13,7 @@ import { exerciseActivity } from './activity-browser.ts'
 import { exerciseComposer } from './composer-browser.ts'
 import { exerciseImages } from './image-browser.ts'
 import { exerciseLinks, savePreference } from './link-browser.ts'
+import { exerciseNotifications } from './notifications-browser.ts'
 import { exerciseReading } from './reading-browser.ts'
 import { exerciseScroll } from './scroll-browser.ts'
 import { exerciseThemes } from './theme-browser.ts'
@@ -290,6 +291,7 @@ test(
     await exerciseUpdate(page, capture)
     await exerciseScroll(page)
     await exerciseReading(page)
+    await exerciseNotifications(page, (line) => fixture.stdin.write(line + '\n'))
     await exerciseThemes(page, capture)
     await exerciseActivity(page, capture, (line) => fixture.stdin.write(line + '\n'))
     await exerciseImages(page, capture, (line) => fixture.stdin.write(line + '\n'))

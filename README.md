@@ -27,7 +27,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 | --- | --- |
 | Join, leave, change nick | `/join #room`, `/part`, `/nick NewNick` |
 | Open a private conversation | Select a member or type `/query nick` |
-| Switch chats or find actions | ⌘/Ctrl K for recent chats, actions and live aliases. Alt ↑/↓ steps between chats. |
+| Switch chats or find actions | ⌘/Ctrl K, then Alt U for unread chats, `>` for actions or `/` for commands and live aliases |
+| Follow sidebar order | Alt ↑/↓ between chats, Alt Shift ↑/↓ to the first unread line of the previous or next unread chat |
 | Catch up | Alt Shift U |
 | Search all chats | ⌘/Ctrl Shift F |
 | Complete a nick or command | Tab |
@@ -38,6 +39,8 @@ Use `/load hello.epic` or the editor's **Load** button to reload a saved file wi
 | Attach an image | Paste, drag into the input bar or use the paperclip |
 | Save a script | ⌘/Ctrl S in the editor |
 | Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+
+In the chat switcher, combine parts of a network and chat name to narrow the list. Use ↑/↓ or Page Up and Page Down to browse, then Enter to choose. Selecting a command puts it in the input box for review.
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
@@ -51,17 +54,19 @@ The update button warns if anything cannot be saved. This includes slash command
 
 ## Catch up and find a message
 
-**Catch up** collects unread mentions, custom highlights and direct messages across networks. Select a result to read the surrounding lines without marking the chat as read. Use ↑/↓ to move through matches. **Done** dismisses one item from the unread inbox. **Read to here** marks that conversation read through the selected line. **Open chat** jumps to the original message. Turn off **Unread** to revisit earlier results.
+**Catch up** collects unread mentions, custom highlights and direct messages across networks. Switch to **All unread** to include ordinary channel messages. Select a result to read nearby lines without marking them as read. Use ↑/↓ to move through matches, including older pages. When messages arrive in an unfiltered view, choose the new message count to refresh without losing your place unexpectedly. For a text search, use the refresh button.
 
-**Search** works across open chats. Combine words with `from:bob`, `in:#radio`, `has:image`, `has:mention`, `after:2026-12-01` and `before:2027-01-01`. Dates start at midnight UTC and the end date is exclusive. Within a conversation, use its search button for literal text. **First unread** can reach beyond the most recent 100 lines. Reading positions follow the message and its offset in the current tab across chat changes, reloads and reconnects. The tab keeps recent history windows in memory and stores position markers in session storage.
+**Done** hides one item from the unread inbox and offers **Undo**. The message stays in **All unread** and counts toward the chat’s unread badge. **Read to here** marks the conversation read through the selected line. Turn off **Unread** in the inbox to revisit earlier results. **Open chat** jumps to the original message. Choose **Return to reading** to go back to your previous spot in that chat or resume following live messages.
+
+**Search** works across open chats. Open the filter form beside the search box or combine words with `from:bob`, `in:#radio`, `has:image`, `has:mention`, `after:2026-12-01` and `before:2027-01-01`. Dates start at midnight UTC and the end date is exclusive. Within a conversation, use its search button for literal text. **First unread** can reach beyond the most recent 100 lines. Reading positions follow the message and its offset in the current tab across chat changes, reloads and reconnects. The tab keeps recent history windows in memory and stores position markers in session storage.
 
 Open a line’s **Message actions** to quote an excerpt in your draft, bookmark the line or schedule a reminder. Review the quoted text before sending. **Saved** and **Reminders** in Catch up each hold up to 100 references across devices. These expire when the underlying history is removed. Dismiss or snooze due reminders at the top of chat.
 
-Use **Chat options** to pin a chat, assign a sidebar group, set its alerts or highlight up to 12 phrases. Phrase matches ignore case and apply to new messages. On wide desktops **Open split view** lets you watch another chat alongside the active one. Swap the panes to type there. The watching pane leaves unread markers alone.
+Use **Chat options** to pin a chat, assign a sidebar group, set its alerts or highlight up to 12 phrases. Phrase matches ignore case and apply to new messages. On wide desktops **Open split view** lets you watch another chat alongside the active one. Swap the panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
 
 ## Install and choose alerts
 
-Use your browser’s install or home screen command to open EPIC as a standalone app. It still needs a connection to the server. **Settings** offers desktop alerts for open tabs and optional **Background notifications** for supported HTTPS browsers using Apple, Google or Mozilla push services. Turn them on separately per device. Push takes precedence over desktop alerts. The encrypted payload contains an activity type and message ID. Notifications leave out names, channels and text. Opening one goes to the message after sign-in. Signing out, changing the password or letting the session expire ends that subscription. Enable it again after signing back in.
+Use your browser’s install or home screen command to open EPIC as a standalone app. It still needs a connection to the server. **Settings** offers desktop alerts for open tabs and optional **Background notifications** for supported HTTPS browsers using Apple, Google or Mozilla push services. Turn them on separately per device. Open tabs share desktop alerts and suppress them while you’re following the conversation in a focused tab. Without browser support for Web Locks, duplicate alerts are still possible. Push takes precedence over desktop alerts. The encrypted payload contains an activity type and message ID. Notifications leave out names, channels and text. Opening one goes to the message after sign-in. Signing out, changing the password or letting the session expire ends that subscription. Enable it again after signing back in.
 
 ## Organize a network
 

@@ -84,6 +84,37 @@ test('disabled storage, stale windows and oversized messages still allow live re
   assert.equal(reading(key).cached, undefined)
 })
 
+test('a jump stores its scroll origin or live edge separately from the current point', (t) => {
+  let persisted = JSON.stringify([[key, position]])
+  storage(t, {
+    getItem: () => persisted,
+    setItem: (_, value) => {
+      persisted = value
+    },
+    removeItem: () => {
+      persisted = ''
+    },
+  })
+  // Load the previous version's saved position. Skip caching so each
+  // subsequent open exercises the same path as a hard reload.
+  const prior = reading(key)
+  assert.deepEqual(prior.position, position)
+  const context = { id: 306, offset: 90 }
+  const oversized = { ...page(), messages: Array(401).fill(example) }
+  prior.save(context, oversized, position)
+  const restored = reading(key)
+  assert.deepEqual(restored.position, context)
+  assert.deepEqual(restored.origin, position)
+  assert.ok(!persisted.includes(example.text))
+  restored.save(context, oversized, 'live')
+  assert.equal(reading(key).origin, 'live')
+  restored.save(undefined, oversized)
+  assert.equal(reading(key).origin, undefined)
+  persisted = JSON.stringify([[key, { position, origin: { id: -1, offset: 0 } }]])
+  assert.equal(reading(key).origin, undefined)
+  assert.deepEqual(reading(key).position, position)
+})
+
 test('only contiguous labeled replies collapse, default open and preserving IRC lines', () => {
   const messages = Array.from({ length: 7 }, (_, index) => ({
     ...example,

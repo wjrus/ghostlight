@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {
   ArrowRight,
+  Quote,
+  SlidersHorizontal,
+  ArrowUp,
   Bell,
   Bookmark,
   Check,
@@ -9,57 +12,73 @@ import {
   RotateCw,
   Search,
 } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { Message, Network, ReadingList } from '../../../contract.ts'
-import { get, post, errorText } from '../api.ts'
-import { plainText, timestamp, chatAt, chatKey } from '../chat.ts'
+import { get, errorText } from '../api.ts'
+import { parseFilters, modes } from '../inbox.ts'
+import { useInbox } from '../useInbox.ts'
+import SearchLine from './SearchLine.vue'
+import SearchFilters from './SearchFilters.vue'
+import { timestamp, chatAt } from '../chat.ts'
 import Modal from './Modal.vue'
 
 const props = defineProps<{
   networks: Network[]
   list: ReadingList
+  revision: number
   search: boolean
   problem: string
 }>()
 const emit = defineEmits<{
   close: []
+  quote: [message: Message]
   jump: [message: Message]
   bookmark: [message: Message]
   remind: [message: Message]
   handle: [message: Message, handled: boolean]
 }>()
-const modes = {
-  attention: 'Inbox',
-  mentions: 'Mentions',
-  dm: 'Direct',
-  all: 'Search',
-  saved: 'Saved',
-  reminders: 'Reminders',
-}
-type Mode = keyof typeof modes
-const mode = ref<Mode>(props.search ? 'all' : 'attention')
-const network = ref('')
-const query = ref('')
-const unread = ref(true)
-const results = shallowRef<Message[]>([])
-const context = shallowRef<Message[]>([])
-const busy = ref(false)
-const error = ref('')
-const more = ref(false)
-const index = ref(0)
-const selected = computed(() => results.value[index.value])
+const {
+  mode,
+  network,
+  query,
+  unread,
+  busy,
+  error,
+  more,
+  index,
+  matches,
+  incoming,
+  stale,
+  inbox,
+  personal,
+  reader,
+  results,
+  selected,
+  previous,
+  params,
+  load,
+  append,
+  markRead,
+  move,
+} = useInbox(props)
+defineExpose({ append })
+const filtersOpen = ref(false)
+const phrase = computed(() => parseFilters(query.value).text)
 const activeRow = ref<HTMLElement>()
-const matches = ref<HTMLElement>()
-const personal = computed(() => mode.value === 'saved' || mode.value === 'reminders')
-const inbox = computed(() => !personal.value && mode.value !== 'all')
-const ids = computed(() =>
-  mode.value === 'saved'
-    ? props.list.bookmarks.join(',')
-    : mode.value === 'reminders'
-      ? props.list.reminders.map((item) => item.id).join(',')
-      : '',
-)
-const reader = computed(() => new Map(props.list.reminders.map((item) => [item.id, item.due])))
+const context = shallowRef<Message[]>([])
+const done = shallowRef<Message>()
+function handle(item: Message) {
+  const dismissed = props.list.handled.includes(item.id)
+  done.value = dismissed ? undefined : item
+  emit('handle', item, !dismissed)
+}
+watch([mode, network, query, unread], () => {
+  done.value = undefined
+})
+function apply(queryText: string) {
+  filtersOpen.value = false
+  query.value = queryText
+}
 const names = computed(() => new Map(props.networks.map((n) => [n.id, n.name])))
 const date = new Intl.DateTimeFormat([], {
   month: 'short',
@@ -71,67 +90,6 @@ const open = computed(() => {
   const item = selected.value
   const owner = item && props.networks.find((n) => n.id === item.networkId)
   return !!owner && !!chatAt(owner, item.target)
-})
-let pending: AbortController | undefined
-let timer: number
-async function load(append = false) {
-  clearTimeout(timer)
-  pending?.abort()
-  const request = (pending = new AbortController())
-  busy.value = true
-  error.value = ''
-  try {
-    if (personal.value && !ids.value) {
-      results.value = []
-      more.value = false
-      return
-    }
-    const params: Record<string, string> = {
-      q: query.value.trim(),
-      mode: personal.value ? 'all' : mode.value,
-    }
-    if (network.value) params.networkId = network.value
-    if (personal.value) params.ids = ids.value
-    if (inbox.value && unread.value) {
-      params.unread = '1'
-      params.unhandled = '1'
-    }
-    if (append && results.value.length) params.before = String(results.value.at(-1)!.id)
-    const page = await get(
-      'search',
-      params,
-      AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
-    )
-    if (request.signal.aborted) return
-    results.value = append ? results.value.concat(page.messages) : page.messages
-    more.value = page.hasMore
-    if (mode.value === 'reminders')
-      results.value.sort((a, b) => (reader.value.get(a.id) ?? 0) - (reader.value.get(b.id) ?? 0))
-    if (!append) {
-      index.value = 0
-      matches.value?.scrollTo(0, 0)
-    }
-  } catch (e) {
-    if (!request.signal.aborted) error.value = errorText(e)
-  } finally {
-    if (!request.signal.aborted) busy.value = false
-  }
-}
-watch(
-  [mode, network, query, unread, ids],
-  () => {
-    clearTimeout(timer)
-    pending?.abort()
-    results.value = []
-    more.value = false
-    busy.value = true
-    timer = window.setTimeout(() => void load(), query.value ? 240 : 0)
-  },
-  { immediate: true },
-)
-onBeforeUnmount(() => {
-  clearTimeout(timer)
-  pending?.abort()
 })
 watch(selected, async (item, _, cleanup) => {
   context.value = item ? [item] : []
@@ -153,30 +111,26 @@ watch(selected, async (item, _, cleanup) => {
     if (!request.signal.aborted) error.value = errorText(e)
   }
 })
-async function markRead() {
-  const item = selected.value
-  if (!item || busy.value) return
-  error.value = ''
-  try {
-    await post('read', { networkId: item.networkId, target: item.target, through: item.id })
-    if (!unread.value || !inbox.value) return
-    results.value = results.value.filter(
-      (row) => row.id > item.id || chatKey(row) !== chatKey(item),
-    )
-    index.value = Math.max(0, Math.min(index.value, results.value.length - 1))
-  } catch (e) {
-    error.value = errorText(e)
-  }
-}
-function move(direction: number) {
-  index.value = Math.max(0, Math.min(results.value.length - 1, index.value + direction))
-  void nextTick(() => matches.value?.children[index.value]?.scrollIntoView({ block: 'nearest' }))
-}
 function keyboard(event: KeyboardEvent) {
-  if (event.target instanceof HTMLSelectElement || event.isComposing) return
+  if (
+    event.target instanceof HTMLSelectElement ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    activeRow.value?.contains(event.target as Node)
+  )
+    return
   if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
     event.preventDefault()
     move(event.key === 'ArrowDown' ? 1 : -1)
+    if (matches.value?.contains(event.target as Node))
+      void nextTick(() =>
+        matches.value
+          ?.querySelector<HTMLElement>('[aria-current=true]')
+          ?.focus({ preventScroll: true }),
+      )
   }
   if (
     event.key === 'Enter' &&
@@ -189,14 +143,6 @@ function keyboard(event: KeyboardEvent) {
     emit('jump', selected.value)
   }
 }
-watch(
-  () => props.list.handled,
-  (ids) => {
-    if (!inbox.value || !unread.value) return
-    results.value = results.value.filter((item) => !ids.includes(item.id))
-    index.value = Math.max(0, Math.min(index.value, results.value.length - 1))
-  },
-)
 </script>
 <template>
   <Modal title="Catch up" size="themes" @close="emit('close')">
@@ -214,17 +160,26 @@ watch(
         </button>
       </div>
       <div class="filters row">
-        <label class="search row grow"
-          ><Search /><input
+        <div class="search row grow">
+          <Search /><input
             class="grow"
             type="search"
             aria-label="Search messages"
             maxlength="256"
             placeholder="Search messages…"
-            autofocus
+            :autofocus="search"
             autocomplete="off"
             v-model="query"
-        /></label>
+          /><button
+            type="button"
+            class="icon small-icon"
+            aria-label="Search filters"
+            title="Search filters"
+            @click="filtersOpen = true"
+          >
+            <SlidersHorizontal />
+          </button>
+        </div>
         <select aria-label="Filter by network" class="control" v-model="network">
           <option value="">All networks</option>
           <option v-for="net in networks" :key="net.id" :value="net.id">{{ net.name }}</option>
@@ -240,13 +195,51 @@ watch(
           <RotateCw />
         </button>
       </div>
-      <p class="small tips" v-if="mode === 'all'">
+      <div
+        class="updates row"
+        aria-live="polite"
+        v-if="incoming || stale || (done && params?.unhandled && list.handled.includes(done.id))"
+      >
+        <button
+          class="quiet"
+          type="button"
+          v-if="incoming || stale"
+          :disabled="busy"
+          @click="load()"
+        >
+          <ArrowUp />{{
+            stale
+              ? 'Refresh after reconnect'
+              : incoming === 1
+                ? '1 new message'
+                : incoming + ' new messages'
+          }}
+        </button>
+        <button
+          class="quiet"
+          type="button"
+          v-if="done && params?.unhandled && list.handled.includes(done.id)"
+          @click="handle(done)"
+        >
+          Undo dismissal
+        </button>
+      </div>
+      <p class="small tips" v-else-if="mode === 'all' && !query">
         Combine words with from:nick, in:#channel, has:image, has:mention, after:YYYY-MM-DD or
         before:YYYY-MM-DD (UTC).
       </p>
       <p class="alert" v-if="error || problem" role="alert">{{ error || problem }}</p>
       <div class="panes">
-        <div ref="matches" class="results">
+        <div ref="matches" class="results" :aria-busy="busy">
+          <button
+            type="button"
+            v-if="previous"
+            class="quiet"
+            :disabled="busy"
+            @click="load('newer')"
+          >
+            Newer results
+          </button>
           <button
             v-for="(item, i) in results"
             type="button"
@@ -260,22 +253,26 @@ watch(
               ><small>{{ date.format(item.time) }}</small></span
             >
             <span class="truncate"
-              >{{ item.nick ? item.nick + '  ' : '' }}{{ plainText(item.text) }}</span
-            >
+              >{{ item.nick ? item.nick + '  ' : ''
+              }}<SearchLine :text="item.text" :phrase="phrase" short
+            /></span>
             <small v-if="mode === 'reminders' && reader.get(item.id)"
               >Due {{ date.format(reader.get(item.id)) }}</small
             >
           </button>
           <p v-if="busy" role="status" class="small">Searching…</p>
-          <button v-else-if="more" class="quiet" type="button" @click="load(true)">
+          <button v-else-if="more" class="quiet" type="button" @click="load('older')">
             Older results
           </button>
         </div>
         <div v-if="selected" class="conversation">
           <div class="row tools">
             <strong class="grow truncate">{{ selected.target }}</strong>
+            <span class="small counter" aria-live="polite" aria-atomic="true"
+              >{{ index + 1 }} / {{ results.length }}{{ more ? '+' : '' }}</span
+            >
             <button
-              v-if="inbox && unread"
+              v-if="params?.unread"
               type="button"
               class="quiet"
               title="Mark this chat read through this message"
@@ -287,7 +284,7 @@ watch(
               class="icon"
               type="button"
               aria-label="Previous result"
-              :disabled="index === 0"
+              :disabled="busy || (!previous && index === 0)"
               @click="move(-1)"
             >
               <ChevronUp />
@@ -295,8 +292,8 @@ watch(
             <button
               class="icon"
               type="button"
-              :aria-label="inbox && unread ? 'Next unread' : 'Next result'"
-              :disabled="index + 1 >= results.length"
+              :aria-label="params?.unread ? 'Next unread' : 'Next result'"
+              :disabled="busy || (!more && index + 1 >= results.length)"
               @click="move(1)"
             >
               <ChevronDown />
@@ -308,11 +305,26 @@ watch(
               :key="item.id"
               :class="{ selected: item.id === selected.id }"
             >
-              <small>{{ timestamp(item.time, false) }}</small> <b>{{ item.nick }}</b>
-              {{ plainText(item.text) }}
+              <small>{{ timestamp(item.time, false) }}</small>
+              <b v-if="item.nick">{{ item.nick + ' ' }}</b>
+              <SearchLine :text="item.text" :phrase="phrase" />
             </p>
           </div>
           <div class="row tools actions">
+            <button
+              type="button"
+              v-if="
+                open &&
+                selected.target !== '*' &&
+                ['message', 'action', 'notice'].includes(selected.kind)
+              "
+              class="icon"
+              aria-label="Quote in reply"
+              title="Quote in reply"
+              @click="emit('quote', selected)"
+            >
+              <Quote />
+            </button>
             <button
               type="button"
               class="icon"
@@ -336,7 +348,7 @@ watch(
               type="button"
               class="quiet"
               title="Hide this result from the unread inbox"
-              @click="emit('handle', selected, !list.handled.includes(selected.id))"
+              @click="handle(selected)"
             >
               <Check />{{ list.handled.includes(selected.id) ? 'Undo' : 'Done' }}
             </button>
@@ -350,8 +362,8 @@ watch(
             </button>
           </div>
         </div>
-        <div v-else-if="!busy && !more && !error" class="empty" role="status">
-          <Check /><strong>{{ inbox && unread ? 'All caught up' : 'No results' }}</strong>
+        <div v-else-if="!busy && !more && !previous && !error" class="empty" role="status">
+          <Check /><strong>{{ params?.unread && !query ? 'All caught up' : 'No results' }}</strong>
           <span class="small">{{
             mode === 'attention'
               ? 'Mentions, highlights and direct messages appear here.'
@@ -363,6 +375,7 @@ watch(
       </div>
     </div>
   </Modal>
+  <SearchFilters v-if="filtersOpen" :query="query" @close="filtersOpen = false" @apply="apply" />
 </template>
 <style scoped>
 .catch,
@@ -400,6 +413,16 @@ watch(
   border: 1px solid var(--edge);
   border-radius: var(--round);
   padding: 9px 10px;
+}
+.updates {
+  justify-content: center;
+  background: var(--highlight);
+  color: var(--mint);
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.search {
+  padding-block: 4px;
 }
 .search:focus-within {
   border-color: var(--mint);
@@ -443,6 +466,9 @@ watch(
   border-radius: var(--round);
   font-size: 14px;
 }
+.results button:focus-visible {
+  outline-offset: -3px;
+}
 .results button:hover {
   background: var(--raised);
 }
@@ -455,6 +481,9 @@ small {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.counter {
+  font-variant-numeric: tabular-nums;
+}
 .tools {
   padding: 10px 16px;
   gap: 5px;
@@ -463,6 +492,9 @@ small {
   flex: 1;
   background: var(--chat-bg);
   padding: 12px;
+}
+.nearby small {
+  margin-inline-end: 0.55em;
 }
 .nearby p {
   padding: 6px 10px;
@@ -521,10 +553,24 @@ small {
     flex-wrap: wrap;
     gap: 2px;
   }
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .modes .quiet {
     font-size: 13px;
-    padding: 4px 6px;
+    padding: 4px 2px;
     min-height: 32px;
+  }
+  .counter {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .updates .quiet {
+    padding: 5px 8px;
   }
   .results {
     border-right: 0;

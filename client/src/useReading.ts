@@ -3,16 +3,18 @@ import type { Position } from './reading.ts'
 
 // The viewport follows the live edge or holds an explicit row in place.
 // ResizeObserver runs for both delayed media and changes to the pane itself.
-export function useReading(checkRead: () => void, save: () => void) {
+export function useReading(checkRead: () => void, save: () => void, initial?: Position) {
   const viewport = ref<HTMLDivElement>()
   const rows = useTemplateRef<HTMLElement>('rows')
-  const atBottom = ref(true)
+  // A notification can jump into this chat before its first history page
+  // arrives. Its saved anchor already describes where Return should land.
+  const atBottom = ref(!initial)
   const hasNewer = ref(false)
   const below = ref(0)
   const pauseRead = ref(false)
   let observer: ResizeObserver | undefined
   let adjustedTop: number | undefined
-  let anchor: Position | undefined
+  let anchor = initial
 
   function row(id: number) {
     return rows.value?.querySelector<HTMLElement>(`[data-message-id="${id}"]`)

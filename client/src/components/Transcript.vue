@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Bell,
   Bookmark,
@@ -30,7 +31,13 @@ import { errorText, get, post } from '../api.ts'
 import { calendarDay, chatKey, mergedMessages, plainText, timestamp } from '../chat.ts'
 import { colorClass, extractInputHistory } from '../lounge/helpers.ts'
 import type { Preferences } from '../preferences.ts'
-import { reading, timelineRows, unreadMessage, type Position } from '../reading.ts'
+import {
+  reading,
+  timelineRows,
+  unreadMessage,
+  type Position,
+  type ReadingOrigin,
+} from '../reading.ts'
 import { expiredPreview } from '../usePreview.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
@@ -59,6 +66,7 @@ const emit = defineEmits<{
 // The parent keys this component by network and chat.
 const address = { networkId: props.networkId, target: props.chat.target }
 const saved = reading(chatKey(address))
+const origin = shallowRef<ReadingOrigin | undefined>(saved.origin)
 const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
@@ -84,8 +92,9 @@ const {
   onScroll,
   row,
   visible,
-} = useReading(checkRead, save)
+} = useReading(checkRead, save, saved.position)
 hasNewer.value = !!saved.cached?.hasNewer
+pauseRead.value = !!saved.origin && !!saved.position
 const through = ref(props.chat.readThrough)
 const boundary = ref(saved.cached?.firstUnread)
 // Keep the divider stationary even when this window advances the read marker.
@@ -136,18 +145,20 @@ let retry = () => void fetchPage()
 let jumpPending = false
 let fetched = saved.cached?.fetched ?? 0
 
-function canRead() {
-  return (
+const readableNow = computed(
+  () =>
     props.readable &&
-    !document.hidden &&
-    document.hasFocus() &&
     !query.value &&
     !search.value &&
     !loading.value &&
     !failed.value &&
     !viewer.value &&
-    !selected.value
-  )
+    !selected.value,
+)
+const live = computed(() => readableNow.value && atBottom.value && !hasNewer.value)
+
+function canRead() {
+  return readableNow.value && !document.hidden && document.hasFocus()
 }
 
 async function markThrough(id: number) {
@@ -194,16 +205,20 @@ function checkRead() {
 
 function save() {
   if (query.value || !messages.value.length) return
-  saved.save(position(), {
-    messages: messages.value,
-    hasMore: hasMore.value,
-    hasNewer: hasNewer.value,
-    lastId: props.chat.lastId,
-    through: props.chat.readThrough,
-    revision: props.revision,
-    fetched: loading.value || failed.value ? 0 : fetched,
-    firstUnread: unread.value,
-  })
+  saved.save(
+    position(),
+    {
+      messages: messages.value,
+      hasMore: hasMore.value,
+      hasNewer: hasNewer.value,
+      lastId: props.chat.lastId,
+      through: props.chat.readThrough,
+      revision: props.revision,
+      fetched: loading.value || failed.value ? 0 : fetched,
+      firstUnread: unread.value,
+    },
+    origin.value,
+  )
 }
 
 async function toggleActivity(message: Message, event: MouseEvent) {
@@ -256,7 +271,7 @@ function flush() {
     })
 }
 
-type Page = 'refresh' | 'older' | 'newer' | 'latest' | 'jump'
+type Page = 'refresh' | 'older' | 'newer' | 'latest' | 'jump' | 'return'
 async function fetchPage(page: Page = 'refresh', location?: Position) {
   const older = page === 'older'
   const newer = page === 'newer'
@@ -302,6 +317,11 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
         }
       }
     } else {
+      if (page === 'return') {
+        origin.value = undefined
+        pauseRead.value = false
+        highlight.value = undefined
+      }
       fetched = Date.now()
       messages.value = result.messages
       hasMore.value = result.hasMore
@@ -311,7 +331,7 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
       if (location) {
         const target = result.messages.find((message) => message.id === location?.id)
         if (!target) {
-          missing.value = page === 'jump'
+          missing.value = page === 'jump' || page === 'return'
           highlight.value = undefined
           location =
             hasNewer.value && result.messages[0]
@@ -345,10 +365,11 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
 }
 
 function newest() {
+  origin.value = undefined
   pauseRead.value = false
   highlight.value = undefined
   missing.value = false
-  if (query.value || hasNewer.value || (loading.value && !atBottom.value)) {
+  if (query.value || hasNewer.value || loading.value) {
     search.value = false
     query.value = ''
     void fetchPage('latest')
@@ -356,12 +377,29 @@ function newest() {
 }
 
 function jump(id: number) {
+  // Preserve the first origin across several jumps. Local search results
+  // have their own scroll position and must not replace the chat's anchor.
+  origin.value ??= (query.value ? beforeSearch : position()) ?? 'live'
   pauseRead.value = true
   selected.value = undefined
   query.value = ''
   search.value = false
   highlight.value = id
   void fetchPage('jump', { id, offset: Math.min(90, (viewport.value?.clientHeight ?? 0) / 4) })
+}
+
+function returnToReading() {
+  if (!origin.value) return
+  viewport.value?.focus({ preventScroll: true })
+  // Always request the current tail for a live origin. Messages can have
+  // arrived while the user was looking at an older page.
+  void fetchPage('return', origin.value === 'live' ? undefined : origin.value)
+}
+
+function stayHere() {
+  viewport.value?.focus({ preventScroll: true })
+  origin.value = undefined
+  highlight.value = undefined
 }
 
 function firstUnread() {
@@ -461,7 +499,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
 })
-defineExpose({ append, newest, jump, firstUnread })
+defineExpose({ append, newest, jump, firstUnread, live })
 </script>
 
 <template>
@@ -488,6 +526,29 @@ defineExpose({ append, newest, jump, firstUnread })
         <X />
       </button>
     </form>
+    <div v-if="origin && !query && !search" class="reading-return row">
+      <button
+        type="button"
+        class="quiet"
+        :disabled="loading"
+        :title="
+          origin === 'live' ? 'Resume following new messages' : 'Restore your previous position'
+        "
+        @click="returnToReading"
+      >
+        <ArrowLeft /> Return to reading
+      </button>
+      <button
+        class="icon"
+        type="button"
+        :disabled="loading"
+        aria-label="Dismiss return to reading"
+        title="Stay here"
+        @click="stayHere"
+      >
+        <X />
+      </button>
+    </div>
     <div v-if="query" class="results row">
       <span class="grow truncate"
         >{{ messages.length }}{{ hasMore ? '+' : '' }}
@@ -554,6 +615,7 @@ defineExpose({ append, newest, jump, firstUnread })
           :key="message.id"
           :data-message-id="message.id"
           :class="{ destination: message.id === highlight }"
+          :aria-current="message.id === highlight ? 'location' : undefined"
           v-memo="[
             message.id,
             preferences.seconds,
@@ -709,7 +771,7 @@ defineExpose({ append, newest, jump, firstUnread })
   display: flex;
   flex-direction: column;
 }
-.destination {
+.destination .line {
   outline: 2px solid var(--mint);
   outline-offset: -2px;
 }
@@ -769,8 +831,17 @@ defineExpose({ append, newest, jump, firstUnread })
   margin: 0 12px 8px;
   font-size: 13px;
 }
-.unread-tools {
+.unread-tools,
+.reading-return {
   justify-content: space-between;
+}
+.reading-return {
+  padding: 3px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.reading-return .quiet {
+  color: var(--mint);
 }
 .more {
   padding-bottom: 48px;

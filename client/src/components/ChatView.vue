@@ -127,6 +127,7 @@ function quote(message: Message) {
   )
 }
 defineExpose({
+  live: computed(() => !!transcript.value?.live),
   focus,
   append,
   mention,

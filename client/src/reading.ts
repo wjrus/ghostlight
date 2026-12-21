@@ -6,6 +6,13 @@ export interface Position {
   offset: number
 }
 
+export type ReadingOrigin = Position | 'live'
+
+interface ReadingState {
+  position?: Position
+  origin?: ReadingOrigin
+}
+
 interface Cached extends History {
   lastId: number
   through: number
@@ -13,51 +20,63 @@ interface Cached extends History {
   fetched: number
 }
 const storageKey = 'epic.reading'
-const windows = new Map<string, Cached & { position?: Position }>()
+const windows = new Map<string, Cached & ReadingState>()
 let generation = 0
 
-// Persist only an ID and viewport offset, never a copy of the transcript.
+function point(value: unknown): Position | undefined {
+  if (!value || typeof value !== 'object') return
+  const { id, offset } = value as Partial<Position>
+  if (
+    typeof id === 'number' &&
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    typeof offset === 'number' &&
+    Number.isFinite(offset)
+  )
+    return { id, offset }
+  return undefined
+}
+
+// Persist only message IDs, offsets and the live-edge flag. Never store text.
 // Keep the last few visited windows in memory for immediate tab switches.
-function positions(): Map<string, Position> {
+function positions() {
+  const result = new Map<string, ReadingState>()
   try {
     const data: unknown = JSON.parse(sessionStorage.getItem(storageKey) || '[]')
     if (Array.isArray(data)) {
-      return new Map(
-        data
-          .slice(-48)
-          .filter(
-            (entry) =>
-              Array.isArray(entry) &&
-              typeof entry[0] === 'string' &&
-              Number.isSafeInteger(entry[1]?.id) &&
-              entry[1].id > 0 &&
-              Number.isFinite(entry[1]?.offset),
-          ) as [string, Position][],
-      )
+      for (const entry of data.slice(-48)) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
+        const [key, saved] = entry
+        // Older tabs saved just the current point.
+        const position = point(saved?.position) ?? point(saved)
+        const origin = saved?.origin === 'live' ? 'live' : point(saved?.origin)
+        if (position || origin) result.set(key, { position, origin })
+      }
     }
   } catch {
     // Storage can be disabled.
   }
-  return new Map()
+  return result
 }
 
 export function reading(key: string) {
   const session = generation
   const prior = windows.get(key)
   windows.delete(key)
-  const position = prior?.position ?? positions().get(key)
+  const { position, origin } = prior ?? positions().get(key) ?? {}
   // A busy neighbouring chat can cause old messages to be trimmed even
   // when this chat's last ID has not changed.
   const cached = prior && Date.now() - prior.fetched < 30_000 ? prior : undefined
   return {
     cached,
     position,
-    save(location: Position | undefined, page: Cached) {
+    origin,
+    save(location: Position | undefined, page: Cached, origin?: ReadingOrigin) {
       // The workspace clears this cache before its children unmount on logout.
       if (session !== generation) return
       const saved = positions()
       saved.delete(key)
-      if (location) saved.set(key, location)
+      if (location || origin) saved.set(key, { position: location, origin })
       try {
         sessionStorage.setItem(storageKey, JSON.stringify([...saved].slice(-48)))
       } catch {
@@ -65,7 +84,7 @@ export function reading(key: string) {
       }
       windows.delete(key)
       if (page.messages.length > 400) return
-      windows.set(key, { ...page, position: location })
+      windows.set(key, { ...page, position: location, origin })
       if (windows.size > 8) windows.delete(windows.keys().next().value!)
       let remaining = 1_000_000
       for (const [name, entry] of [...windows].reverse()) {

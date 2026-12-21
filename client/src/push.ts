@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { get, post } from './api.ts'
 
 export const available =
@@ -8,30 +8,40 @@ export const available =
   'Notification' in window
 export const pushEnabled = ref(false)
 export const publicKey = ref('')
+let generation = 0
 export async function refreshPush() {
+  const session = generation
   if (!available) return
   try {
     const status = await get('push')
-    publicKey.value = status.publicKey
-    pushEnabled.value =
+    const enabled =
       status.enabled &&
       Notification.permission === 'granted' &&
       !!(await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription())
+    if (session !== generation) return
+    publicKey.value = status.publicKey
+    pushEnabled.value = enabled
   } catch {
-    pushEnabled.value = false
+    if (session === generation) pushEnabled.value = false
   }
 }
 export async function setPush(enabled: boolean) {
+  const session = generation
   if (!enabled) {
     await post('push', { enabled: false })
+    if (session !== generation) return false
     pushEnabled.value = false
     const registration = await navigator.serviceWorker.getRegistration('/')
-    await (await registration?.pushManager.getSubscription())?.unsubscribe()
+    const subscription = await registration?.pushManager.getSubscription()
+    if (session !== generation) return false
+    await subscription?.unsubscribe()
   } else {
     if ((await Notification.requestPermission()) !== 'granted') return false
+    if (session !== generation) return false
     await navigator.serviceWorker.register('/notifications.js')
     const registration = await navigator.serviceWorker.ready
     const old = await registration.pushManager.getSubscription()
+    if (session !== generation) return false
     const key = Uint8Array.from(atob(publicKey.value.replace(/-/g, '+').replace(/_/g, '/')), (s) =>
       s.charCodeAt(0),
     )
@@ -42,7 +52,9 @@ export async function setPush(enabled: boolean) {
       userVisibleOnly: true,
       applicationServerKey: key,
     })
+    if (session !== generation) return false
     await post('push', { subscription })
+    if (session !== generation) return false
     pushEnabled.value = true
   }
   announceChange()
@@ -55,16 +67,181 @@ function announceChange() {
   channel.close()
 }
 
-// Use a short, non-queued per-message lock. The notification tag also
-// deliberately matches the service worker in browsers without Web Locks.
-export function notifyOnce(id: number, show: () => void) {
-  if (pushEnabled.value) return
-  if (!navigator.locks) return show()
-  void navigator.locks
-    .request('epic-alert-' + id, { ifAvailable: true }, async (lock) => {
-      if (!lock) return
-      show()
-      await new Promise((resolve) => setTimeout(resolve, 3000))
+// Room keys include a private, random network ID. Never put names, text,
+// credentials or even bare message numbers into a cross-tab channel or lock.
+async function token(value: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+}
+
+interface Reader {
+  room: string
+  token?: string
+  release?: () => void
+}
+type Show = () => Notification | undefined
+export type NotifyOnce = (room: string, id: number, show: Show) => void
+
+// Each signed-in workspace owns its own SSE connection. A visible, focused
+// transcript holds an exclusive lock for as long as it can show live messages,
+// even if that tab has desktop notifications disabled. Shared probes allow
+// unrelated messages in the same room to be processed concurrently.
+export class DesktopAlerts {
+  readonly #locks: LockManager | null
+  readonly #channel?: BroadcastChannel
+  readonly #seen = new Set<string>()
+  readonly #open = new Set<() => void>()
+  #reader?: Reader
+  #peer?: { key: string; expires: number }
+  #closed = false
+
+  constructor(locks: LockManager | null = navigator.locks ?? null) {
+    this.#locks = locks
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel('epic-desktop')
+      this.#channel = channel
+      channel.onmessage = ({ data }) => {
+        if (this.#closed) return
+        if (data === 'hello' && this.#reader?.token && !this.#locks)
+          channel.postMessage({ reading: this.#reader.token })
+        if (typeof data?.seen === 'string') this.#remember(data.seen)
+        if (!this.#locks) {
+          if (typeof data?.reading === 'string')
+            this.#peer = { key: data.reading, expires: Date.now() + 60_000 }
+          if (data?.left === this.#peer?.key) this.#peer = undefined
+        }
+      }
+      if (!locks) channel.postMessage('hello')
+    }
+  }
+
+  async read(room?: string) {
+    if (this.#closed || room === this.#reader?.room) return
+    this.#reader?.release?.()
+    this.#reader = undefined
+    if (!room) return
+    const reader: Reader = { room }
+    this.#reader = reader
+    const key = await token(room)
+    if (this.#reader !== reader) return
+    reader.token = key
+    if (!this.#locks) {
+      if (!this.#channel) return
+      // A crashed tab may never send a release. Only the fallback needs
+      // renewals. Web Locks are automatically released by the browser.
+      const announce = () => this.#channel?.postMessage({ reading: key })
+      announce()
+      const renewal = setInterval(announce, 20_000)
+      reader.release = () => {
+        clearInterval(renewal)
+        this.#channel?.postMessage({ left: key })
+      }
+      return
+    }
+    const held = new Promise<void>((release) => {
+      reader.release = release
     })
-    .catch(() => {})
+    void this.#locks.request('epic-view-' + key, () => held).catch(() => {})
+  }
+
+  #remember(key: string) {
+    this.#seen.add(key)
+    if (this.#seen.size > 256) this.#seen.delete(this.#seen.values().next().value!)
+  }
+
+  #display(show: Show) {
+    const notice = show()
+    if (!notice) return
+    // Also hold the per-message lock while its desktop alert is outstanding.
+    // A tab receiving a late SSE event uses the in-memory receipt instead.
+    return new Promise<void>((resolve) => {
+      const close = () => {
+        if (!this.#open.delete(close)) return
+        clearTimeout(timer)
+        notice.onclick = null
+        notice.onclose = null
+        notice.close()
+        resolve()
+      }
+      const timer = setTimeout(close, 8000)
+      notice.onclose = close
+      this.#open.add(close)
+    })
+  }
+
+  async notify(room: string, id: number, show: Show) {
+    if (this.#closed || pushEnabled.value) return
+    const here = () => this.#reader?.room === room
+    const visible = here()
+    const [chat, key] = await Promise.all([token(room), token(room + '\0' + id)])
+    if (this.#closed || this.#seen.has(key) || pushEnabled.value) return
+    this.#remember(key)
+    const decide = async () => {
+      if (this.#closed) return
+      this.#channel?.postMessage({ seen: key })
+      if (visible || here()) return
+      const available = this.#locks
+        ? await this.#locks.request(
+            'epic-view-' + chat,
+            { mode: 'shared', ifAvailable: true },
+            (lock) => !!lock,
+          )
+        : chat !== this.#peer?.key || this.#peer.expires <= Date.now()
+      if (available && !this.#closed && !here() && !pushEnabled.value) await this.#display(show)
+    }
+    if (this.#locks) {
+      await this.#locks.request('epic-alert-' + key, { ifAvailable: true }, (lock) =>
+        lock ? decide() : undefined,
+      )
+    } else await decide()
+  }
+
+  close() {
+    this.#closed = true
+    this.#reader?.release?.()
+    this.#reader = undefined
+    this.#channel?.close()
+    this.#seen.clear()
+    for (const close of this.#open) close()
+  }
+}
+
+export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
+  let alerts: DesktopAlerts | undefined
+  function update() {
+    void alerts?.read(!document.hidden && document.hasFocus() ? room() : undefined).catch(() => {})
+  }
+  function blur() {
+    void alerts?.read()
+  }
+  function resume() {
+    if (!('Notification' in window) || !crypto.subtle) return
+    alerts ??= new DesktopAlerts()
+    update()
+  }
+  function stop() {
+    alerts?.close()
+    alerts = undefined
+  }
+  watch(room, update, { flush: 'sync' })
+  onMounted(() => {
+    resume()
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', blur)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('pagehide', stop)
+    document.addEventListener('visibilitychange', update)
+  })
+  onBeforeUnmount(() => {
+    stop()
+    generation++
+    publicKey.value = ''
+    pushEnabled.value = false
+    window.removeEventListener('focus', update)
+    window.removeEventListener('blur', blur)
+    window.removeEventListener('pageshow', resume)
+    window.removeEventListener('pagehide', stop)
+    document.removeEventListener('visibilitychange', update)
+  })
+  return (room, id, show) => void alerts?.notify(room, id, show).catch(() => {})
 }

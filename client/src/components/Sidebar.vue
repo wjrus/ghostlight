@@ -21,6 +21,7 @@ import {
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import type { Network, RoomOptions } from '../../../contract.ts'
 import { chatAt, chatKey, fold, type Address } from '../chat.ts'
+import { chatRows } from '../navigation.ts'
 import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
 import Wordmark from './Wordmark.vue'
@@ -89,31 +90,6 @@ function unread(network: Network) {
   return collapsed.has(network.id)
     ? network.chats.reduce((count, chat) => count + chat.unread, 0)
     : (chatAt(network, '*')?.unread ?? 0)
-}
-
-function chatRows(network: Network, query: boolean) {
-  const rows = network.chats
-    .filter((chat) => chat.kind === (query ? 'query' : 'channel'))
-    .map((chat) => {
-      const options = props.rooms[chatKey({ networkId: network.id, target: chat.target })]
-      return {
-        chat,
-        group: options?.group || '',
-        pinned: options?.pinned,
-        quiet: options?.notifications === 'none',
-      }
-    })
-  return rows
-    .sort(
-      (a, b) =>
-        Number(!!b.pinned) - Number(!!a.pinned) ||
-        Number(!!b.group) - Number(!!a.group) ||
-        a.group.localeCompare(b.group),
-    )
-    .map((row, index) => ({
-      ...row,
-      heading: row.group !== rows[index - 1]?.group ? row.group : '',
-    }))
 }
 
 watch(
@@ -290,7 +266,7 @@ watch(
         <div v-if="!collapsed.has(network.id)" class="rooms">
           <template v-for="query in [false, true]" :key="String(query)">
             <template
-              v-for="{ chat, heading, pinned, quiet } in chatRows(network, query)"
+              v-for="{ chat, heading, pinned, quiet } in chatRows(network, query, rooms)"
               :key="chat.target"
             >
               <div v-if="heading" class="group-label truncate">{{ heading }}</div>

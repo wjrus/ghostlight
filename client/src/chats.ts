@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, reactive, shallowRef, watch, type ShallowRef
 import { validChannel, validNick, type State } from '../../contract.ts'
 import { ApiError, get, post } from './api.ts'
 import { chatAt, chatKey, parseCommand, type Address } from './chat.ts'
+import { restoredChat } from './navigation.ts'
 import { emptyDraft, type Draft } from './composer.ts'
 import {
   clearReloadDrafts,
@@ -99,12 +100,8 @@ export function useChats(state: ShallowRef<State | undefined>) {
     } catch {
       return
     }
-    if (!key) return
-    // Match a visible chat from the first authenticated snapshot. A stale
-    // selection must never join a channel or reopen a closed conversation.
-    const owner = next.networks.find((item) => key.startsWith(item.id + '/'))
-    const room = owner && chatAt(owner, key.slice(owner.id.length + 1))
-    if (owner && room) activate({ networkId: owner.id, target: room.target })
+    const address = restoredChat(next.networks, key)
+    if (address) activate(address)
   }
 
   function cancel() {
@@ -212,16 +209,6 @@ export function useChats(state: ShallowRef<State | undefined>) {
     }
   }
 
-  function step(direction: number) {
-    const all = state.value?.networks.flatMap((owner) =>
-      owner.chats.map((item) => ({ networkId: owner.id, target: item.target })),
-    )
-    if (!all?.length) return
-    const current = all.findIndex((item) => chatKey(item) === draftsKey.value)
-    const next = all[(current + direction + all.length) % all.length]
-    if (next) choose(next)
-  }
-
   onBeforeUnmount(() => {
     stopProtecting()
     cancel()
@@ -241,6 +228,5 @@ export function useChats(state: ShallowRef<State | undefined>) {
     awaitChat,
     openTarget,
     send,
-    step,
   }
 }
