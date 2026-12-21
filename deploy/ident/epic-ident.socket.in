@@ -1,0 +1,14 @@
+[Unit]
+Description=Private EPIC registration notifications
+ConditionPathIsDirectory=@SESSIONS@
+RequiresMountsFor=@SESSIONS@
+
+[Socket]
+ListenStream=@SESSIONS@/ident.sock
+SocketUser=@IRC_UID@
+SocketMode=0600
+Backlog=16
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

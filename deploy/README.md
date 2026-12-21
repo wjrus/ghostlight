@@ -46,6 +46,10 @@ The `web` service handles sign-in, uploads and browser event streams. It forward
 
 Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Updates to browser authentication, uploads or HTTP routing can replace `web` without reconnecting IRC. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](../epic/README.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
 
+## Optional ident
+
+Follow the [ident installation and removal guide](ident/README.md) to answer matching IPv4 queries during IRC registration. The private sockets and restricted systemd services are installed separately on the Docker host. Application deployments leave host units and firewall rules untouched. No IRC reconnect is needed to install or remove them.
+
 ## Stage an individual engine
 
 For a compatible engine update or recovery on one network, run an additional pinned engine image with the same restrictions and control volume. This optional operation is separate from replacing the default engine. Never mount data, keys or a Docker socket in the engine. Use a tested candidate with the same runner protocol and `runner/individual.ts`. A missing entrypoint must fail before it starts a runner.

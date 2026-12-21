@@ -6,6 +6,8 @@
 
 ### Added
 
+- **Optional ident.** [Install the Linux host helper](deploy/ident/README.md) to answer matching IPv4 queries with the configured IRC username during registration. This takes effect on the next connection without restarting existing networks.
+
 - **Workspace layouts.** Save named layouts across networks, resize desktop panes, adjust density and timestamps, group consecutive senders and toggle focus mode. Reassign workspace shortcuts or turn them off.
 - **Mobile and alerts.** Jump to unread chats, opt into swipe navigation and keep the composer visible above the keyboard. Show unread counts in the favicon and page title. Choose a browser sound and local quiet hours or snooze alerts on this device.
 

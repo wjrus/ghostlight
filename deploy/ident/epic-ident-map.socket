@@ -1,0 +1,15 @@
+[Unit]
+Description=Local EPIC ident source mapping requests
+
+[Socket]
+ListenStream=/run/epic-ident-map.sock
+SocketUser=root
+SocketGroup=epic-ident
+SocketMode=0660
+Accept=yes
+MaxConnections=16
+Backlog=32
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

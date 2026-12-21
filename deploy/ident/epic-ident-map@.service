@@ -1,0 +1,42 @@
+[Unit]
+Description=Resolve one EPIC ident source mapping
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I -B -S /usr/local/lib/epic-ident/mapper.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+DynamicUser=yes
+# The lookup must see the host conntrack table. Only the inherited
+# connected Unix socket and newly created netlink sockets are needed.
+RestrictAddressFamilies=AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LimitCORE=0
+TasksMax=4
+MemoryMax=48M
+RuntimeMaxSec=2s
+TimeoutStartSec=2s
+TimeoutStopSec=1s

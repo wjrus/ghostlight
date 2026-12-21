@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# One-time host install, separate from application releases and firewall policy.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+cd -- "$(dirname -- "$0")"
+
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+if [[ $# != 2 || ( $1 != --check && $1 != --install ) ]]; then
+  fail 'Usage: install --check|--install PUBLIC_IPV4'
+fi
+[[ $EUID == 0 && -d /run/systemd/system ]] || fail 'Use a systemd host as root.'
+[[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]] || fail 'Use unified cgroups for bind filtering.'
+[[ $(python3 -I -B -S -c 'import sys; print(sys.version_info >= (3, 11))') == True ]] ||
+  fail 'Use Python 3.11 or later.'
+if ! ip -j -4 address show scope global | python3 -I -B -S -c '
+import ipaddress, json, sys
+addresses = [row.get("local") for dev in json.load(sys.stdin) for row in dev["addr_info"]]
+ip = ipaddress.IPv4Address(sys.argv[1])
+sys.exit(0 if ip.is_global and not ip.is_multicast and str(ip) in addresses else 1)
+' "$2"; then
+  fail 'Choose the IPv4 address assigned to this host for outbound IRC.'
+fi
+
+lib=/usr/local/lib/epic-ident
+env_dir=/etc/epic-ident
+unit_dir=/etc/systemd/system
+account=/etc/sysusers.d/epic-ident.conf
+units=(epic-ident.socket epic-ident.service epic-ident-map.socket epic-ident-map@.service)
+if getent passwd epic-ident >/dev/null || getent group epic-ident >/dev/null; then
+  fail 'The epic-ident account or group already exists. See the upgrade instructions.'
+fi
+for path in "$lib" "$env_dir" "$account" /run/epic-ident-map.sock; do
+  [[ ! -e $path && ! -L $path ]] || fail 'Existing ident files found. Check the previous installation.'
+done
+for unit in "${units[@]}"; do
+  [[ ! -e $unit_dir/$unit && ! -L $unit_dir/$unit ]] || fail 'Existing ident unit found.'
+  if systemctl cat "$unit" &>/dev/null; then fail 'Existing ident unit found.'; fi
+done
+[[ -z $(ss -H -lnt 'sport = :113') ]] || fail 'Another service already listens on TCP 113.'
+
+# Read the mount point and owner only. No Docker access goes to the helpers.
+sessions=$(docker volume inspect epicweb_sessions --format '{{.Mountpoint}}')
+[[ $sessions =~ ^/[a-zA-Z0-9_/-]+/volumes/epicweb_sessions/_data$ &&
+   ${#sessions} -lt 96 && -d $sessions && ! -L $sessions &&
+   $(realpath "$sessions") == "$sessions" && $(stat -c %a "$sessions") == 700 ]] ||
+  fail 'Expected the private epicweb_sessions volume of the running installation.'
+owner=$(stat -c %u "$sessions")
+[[ $owner =~ ^[1-9][0-9]*$ && -S $sessions/irc.sock ]] || fail 'Start IRC first.'
+[[ ! -e $sessions/ident.sock && ! -L $sessions/ident.sock ]] || fail 'Existing registration socket.'
+
+work=$(mktemp -d /run/epic-ident-check.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+sed -e "s|@SESSIONS@|$sessions|g" -e "s|@IRC_UID@|$owner|g" epic-ident.socket.in >"$work/epic-ident.socket"
+cp epic-ident.service epic-ident-map.socket epic-ident-map@.service "$work/"
+systemd-analyze verify --man=no --recursive-errors=no "$work/"*.service "$work/"*.socket
+if [[ $1 == --check ]]; then
+  printf 'Host, volume, local port and unit checks passed.\n'
+  exit 0
+fi
+
+[[ -d /etc/sysusers.d ]] || install -d -m 0755 /etc/sysusers.d
+install -d -m 0755 "$lib"
+install -d -m 0700 "$env_dir"
+install -m 0644 epic-ident.conf "$account"
+systemd-sysusers "$account"
+install -m 0644 mapper.py responder.py "$lib/"
+printf 'IDENT_ADDRESS=%s\n' "$2" >"$env_dir/address"
+for unit in "${units[@]}"; do install -m 0644 "$work/$unit" "$unit_dir/$unit"; done
+systemctl daemon-reload
+systemctl enable --now epic-ident-map.socket epic-ident.socket
+systemctl is-active --quiet epic-ident-map.socket
+systemctl is-active --quiet epic-ident.socket
+[[ -S $sessions/ident.sock && $(stat -c %u "$sessions/ident.sock") == "$owner" ]] ||
+  fail 'Registration socket was not installed correctly.'
+printf 'Private sockets ready. Check the responder and apply host firewall policy separately.\n'

@@ -114,6 +114,8 @@ Select the sliders beside a network heading, edit **Network name** and choose **
 
 By default, consecutive joins, parts, quits, nickname changes and channel mode changes share one summary row. Select the row to see each line with its original timestamp. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
 
+On a compatible Linux host, an operator can [enable ident](deploy/ident/README.md). During registration, a matching query from the IRC server can receive your configured IRC username. Existing connections stay online. The next connection uses the helper automatically.
+
 ### Channel directory and controls
 
 Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
