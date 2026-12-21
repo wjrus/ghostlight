@@ -117,15 +117,50 @@ async function fixture(t) {
   return { home, child, wire, display, input, receive, quit }
 }
 
+const customScript = readFileSync(new URL('../epic/custom.epic', import.meta.url))
+
+test(
+  'shrug sends a single literal message to the selected joined channel',
+  { timeout: 5000 },
+  async (t) => {
+    const { home, wire, display, input, receive, quit } = await fixture(t)
+    writeFileSync(home + '/custom.epic', customScript)
+    for (const channel of ['#one', '#two']) {
+      receive(':alice!user@example.org JOIN :' + channel)
+      await display.until((row) => row.level === 'JOINS' && row.target === channel)
+    }
+
+    input('*', '/load custom.epic')
+    input('#one', "/shrug i don't know")
+    input('#two', '/shrug')
+    input('*', '/load custom.epic')
+    input('#one', '/shrug 0')
+    const literal = '$N "☀️" ; /quit \\'
+    input('#two', '/shrug ' + literal)
+    for (const target of ['*', 'bob', '#missing']) input(target, '/shrug wrong destination')
+    input('*', '/quote PING :done')
+    await wire.until((line) => line === 'PING :done')
+    assert.deepEqual(
+      wire.seen.filter((line) => /^(PRIVMSG|NOTICE) /.test(line)),
+      [
+        "PRIVMSG #one :¯\\_(ツ)_/¯ i don't know",
+        'PRIVMSG #two :¯\\_(ツ)_/¯',
+        'PRIVMSG #one :¯\\_(ツ)_/¯ 0',
+        'PRIVMSG #two :¯\\_(ツ)_/¯ ' + literal,
+      ],
+    )
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
+
 test('webinfo stays local on load, use and reload', { timeout: 5000 }, async (t) => {
   const { home, wire, display, input, receive, quit } = await fixture(t)
-  const source = readFileSync(new URL('../epic/webinfo.epic', import.meta.url))
-  writeFileSync(home + '/webinfo.epic', source)
+  writeFileSync(home + '/custom.epic', customScript)
 
   input('*', '/quote PING :before')
   await wire.until((line) => line === 'PING :before')
   const start = wire.seen.length
-  input('*', '/load webinfo.epic')
+  input('*', '/load custom.epic')
   input('*', '/webinfo')
   await display.until((row) => row.target === '*' && row.text === 'EPIC5-3.0.3 as alice')
 
@@ -133,7 +168,7 @@ test('webinfo stays local on load, use and reload', { timeout: 5000 }, async (t)
   await display.until((row) => row.text.includes('alex'))
   input('bob', '/webinfo')
   await display.until((row) => row.target === 'bob' && row.text === 'EPIC5-3.0.3 as alex')
-  input('*', '/load webinfo.epic')
+  input('*', '/load custom.epic')
   input('*', '/webinfo')
   await display.until((row) => row.target === '*' && row.text === 'EPIC5-3.0.3 as alex')
 

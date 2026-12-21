@@ -36,7 +36,7 @@ COPY server/ server/
 COPY themes.ts ./
 COPY test/ test/
 COPY engine/verify.mjs engine/
-COPY epic/webinfo.epic epic/
+COPY epic/custom.epic epic/
 USER node
 CMD ["node", "--test", "engine/verify.mjs", "test/integration.ts"]
 

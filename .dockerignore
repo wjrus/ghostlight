@@ -13,7 +13,7 @@
 !engine/web.c
 !engine/web.h
 !engine/verify.mjs
-!epic/webinfo.epic
+!epic/custom.epic
 !test/
 !test/*.ts
 !licenses/

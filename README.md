@@ -4,7 +4,7 @@ A single-owner web IRC client with a persistent [EPIC5 3.0.3](https://ftp.epicso
 
 EPIC handles commands, aliases, hooks, ignore rules, scripts and IRC display. The responsive Vue interface reuses [The Lounge's formatting, nick colors and input history](client/src/lounge/README.md). The service also adapts its IRC formatting and mention handling. There is no second IRC login or terminal emulator.
 
-[Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Example script](epic/webinfo.epic) · [Deploy](deploy/README.md)
+[Run locally](#run-locally) · [Headless EPIC adapter](engine/README.md) · [Custom aliases](epic/README.md) · [Deploy](deploy/README.md)
 
 ![EPIC Web showing a channel, a local EPIC alias and a pasted image ready to send on a test network](docs/chat.png)
 
@@ -21,7 +21,7 @@ alias wave { me waves at $* }
 on -connect "*" { echo Connected to $0 on $1 }
 ```
 
-Use `/load hello.epic` to reload a saved file by name. The editor's **Load** button sends a load request to the selected interpreter. Check the network console for EPIC diagnostics. Saving or deleting a file does not undo live aliases or hooks. Reconnect to get a fresh process. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
+Use `/load hello.epic` or the editor's **Load** button to reload a saved file without interrupting the IRC connection. Check the network console for EPIC diagnostics. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them. See [custom.epic](epic/custom.epic) for `/shrug` and `/webinfo`. Only load scripts you trust. They can read IRC traffic, send commands as you and run programs inside the engine container.
 
 | Action | How |
 | --- | --- |

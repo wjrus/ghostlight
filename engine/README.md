@@ -18,7 +18,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --ulimit nofile=1024:1024 \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m \
   --mount "type=bind,src=$PWD/engine/verify.mjs,dst=/verify.mjs,readonly" \
-  --mount "type=bind,src=$PWD/epic/webinfo.epic,dst=/epic/webinfo.epic,readonly" \
+  --mount "type=bind,src=$PWD/epic/custom.epic,dst=/epic/custom.epic,readonly" \
   epicweb-engine-test node --test /verify.mjs
 ```
 

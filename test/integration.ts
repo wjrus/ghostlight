@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { TLSSocket } from 'node:tls'
-import type { CertificateInfo, History, Network, State } from '../contract.ts'
+import type { CertificateInfo, History, Network, ScriptInfo, State } from '../contract.ts'
 import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 
@@ -42,6 +43,12 @@ test(
       autoload: true,
     }
     await call('script', script)
+    const custom = (await call('script', {
+      name: 'custom.epic',
+      content: 'alias webinfo {echo Before reload}\n',
+      autoload: true,
+      updatedAt: 0,
+    })) as ScriptInfo
     await call('script', { name: 'newnick', content: 'echo UNEXPECTED-SHADOW\n', autoload: false })
     const settings = {
       ...network,
@@ -70,6 +77,21 @@ test(
       () => irc.received.includes('PRIVMSG #fixture :literal $T ; /quit 🙂'),
       'literal text',
     )
+    await say('*', '/webinfo')
+    await until(() => seen('*', 'Before reload'), 'original alias')
+    const before = irc.received.length
+    const updated = (await call('script', {
+      ...custom,
+      content: readFileSync(new URL('../epic/custom.epic', import.meta.url), 'utf8'),
+    })) as ScriptInfo
+    await call('load', { networkId, name: updated.name, updatedAt: updated.updatedAt })
+    await say('*', '/webinfo')
+    await until(() => seen('*', 'EPIC5-3.0.3 as Alice'), 'updated alias')
+    await say('#fixture', "/shrug i don't know")
+    const shrug = "PRIVMSG #fixture :¯\\_(ツ)_/¯ i don't know"
+    await until(() => irc.received.includes(shrug), 'shrug after live reload')
+    assert.deepEqual(irc.received.slice(before), [shrug])
+    assert.equal((await channel())?.joined, true)
     await call('script', {
       name: 'live.epic',
       content: 'alias wave {me waves at $*}\n',
@@ -107,6 +129,11 @@ test(
     irc.drop()
     await until(async () => (await state()).status === 'reconnecting', 'retry state')
     await until(async () => (await channel())?.joined === true, 'automatic reconnect')
+    await say('#fixture', '/shrug')
+    await until(
+      () => irc.received.includes('PRIVMSG #fixture :¯\\_(ツ)_/¯'),
+      'updated script autoload',
+    )
     assert.ok(await seen('#fixture', 'Hello Alice!'))
     await say('#fixture', '/hello')
     await until(

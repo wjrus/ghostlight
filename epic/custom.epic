@@ -1,0 +1,9 @@
+alias webinfo {echo $J as $N}
+
+alias shrug {
+    if (ischannel($C)) {
+        //say ¯\\_(ツ)_/¯${strlen($*) ? [ $*] : []}
+    } else {
+        //echo Use /shrug in a joined channel.
+    }
+}
