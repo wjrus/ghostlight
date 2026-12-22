@@ -48,6 +48,7 @@ import {
 } from '../reading.ts'
 import { expiredPreview } from '../usePreview.ts'
 import { useSwipe } from '../useMobile.ts'
+import type { MobileFilter } from '../mobile.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
 import Modal from './Modal.vue'
@@ -62,14 +63,14 @@ const props = defineProps<{
   ownNick?: string
   revision: number
   readable: boolean
-  otherUnread?: number
+  otherAlertChats?: number
   preferences: Preferences
   bookmarks?: ReadonlySet<number>
   reminders?: ReadonlySet<number>
 }>()
 const search = defineModel<boolean>('search', { required: true })
 const emit = defineEmits<{
-  moveMobile: [direction: 1 | -1, unreadOnly: boolean]
+  moveMobile: [direction: 1 | -1, filter: MobileFilter]
   channel: [name: string]
   member: [name: string]
   history: [texts: string[]]
@@ -113,9 +114,9 @@ const canMove = computed(
 )
 const swipe = useSwipe(
   () => canMove.value,
-  (direction, only) => emit('moveMobile', direction, only),
+  (direction, unreadOnly) => emit('moveMobile', direction, unreadOnly ? 'unread' : 'all'),
 )
-const nextUnread = computed(() => canMove.value && !!props.otherUnread)
+const nextAlert = computed(() => canMove.value && !!props.otherAlertChats)
 const highlight = ref<number>()
 const missing = ref(false)
 const backlog = ref(false)
@@ -858,15 +859,15 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
         </button>
       </div>
     </div>
-    <div v-if="nextUnread || (!atBottom && !query)" class="jumps" :class="{ reserve: atBottom }">
+    <div v-if="nextAlert || (!atBottom && !query)" class="jumps" :class="{ reserve: atBottom }">
       <button
-        v-if="nextUnread"
+        v-if="nextAlert"
         type="button"
-        class="next-unread jump button"
-        @click="emit('moveMobile', 1, true)"
-        :aria-label="'Next unread chat · ' + otherUnread + ' remaining'"
+        class="next-alert jump button"
+        @click="emit('moveMobile', 1, 'alerts')"
+        :aria-label="'Next chat with alerts · ' + otherAlertChats + ' remaining'"
       >
-        <span>{{ otherUnread && otherUnread > 99 ? '99+' : otherUnread }}</span> unread
+        <Bell /><span>{{ otherAlertChats && otherAlertChats > 99 ? '99+' : otherAlertChats }}</span>
         <ArrowRight />
       </button>
       <button v-if="!atBottom && !query" type="button" class="jump button" @click="newest">
@@ -1172,12 +1173,12 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   color: var(--mint);
   box-shadow: 0 5px 20px #06090e87;
 }
-.next-unread {
+.next-alert {
   margin-right: auto;
   font-size: 14px;
   white-space: nowrap;
 }
-.next-unread span {
+.next-alert span {
   color: var(--mint-dark);
   background: var(--mint);
   min-width: 21px;
@@ -1196,7 +1197,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
     padding-inline: 10px;
     font-size: 14px;
   }
-  :global(.chat:has(.composer:focus-within) .next-unread) {
+  :global(.chat:has(.composer:focus-within) .next-alert) {
     display: none;
   }
 }

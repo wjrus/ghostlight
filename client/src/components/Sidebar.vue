@@ -21,7 +21,8 @@ import {
 } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import type { Network, RoomOptions } from '../../../contract.ts'
-import { chatAt, chatKey, fold, type Address } from '../chat.ts'
+import { chatKey, fold, type Address } from '../chat.ts'
+import type { alertCounts } from '../inbox.ts'
 import { chatRows } from '../navigation.ts'
 import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
@@ -34,7 +35,7 @@ import Wordmark from './Wordmark.vue'
 const props = defineProps<{
   networks: Network[]
   rooms: Record<string, RoomOptions>
-  attention: number
+  alerts: ReturnType<typeof alertCounts>
   mutedNicks: Record<string, string[]>
   active?: Address
   draftKeys: Set<string>
@@ -92,10 +93,14 @@ function toggle(id: string) {
   if (!collapsed.delete(id)) collapsed.add(id)
 }
 
-function unread(network: Network) {
+function chatAlerts(network: Network, target: string) {
+  return props.alerts.byChat.get(chatKey({ networkId: network.id, target })) ?? 0
+}
+
+function networkAlerts(network: Network) {
   return collapsed.has(network.id)
-    ? network.chats.reduce((count, chat) => count + chat.unread, 0)
-    : (chatAt(network, '*')?.unread ?? 0)
+    ? network.chats.reduce((count, chat) => count + chatAlerts(network, chat.target), 0)
+    : chatAlerts(network, '*')
 }
 
 watch(
@@ -144,7 +149,7 @@ watch(
         @click="emit('catchup')"
         v-bind="hint('catchup', 'Catch up')"
       >
-        <Inbox />Catch up<span v-if="attention" class="badge mentions">{{ attention }}</span>
+        <Inbox />Catch up<span v-if="alerts.total" class="badge mentions">{{ alerts.total }}</span>
       </button>
       <button
         type="button"
@@ -231,7 +236,9 @@ watch(
                 class="draft"
                 >Draft</span
               >
-              <span v-if="unread(network)" class="badge">{{ unread(network) }}</span>
+              <span v-if="networkAlerts(network)" class="badge mentions">{{
+                networkAlerts(network)
+              }}</span>
             </span>
           </button>
           <button
@@ -298,7 +305,7 @@ watch(
                 :aria-current="chosen(network.id, chat.target) ? 'page' : undefined"
                 :class="{
                   selected: chosen(network.id, chat.target),
-                  unread: chat.unread > 0,
+                  unread: chatAlerts(network, chat.target) > 0,
                   parted: !query && !chat.joined,
                 }"
                 :title="chat.target + (!query && !chat.joined ? ' · not joined' : '')"
@@ -322,8 +329,9 @@ watch(
                   >Draft</span
                 >
                 <Pin v-if="pinned" aria-label="Pinned" class="pin" />
-                <span v-if="chat.mentions" class="badge mentions">{{ chat.mentions }}</span>
-                <span v-else-if="chat.unread" class="badge">{{ chat.unread }}</span>
+                <span v-if="chatAlerts(network, chat.target)" class="badge mentions">{{
+                  chatAlerts(network, chat.target)
+                }}</span>
               </button>
             </template>
             <button

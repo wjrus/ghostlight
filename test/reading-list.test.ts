@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
+import type { Message } from '../contract.ts'
 import { changeReading, readingList } from '../server/reading-list.ts'
 import { Store } from '../server/store.ts'
 import { fixture, network } from './fixture.ts'
 
 const empty = { bookmarks: [], handled: [], reminders: [] }
 
-function message(store: Store) {
+function message(store: Store, overrides: Partial<Message> = {}) {
   return store.append({
     networkId: 'first',
     target: '#fixture',
@@ -16,6 +17,7 @@ function message(store: Store) {
     text: 'Synthetic message',
     self: false,
     highlight: false,
+    ...overrides,
   }).message.id
 }
 
@@ -93,6 +95,51 @@ test('bookmarks, reminders and handled flags are independent and follow history 
   changeReading(store, { id: fourth, bookmark: true })
   store.deleteNetwork('first')
   assert.deepEqual(readingList(store), empty)
+})
+
+test('Done groups unread alerts by chat without changing read positions or raw counts', (t) => {
+  const store = create(t, 100)
+  store.saveNetwork('second', network)
+  const first = message(store, { target: '#FiXture', highlight: true })
+  message(store)
+  const next = message(store, { kind: 'action', highlight: true })
+  const other = message(store, { networkId: 'second', highlight: true })
+  const direct = message(store, { target: 'A[da]', kind: 'notice' })
+  const before = store.counts('first', '#fixture')
+  for (const id of [first, next, other]) changeReading(store, { id, handled: true })
+  const result = changeReading(store, { id: direct, handled: true })
+  assert.deepEqual(result.dismissedAlerts, {
+    'first/#fixture': [next, first],
+    'second/#fixture': [other],
+    'first/a[da]': [direct],
+  })
+  assert.deepEqual(store.counts('first', '#fixture'), before)
+  assert.equal(store.counts('first', 'A[da]').unread, 1)
+  store.read('first', '#fixture', first)
+  store.hideChat('second', '#fixture')
+  const undo = changeReading(store, { id: direct, handled: false })
+  assert.deepEqual(undo.dismissedAlerts, { 'first/#fixture': [next] })
+  store.read('first', '#fixture', next)
+  assert.deepEqual(readingList(store), { ...empty, handled: [other, next, first] })
+})
+
+test('dismissed alerts exclude muted senders, ordinary channel lines and non-incoming rows', (t) => {
+  const store = create(t, 100)
+  const mute = { networkId: 'first', nick: 'Helper' }
+  store.savePreferences({ mute: { ...mute, muted: true } })
+  const muted = message(store, { target: 'Helper', nick: 'Helper' })
+  store.savePreferences({ mute: { ...mute, muted: false } })
+  const live = message(store, { target: 'Helper', nick: 'Helper' })
+  for (const id of [
+    muted,
+    live,
+    message(store, { target: '&local' }),
+    message(store, { target: '*' }),
+    message(store, { target: 'Bob', self: true }),
+    message(store, { target: 'Bob', kind: 'event' }),
+  ])
+    changeReading(store, { id, handled: true })
+  assert.deepEqual(readingList(store).dismissedAlerts, { 'first/helper': [live] })
 })
 
 test('reading quotas reject overflowing bookmarks and reminders and trim older handled flags', (t) => {

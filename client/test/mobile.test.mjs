@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  keyboardBounds,
-  mobileDestination,
-  swipeDirection,
-  unreadCounts,
-  unreadIcon,
-} from '../src/mobile.ts'
+import { keyboardBounds, mobileDestination, swipeDirection, unreadIcon } from '../src/mobile.ts'
 
 test('mobile swipe is deliberate, horizontal and scaled to the screen', () => {
   assert.equal(swipeDirection(-130, 10, 300, 390), 1)
@@ -44,16 +38,24 @@ test('mobile traversal follows sidebar order and skips sensitive or unavailable 
     },
     { id: 'two', chats: [channel('#plants', 4)] },
   ]
-  const next = (target, direction = 1, unread = false) =>
-    mobileDestination(networks, {}, address(target), direction, unread)
-  assert.deepEqual(unreadCounts(networks, address('#RADIO')), { messages: 8, otherChats: 2 })
+  const alerts = new Map([['two/#plants', 2]])
+  const next = (target, direction = 1, filter = 'all') =>
+    mobileDestination(networks, {}, address(target), direction, filter, alerts)
   assert.deepEqual(next('#radio'), address('#empty'))
-  assert.deepEqual(next('#RADIO', 1, true), address('#garden'))
-  assert.deepEqual(next('#garden', -1, true), address('#radio'))
+  assert.deepEqual(next('#RADIO', 1, 'unread'), address('#garden'))
+  assert.deepEqual(next('#RADIO', 1, 'alerts'), { networkId: 'two', target: '#plants' })
+  assert.deepEqual(next('#garden', -1, 'unread'), address('#radio'))
   assert.deepEqual(next('#garden'), { networkId: 'two', target: '#plants' })
-  assert.deepEqual(next('#radio', -1, true), { networkId: 'two', target: '#plants' })
+  assert.deepEqual(next('#radio', -1, 'unread'), { networkId: 'two', target: '#plants' })
   assert.deepEqual(
-    mobileDestination(networks, { 'one/#garden': { pinned: true } }, address('*'), 1, false),
+    mobileDestination(
+      networks,
+      { 'one/#garden': { pinned: true } },
+      address('*'),
+      1,
+      'all',
+      alerts,
+    ),
     address('#garden'),
   )
   assert.equal(next('#private'), undefined)
@@ -64,7 +66,8 @@ test('mobile traversal follows sidebar order and skips sensitive or unavailable 
       {},
       address('#radio'),
       1,
-      true,
+      'unread',
+      alerts,
     ),
     undefined,
   )

@@ -25,6 +25,7 @@ import { errorText, post } from '../api.ts'
 import { containsSecret } from '../message-plan.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
+import type { MobileFilter } from '../mobile.ts'
 import type { Preferences } from '../preferences.ts'
 import ConnectionDetails from './ConnectionDetails.vue'
 import Composer from './Composer.vue'
@@ -44,7 +45,7 @@ const props = defineProps<{
   revision: number
   readable: boolean
   narrow: boolean
-  otherUnread?: number
+  otherAlertChats?: number
   focusMode: boolean
   membersOpen: boolean
   preferences: Preferences
@@ -53,7 +54,7 @@ const props = defineProps<{
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{
-  moveMobile: [direction: 1 | -1, unreadOnly: boolean]
+  moveMobile: [direction: 1 | -1, filter: MobileFilter]
   room: []
   erase: [message: Message]
   bookmark: [message: Message]
@@ -379,8 +380,8 @@ function sent() {
       @bookmark="emit('bookmark', $event)"
       @remind="emit('remind', $event)"
       v-model:search="search"
-      :other-unread="otherUnread"
-      @move-mobile="(direction, only) => emit('moveMobile', direction, only)"
+      :other-alert-chats="otherAlertChats"
+      @move-mobile="(direction, filter) => emit('moveMobile', direction, filter)"
       :chat="chat"
       :network-id="network.id"
       :network-name="network.name"

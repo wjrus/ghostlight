@@ -154,7 +154,7 @@ function changePage(position: number) {
           :aria-pressed="unread"
           @click="filter('unread')"
         >
-          Unread {{ index.unread }} <kbd>Alt U</kbd>
+          Unread <template v-if="unread">{{ index.unread }}</template> <kbd>Alt U</kbd>
         </button>
         <button
           v-if="!split"
@@ -193,10 +193,10 @@ function changePage(position: number) {
           @click="choose(item)"
         >
           <span class="grow truncate">{{ item.display }}</span>
-          <small v-if="item.kind === 'chat' && item.mentions" class="mentions">
-            {{ item.mentions }} {{ item.mentions === 1 ? 'mention' : 'mentions' }}
+          <small v-if="item.kind === 'chat' && unread">{{ item.unread }} unread</small>
+          <small v-else-if="item.kind === 'chat' && item.alerts" class="mentions">
+            {{ item.alerts }} {{ item.alerts === 1 ? 'alert' : 'alerts' }}
           </small>
-          <small v-else-if="item.kind === 'chat' && item.unread">{{ item.unread }} unread</small>
           <span class="muted truncate">{{ detail(item) }}</span>
           <ArrowRight aria-hidden="true" />
         </button>

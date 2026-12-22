@@ -13,6 +13,28 @@ export const modes = {
 }
 export type Mode = keyof typeof modes
 
+// Read receipts and Done arrive independently. Only subtract dismissals that
+// still belong to the chat's unread range, never from a newer mention.
+export function alertCounts(networks: Network[], dismissed?: ReadingList['dismissedAlerts']) {
+  const byChat = new Map<string, number>()
+  let total = 0
+  for (const network of networks) {
+    for (const chat of network.chats) {
+      if (!chat.unread || chat.history?.sensitive) continue
+      let count = chat.kind === 'query' ? chat.unread : Math.min(chat.mentions, chat.unread)
+      if (!count) continue
+      const key = chatKey({ networkId: network.id, target: chat.target })
+      for (const id of dismissed?.[key] ?? []) {
+        if (id > chat.readThrough && id <= chat.lastId) count--
+      }
+      if (count <= 0) continue
+      byChat.set(key, count)
+      total += count
+    }
+  }
+  return { byChat, total }
+}
+
 export function searchParams(
   mode: Mode,
   network: string,

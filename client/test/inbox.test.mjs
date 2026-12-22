@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  alertCounts,
   eligible,
   filterQuery,
   parseFilters,
@@ -39,6 +40,61 @@ const networks = [
   },
 ]
 const rooms = { 'one/#studio': { pinned: true, group: 'Team' } }
+
+test('only pending mentions, highlights and DMs badge, independently of unread history', () => {
+  const room = {
+    kind: 'channel',
+    target: '#STUDIO',
+    unread: 41,
+    mentions: 2,
+    readThrough: 8,
+    lastId: 80,
+  }
+  const chats = [
+    room,
+    { ...room, target: '#busy', unread: 1200, mentions: 0 },
+    { ...room, target: '*', kind: 'server', mentions: 0 },
+    { ...room, target: '#private', history: { sensitive: true } },
+    { ...room, target: '#output', unread: 0, mentions: 1 },
+    { ...room, target: 'BoB', kind: 'query', unread: 3, mentions: 1 },
+  ]
+  const nets = [
+    { id: 'one', chats },
+    { id: 'two', chats: [{ ...room }] },
+  ]
+  const before = structuredClone(nets)
+  const dismissed = { 'one/#studio': [71, 32], 'one/bob': [66] }
+  assert.equal(alertCounts(nets).total, 7)
+  assert.deepEqual(alertCounts(nets, dismissed), {
+    total: 4,
+    byChat: new Map([
+      ['one/bob', 2],
+      ['two/#studio', 2],
+    ]),
+  })
+  assert.equal(alertCounts(nets, { ...dismissed, 'one/#studio': [32] }).total, 5)
+  assert.deepEqual(nets, before)
+})
+
+test('partial reads retire old dismissals without masking a newer alert in the same chat', () => {
+  const room = {
+    kind: 'channel',
+    target: '#radio',
+    unread: 25,
+    mentions: 2,
+    readThrough: 10,
+    lastId: 60,
+  }
+  const nets = [{ id: 'one', chats: [room] }]
+  const dismissed = { 'one/#radio': [44, 20] }
+  assert.equal(alertCounts(nets, dismissed).total, 0)
+  Object.assign(room, { readThrough: 30, unread: 16, lastId: 61 })
+  assert.equal(alertCounts(nets, dismissed).total, 1)
+  Object.assign(room, { readThrough: 44, unread: 4, mentions: 1 })
+  assert.equal(alertCounts(nets, dismissed).total, 1)
+  Object.assign(room, { readThrough: 61, unread: 0, mentions: 0 })
+  assert.equal(alertCounts(nets, dismissed).total, 0)
+})
 test('next unread follows sidebar order, skips quiet chats and wraps across networks', () => {
   const server = { networkId: 'one', target: '*' }
   const studio = { networkId: 'one', target: '#studio' }

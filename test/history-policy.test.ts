@@ -166,6 +166,8 @@ test('sensitive rooms hide retained history, reminders, notes, watch matches and
   const id = store.append(line).message.id
   changeReading(store, { id, bookmark: true })
   changeReading(store, { id, due: Date.now() + 100000 })
+  changeReading(store, { id, handled: true })
+  assert.deepEqual(readingList(store).dismissedAlerts, { 'n/#fixture': [id] })
   notes.change({ ...chat, kind: 'message', messageId: id, version: '', text: 'Fixture' })
   assert.ok(query.warm())
   store.historyPolicy.change('n', { ...save, sensitive: true })
@@ -188,6 +190,7 @@ test('sensitive rooms hide retained history, reminders, notes, watch matches and
   store.historyPolicy.change('n', { ...save, revision: 1 })
   assert.deepEqual(readingList(store).bookmarks, [id])
   assert.deepEqual(readingList(store).reminders, [])
+  assert.equal(readingList(store).dismissedAlerts, undefined)
   assert.equal(notes.list().notes.length, 1)
   assert.equal(
     store.historyPolicy.change('n', { ...save, revision: 2, sensitive: true, eraseExisting: true })

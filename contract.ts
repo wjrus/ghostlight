@@ -381,6 +381,9 @@ export interface ReadingList {
   bookmarks: number[]
   reminders: { id: number; due: number }[]
   handled: number[]
+  // Handled IDs still counted as unread highlights or direct messages, grouped
+  // by network ID + '/' + ASCII-folded target. Ignore IDs at or below readThrough.
+  dismissedAlerts?: Record<string, number[]>
 }
 export interface AccountPreferences {
   rooms?: Record<string, RoomOptions>

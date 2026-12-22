@@ -29,6 +29,7 @@ export function canRunAction(action: SwitchAction, active: boolean, canSplit: bo
 
 export interface SwitchOptions {
   networks: Network[]
+  alerts: ReadonlyMap<string, number>
   epic?: EpicRuntime
   recent: string[]
   split?: boolean
@@ -37,7 +38,7 @@ export interface SwitchOptions {
 }
 
 type Destination =
-  | { kind: 'chat'; address: Address; unread: number; mentions: number }
+  | { kind: 'chat'; address: Address; unread: number; alerts: number }
   | { kind: 'action'; action: SwitchAction }
   | { kind: 'command' }
 
@@ -64,6 +65,7 @@ export function switchChoices(options: SwitchOptions) {
       const key = chatKey(address)
       if (split && (key === current || chat.history?.sensitive)) continue
       const server = chat.kind === 'server'
+      const alerts = options.alerts.get(key) ?? 0
       if (chat.unread) unread++
       chats.push({
         kind: 'chat' as const,
@@ -72,11 +74,11 @@ export function switchChoices(options: SwitchOptions) {
         display: server ? network.name : chat.target,
         detail: server ? 'Network' : network.name,
         unread: chat.unread,
-        mentions: chat.mentions,
+        alerts,
         label: server ? name : fold(chat.target),
         keywords: server ? 'network console' : name,
         recent: ranks.get(key) ?? recent.length,
-        attention: chat.mentions ? 2 : chat.unread ? 1 : 0,
+        attention: alerts ? 2 : chat.unread ? 1 : 0,
         local: network.id === active?.networkId,
       })
     }

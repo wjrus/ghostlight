@@ -2,16 +2,33 @@ import type { ReadingList } from '../contract.ts'
 import type { Database } from './database.ts'
 import { check, integer } from './validation.ts'
 
-export function readingList({ sql }: Database): ReadingList {
+export function readingList({ db, sql }: Database): ReadingList {
   const result: ReadingList = { bookmarks: [], reminders: [], handled: [] }
-  if (!sql.get`SELECT 1 FROM sqlite_schema WHERE name='reading_list'`) return result
-  for (const row of sql.all`SELECT r.* FROM reading_list r JOIN messages m ON m.id=r.id
+  const tables = sql.all`SELECT name FROM sqlite_schema WHERE type='table'
+    AND name IN ('reading_list','muted_messages')`.map((row) => row.name)
+  if (!tables.includes('reading_list')) return result
+  const muted = tables.includes('muted_messages') ? 'm.id IN (SELECT id FROM muted_messages)' : '0'
+  // Start with the bounded reading list. Done suppresses an inbox alert without
+  // moving the chat's read position or dismissing intervening messages.
+  const entries = db.prepare(`SELECT r.*,
+    CASE WHEN r.handled AND c.hidden=0 AND m.id>c.read_through
+      AND m.self=0 AND m.kind IN ('message','action','notice') AND NOT (${muted})
+      AND (m.highlight=1 OR (c.target!='*' AND substr(c.target,1,1) NOT IN ('#','&')))
+      THEN m.network||'/'||m.key END AS dismissed
+    FROM reading_list r CROSS JOIN messages m ON m.id=r.id
+    JOIN chats c ON c.network=m.network AND c.key=m.key
     WHERE NOT EXISTS(SELECT 1 FROM history_policy p WHERE p.network=m.network AND p.key=m.key AND p.sensitive=1)
-    ORDER BY r.id DESC`) {
+    ORDER BY r.id DESC`)
+  for (const row of entries.iterate()) {
     const id = Number(row.id)
     if (row.bookmark) result.bookmarks.push(id)
     if (row.due) result.reminders.push({ id, due: Number(row.due) })
     if (row.handled) result.handled.push(id)
+    if (typeof row.dismissed === 'string') {
+      result.dismissedAlerts ??= {}
+      result.dismissedAlerts[row.dismissed] ??= []
+      result.dismissedAlerts[row.dismissed].push(id)
+    }
   }
   result.reminders.sort((a, b) => a.due - b.due)
   return result

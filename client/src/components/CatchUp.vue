@@ -362,7 +362,11 @@ function keyboard(event: KeyboardEvent) {
               v-if="inbox"
               type="button"
               class="quiet"
-              title="Hide this result from the unread inbox"
+              :title="
+                list.handled.includes(selected.id)
+                  ? 'Restore this alert'
+                  : 'Dismiss this alert without changing your reading position'
+              "
               @click="handle(selected)"
             >
               <Check />{{ list.handled.includes(selected.id) ? 'Undo' : 'Done' }}

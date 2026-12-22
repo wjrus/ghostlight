@@ -15,6 +15,10 @@ function chat(target, unread = 0, mentions = 0) {
 }
 
 const options = {
+  alerts: new Map([
+    ['two/#coffee', 1],
+    ['two/tess', 2],
+  ]),
   networks: [
     {
       id: 'one',
@@ -95,8 +99,11 @@ test('filters expose tools and commands only where they can be used', () => {
 test('unread and split selection exclude commands and keep network boundaries', () => {
   assert.deepEqual(
     search('', true).map((row) => row.key),
-    ['two/#coffee', 'one/#coffee-house', 'two/tess'],
+    ['two/#coffee', 'two/tess', 'one/#coffee-house'],
   )
+  const dismissed = search('other #coffee', false, { ...options, alerts: new Map() })[0]
+  assert.equal(dismissed.alerts, 0)
+  assert.equal(dismissed.unread, 1)
   assert.deepEqual(
     search('tess', true).map((row) => row.display),
     ['Tess'],

@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 
@@ -49,23 +50,38 @@ export async function exerciseWorkspace(
   assert.equal(await box.inputValue(), '/station ')
   await box.clear()
   const room = (name: string) => page.locator('.room').filter({ hasText: name }).first()
+  const catchUp = page.locator('.sidebar button').filter({ hasText: 'Catch up' })
+  async function checkAlerts(count: number) {
+    const prefix = count ? '(' + count + ') ' : ''
+    await page.waitForFunction((start) => document.title.startsWith(start), prefix + '#coffee')
+    await catchUp.waitFor({ state: 'attached' })
+    const badges = count ? [String(count)] : []
+    assert.deepEqual(await room('radio').locator('.badge').allTextContents(), badges)
+    assert.deepEqual(await catchUp.locator('.badge').allTextContents(), badges)
+    const icon = (await page.locator('link[rel="icon"]').getAttribute('href')) ?? ''
+    if (count) assert.ok(decodeURIComponent(icon).includes('>' + count + '</text>'))
+    else assert.match(icon, /\/epic\.svg$/)
+  }
   await room('coffee').click()
   await page.locator('h1').getByText('coffee').waitFor()
-  receive(':bob!test@example.org PRIVMSG #radio :Studio cue in five')
-  await room('radio').locator('.mentions').waitFor()
+  // Stay in #coffee so the transcript cannot advance #radio's read position.
+  receive(':bob!test@example.org PRIVMSG #radio :Ordinary studio activity')
   await page.keyboard.press('Control+k')
   await palette.press('Alt+u')
   await page.getByRole('option').filter({ hasText: '#radio' }).waitFor()
   assert.equal(await button('Unread only').getAttribute('aria-pressed'), 'true')
   await palette.press('Escape')
   await palette.waitFor({ state: 'hidden' })
+  await checkAlerts(0)
+  receive(':bob!test@example.org PRIVMSG #radio :Studio cue in five')
+  await checkAlerts(1)
   await page.keyboard.press('Alt+Shift+u')
   const activity = page.locator('.results button').filter({ hasText: 'Studio cue in five' })
   await activity.waitFor()
   await activity.click()
   await page
     .locator('.nearby')
-    .getByText(/Hello Alice!/)
+    .getByText(/Ordinary studio activity/)
     .waitFor()
   await button('Save message').click()
   await page.locator('[aria-label="Save message"][aria-pressed="true"]').waitFor()
@@ -96,14 +112,29 @@ export async function exerciseWorkspace(
     .locator('.results button')
     .filter({ hasText: 'Studio cue for the second set' })
   await second.waitFor()
+  await page.setViewportSize({ width: 1366, height: 840 })
+  await checkAlerts(2)
   await button('Done').click()
   await second.waitFor({ state: 'hidden' })
+  await checkAlerts(1)
   await button('Undo dismissal').click()
   await second.waitFor()
+  await checkAlerts(2)
+  await second.click()
+  await button('Done').click()
+  await second.waitFor({ state: 'hidden' })
+  await checkAlerts(1)
+  await activity.click()
+  await button('Done').click()
+  await activity.waitFor({ state: 'hidden' })
+  await checkAlerts(0)
+  // Both dismissed highlights and the earlier ordinary line are still unread.
   await button('All unread').click()
   await second.waitFor()
+  await activity.waitFor()
+  await page.locator('.results button').filter({ hasText: 'Ordinary studio activity' }).waitFor()
   await button('Close dialog').click()
-  await page.setViewportSize({ width: 1366, height: 840 })
+  await checkAlerts(0)
   await button('Search all chats').click()
   await button('Search filters').click()
   await page.getByLabel('On or after').fill('2026-02-01')

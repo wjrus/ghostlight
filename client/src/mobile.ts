@@ -2,19 +2,7 @@ import type { Network, RoomOptions } from '../../contract.ts'
 import { chatAt, chatKey, type Address } from './chat.ts'
 import { adjacentChat } from './navigation.ts'
 
-export function unreadCounts(networks: Network[], active?: Address) {
-  const selected = active && chatKey(active)
-  let messages = 0
-  let otherChats = 0
-  for (const network of networks) {
-    for (const chat of network.chats) {
-      if (!chat.unread || chat.history?.sensitive) continue
-      messages += chat.unread
-      if (chatKey({ networkId: network.id, target: chat.target }) !== selected) otherChats++
-    }
-  }
-  return { messages, otherChats }
-}
+export type MobileFilter = 'all' | 'unread' | 'alerts'
 
 // The API omits hidden rooms. Re-read the latest snapshot before switching,
 // including when a policy update arrives during a gesture.
@@ -23,16 +11,22 @@ export function mobileDestination(
   rooms: Record<string, RoomOptions>,
   active: Address | undefined,
   direction: 1 | -1,
-  unreadOnly: boolean,
+  filter: MobileFilter,
+  alerts: ReadonlyMap<string, number>,
 ) {
   const network = active && networks.find((net) => net.id === active.networkId)
   const chat = network && active && chatAt(network, active.target)
   if (!active || !chat || chat.history?.sensitive) return
   const visible = networks.map((network) => ({
     ...network,
-    chats: network.chats.filter((item) => !item.history?.sensitive),
+    chats: network.chats.filter((item) => {
+      if (item.history?.sensitive) return false
+      // Keep the active chat as the starting point even if it has no badge.
+      if (filter !== 'alerts' || item === chat) return true
+      return alerts.has(chatKey({ networkId: network.id, target: item.target }))
+    }),
   }))
-  const next = adjacentChat(visible, rooms, active, direction, unreadOnly)
+  const next = adjacentChat(visible, rooms, active, direction, filter !== 'all')
   return next && chatKey(next) !== chatKey(active) ? next : undefined
 }
 

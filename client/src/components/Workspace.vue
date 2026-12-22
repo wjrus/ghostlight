@@ -35,7 +35,8 @@ import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
 import { get, errorText } from '../api.ts'
-import { mobileDestination, unreadCounts } from '../mobile.ts'
+import { mobileDestination, type MobileFilter } from '../mobile.ts'
+import { alertCounts } from '../inbox.ts'
 import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
@@ -182,17 +183,7 @@ function restoreLayout(primary: Address, secondary?: Address) {
   watchAddress.value = secondary
   navigate(primary)
 }
-const attention = computed(() =>
-  networks.value.reduce(
-    (total, net) =>
-      total +
-      net.chats.reduce(
-        (count, item) => count + (item.kind === 'query' ? item.unread : item.mentions),
-        0,
-      ),
-    0,
-  ),
-)
+const alerts = computed(() => alertCounts(networks.value, list.value.dismissedAlerts))
 const recent = ref<string[]>([])
 const watchAddress = shallowRef<Address>()
 const watchView = ref<InstanceType<typeof Transcript>>()
@@ -437,9 +428,12 @@ const adminChat = computed(() =>
     : undefined,
 )
 const mobileViewport = useMobileViewport()
-const unread = computed(() => unreadCounts(networks.value, active.value))
-useUnreadIcon(() => unread.value.messages)
-function moveMobile(direction: 1 | -1, unreadOnly: boolean) {
+const otherAlertChats = computed(() => {
+  const { byChat } = alerts.value
+  return byChat.size - (active.value && byChat.has(chatKey(active.value)) ? 1 : 0)
+})
+useUnreadIcon(() => alerts.value.total)
+function moveMobile(direction: 1 | -1, filter: MobileFilter) {
   if (
     !narrow.value ||
     !connected.value ||
@@ -451,13 +445,20 @@ function moveMobile(direction: 1 | -1, unreadOnly: boolean) {
     document.querySelector('dialog[open]')
   )
     return
-  const next = mobileDestination(networks.value, rooms.value, active.value, direction, unreadOnly)
+  const next = mobileDestination(
+    networks.value,
+    rooms.value,
+    active.value,
+    direction,
+    filter,
+    alerts.value.byChat,
+  )
   if (!next) return
   navigate(next)
-  if (unreadOnly) void nextTick(() => view.value?.firstUnread())
+  if (filter !== 'all') void nextTick(() => view.value?.firstUnread())
 }
 const title = computed(() => {
-  const count = unread.value.messages
+  const count = alerts.value.total
   const name = network.value?.name ?? ''
   const target =
     chat.value && !chat.value.history?.sensitive && chat.value.kind !== 'server'
@@ -758,7 +759,7 @@ function mention(nick: string) {
     >
       <Sidebar
         :rooms="rooms"
-        :attention="attention"
+        :alerts="alerts"
         @catchup="show({ type: 'catchup' })"
         @search="show({ type: 'search' })"
         :networks="networks"
@@ -866,7 +867,7 @@ function mention(nick: string) {
         :channel-mode="channelMode"
         :muted="chat.kind === 'query' && nickMuted(mutedNicks[network.id], chat.target)"
         :narrow="narrow"
-        :other-unread="narrow && !sending && !pending ? unread.otherChats : 0"
+        :other-alert-chats="narrow && !sending && !pending ? otherAlertChats : 0"
         @move-mobile="moveMobile"
         :focus-mode="focused"
         @exit-focus="toggleFocus"
@@ -1193,6 +1194,7 @@ function mention(nick: string) {
       v-else-if="panel?.type === 'switch' || panel?.type === 'split'"
       :key="panel.type"
       :networks="networks"
+      :alerts="alerts.byChat"
       :active="active"
       :epic="network?.epic"
       :recent="recent"
