@@ -23,26 +23,34 @@ async function checkVideo(locator: Locator, width: number, height: number) {
 async function checkVideoScroll(log: Locator, video: Locator) {
   // A quick scroll pauses the clip without throwing away the player or seek.
   const prior = await video.elementHandle()
-  const retained = await video.evaluate(async (element: HTMLVideoElement) => {
+  const playback = await video.evaluate(async (element: HTMLVideoElement) => {
     const viewport = element.closest('[role="log"]')!
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     element.currentTime = 0.25
     await element.play()
-    await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(Error('Offscreen clip kept playing')), 2500)
-      element.addEventListener(
-        'pause',
-        () => {
-          window.clearTimeout(timer)
-          resolve()
-        },
-        { once: true },
-      )
-      viewport.scrollTop = 0
-    })
+    if (element.paused) throw Error('Clip did not start')
+    viewport.scrollTop = 0
+    // Observe playback state after scrolling, even if the pause event has
+    // already fired. Check the actual distance past the preload margin.
+    const deadline = performance.now() + 1500
+    while (element.isConnected && !element.paused && performance.now() < deadline) await frame()
+    const distance = element.getBoundingClientRect().top - viewport.getBoundingClientRect().bottom
     viewport.scrollTop = viewport.scrollHeight
-    return element.isConnected && element.paused && !element.ended && element.currentTime >= 0.2
+    await frame()
+    await frame()
+    return {
+      distance,
+      connected: element.isConnected,
+      paused: element.paused,
+      ended: element.ended,
+      time: element.currentTime,
+    }
   })
-  assert.ok(retained)
+  assert.ok(playback.distance > 80, 'Clip must scroll beyond the preload margin')
+  assert.equal(playback.connected, true)
+  assert.equal(playback.paused, true)
+  assert.equal(playback.ended, false)
+  assert.ok(playback.time >= 0.2)
   await video.scrollIntoViewIfNeeded()
   // A sustained departure releases the source. A delayed event from the old
   // player must have no effect on its replacement.
@@ -160,8 +168,8 @@ async function exerciseChannelOverride(
   await page.getByTitle('#coffee', { exact: true }).click()
   const coffee = page.getByRole('log', { name: '#coffee' })
   await coffee.waitFor()
-  // Leave enough history to scroll the entire player out of view.
-  for (let i = 0; i < 12; i++) receive(':bob!test@example.org PRIVMSG #coffee :Earlier line ' + i)
+  // Scroll past the entire player without racing a viewport resize.
+  for (let i = 0; i < 32; i++) receive(':bob!test@example.org PRIVMSG #coffee :Earlier line ' + i)
   const links = [story, upload, picture]
   receive(':bob!test@example.org PRIVMSG #coffee :' + links.join(' '))
   const mixed = coffee.locator('.line .body').filter({ hasText: story })
@@ -198,10 +206,8 @@ async function exerciseChannelOverride(
   await checkVideo(video, 180, 320)
   assert.deepEqual(requests, [url])
   await capture('video-phone')
-  await page.setViewportSize({ width: 390, height: 480 })
   await checkVideoScroll(coffee, video)
   assert.deepEqual(requests, [url, url])
-  await page.setViewportSize({ width: 390, height: 844 })
   await coffee.getByRole('button', { name: 'Hide video preview' }).click()
   await show.waitFor()
   await show.click()
