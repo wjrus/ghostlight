@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
-import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { mkdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromium, type Page } from 'playwright-core'
+import type { Page, Locator } from 'playwright-core'
 import { legacyNamespace } from '../compat.ts'
-import { createWeb } from '../server/app.ts'
-import { startSessions } from '../server/session-server.ts'
-import { Store } from '../server/store.ts'
+import { browserFixture } from './browser-fixture.ts'
 
 // Build the client first. Use Chrome's disposable virtual authenticator on
 // localhost, with no real account, network configuration or hardware prompt.
@@ -17,29 +11,7 @@ test(
   'passkey enrollment, login, device revocation, passkey removal and password fallback',
   { timeout: 60000 },
   async (t) => {
-    const directory = mkdtempSync('/tmp/ghostlight-security-')
-    const store = new Store(':memory:', randomBytes(32))
-    const socket = directory + '/irc.sock'
-    const setup = randomBytes(32).toString('base64url')
-    const password = randomBytes(18).toString('hex')
-    store.sql.run`UPDATE owner SET setup_hash=${createHash('sha256').update(setup).digest('hex')}`
-    const sessions = await startSessions(store, socket)
-    const reserve = createServer()
-    reserve.listen(0, '127.0.0.1')
-    await once(reserve, 'listening')
-    const port = (reserve.address() as AddressInfo).port
-    await new Promise<void>((resolve) => reserve.close(() => resolve()))
-    const origin = 'http://localhost:' + port
-    const app = createWeb(store, { origin, sessionSocket: socket, publicDir: 'client/dist' })
-    app.server.listen(port, '127.0.0.1')
-    const browser = await chromium.launch({ channel: 'chrome', headless: true })
-    t.after(async () => {
-      await browser.close()
-      await app.stop()
-      await sessions.stop()
-      store.close()
-      rmSync(directory, { recursive: true, force: true })
-    })
+    const { origin, browser, setup, password, store } = await browserFixture(t)
     const page = await browser.newPage({ viewport: { width: 1260, height: 820 } })
     const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
     const security = async (p: Page) => {
@@ -47,7 +19,13 @@ test(
       await button(p, 'Account security').click()
       await button(p, 'Refresh security details').waitFor()
     }
+    const description = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const id = el.getAttribute('aria-describedby')
+        return id ? (document.getElementById(id)?.textContent ?? '') : ''
+      })
     const confirm = async (p: Page) => {
+      assert.ok(await description(p.getByLabel('Current password', { exact: true })))
       await p.getByLabel('Current password', { exact: true }).fill(password)
       await button(p, 'Confirm').click()
     }
@@ -147,11 +125,15 @@ test(
     await other.goto(origin)
     await passwordLogin(other)
     await button(page, 'Refresh security details').click()
+    await button(page, 'Revoke').waitFor()
+    assert.match(await description(button(page, 'Revoke')), /Signed in/)
     await button(page, 'Revoke').click()
     await confirm(page)
     await other.getByLabel('Password', { exact: true }).waitFor()
     await passwordLogin(other)
     await security(other)
+    await button(other, 'Remove').waitFor()
+    assert.match(await description(button(other, 'Remove')), /Added/)
     await button(other, 'Remove').click()
     await confirm(other)
     await page.getByLabel('Password', { exact: true }).waitFor()

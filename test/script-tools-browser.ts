@@ -61,7 +61,7 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
 
     const original = await field.inputValue()
     const name = await editor.getByLabel('Script filename').inputValue()
-    const imported = '# Imported for review\n'
+    const imported = '# Imported for review\n'.repeat(80) + '# Last line'
     await editor.locator('input[type=file]').setInputFiles({
       name,
       mimeType: 'text/plain',
@@ -71,6 +71,31 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
     await replace.getByRole('button', { name: 'Import to draft' }).click()
     await editor.getByText('Unsaved', { exact: true }).waitFor()
     assert.equal(await field.inputValue(), imported)
+
+    // The virtualized mirror must still show the final line at custom text spacing.
+    const spacing = await page.evaluateHandle(() => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(
+        '.source * {line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important}',
+      )
+      document.adoptedStyleSheets.push(sheet)
+      return sheet
+    })
+    try {
+      await field.evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      const last = editor.locator('.mirror .code').filter({ hasText: '# Last line' })
+      await last.waitFor()
+      assert.equal(
+        await last.evaluate((el) => el.clientHeight),
+        await field.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight)),
+      )
+    } finally {
+      await spacing.evaluate((sheet) => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((item) => item !== sheet)
+      })
+    }
 
     const discard = page.getByRole('dialog', { name: 'Discard script edits?' })
     await button('Close dialog').click()

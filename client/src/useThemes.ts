@@ -1,8 +1,27 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 import type { State } from '../../contract.ts'
 import { defaultLibrary, parseLibrary, type Theme, type ThemeLibrary } from '../../themes.ts'
 import { ApiError, errorText, get, post } from './api.ts'
 import { resolveTheme, themeStyle } from './theme.ts'
+import { messageColors } from './message-colors.ts'
+import type { Fragment } from './lounge/parseStyle.ts'
+
+const currentTheme: InjectionKey<Ref<Theme>> = Symbol('currentTheme')
+
+export function useMessageColors() {
+  const theme = inject(currentTheme)!
+  return (part: Fragment) => messageColors(theme.value, part)
+}
 
 export function useThemes(state: Ref<State | undefined>, connected: Ref<boolean>) {
   const system = window.matchMedia('(prefers-color-scheme: dark)')
@@ -17,6 +36,7 @@ export function useThemes(state: Ref<State | undefined>, connected: Ref<boolean>
       preview.value ??
       resolveTheme(safe.value || !library.value ? defaultLibrary : library.value, dark.value),
   )
+  provide(currentTheme, applied)
   const style = computed(() => themeStyle(applied.value))
   let pending: AbortController | undefined
 

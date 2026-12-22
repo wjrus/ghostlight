@@ -9,6 +9,8 @@ import {
   layoutLimit,
   layoutName,
   layoutOptions,
+  paneLabels,
+  paneRanges,
   resolveLayout,
   type LayoutOptions,
   type SavedLayout,
@@ -34,6 +36,7 @@ const emit = defineEmits<{
 const ask = useConfirm()
 const name = ref('')
 const problem = ref('')
+const widthProblem = ref('')
 const busy = ref(false)
 const canSave = computed(
   () =>
@@ -120,7 +123,19 @@ async function restore(item: SavedLayout) {
   }
 }
 
+function resize(pane: keyof typeof paneRanges, event: Event) {
+  const input = event.target as HTMLInputElement
+  if (!input.validity.valid) {
+    widthProblem.value = `${paneLabels[pane]} needs a whole number from ${input.min} to ${input.max}.`
+    input.value = String(props.options[pane] ?? '')
+    return
+  }
+  widthProblem.value = ''
+  props.options[pane] = input.value ? input.valueAsNumber : undefined
+}
+
 function reset() {
+  widthProblem.value = ''
   Object.assign(props.options, layoutOptions())
   focus.value = false
   members.value = true
@@ -178,7 +193,26 @@ async function remove(item: SavedLayout) {
       <p class="small">
         Focus mode hides side panels until you exit. Drag a divider on desktop to resize a panel.
       </p>
-      <div class="row">
+      <details>
+        <summary>Panel widths</summary>
+        <p class="small">Leave a field blank for the default. Panels shrink to fit the screen.</p>
+        <label v-for="([min, max], pane) in paneRanges" :key="pane" class="row">
+          <span class="grow"
+            >{{ paneLabels[pane] }}
+            <small>({{ min }}–{{ max }} {{ pane === 'split' ? '%' : 'px' }})</small></span
+          >
+          <input
+            type="number"
+            class="control"
+            :min="min"
+            :max="max"
+            :value="options[pane]"
+            @change="resize(pane, $event)"
+          />
+        </label>
+        <p v-if="widthProblem" class="alert" role="alert">{{ widthProblem }}</p>
+      </details>
+      <div class="actions">
         <button type="button" class="quiet" @click="reset">Reset appearance</button>
         <span class="grow"></span
         ><button type="button" class="button" @click="emit('close')">Done</button>
@@ -207,11 +241,11 @@ async function remove(item: SavedLayout) {
           type="button"
           class="button saved grow"
           :title="item.name"
-          :aria-label="'Apply layout ' + item.name"
           :disabled="busy"
           @click="restore(item)"
         >
           <Maximize2 v-if="item.focus" /><Columns2 v-else />
+          <span class="sr-only">Apply layout</span>
           <span class="grow truncate">{{ item.name }}</span>
           <span class="small">{{ item.focus ? 'Focus' : item.watching ? 'Split' : 'Single' }}</span>
         </button>
@@ -233,6 +267,19 @@ async function remove(item: SavedLayout) {
 .stack {
   grid-template-columns: minmax(0, 1fr);
 }
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details > :not(summary) {
+  margin-top: 10px;
+}
+details input {
+  width: 6em;
+}
+details small {
+  display: inline-block;
+}
 select.control {
   width: min(55%, 174px);
 }
@@ -240,5 +287,13 @@ select.control {
   flex: 1;
   min-width: 0;
   text-align: left;
+}
+@media (max-width: 360px) {
+  form {
+    flex-wrap: wrap;
+  }
+  form .grow {
+    flex-basis: 100%;
+  }
 }
 </style>

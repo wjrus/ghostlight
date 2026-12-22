@@ -5,7 +5,9 @@ import { previewSources, type PreviewPreferences } from '../previews.ts'
 import InlineImage from './InlineImage.vue'
 import InlineLink from './InlineLink.vue'
 import InlineVideo from './InlineVideo.vue'
+import { useMessageColors } from '../useThemes.ts'
 
+const colorsFor = useMessageColors()
 const props = defineProps<{ text: string; messageId?: number; preferences?: PreviewPreferences }>()
 const emit = defineEmits<{ channel: [value: string]; view: [src: string] }>()
 const runs = computed(() => textRuns(props.text))
@@ -32,11 +34,7 @@ const previews = computed(() =>
         v-for="(part, fragment) in run.fragments"
         :key="fragment"
         :class="part.classes || undefined"
-        :style="
-          part.color || part.backgroundColor
-            ? { color: part.color, backgroundColor: part.backgroundColor }
-            : undefined
-        "
+        :style="colorsFor(part)"
         >{{ part.text }}</span
       ></component
     >
@@ -76,14 +74,14 @@ const previews = computed(() =>
 .formatted a,
 .formatted button {
   color: var(--blue);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   display: inline;
   word-break: break-word;
 }
 .formatted a:hover,
 .formatted button:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-thickness: 2px;
 }
 .preview-list {
   display: flex;

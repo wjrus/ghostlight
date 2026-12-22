@@ -18,6 +18,7 @@ import {
   Search,
   Settings,
   Settings2,
+  X,
 } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import type { Network, RoomOptions } from '../../../contract.ts'
@@ -33,6 +34,7 @@ const { hint } = useShortcuts()
 import Wordmark from './Wordmark.vue'
 
 const props = defineProps<{
+  mobile: boolean
   networks: Network[]
   rooms: Record<string, RoomOptions>
   alerts: ReturnType<typeof alertCounts>
@@ -42,6 +44,7 @@ const props = defineProps<{
   reordering?: boolean
 }>()
 const emit = defineEmits<{
+  close: []
   choose: [address: Address]
   network: [id?: string]
   reorder: [ids: string[]]
@@ -121,6 +124,15 @@ watch(
 <template>
   <nav class="sidebar" aria-label="IRC networks">
     <header class="row">
+      <button
+        v-if="mobile"
+        class="icon"
+        type="button"
+        aria-label="Close networks"
+        @click="emit('close')"
+      >
+        <X />
+      </button>
       <Wordmark />
       <span class="grow"></span>
       <button
@@ -215,6 +227,7 @@ watch(
             type="button"
             class="network-name row grow"
             :aria-current="chosen(network.id, '*') ? 'page' : undefined"
+            :aria-description="network.status"
             :title="network.name + ' · ' + network.status"
             @pointerdown="press($event, i)"
             @click.capture="guardClick"
@@ -387,7 +400,7 @@ watch(
           type="button"
           class="quiet draft"
           v-bind="hint('drafts', 'Drafts in this tab')"
-          aria-label="Drafts"
+          :aria-label="'Drafts · ' + draftKeys.size"
           @click="emit('drafts')"
         >
           <FilePenLine /> {{ draftKeys.size }}
@@ -449,7 +462,7 @@ header {
   border-bottom: 1px solid var(--line-dim);
 }
 header .wordmark {
-  font-size: clamp(15px, 8.3cqi, 21px);
+  font-size: clamp(14px, 7cqi, 21px);
 }
 @container (max-width: 220px) {
   header {
@@ -723,6 +736,13 @@ footer {
   }
 }
 @media (max-width: 800px) {
+  header {
+    padding-inline: 6px;
+    gap: 1px;
+  }
+  header .wordmark {
+    font-size: clamp(14px, 6.2cqi, 19px);
+  }
   .network-name {
     padding-block: 10px;
   }

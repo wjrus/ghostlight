@@ -150,6 +150,7 @@ function enterSetupCode() {
 <style scoped>
 .welcome {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-height: 100dvh;
   padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
@@ -168,7 +169,9 @@ function enterSetupCode() {
 .landscape {
   min-height: 470px;
   padding: 38px;
-  background: #11131e url('/stage.webp') 58% 50% / cover no-repeat;
+  background:
+    linear-gradient(#080b16b3, transparent 36% 64%, #080b16ce),
+    #11131e url('/stage.webp') 58% 50% / cover no-repeat;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -190,6 +193,7 @@ function enterSetupCode() {
   font-size: 31px;
 }
 .auth {
+  min-width: 0;
   align-self: center;
   display: grid;
   gap: 21px;
@@ -246,6 +250,7 @@ h1 {
     min-height: clamp(160px, 48vw, 190px);
     padding: 19px;
     background-position: center 51%;
+    background-image: linear-gradient(#080b16bd, transparent 70%), url('/stage.webp');
   }
   .landscape .wordmark {
     font-size: 23px;

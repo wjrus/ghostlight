@@ -27,9 +27,9 @@ export interface Fragment {
   text: string
   start: number
   end: number
-  // Only strictly matched six-digit RGB values can reach these properties.
-  color?: string
-  backgroundColor?: string
+  // Palette indices, strictly matched RGB or the two reverse-video theme tokens.
+  color?: Color
+  backgroundColor?: Color
 }
 
 type Color = number | string | undefined
@@ -60,8 +60,8 @@ export default function parseStyle(text: string): Fragment[] {
     ]
       .filter(Boolean)
       .join(' ')
-    const color = typeof fg === 'string' ? fg : undefined
-    const backgroundColor = typeof bg === 'string' ? bg : undefined
+    const color = fg === 99 ? undefined : fg
+    const backgroundColor = bg === 99 ? undefined : bg
     const previous = result.at(-1)
     if (
       previous &&

@@ -1,0 +1,185 @@
+/// <reference lib="dom" />
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Page } from 'playwright-core'
+import { pastePage } from '../server/pastes.ts'
+import { makeSetup } from '../server/setup.ts'
+import { presetNames } from '../themes.ts'
+import { checkAccessibility } from './accessibility.ts'
+import { browserFixture } from './browser-fixture.ts'
+import { network } from './fixture.ts'
+
+const desktop = { width: 1280, height: 880 }
+const narrow = { width: 320, height: 640 }
+
+async function checkBothWidths(page: Page, state: string) {
+  await checkAccessibility(page, state)
+  await page.setViewportSize(narrow)
+  await page.evaluate(async () => {
+    // Simulate the WCAG 1.4.12 user stylesheet under the production CSP.
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(`* { letter-spacing: .12em !important; word-spacing: .16em !important;
+      line-height: 1.5 !important } p { margin-bottom: 2em !important }`)
+    document.adoptedStyleSheets.push(sheet)
+    // Let matchMedia listeners and ResizeObserver finish the change to phone layout.
+    await new Promise<void>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+    )
+  })
+  try {
+    await checkAccessibility(page, state + ' at 320px with text spacing')
+    const overflow = await page
+      .locator(
+        'html, .gateway, .auth, .workspace, .chat, .chat-heading, .composer, dialog[open], dialog[open] .modal-body, dialog[open] .stack, .editor, .library, .tabs, .options, .filters button',
+      )
+      .evaluateAll((items) =>
+        items
+          .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.className || el.tagName),
+      )
+    assert.deepEqual(overflow, [], state + ' horizontal overflow at 320px: ' + overflow.join(', '))
+  } finally {
+    await page.evaluate(() => {
+      document.adoptedStyleSheets.pop()
+    })
+    await page.setViewportSize(desktop)
+  }
+}
+
+test(
+  'WCAG A and AA checks for setup, the workspace, dialogs and every supplied palette',
+  { timeout: 120000 },
+  async (t) => {
+    const { browser, origin, password, setup } = await browserFixture(t, (store) => {
+      store.saveNetwork('n', network)
+      const messages = [
+        'Welcome to #fixture',
+        'Alice, see https://example.org',
+        '\x0301Black\x0f and \x0300white\x0f',
+        '\x0304,04Red on red\x0f and \x04101010,111111RGB\x0f',
+      ]
+      for (const [index, text] of messages.entries())
+        store.append({
+          networkId: 'n',
+          target: '#fixture',
+          nick: 'bob',
+          text,
+          self: false,
+          highlight: index === 1,
+          kind: 'message',
+        })
+    })
+    // Standalone documents also need to work with a long origin or unbroken text.
+    const standalone = await browser.newPage({ viewport: desktop })
+    await standalone.setContent(makeSetup('https://' + 'a'.repeat(50) + '.example.org').html)
+    await standalone.locator('summary').click()
+    await checkBothWidths(standalone, 'Private setup file')
+    const paste = pastePage('a'.repeat(32) + '.txt', Buffer.from('x'.repeat(300)), Date.now())
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await standalone.emulateMedia({ colorScheme })
+      await standalone.setContent(paste.toString())
+      await checkBothWidths(standalone, 'Paste in ' + colorScheme)
+    }
+    await standalone.close()
+
+    const page = await browser.newPage({ viewport: desktop, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(7500)
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const close = async () => {
+      await button('Close dialog').click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    }
+    await page.goto(origin)
+    await page.getByRole('heading', { name: 'Set up Ghostlight' }).waitFor()
+    await page.locator('summary').click()
+    await checkBothWidths(page, 'Setup')
+    await page.getByLabel('Setup code', { exact: true }).fill(setup)
+    await page.getByLabel('New password', { exact: true }).fill(password)
+    await page.getByLabel('Confirm password', { exact: true }).fill(password)
+    await button('Create password').click()
+    await page
+      .getByTitle(/#fixture/)
+      .first()
+      .click()
+    const log = page.getByRole('log', { name: '#fixture' })
+    await log.getByText('Welcome to', { exact: false }).waitFor()
+    assert.equal(
+      await log.getByRole('link').evaluate((el) => getComputedStyle(el).textDecorationLine),
+      'underline',
+    )
+
+    if (browser.browserType().name() === 'chromium') {
+      // Forced colors are applied at paint time. Check the actual focus and
+      // platform colors here, then scan each author-supplied palette below.
+      await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+      await button('Skip to composer').press('Enter')
+      const composer = page.getByRole('textbox', { name: 'Compose as Alice' })
+      assert.ok(
+        await composer.evaluate((el) => {
+          const box = el.closest('.compose-box')!
+          const style = getComputedStyle(box)
+          return (
+            matchMedia('(forced-colors: active)').matches &&
+            el === document.activeElement &&
+            el.checkVisibility() &&
+            style.outlineStyle !== 'none' &&
+            style.outlineColor !== style.backgroundColor
+          )
+        }),
+      )
+      await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'reduce' })
+    }
+
+    const settingsPages = [
+      'Workspace layouts',
+      'Account security',
+      'System health',
+      'Backup and restore',
+      'Uploaded media',
+      'Shared pastes',
+    ]
+    for (const name of [
+      'Add network',
+      'Edit Test',
+      'Switch chats',
+      'Search all chats',
+      'Settings',
+      'EPIC5 scripts',
+      'Chat options',
+      ...settingsPages,
+      'Themes',
+    ]) {
+      if (settingsPages.includes(name)) await button('Settings').click()
+      await button(name).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor()
+      if (name === 'Settings' || name === 'Add network' || name === 'Workspace layouts') {
+        for (const summary of await dialog.locator('details > summary').all()) {
+          if (
+            (await summary.isVisible()) &&
+            !(await summary.evaluate((el) => el.parentElement?.hasAttribute('open')))
+          )
+            await summary.click()
+        }
+      }
+      await checkBothWidths(page, name)
+      await close()
+    }
+    for (const name of [...presetNames, 'Add GoldenEye']) {
+      await button('Themes').click()
+      await button(name).click()
+      await checkAccessibility(page, 'Preview ' + name)
+      await button('Save & apply').click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await checkBothWidths(page, name)
+      await button('Settings').click()
+      await checkAccessibility(page, 'Settings ' + name)
+      await close()
+    }
+    await button('Settings').click()
+    await button('Sign out').click()
+    await button('Sign in').waitFor()
+    await checkBothWidths(page, 'Sign in')
+  },
+)

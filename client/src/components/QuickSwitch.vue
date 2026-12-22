@@ -148,13 +148,12 @@ function changePage(position: number) {
       <div class="filters">
         <button
           type="button"
-          aria-label="Unread only"
           aria-keyshortcuts="Alt+U"
           title="Only unread chats (Alt+U)"
           :aria-pressed="unread"
           @click="filter('unread')"
         >
-          Unread <template v-if="unread">{{ index.unread }}</template> <kbd>Alt U</kbd>
+          Unread only <template v-if="unread">{{ index.unread }}</template> <kbd>Alt U</kbd>
         </button>
         <button
           v-if="!split"
@@ -303,9 +302,10 @@ function changePage(position: number) {
 }
 @media (max-width: 540px) {
   .filters button {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: min-content;
     padding-block: 9px;
-    white-space: nowrap;
+    padding-inline: 6px;
   }
   kbd {
     display: none;

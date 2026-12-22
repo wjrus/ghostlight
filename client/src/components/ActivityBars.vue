@@ -5,14 +5,19 @@ const props = defineProps<{
   heading: string
   points: { label: string; messages: number }[]
 }>()
-const peak = computed(() => Math.max(1, ...props.points.map((p) => p.messages)))
+const peak = computed(() => Math.max(0, ...props.points.map((p) => p.messages)))
 const index = ref<number>()
 const hover = ref<number>()
 const selected = computed(
   () => index.value ?? props.points.findIndex((p) => p.messages === peak.value),
 )
 const active = computed(() => hover.value ?? selected.value)
-const point = computed(() => props.points[active.value])
+const labels = computed(() =>
+  props.points.map(
+    ({ label, messages }) =>
+      label + ' · ' + messages.toLocaleString() + (messages === 1 ? ' message' : ' messages'),
+  ),
+)
 
 function select(i: number) {
   index.value = i
@@ -40,21 +45,23 @@ function move(event: KeyboardEvent) {
   <section :aria-label="heading" class="chart">
     <div class="row">
       <h3>{{ heading }}</h3>
-      <span v-if="point" class="small"
-        >{{ point.label }} · <strong>{{ point.messages.toLocaleString() }}</strong></span
+      <!-- Dense charts can fit several bars under one fingertip. -->
+      <select
+        class="control"
+        :aria-label="heading"
+        :value="active"
+        @change="select(($event.target as HTMLSelectElement).selectedIndex)"
       >
+        <option v-for="(label, i) in labels" :key="i" :value="i">{{ label }}</option>
+      </select>
     </div>
     <div class="bars" @mouseleave="hover = undefined">
       <button
         v-for="(bar, i) in points"
         :key="i"
         type="button"
-        :aria-label="
-          bar.label +
-          ' · ' +
-          bar.messages.toLocaleString() +
-          (bar.messages === 1 ? ' message' : ' messages')
-        "
+        :aria-label="labels[i]"
+        :aria-pressed="i === selected"
         :tabindex="i === selected ? 0 : -1"
         :class="{ selected: i === active }"
         @focus="select(i)"
@@ -64,7 +71,7 @@ function move(event: KeyboardEvent) {
       >
         <span
           :class="{ zero: !bar.messages }"
-          :style="{ height: (100 * bar.messages) / peak + '%' }"
+          :style="{ height: (100 * bar.messages) / Math.max(1, peak) + '%' }"
         ></span>
       </button>
     </div>
@@ -90,8 +97,12 @@ function move(event: KeyboardEvent) {
   justify-content: space-between;
   gap: 5px;
 }
-strong {
-  color: var(--ink);
+.chart select {
+  width: auto;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 14px;
 }
 .bars {
   display: flex;

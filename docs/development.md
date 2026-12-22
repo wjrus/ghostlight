@@ -37,15 +37,27 @@ The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files w
 
 ## Verify
 
+The [quality workflow](../.github/workflows/quality.yml) runs on pull requests and pushes to `main`. It has read-only repository access and runs deployment simulations locally. Both lint commands check formatting. Type checks, tests and browser checks run separately. See the [audit and manual accessibility checklist](audit.md) for the paths to exercise before a release.
+
 ```sh
 npm ci --ignore-scripts
 npm --prefix client ci --ignore-scripts
+npm audit --audit-level=high && npm --prefix client audit --audit-level=high
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
-node --test test/security-browser.ts
+npm run site:build
+node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts
 scripts/verify-compose
 scripts/verify-deploy
 scripts/verify-engine --browser
+```
+
+Chrome is the default for browser tests and is required for the virtual passkey and native IRC scenarios. For additional coverage after building the client and site, use the Playwright versions pinned in the root lockfile. The first command downloads the two test browsers.
+
+```sh
+node_modules/.bin/playwright-core install firefox webkit
+GHOSTLIGHT_TEST_BROWSER=firefox node --test test/accessibility-browser.ts test/site-browser.ts
+GHOSTLIGHT_TEST_BROWSER=webkit node --test test/accessibility-browser.ts test/site-browser.ts
 ```
 
 The tests need OpenSSL. The Compose checks need Docker Compose 2.24.4+ and jq. The last command also needs local Chrome and Docker. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It verifies that web replacement preserves the original IRC connection, a live alias, sign-in and messages received during the restart. It also checks setup, certificate review and rotation, scripts, chat, image uploads and previews, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.

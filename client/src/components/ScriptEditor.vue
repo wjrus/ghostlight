@@ -678,7 +678,7 @@ onBeforeUnmount(() => {
 }
 .editor {
   background: var(--input);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: var(--round);
   overflow: hidden;
 }

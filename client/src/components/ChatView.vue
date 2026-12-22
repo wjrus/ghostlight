@@ -19,7 +19,7 @@ import {
   Users,
   X,
 } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ChannelPreviewMode, Chat, Message, Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
 import { containsSecret } from '../message-plan.ts'
@@ -70,6 +70,14 @@ const emit = defineEmits<{
   join: []
 }>()
 const search = ref(false)
+const searchToggle = ref<HTMLButtonElement>()
+watch(
+  search,
+  (open) => {
+    if (!open && document.activeElement === document.body) searchToggle.value?.focus()
+  },
+  { flush: 'post' },
+)
 const privateReady = ref(false)
 const showTopic = ref(false)
 const leaving = ref(false)
@@ -108,8 +116,8 @@ function seedHistory(values: string[]) {
     props.draft.previous = values.filter((text) => !containsSecret(text))
 }
 
-function focus() {
-  if (!search.value) composer.value?.focus()
+function focus(explicit = false) {
+  if (explicit || !search.value) composer.value?.focus()
 }
 
 function showChannel(name: string) {
@@ -172,7 +180,7 @@ function sent() {
       </button>
       <div class="title-block grow">
         <div class="row heading-status">
-          <h1 class="row">
+          <h1 class="row" tabindex="-1">
             <Terminal v-if="isServer" />
             <MessageCircle v-else-if="chat.kind === 'query'" />
             <Hash v-else-if="chat.target.startsWith('#')" />
@@ -248,7 +256,7 @@ function sent() {
           :title="muteLabel + ' on ' + network.name"
           @click="emit('mute', !muted)"
         >
-          <BellOff v-if="muted" /><Bell v-else /><span>{{ muted ? 'Muted' : 'Mute' }}</span>
+          <BellOff v-if="muted" /><Bell v-else /><span>{{ muted ? 'Unmute' : 'Mute' }}</span>
         </button>
         <button
           v-if="isServer && online"
@@ -264,6 +272,7 @@ function sent() {
           type="button"
           class="icon"
           v-if="!chat.history?.sensitive"
+          ref="searchToggle"
           :class="{ active: search }"
           :aria-pressed="search"
           title="Search messages"
@@ -277,9 +286,10 @@ function sent() {
           class="member-toggle row"
           :class="{ active: membersOpen }"
           type="button"
-          :aria-pressed="membersOpen"
+          :aria-expanded="membersOpen"
+          :aria-controls="membersOpen ? 'pane-members' : undefined"
           title="Show members"
-          aria-label="Show members"
+          :aria-label="'Show members · ' + chat.members.length"
           @click="emit('members')"
         >
           <Users />
@@ -320,7 +330,7 @@ function sent() {
     </header>
     <div v-if="!online" class="info row">
       <span :class="['status', network.status]"></span>
-      <p class="grow">
+      <p class="grow" role="status">
         {{
           network.error ||
           (network.status === 'offline'
@@ -472,6 +482,10 @@ h1 .lucide {
   gap: 10px;
   margin-top: 3px;
   font-size: 13px;
+}
+.byline button {
+  min-height: 24px;
+  min-width: 24px;
 }
 .unverified {
   display: inline-flex;

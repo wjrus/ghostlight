@@ -665,6 +665,7 @@ footer {
   border-top: 1px solid var(--line);
   padding: 14px 23px 14px 14px;
   background: #181d26;
+  flex-wrap: wrap;
 }
 @media (max-width: 850px) {
   .editor {
@@ -677,7 +678,7 @@ footer {
 @media (max-width: 720px) {
   .editor {
     grid-template:
-      'library library' 59px
+      'library library' 104px
       'toolbar tools' 51px
       'preview preview' min(150px, 19dvh)
       'tabs tabs' 43px
@@ -688,7 +689,8 @@ footer {
     gap: 7px;
     padding: 8px 14px;
     overflow: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    align-content: flex-start;
   }
   .library .eyebrow,
   .library button > .lucide,
@@ -751,7 +753,7 @@ footer {
     padding: 12px;
   }
   .tabs {
-    gap: 11px;
+    gap: 5px;
     justify-content: space-between;
     padding-inline: 12px;
   }
@@ -774,7 +776,7 @@ footer {
     padding: 8px 12px;
   }
   footer .button {
-    padding-inline: 10px;
+    padding-inline: 7px;
   }
 }
 @media (max-height: 529px) {
@@ -787,7 +789,8 @@ footer {
 }
 @media (max-height: 529px) and (max-width: 720px) {
   .editor {
-    grid-template-rows: 57px 47px 0 38px minmax(0, 1fr);
+    grid-template-rows: 104px 47px 0 38px minmax(140px, 1fr);
+    overflow-y: auto;
   }
 }
 @media (max-width: 360px) {

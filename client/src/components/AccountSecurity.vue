@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Fingerprint, History, Laptop, RefreshCw, Timer } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
 import type { SecurityInfo } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { canUsePasskeys, registerPasskey } from '../passkeys.ts'
@@ -13,6 +13,7 @@ type Change =
 const profile = shallowRef<SecurityInfo>()
 const confirmation = shallowRef<{ title: string; detail: string; change?: Change }>()
 const form = ref<HTMLFormElement>()
+const id = useId()
 const password = ref('')
 const minutes = ref(0)
 const busy = ref(false)
@@ -91,13 +92,14 @@ onBeforeUnmount(() => {
       <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
       <p v-if="note" class="success" role="status">{{ note }}</p>
       <form v-if="confirmation" ref="form" class="stack" @submit.prevent="submit">
-        <div>
+        <div :id="id + '-confirmation'">
           <h3>{{ confirmation.title }}</h3>
           <p class="note">{{ confirmation.detail }}</p>
         </div>
         <SecretField
           v-model="password"
           label="Current password"
+          :aria-describedby="id + '-confirmation'"
           autocomplete="current-password"
           required
           :disabled="busy"
@@ -133,8 +135,8 @@ onBeforeUnmount(() => {
           </p>
           <p v-else class="note">Use your device to sign in. Your password remains available.</p>
           <ul v-if="profile.passkeys.length">
-            <li v-for="key in profile.passkeys" :key="key.id" class="row">
-              <div class="grow">
+            <li v-for="(key, index) in profile.passkeys" :key="key.id" class="row">
+              <div :id="id + '-passkey-' + index" class="grow">
                 <strong>{{ key.device }}</strong>
                 <span v-if="key.current" class="current">In use</span>
                 <p class="small">Added {{ clock(key.createdAt) }}</p>
@@ -145,11 +147,16 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="quiet danger"
+                :aria-describedby="id + '-passkey-' + index"
                 :disabled="busy"
                 @click="
                   confirmAction(
                     'Remove passkey',
-                    'Other sessions opened with this passkey will sign out. This device will stay signed in.',
+                    'Remove the passkey for ' +
+                      key.device +
+                      ' added ' +
+                      clock(key.createdAt) +
+                      '? Other sessions opened with this passkey will sign out. This device will stay signed in.',
                     { removePasskey: key.id },
                   )
                 "
@@ -173,8 +180,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <ul>
-            <li v-for="device in profile.devices" :key="device.id" class="row">
-              <div class="grow">
+            <li v-for="(device, index) in profile.devices" :key="device.id" class="row">
+              <div :id="id + '-device-' + index" class="grow">
                 <strong>{{ device.device }}</strong>
                 <span v-if="device.current" class="current">This session</span>
                 <p class="small">
@@ -188,12 +195,17 @@ onBeforeUnmount(() => {
               <button
                 v-if="!device.current"
                 class="quiet danger"
+                :aria-describedby="id + '-device-' + index"
                 type="button"
                 :disabled="busy"
                 @click="
                   confirmAction(
                     'Revoke session',
-                    'Sign out ' + device.device + ' and disable its push subscription.',
+                    'Sign out ' +
+                      device.device +
+                      ' (signed in ' +
+                      clock(device.createdAt) +
+                      ') and disable its push subscription.',
                     { revoke: device.id },
                   )
                 "

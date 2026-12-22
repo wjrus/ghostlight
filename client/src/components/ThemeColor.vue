@@ -41,6 +41,7 @@ function inputValue(event: Event) {
         @focus="($event.currentTarget as HTMLInputElement).select()"
       />
     </div>
+    <small v-if="!valid" role="alert">Enter six hex digits, for example #123abc.</small>
   </div>
 </template>
 
@@ -60,7 +61,7 @@ function inputValue(event: Event) {
   gap: 8px;
   padding: 4px;
   background: var(--input);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: var(--round);
 }
 .pair:focus-within {
@@ -100,8 +101,8 @@ input[type='text'] {
   font: 13px var(--mono);
   text-transform: uppercase;
 }
-input[type='text']:focus {
-  outline: none;
+input[type='text']:focus-visible {
+  outline-offset: 1px;
 }
 @media (max-width: 720px) {
   .pair {

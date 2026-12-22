@@ -48,16 +48,16 @@ async function discard(item: DraftItem) {
       />
       <ul v-if="visible.length" aria-label="Draft conversations">
         <li v-for="item in visible" :key="item.key" class="row">
-          <button
-            type="button"
-            class="draft-entry grow"
-            :aria-label="'Open draft for ' + item.title + ' on ' + item.network"
-            @click="emit('choose', item.address)"
-          >
+          <button type="button" class="draft-entry grow" @click="emit('choose', item.address)">
             <span class="row">
+              <span class="sr-only">Open draft for</span>
               <strong class="truncate">{{ item.title }}</strong>
+              <span class="sr-only">on</span>
               <span class="small truncate grow">{{ item.network }}</span>
-              <span v-if="item.images" class="images"><Image />{{ item.images }}</span>
+              <span v-if="item.images" class="images">
+                <Image aria-hidden="true" />{{ item.images }}
+                <span class="sr-only">attached {{ item.images === 1 ? 'image' : 'images' }}</span>
+              </span>
             </span>
             <span class="truncate" v-if="item.excerpt">{{ item.excerpt }}</span>
             <span class="small pending" v-if="item.busy">In progress</span>

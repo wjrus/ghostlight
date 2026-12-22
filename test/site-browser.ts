@@ -3,14 +3,42 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright-core'
+import type { Page } from 'playwright-core'
+import { checkAccessibility, launchBrowser } from './accessibility.ts'
 
 const site = new URL('../site/dist/', import.meta.url)
 const origin = 'https://ghostlight.test'
 
+async function checkReflow(page: Page) {
+  for (const content of [
+    `* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }
+     p { margin-bottom: 2em !important }`,
+    'html { font-size: 200% }',
+  ]) {
+    const style = await page.addStyleTag({ content })
+    for (const width of [320, 689, 849]) {
+      await page.setViewportSize({ width, height: 800 })
+      const overflow = await page
+        .locator('html, header, header a, .window, .toolbar, .terminal, pre')
+        .evaluateAll((items) =>
+          items
+            .filter((el) => el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.className || el.tagName),
+        )
+      assert.deepEqual(overflow, [], `Overflow at ${width}px with ${content}: ${overflow}`)
+    }
+    await style.evaluate((el) => {
+      el.parentNode?.removeChild(el)
+    })
+  }
+}
+
 test('static site works on phones and desktops with and without scripting', async (t) => {
   const assets = new Map(readdirSync(site).map((file) => ['/' + file, new URL(file, site)]))
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await launchBrowser()
+  // macOS WebKit uses Option+Tab for links with default keyboard navigation.
+  const tab =
+    browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   t.after(() => browser.close())
   const errors: string[] = []
   for (const javaScriptEnabled of [true, false]) {
@@ -38,7 +66,7 @@ test('static site works on phones and desktops with and without scripting', asyn
       })
     })
     await page.goto(origin)
-    await page.evaluate(() => document.fonts.ready.then(() => true))
+    if (javaScriptEnabled) await page.evaluate(() => document.fonts.ready.then(() => true))
     const links = await page
       .locator('a')
       .evaluateAll((items) => items.map((a) => a.getAttribute('href')!))
@@ -55,6 +83,7 @@ test('static site works on phones and desktops with and without scripting', asyn
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         String(width),
       )
+      if (javaScriptEnabled && (width === 320 || width === 1440)) await checkAccessibility(page)
     }
     if (!javaScriptEnabled) {
       assert.ok(await page.getByRole('button', { name: 'Copy' }).isHidden())
@@ -66,16 +95,32 @@ test('static site works on phones and desktops with and without scripting', asyn
       continue
     }
 
-    await page.getByRole('link', { name: 'Take a tour' }).click()
+    await checkReflow(page)
+    await page.keyboard.press(tab)
+    assert.equal(await page.locator(':focus').innerText(), 'Skip to content')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press(tab)
+    assert.equal(await page.locator(':focus').innerText(), 'Get started')
+    await page.keyboard.press(tab)
+    assert.equal(await page.locator(':focus').innerText(), 'Take a tour')
+    await page.keyboard.press('Enter')
     assert.equal(new URL(page.url()).hash, '#tour')
     await page.getByRole('tab', { name: 'Chat' }).press('ArrowRight')
     const scripts = page.getByRole('tabpanel', { name: 'Scripts' })
     await scripts.waitFor()
-    await page.getByRole('button', { name: 'Enlarge screenshot' }).click()
+    await page.keyboard.press(tab)
+    const enlarge = page.getByRole('button', { name: 'Enlarge screenshot' })
+    assert.ok(await enlarge.evaluate((el) => el === document.activeElement))
+    await page.keyboard.press('Enter')
     const viewer = page.getByRole('dialog')
     assert.equal(await viewer.locator('img').getAttribute('src'), 'scripts.png')
+    assert.equal(await page.locator(':focus').innerText(), 'Close')
+    await checkAccessibility(page)
+    await page.keyboard.press(tab)
+    assert.equal(await page.locator(':focus').getAttribute('aria-label'), 'Full-size screenshot')
     await page.keyboard.press('Escape')
     await viewer.waitFor({ state: 'hidden' })
+    assert.ok(await enlarge.evaluate((el) => el === document.activeElement))
     await page.setViewportSize({ width: 320, height: 740 })
     await page.getByRole('tab', { name: 'Statistics' }).click()
     await page.getByRole('tabpanel', { name: 'Statistics' }).getByRole('link').click()

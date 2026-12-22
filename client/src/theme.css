@@ -1,5 +1,6 @@
 /* Workspace and editor preview share the same message rendering rules. */
 .themed {
+  --control-edge: var(--muted);
   color: var(--text);
   font-family: var(--ui-font);
   --line-dim: color-mix(in srgb, var(--line) 78%, var(--side-bg));
@@ -13,7 +14,7 @@
 .themed .theme-shortcut:focus-visible {
   color: #12161e;
   background: #edfff9;
-  outline-color: #62edc8;
+  outline-color: var(--ink);
 }
 .themed[data-own='true'] .own .author,
 .themed[data-own='true'] .nick.own {

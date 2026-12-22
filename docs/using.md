@@ -158,7 +158,7 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 
 ## Compose and review
 
-Tab completes nicknames and commands. Recent participants appear first in nickname suggestions. For emoji, type `:sm` in a message or image caption. Pick a suggestion with ↑/↓ and press Tab or Enter, or tap it. Escape keeps what you typed.
+Tab completes nicknames and commands. Recent participants appear first in nickname suggestions. To leave the message box without completing or to stop cycling through matches, press Escape then Tab or Shift+Tab. For emoji, type `:sm` in a message or image caption. Pick a suggestion with ↑/↓ and press Tab or Enter, or tap it. Escape keeps what you typed.
 
 In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**.
 
@@ -188,7 +188,7 @@ The update button warns if anything cannot be saved. This includes slash command
 2. Select each image to edit its caption, change the order or set the link lifetime to **1 hour**, **1 day**, **7 days** or **30 days** (default).
 3. Review the images. Press **Enter** or **Send** to upload, or press **Escape** or select **Remove image** to cancel. The preview stays in your browser until you send.
 
-The local editor can crop, draw, add arrows and highlight. **Use opaque black pixels to redact sensitive details.** Highlighting leaves the text visible. Apply and review your edits before sending.
+The local editor can crop, draw, add arrows and highlight. Drag or tap the start and end points separately. With the keyboard, move with the arrow keys and press Space at each point. Hold Shift for larger steps or press Escape to cancel a pending edit. **Use opaque black pixels to redact sensitive details.** Highlighting leaves the text visible. Apply and review your edits before sending.
 
 Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before upload to omit the original filename and metadata. Animated images become still images.
 
@@ -233,7 +233,7 @@ Previews load as you scroll. External sites see the Ghostlight server’s IP add
 
 In **Chat options**, pin a chat to the top of the list or assign a sidebar group. On wide desktops, **Open split view** lets you watch another chat alongside the active one. Swap panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
 
-Open **Settings → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
+Open **Settings → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Use **Panel widths** in that dialog or drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
 
 Save up to 16 named layouts in this browser. Each keeps the selected chat, optional second chat across networks, widths and display choices. Closed and sensitive chats cannot be restored from a layout. Layout names stay readable in browser storage. References to chats use a hash of the network ID and folded target.
 
@@ -252,6 +252,8 @@ Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for gree
 Use **Export theme** to save a theme as a portable `.ghostlight.json` file. **Import theme** makes a new editable copy and accepts JSON themes from earlier versions. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](../themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
 
 For a look inspired by GoldenEye on the Nintendo 64, choose **Add GoldenEye** and **Save & apply**. This adds an editable copy to **My themes**. The watch appears below the member list when there’s room. Older clients can import the [GoldenEye theme file](../client/src/themes/goldeneye.ghostlight.json) for the colors and layout. After upgrading, choose **Add GoldenEye** to get the watch and dam artwork.
+
+With the supplied themes, Ghostlight adjusts low-contrast IRC text colors for readability while preserving the original messages. Check your own color combinations in both normal and highlighted rows when making a theme.
 
 If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
 

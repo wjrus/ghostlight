@@ -939,8 +939,13 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   display: flex;
   flex-direction: column;
 }
+/* Keep timestamps, links and media controls legible during speaker focus. */
 .messages > :not(.destination) > .dimmed:not(:hover, :focus-within) {
-  opacity: 0.5;
+  color: var(--muted);
+}
+.messages > :not(.destination) > .dimmed:not(:hover, :focus-within) :is(.author, .body) {
+  color: inherit;
+  font-weight: 400;
 }
 .search-tools {
   flex-wrap: wrap;

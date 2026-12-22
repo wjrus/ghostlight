@@ -9,6 +9,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
+import { checkAccessibility } from './accessibility.ts'
 import { exerciseScriptTools } from './script-tools-browser.ts'
 import { exerciseTrial, exerciseWebUI } from './trial-browser.ts'
 import { exerciseActivity, exerciseJoin } from './activity-browser.ts'
@@ -198,7 +199,7 @@ async function exerciseSharedPreferences(page: Page, password: string) {
 
 test(
   'real browser, web service and EPIC5 interoperate with a local TLS network',
-  { timeout: 120_000 },
+  { timeout: 240_000 },
   async (t) => {
     const image = process.env.TEST_IMAGE
     const volume = process.env.TEST_CONTROL
@@ -285,6 +286,7 @@ test(
       mkdirSync('test-results', { recursive: true })
       await page.evaluate('document.fonts.ready.then(() => true)')
       await page.screenshot({ path: 'test-results/' + name + '.png' })
+      await checkAccessibility(page, name)
     }
     await page.goto(origin + '/#setup=' + code)
     await shown('Set up Ghostlight')
@@ -540,6 +542,11 @@ test(
     assert.equal(await verifyCertificate.isChecked(), true)
     await verifyCertificate.uncheck()
     await label('Use TLS').uncheck()
+    const plaintext = page.getByRole('alert').filter({ hasText: 'Plaintext IRC' })
+    await plaintext.waitFor()
+    const warningId = await plaintext.getAttribute('id')
+    assert.ok(warningId)
+    assert.equal(await label('Use TLS').getAttribute('aria-describedby'), warningId)
     await label('Use TLS').check()
     assert.equal(await verifyCertificate.isChecked(), true)
     await page.setViewportSize({ width: 1366, height: 840 })
@@ -596,7 +603,7 @@ test(
     await capture('phone')
     assert.equal(await page.evaluate('document.body.scrollWidth <= window.innerWidth'), true)
     await exerciseUploads(page, capture)
-    await button('Show members').click()
+    await page.getByRole('button', { name: /^Show members · \d+$/ }).click()
     await button('Close members').click()
     await button('Open networks').click()
     await networkHeading('Radio Room').waitFor()

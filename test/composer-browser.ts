@@ -22,6 +22,33 @@ export async function exerciseComposer(page: Page, capture: (name: string) => Pr
   }
   try {
     await page.bringToFront()
+    const settings = page.getByRole('button', { name: 'Settings', exact: true })
+    await settings.press('Enter')
+    await page.getByRole('dialog', { name: 'Settings', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.ok(await settings.evaluate((node) => node === document.activeElement))
+    await page.getByRole('button', { name: 'Skip to composer' }).press('Enter')
+    assert.ok(await box.evaluate((node) => node === document.activeElement))
+    await box.fill('bo')
+    await box.press('Tab')
+    assert.equal(await box.inputValue(), 'bob: ')
+    await page.keyboard.press('Tab')
+    assert.ok(await box.evaluate((node) => node !== document.activeElement))
+    // A command prefix with several matches can be cycled in both directions.
+    await box.fill('/w')
+    await box.press('Tab')
+    const completion = await box.inputValue()
+    await page.keyboard.press('Shift+Tab')
+    assert.notEqual(await box.inputValue(), completion)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await box.evaluate((node) => node !== document.activeElement))
+    await box.fill('bo')
+    await box.press('Escape')
+    await page.keyboard.press('Tab')
+    assert.equal(await box.inputValue(), 'bo')
+    assert.ok(await box.evaluate((node) => node !== document.activeElement))
     await box.fill('hi !')
     await box.press('ArrowLeft')
     await log.focus()
@@ -51,6 +78,11 @@ export async function exerciseComposer(page: Page, capture: (name: string) => Pr
     await page.keyboard.type('needle')
     assert.equal(await page.getByLabel('Search this chat').inputValue(), 'needle')
     await page.getByRole('button', { name: 'Close search' }).click()
+    assert.ok(
+      await page
+        .getByRole('button', { name: 'Search messages' })
+        .evaluate((node) => node === document.activeElement),
+    )
 
     const command = '/echo Approved pasted command'
     await box.clear()

@@ -140,6 +140,10 @@ export async function exercisePrivacy(
     const bars = activity.getByRole('button')
     await bars.first().waitFor()
     assert.equal(await bars.count(), 30)
+    const point = activity.getByRole('combobox', { name: 'Activity over time' })
+    assert.equal(await point.getByRole('option').count(), 30)
+    await point.selectOption({ index: 2 })
+    assert.equal(await bars.nth(2).getAttribute('aria-pressed'), 'true')
     const total = page.locator('.statistics dd').first()
     const count = Number(await total.innerText())
     assert.ok(count >= 2)
@@ -159,7 +163,9 @@ export async function exercisePrivacy(
     await bars.first().focus()
     await page.keyboard.press('End')
     assert.ok(await bars.last().evaluate((node) => node === document.activeElement))
+    assert.equal(await point.inputValue(), '6')
     await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await point.evaluate((el) => el.clientHeight >= 24 && el.clientWidth >= 24))
     await capture('channel-statistics-phone')
     assert.ok(
       await page.locator('.modal-body').evaluate((node) => node.scrollWidth <= node.clientWidth),

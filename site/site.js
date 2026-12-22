@@ -1,6 +1,6 @@
 const switcher = document.querySelector('.switcher')
 const tabs = [...switcher.querySelectorAll('a')]
-const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')))
+const panels = tabs.map((tab) => document.getElementById(tab.dataset.panel))
 
 function select(index) {
   tabs.forEach((tab, position) => {
@@ -14,6 +14,7 @@ function select(index) {
 switcher.setAttribute('role', 'tablist')
 tabs.forEach((tab, index) => {
   tab.setAttribute('role', 'tab')
+  tab.setAttribute('aria-controls', panels[index].id)
   panels[index].setAttribute('role', 'tabpanel')
   panels[index].setAttribute('aria-labelledby', tab.id)
   tab.addEventListener('click', (event) => {
@@ -55,7 +56,9 @@ if (dialog.showModal) {
     })
   }
   enlarge.hidden = false
-  enlarge.addEventListener('click', () => show(document.querySelector('figure:not([hidden]) img')))
+  enlarge.addEventListener('click', () =>
+    show(panels.find((panel) => !panel.hidden).querySelector('img')),
+  )
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close()
   })

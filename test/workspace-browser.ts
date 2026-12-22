@@ -69,7 +69,7 @@ export async function exerciseWorkspace(
   await page.keyboard.press('Control+k')
   await palette.press('Alt+u')
   await page.getByRole('option').filter({ hasText: '#radio' }).waitFor()
-  assert.equal(await button('Unread only').getAttribute('aria-pressed'), 'true')
+  await page.getByRole('button', { name: /^Unread only \d+/, pressed: true }).waitFor()
   await palette.press('Escape')
   await palette.waitFor({ state: 'hidden' })
   await checkAlerts(0)

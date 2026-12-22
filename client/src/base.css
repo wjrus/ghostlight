@@ -21,7 +21,7 @@
   --text: #dce0e9;
   --subtle: #abb4c6;
   --muted: #919db1;
-  --dim: #68758c;
+  --dim: #7a889f;
   --mint: #62edc8;
   --green: #54dcb6;
   --mint-dark: #0b3029;
@@ -39,6 +39,7 @@
   --line-dim: #242b37;
   --input: #121720;
   --edge: #3a4659;
+  --control-edge: var(--muted);
   --round: 8px;
   --accent-hover: #97f8d7;
   --shadow: 0 24px 100px #03050a73, 0 3px 12px #03050a4d;
@@ -145,9 +146,11 @@ kbd {
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  scrollbar-color: var(--control-edge) transparent;
 }
 .lucide {
+  /* Let the system override colors on icons with their own theme token. */
+  forced-color-adjust: auto;
   display: block;
   width: 18px;
   height: 18px;
@@ -220,6 +223,7 @@ small,
 }
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   min-width: 0;
 }
@@ -321,7 +325,7 @@ small,
   background: color-mix(in srgb, var(--red) 12%, var(--panel));
 }
 .button.danger:hover:enabled {
-  background: color-mix(in srgb, var(--red) 20%, var(--panel));
+  background: color-mix(in srgb, var(--red) 15%, var(--panel));
   border-color: var(--red);
 }
 .button.wide {
@@ -342,6 +346,7 @@ small,
 }
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   min-width: 0;
 }
@@ -360,7 +365,7 @@ small,
 .control {
   width: 100%;
   display: block;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   background-color: var(--input);
   color: var(--ink);
   border-radius: var(--round);
@@ -372,7 +377,8 @@ small,
 .field textarea:focus,
 .field select:focus,
 .control:focus {
-  outline: none;
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
   border-color: var(--mint);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint) 9%, transparent);
 }
@@ -452,12 +458,8 @@ input[type='checkbox'] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none;
-    animation: none;
-    scroll-behavior: auto;
+  :root {
+    --fast: 0s;
   }
 }
 /* Stable 32-way nick hash from The Lounge, mapped to 16 customizable colors. */

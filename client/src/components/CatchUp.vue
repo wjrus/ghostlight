@@ -315,7 +315,13 @@ function keyboard(event: KeyboardEvent) {
               <ChevronDown />
             </button>
           </div>
-          <div class="nearby" ref="activeRow" tabindex="0" aria-label="Conversation context">
+          <div
+            class="nearby"
+            ref="activeRow"
+            role="region"
+            tabindex="0"
+            aria-label="Conversation context"
+          >
             <p
               v-for="item in context"
               :key="item.id"
@@ -429,7 +435,7 @@ function keyboard(event: KeyboardEvent) {
 }
 .search {
   min-width: 120px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: var(--round);
   padding: 6px 10px;
 }

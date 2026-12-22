@@ -29,6 +29,12 @@ export const paneRanges = {
   split: [30, 65],
 } as const
 
+export const paneLabels = {
+  sidebar: 'Sidebar width',
+  members: 'Member list width',
+  split: 'Watching pane width',
+} as const
+
 function width(value: unknown, [min, max]: readonly [number, number]) {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
     ? value

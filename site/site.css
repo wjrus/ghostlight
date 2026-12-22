@@ -21,6 +21,7 @@
   background: var(--night);
   color: var(--paper);
   scroll-padding-top: 1.5rem;
+  overflow-wrap: anywhere;
 }
 * {
   box-sizing: border-box;
@@ -117,9 +118,11 @@ header,
 footer,
 .terminal-bar {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 header {
   padding-top: 2rem;
+  gap: 0.5rem;
 }
 .brand {
   font-weight: 650;
@@ -133,6 +136,7 @@ header {
   aspect-ratio: 1;
 }
 nav {
+  flex-wrap: wrap;
   gap: clamp(1.35rem, 3vw, 2.65rem);
   color: #e0dee2;
   font-weight: 500;
@@ -209,6 +213,7 @@ h1 em {
 .actions {
   margin-top: 2.15rem;
   gap: 0.92rem;
+  flex-wrap: wrap;
 }
 .button {
   width: fit-content;
@@ -251,14 +256,12 @@ h1 em {
   overflow: clip;
 }
 .toolbar {
-  position: relative;
-  justify-content: center;
+  padding-inline: 1.4rem 0.8rem;
+  gap: 0.5rem;
   background: linear-gradient(#21232d, #1b1d27);
   border-bottom: 1px solid var(--line);
 }
 .lights {
-  position: absolute;
-  left: 1.4rem;
   display: flex;
   gap: 0.5rem;
 }
@@ -276,6 +279,9 @@ h1 em {
   background: #6bc392;
 }
 .switcher {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1.25rem;
 }
 .switcher a {
@@ -286,21 +292,17 @@ h1 em {
   font-size: 1rem;
   padding: 1.15rem 0.95rem;
 }
-.switcher a[aria-selected='true'],
-.switcher:not([role]) a:first-child {
+.switcher a[aria-selected='true'] {
   color: var(--amber);
 }
-.switcher a[aria-selected='true']::after,
-.switcher:not([role]) a:first-child::after {
+.switcher a[aria-selected='true']::after {
   content: '';
   height: 2px;
   inset: auto 0 -1px;
-  background: var(--amber);
+  border-bottom: 2px solid;
   position: absolute;
 }
 .expand {
-  position: absolute;
-  right: 0.8rem;
   color: var(--muted);
   padding: 0.85rem;
 }
@@ -311,7 +313,6 @@ figure a,
 }
 .switcher a:focus-visible,
 figure a:focus-visible,
-pre:focus-visible,
 .detail:focus-visible {
   outline-offset: -4px;
 }
@@ -456,7 +457,7 @@ footer p {
   width: 1.05em;
 }
 pre {
-  overflow-x: auto;
+  white-space: pre-wrap;
   padding: 1.4rem 1.5rem;
   line-height: 1.95;
   color: #ffe2b8;
@@ -496,7 +497,6 @@ footer p {
 }
 footer nav {
   gap: 1.6rem;
-  flex-wrap: wrap;
 }
 @media (min-width: 108rem) {
   .stage {
@@ -530,9 +530,6 @@ footer nav {
   .install .wrap {
     gap: 4vw;
     grid-template-columns: 2fr 3fr;
-  }
-  footer {
-    flex-wrap: wrap;
   }
 }
 @media (max-width: 53rem) {
@@ -589,8 +586,6 @@ footer nav {
   header nav {
     gap: 1.15rem;
   }
-  header nav a[href='#features'],
-  header nav a[href='#tour'],
   .github span {
     display: none;
   }
@@ -618,7 +613,7 @@ footer nav {
     gap: 0.5rem;
   }
   h1 {
-    font-size: min(13.2vw, 4.4rem);
+    font-size: clamp(2.5rem, 13.2vw, 4.4rem);
     letter-spacing: -0.045em;
     margin-block: 0.9rem 1.1rem;
   }
@@ -630,19 +625,16 @@ footer nav {
     gap: 0.75rem;
     margin-top: 1.55rem;
   }
-  .actions {
-    flex-wrap: wrap;
-  }
   .button {
     font-size: 1rem;
     min-height: 3rem;
     padding: 0.8rem 1.15rem;
   }
   .toolbar {
-    justify-content: start;
+    padding-inline: 0.5rem 0.2rem;
   }
   .switcher {
-    padding-left: 0.5rem;
+    justify-content: start;
     gap: 0.28rem;
   }
   .switcher a {
@@ -654,7 +646,6 @@ footer nav {
     display: none;
   }
   .expand {
-    right: 0.2rem;
     padding: 0.7rem;
   }
   figcaption {
@@ -732,7 +723,7 @@ footer nav {
       background-color 0.16s,
       border-color 0.16s;
   }
-  figure:not([hidden]) {
+  [role='tabpanel']:not([hidden]) {
     animation: show 0.22s ease-out;
   }
   @keyframes show {

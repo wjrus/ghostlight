@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowUp, CornerDownLeft, Paperclip, Slash, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import type { Chat, EpicRuntime } from '../../../contract.ts'
 import { errorText } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
@@ -52,14 +52,17 @@ const allowTools = computed(
 )
 const picker = ref<HTMLInputElement>()
 const dragging = ref(false)
+const editing = ref(false)
 const hidden = ref(false)
 const selected = ref(-1)
 const menu = ref<HTMLElement>()
 const menuId = useId()
+const completionHint = useId()
 const caret = ref<number>()
 const historyPosition = ref(-1)
-let cycle: ReturnType<typeof completions> = []
+const cycle = shallowRef<ReturnType<typeof completions>>([])
 let cycleIndex = -1
+let skipCompletion = false
 let savedText = ''
 async function beforeImages(captions: string[]) {
   const draft = props.draft
@@ -110,7 +113,9 @@ const canSend = computed(
     (left.value >= 0 || needsReview.value),
 )
 const options = computed(() =>
-  hidden.value ? [] : suggestions(props.draft.text, caret.value, !!attached.value, props.epic),
+  hidden.value || !editing.value
+    ? []
+    : suggestions(props.draft.text, caret.value, !!attached.value, props.epic),
 )
 const currentOption = computed(() => options.value[selected.value])
 watch(
@@ -139,7 +144,8 @@ function edit() {
   caret.value = undefined
   historyPosition.value = selected.value = -1
   hidden.value = false
-  cycle = []
+  cycle.value = []
+  skipCompletion = false
 }
 
 function input(event: Event) {
@@ -164,6 +170,14 @@ function checkCaret() {
   }
 }
 
+function blur() {
+  if (document.activeElement === entry.value) return
+  editing.value = false
+  caret.value = undefined
+  cycle.value = []
+  skipCompletion = false
+}
+
 function showCommands() {
   if (!props.draft.text) {
     setValue('/')
@@ -186,6 +200,17 @@ function choose(item: Suggestion) {
   edit()
 }
 
+function candidates() {
+  const text = props.draft.text
+  return completions(
+    text,
+    entry.value?.selectionStart ?? text.length,
+    props.chat.members,
+    props.epic,
+    props.recent,
+  )
+}
+
 function complete(backwards: boolean) {
   if (currentOption.value) {
     choose(currentOption.value)
@@ -193,16 +218,19 @@ function complete(backwards: boolean) {
   }
   const text = props.draft.text
   const cursor = entry.value?.selectionStart ?? text.length
-  const current = cycle[cycleIndex]
+  const current = cycle.value[cycleIndex]
   if (!current || current.text !== text || current.cursor !== cursor) {
-    cycle = completions(text, cursor, props.chat.members, props.epic, props.recent)
+    cycle.value = candidates()
     cycleIndex = backwards ? 0 : -1
   }
-  if (!cycle.length) return false
-  cycleIndex = (cycleIndex + cycle.length + (backwards ? -1 : 1)) % cycle.length
-  const next = cycle[cycleIndex]
+  const count = cycle.value.length
+  if (!count) return false
+  cycleIndex = (cycleIndex + count + (backwards ? -1 : 1)) % count
+  const next = cycle.value[cycleIndex]
   if (!next) return false
   setValue(next.text, next.cursor)
+  // With only one match, the next Tab should leave the field.
+  if (count === 1) cycle.value = []
   return true
 }
 
@@ -235,12 +263,15 @@ function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || uploading.value) return
   checkCaret()
   if (event.key === 'Tab') {
-    if (complete(event.shiftKey)) event.preventDefault()
+    if (!skipCompletion && complete(event.shiftKey)) event.preventDefault()
   } else if (event.key === 'Escape') {
-    if (options.value.length) {
+    // Escape also lets a partially typed nickname survive Tab unchanged.
+    if (!skipCompletion && (cycle.value.length || options.value.length || candidates().length)) {
       event.stopPropagation()
       hidden.value = true
       selected.value = -1
+      cycle.value = []
+      skipCompletion = true
     } else if (attached.value) {
       event.stopPropagation()
       removeImage()
@@ -474,6 +505,9 @@ defineExpose({ focus, insertNick, insert })
       <button v-if="draft.unsent" type="button" class="button" @click="restore">Restore</button>
       <button type="button" class="icon" aria-label="Dismiss error" @click="dismiss"><X /></button>
     </div>
+    <p v-if="cycle.length" class="small" role="status">
+      Tab cycles through matches. Press Escape then Tab to leave.
+    </p>
     <div
       v-if="options.length"
       :id="menuId"
@@ -527,11 +561,16 @@ defineExpose({ focus, insertNick, insert })
           :nick="nick"
           :disabled="draft.busy || preparing"
         />
+        <span :id="completionHint" class="sr-only"
+          >Tab completes a nickname or command. Press Escape then Tab to leave without
+          completing.</span
+        >
         <textarea
           ref="entry"
           v-model="draft.text"
           rows="1"
           :aria-label="'Compose as ' + nick"
+          :aria-describedby="completionHint"
           aria-autocomplete="list"
           :aria-controls="options.length ? menuId : undefined"
           :aria-activedescendant="currentOption ? menuId + '-' + selected : undefined"
@@ -544,7 +583,8 @@ defineExpose({ focus, insertNick, insert })
           @paste="paste"
           @input="input"
           @selectionchange="checkCaret"
-          @blur="checkCaret"
+          @focus="editing = true"
+          @blur="blur"
           @compositionstart="caret = undefined"
           @keydown="keydown"
         ></textarea>
@@ -621,7 +661,7 @@ defineExpose({ focus, insertNick, insert })
   padding: 6px 10px 6px 14px;
 }
 .compose-box {
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: calc(var(--round) * 1.5);
   background: var(--composer);
 }
@@ -640,8 +680,15 @@ defineExpose({ focus, insertNick, insert })
   width: var(--control-size);
 }
 .compose-box:focus-within {
-  border-color: color-mix(in srgb, var(--mint) 52%, var(--edge));
+  border-color: var(--mint);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--mint) 5%, transparent);
+}
+.compose-box:has(textarea:focus-visible) {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+.compose-box:has(textarea:focus-visible) textarea {
+  outline: none;
 }
 .attach,
 .slash {
@@ -664,7 +711,6 @@ textarea {
   color: var(--ink);
   padding: calc((var(--control-size) - 1lh) / 2) 0;
   flex: 1;
-  outline: none;
   min-height: var(--control-size);
   max-height: min(150px, calc(var(--mobile-height, 100dvh) / 4));
   field-sizing: content;

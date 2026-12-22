@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { paneRanges } from '../layout.ts'
+import { paneLabels, paneRanges } from '../layout.ts'
 
 const props = defineProps<{ pane: keyof typeof paneRanges; split?: boolean }>()
 const size = defineModel<number>()
 const handle = ref<HTMLElement>()
-const labels = {
-  sidebar: 'Sidebar width',
-  members: 'Member list width',
-  split: 'Watching pane width',
-}
 const direction = props.pane === 'sidebar' ? 1 : -1
 const [minimum, limit] = paneRanges[props.pane]
 const available = ref(0)
@@ -93,9 +88,9 @@ function keydown(event: KeyboardEvent) {
     tabindex="0"
     class="resize"
     :class="{ right: pane === 'sidebar' }"
-    title="Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+    title="Drag, use the arrow keys or set the width in Workspace layouts. Double-click or press Enter to reset."
     aria-orientation="vertical"
-    :aria-label="labels[pane]"
+    :aria-label="paneLabels[pane]"
     :aria-controls="'pane-' + pane"
     :aria-valuemin="min"
     :aria-valuemax="max"

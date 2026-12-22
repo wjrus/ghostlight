@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- **[Keyboard and touch controls](docs/using.md#arrange-your-workspace).** Skip directly to chat or the composer. Escape then Tab leaves completion. Set panel widths without dragging, tap two points to edit an image and use a list to explore chart values.
+- **[Readability](docs/audit.md).** Supplied themes keep IRC text readable against message backgrounds. The client, setup file and website handle narrow windows and increased text spacing better. Links, focus, security warnings and controls have clearer labels or visual cues.
 - **Downloads.** Canceling an image or paste request while the file opens no longer leaves an open file descriptor.
 
 ### Security

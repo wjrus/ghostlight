@@ -65,7 +65,18 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
       await page.mouse.move(x + right * width, y + bottom * height, { steps: 5 })
       await page.mouse.up()
     }
-    await draw(0.3, 0.4, 0.75, 0.65)
+    // A pair of taps must produce the same redaction as dragging. The final
+    // pixel check below verifies the edited upload, not just the preview.
+    const bounds = (await canvas.boundingBox())!
+    const tap = (x: number, y: number) =>
+      canvas.click({ position: { x: x * bounds.width, y: y * bounds.height } })
+    await tap(0.3, 0.4)
+    assert.ok(await button('Apply edits').isDisabled())
+    await button('Clear').click()
+    assert.ok(await button('Undo').isDisabled())
+    await tap(0.3, 0.4)
+    await tap(0.75, 0.65)
+    assert.ok(await button('Apply edits').isEnabled())
     await button('Draw').click()
     await draw(0.18, 0.76, 0.42, 0.84)
     await button('Undo').click()

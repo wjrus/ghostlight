@@ -43,7 +43,7 @@ const drawing = ref(false)
 let source: ImageBitmap | undefined
 let pending: Stroke | undefined
 let cursor: Point | undefined
-let pointer: number | undefined
+let pointer: { id: number; start?: Point } | undefined
 let nextFrame = 0
 let mounted = true
 
@@ -119,17 +119,33 @@ function finish() {
 }
 function start(event: PointerEvent) {
   if (!event.isPrimary || event.button !== 0 || busy.value || pointer !== undefined) return
-  cancel()
   canvas.value!.setPointerCapture(event.pointerId)
-  pointer = event.pointerId
-  begin(point(event))
+  cursor = undefined
+  if (pending) {
+    pointer = { id: event.pointerId }
+    extend(point(event))
+  } else {
+    pointer = { id: event.pointerId, start: { x: event.clientX, y: event.clientY } }
+    begin(point(event))
+  }
 }
 function drag(event: PointerEvent) {
-  if (pointer === event.pointerId) extend(point(event))
+  if (pointer?.id !== event.pointerId) return
+  // Allow a little pointer jitter while tapping the first endpoint.
+  const start = pointer.start
+  if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 3) return
+  pointer.start = undefined
+  extend(point(event))
 }
 function end(event: PointerEvent) {
-  if (pointer !== event.pointerId) return
+  if (pointer?.id !== event.pointerId) return
   drag(event)
+  if (pending && pointer.start) {
+    cursor = pending.from
+    pointer = undefined
+    schedule()
+    return
+  }
   finish()
 }
 function keyboard(event: KeyboardEvent) {
@@ -214,10 +230,10 @@ async function apply() {
         <button
           class="quiet"
           type="button"
-          :disabled="!steps.length || drawing || busy"
-          @click="undo"
+          :disabled="(!steps.length && !drawing) || busy"
+          @click="drawing ? cancel() : undo()"
         >
-          <Undo2 />Undo
+          <Undo2 />{{ drawing ? 'Clear' : 'Undo' }}
         </button>
       </div>
       <div
@@ -242,7 +258,7 @@ async function apply() {
         <canvas
           ref="canvas"
           tabindex="0"
-          aria-label="Edit pixels. Move with arrows, Shift for larger steps, Space to begin or finish."
+          aria-label="Edit pixels. Move with arrows, Shift for larger steps, Space to begin or finish, Escape to clear."
           @pointerdown="start"
           @pointermove="drag"
           @pointerup="end"
@@ -251,17 +267,17 @@ async function apply() {
         ></canvas>
       </div>
       <p class="small" aria-live="polite">
-        {{ box.width }} × {{ box.height }} ·
+        {{ box.width }} × {{ box.height }} · Drag or tap the start and end points
         {{
           tool === 'redact'
-            ? 'Drag to permanently cover an area in black.'
+            ? 'to permanently cover an area in black.'
             : tool === 'crop'
-              ? 'Drag a rectangle to keep.'
+              ? 'to select a rectangle to keep.'
               : tool === 'arrow'
-                ? 'Drag toward the point of the arrow.'
+                ? 'to place an arrow.'
                 : tool === 'highlight'
-                  ? 'Drag to highlight an area. Use Redact to hide details.'
-                  : 'Drag to draw a line.'
+                  ? 'to highlight an area. Use Redact to hide details.'
+                  : 'to draw a line.'
         }}
         Apply edits to replace the draft image. Nothing uploads until you send.
       </p>

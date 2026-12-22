@@ -165,8 +165,11 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   >
     <div v-if="network" class="network-status">
       <div class="row">
-        <span class="status" :class="network.status"></span>
-        <strong class="grow truncate">{{ network.name }}</strong>
+        <span class="status" :class="network.status" aria-hidden="true"></span>
+        <div class="grow">
+          <strong>{{ network.name }}</strong>
+          <p class="small" role="status">Network is {{ network.status }}</p>
+        </div>
         <button
           v-if="
             network.status === 'offline' &&
@@ -210,7 +213,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         <summary class="small">Engine network ID</summary>
         <code class="small">{{ network.id }}</code>
       </details>
-      <p v-if="network.error" class="small danger">{{ network.error }}</p>
+      <p v-if="network.error" class="small danger" role="alert">{{ network.error }}</p>
     </div>
     <template v-if="network && removing">
       <p>
@@ -266,6 +269,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           <input
             v-model="form.tls"
             type="checkbox"
+            :aria-describedby="!form.tls ? warningId : undefined"
             :disabled="Boolean(form.tlsFingerprint)"
             @change="togglePort"
           />
@@ -297,7 +301,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         TLS encrypts the connection without verifying the server’s identity.
         <span>An impostor could read your passwords and messages.</span>
       </p>
-      <p v-else class="alert">
+      <p v-else :id="warningId" class="alert" role="alert">
         Plaintext IRC exposes your messages to anyone on the connection. Clear any saved passwords
         before continuing.
       </p>
@@ -392,13 +396,18 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       <p
         v-if="network && edit === 'connection' && form.autoConnect && network.status !== 'offline'"
         class="note"
+        role="status"
       >
         Saving reconnects this network.
       </p>
-      <p v-else-if="edit === 'connect' && network?.status === 'offline'" class="note">
+      <p v-else-if="edit === 'connect' && network?.status === 'offline'" class="note" role="status">
         Saving connects this network.
       </p>
-      <p v-else-if="edit === 'disconnect' && network?.status !== 'offline'" class="note">
+      <p
+        v-else-if="edit === 'disconnect' && network?.status !== 'offline'"
+        class="note"
+        role="status"
+      >
         Saving disconnects this network.
       </p>
       <p v-if="failure" class="alert" role="alert">{{ failure }}</p>

@@ -20,7 +20,9 @@ import {
 } from '../compose-tools.ts'
 import parseStyle from '../lounge/parseStyle.ts'
 import MessageTemplates from './MessageTemplates.vue'
+import { useMessageColors } from '../useThemes.ts'
 
+const colorsFor = useMessageColors()
 const props = defineProps<{
   entry?: HTMLTextAreaElement
   text: string
@@ -242,15 +244,11 @@ defineExpose({ keydown })
         <span :class="'irc-bg' + index"></span>
       </button>
     </div>
-    <div v-if="text" class="preview" aria-label="Formatting preview">
+    <div v-if="text" class="preview" role="region" aria-label="Formatting preview" tabindex="0">
       <div v-for="(line, i) of preview" :key="i">
-        <span
-          v-for="(part, j) of line"
-          :key="j"
-          :class="part.classes"
-          :style="{ color: part.color, backgroundColor: part.backgroundColor }"
-          >{{ part.text }}</span
-        >
+        <span v-for="(part, j) of line" :key="j" :class="part.classes" :style="colorsFor(part)">{{
+          part.text
+        }}</span>
       </div>
     </div>
     <p v-else class="small">Type a message to format it, or insert a template.</p>

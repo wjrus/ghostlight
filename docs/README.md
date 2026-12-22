@@ -33,4 +33,5 @@ Start with [Docker Compose](install.md) if you have one computer with a terminal
 - [Managed deployment, health checks, backup and rollback](operations.md)
 - [Optional ident for Linux](ident.md)
 - [Architecture, limits and verification](development.md)
+- [Security, maintainability and accessibility audit](audit.md)
 - [Licenses and third-party notices](licenses.md)

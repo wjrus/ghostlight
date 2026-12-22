@@ -106,7 +106,7 @@ async function submit(logout: boolean) {
   <Modal title="Settings" @close="emit('close')">
     <div class="stack preferences">
       <div class="action-list destinations">
-        <button type="button" class="button" aria-label="Themes" @click="emit('themes')">
+        <button type="button" class="button" @click="emit('themes')">
           <Palette /> Themes <span class="small truncate">{{ themeName }}</span>
         </button>
         <button type="button" class="button" @click="emit('layouts')">
@@ -345,6 +345,7 @@ details {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-inline-end: 0.25em;
   font-size: 15px;
 }
 :deep(summary)::-webkit-details-marker {

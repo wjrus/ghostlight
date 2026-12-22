@@ -16,15 +16,16 @@ function cursor() {
   emit('line', field.value.slice(start, Math.min(start + 128, end < 0 ? field.value.length : end)))
 }
 const lines = computed(() => source.value.split(/\r\n?|\n/))
-const lineHeight = 24
+const measure = ref<HTMLElement>()
+const lineHeight = ref(24)
 const left = ref(0)
 const top = ref(0)
 const height = ref(420)
 const width = ref(0)
-const first = computed(() => Math.max(0, Math.floor(top.value / lineHeight) - 1))
-const offset = computed(() => first.value * lineHeight - top.value)
+const first = computed(() => Math.max(0, Math.floor(top.value / lineHeight.value) - 1))
+const offset = computed(() => first.value * lineHeight.value - top.value)
 const visible = computed(() =>
-  highlight(lines.value, first.value, Math.ceil(height.value / lineHeight) + 3),
+  highlight(lines.value, first.value, Math.ceil(height.value / lineHeight.value) + 3),
 )
 
 function sync() {
@@ -43,16 +44,22 @@ function goTo(line: number) {
   for (let i = 0; i < line - 1; i++) start += lines.value[i]!.length + 1
   field.focus()
   field.setSelectionRange(start, start)
-  field.scrollTop = Math.max(0, (line - 3) * lineHeight)
+  field.scrollTop = Math.max(0, (line - 3) * lineHeight.value)
   field.scrollLeft = 0
   sync()
   cursor()
 }
 
 defineExpose({ goTo })
-const observer = new ResizeObserver(sync)
+// Text-spacing overrides can change the line height without resizing the textarea.
+const observer = new ResizeObserver(() => {
+  const measured = measure.value?.getBoundingClientRect().height
+  if (measured) lineHeight.value = measured
+  sync()
+})
 onMounted(() => {
   observer.observe(input.value!)
+  observer.observe(measure.value!)
   sync()
 })
 watch(source, sync, { flush: 'post' })
@@ -60,7 +67,7 @@ onBeforeUnmount(() => observer.disconnect())
 </script>
 
 <template>
-  <div class="source" :class="{ wrap }" :style="{ '--line-height': lineHeight + 'px' }">
+  <div class="source" :class="{ wrap }">
     <div
       v-if="!wrap"
       class="gutter"
@@ -78,6 +85,7 @@ onBeforeUnmount(() => observer.disconnect())
       </div>
     </div>
     <div class="surface">
+      <span class="measure" aria-hidden="true" ref="measure"></span>
       <div
         v-if="!wrap"
         class="mirror"
@@ -116,7 +124,7 @@ onBeforeUnmount(() => observer.disconnect())
 <style scoped>
 .source {
   display: flex;
-  font: 14px / var(--line-height) var(--mono);
+  font: 14px / 24px var(--mono);
   font-variant-ligatures: none;
   tab-size: 2;
 }
@@ -155,8 +163,15 @@ textarea {
   overflow: hidden;
   color: var(--text);
 }
+.measure {
+  position: absolute;
+  visibility: hidden;
+}
+.measure,
 .code {
-  height: var(--line-height);
+  height: 1lh;
+}
+.code {
   unicode-bidi: plaintext;
 }
 .comment {

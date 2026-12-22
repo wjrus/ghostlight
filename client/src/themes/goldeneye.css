@@ -102,6 +102,7 @@
   & .sample .messages {
     background:
       var(--display),
+      linear-gradient(#060e0ca6, #060e0ca6),
       url('./dam.svg') right bottom / var(--dam-size, min(80%, 720px) auto) no-repeat,
       radial-gradient(
         ellipse at top,

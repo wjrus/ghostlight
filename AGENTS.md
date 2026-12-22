@@ -38,15 +38,17 @@ Use only public commit links. A new entry can ship without its own commit hash. 
 Run the relevant focused tests first, then the applicable checks below from the root. TypeScript runs directly under Node. The lint scripts check Prettier formatting. Keep dependency changes scoped to the relevant lockfile.
 
 ```sh
+npm audit --audit-level=high && npm --prefix client audit --audit-level=high
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
-node --test test/security-browser.ts
+npm run site:build
+node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts
 scripts/verify-compose
 scripts/verify-deploy
 scripts/verify-engine --browser
 ```
 
-`scripts/verify-compose` checks the source, GHCR, proxy and Unraid configurations using Compose 2.24.4+ and jq. `scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC5 and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
+`scripts/verify-compose` checks the source, GHCR, proxy and Unraid configurations using Compose 2.24.4+ and jq. `scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC5 and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For changes to interaction, colors or layout, use the [manual accessibility checklist](docs/audit.md#manual-accessibility-checks) alongside the automated checks. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
 
 ## Releases and privacy
 

@@ -1,0 +1,46 @@
+name: Quality checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked packages without lifecycle scripts
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix client ci --ignore-scripts
+      - name: Check dependency advisories
+        run: |
+          npm audit --audit-level=high
+          npm --prefix client audit --audit-level=high
+      - name: Type, formatting and unit checks
+        run: |
+          npm run check
+          npm run lint
+          npm test
+          npm --prefix client run lint
+          npm --prefix client test
+      - name: Check configurations and simulate deployments
+        run: |
+          scripts/verify-compose
+          scripts/verify-deploy
+      - name: Verify isolated IRC, browser interactions and accessibility
+        run: scripts/verify-engine --browser
+      - name: Check sign-in, supplied themes and marketing site
+        run: |
+          npm run site:build
+          node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts

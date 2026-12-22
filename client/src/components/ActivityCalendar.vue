@@ -123,12 +123,17 @@ watch(
           '--amount':
             9 + Math.round(24 * Math.sqrt((activity.get(i + 1)?.count ?? 0) / maximum)) + '%',
         }"
-        :aria-label="calendarDay(time) + ', ' + (activity.get(i + 1)?.count ?? 0) + ' messages'"
+        :aria-description="
+          calendarDay(time) + ', ' + (activity.get(i + 1)?.count ?? 0) + ' messages'
+        "
         :aria-current="new Date(time).toDateString() === now.toDateString() ? 'date' : undefined"
         @click="emit('jump', activity.get(i + 1)!.firstId)"
       >
         <span>{{ i + 1 }}</span>
-        <small>{{ activity.has(i + 1) ? compact.format(activity.get(i + 1)!.count) : '' }}</small>
+        <small v-if="activity.has(i + 1)"
+          >{{ compact.format(activity.get(i + 1)!.count)
+          }}<span class="sr-only"> messages</span></small
+        >
       </button>
     </div>
     <div v-if="failed" class="row">
@@ -188,6 +193,7 @@ watch(
   text-underline-offset: 2px;
 }
 .calendar small {
+  color: var(--ink);
   font-size: 12px;
   font-weight: 400;
 }

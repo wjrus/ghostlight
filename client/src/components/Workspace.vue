@@ -114,6 +114,8 @@ const narrow = ref(!desktop.matches)
 const overlayMembers = ref(!wide.matches)
 const nav = ref<HTMLElement>()
 const members = ref<HTMLElement>()
+const stage = ref<HTMLElement>()
+let drawerTrigger: HTMLElement | undefined
 const view = ref<InstanceType<typeof ChatView>>()
 const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
 const personal = providePersonal()
@@ -341,7 +343,6 @@ function remind(message: Message) {
 }
 function dismissReminder() {
   reminder.value = undefined
-  if (!panel.value && !narrow.value) void nextTick(focusEntry)
 }
 async function schedule(when: number) {
   const item = reminder.value
@@ -477,7 +478,7 @@ watch(
   { immediate: true },
 )
 watch(hasMembers, (value) => {
-  if (!value && drawer.value === 'members') drawer.value = undefined
+  if (!value && drawer.value === 'members') close()
 })
 
 function focusEntry() {
@@ -501,6 +502,7 @@ watch(view, resumeTyping, { flush: 'post' })
 function navigate(address: Address) {
   choose(address)
   close()
+  if (!narrow.value) void nextTick(focusEntry)
 }
 
 const catchUp = ref<InstanceType<typeof CatchUp>>()
@@ -549,7 +551,22 @@ function close() {
   preview.value = undefined
   drawer.value = undefined
   panel.value = undefined
-  if (!narrow.value) void nextTick(focusEntry)
+  // Native dialogs return focus to the opener. Drawers unmount their contents
+  // when opening a dialog, so keep the original trigger across that transition.
+  const trigger = drawerTrigger
+  drawerTrigger = undefined
+  void nextTick(() => {
+    if (panel.value || drawer.value || document.querySelector('dialog[open]')) return
+    if (trigger?.isConnected) trigger.focus()
+    if (document.activeElement === document.body) {
+      if (narrow.value || !view.value) focusHeading()
+      else focusEntry()
+    }
+  })
+}
+
+function focusHeading() {
+  stage.value?.querySelector('h1')?.focus()
 }
 
 function onSession(next: Session) {
@@ -611,7 +628,9 @@ function showDrawer(value: 'nav' | 'members') {
     preferences.members = !preferences.members
     return
   }
-  drawer.value = drawer.value === value ? undefined : value
+  const trigger = document.activeElement
+  drawerTrigger = trigger instanceof HTMLElement ? trigger : undefined
+  drawer.value = value
   void nextTick(() => {
     const region = drawer.value === 'nav' ? nav.value : members.value
     region?.querySelector<HTMLElement>('button, input')?.focus()
@@ -621,7 +640,7 @@ function showDrawer(value: 'nav' | 'members') {
 function resize() {
   narrow.value = !desktop.matches
   overlayMembers.value = !wide.matches
-  drawer.value = undefined
+  if (drawer.value) close()
 }
 
 function runShortcut(name: ShortcutTarget) {
@@ -653,7 +672,7 @@ function keyboard(event: KeyboardEvent) {
   )
     return
   if (event.key === 'Escape') {
-    close()
+    if (drawer.value) close()
     return
   }
   // Leave native controls alone. The chat composer is a textarea and handles
@@ -747,10 +766,19 @@ function mention(nick: string) {
     :data-irc="applied.layout.ircColors"
     :class="{ focused, split, expanded: membersOpen && !overlayMembers && !split }"
   >
+    <div v-if="!drawer" class="skip">
+      <button v-if="!narrow && !focused" type="button" class="button" @click="focusHeading">
+        {{ chat ? 'Skip to chat' : 'Skip to network setup' }}
+      </button>
+      <button v-if="chat" type="button" class="button" @click="view?.focus(true)">
+        Skip to composer
+      </button>
+    </div>
     <button
       v-if="drawer"
       type="button"
       class="scrim"
+      tabindex="-1"
       aria-label="Close panel"
       @click="close"
     ></button>
@@ -762,6 +790,8 @@ function mention(nick: string) {
       :inert="drawer === 'members'"
     >
       <Sidebar
+        :mobile="narrow"
+        @close="close"
         :rooms="rooms"
         :alerts="alerts"
         @catchup="show({ type: 'catchup' })"
@@ -787,7 +817,7 @@ function mention(nick: string) {
       ></Sidebar>
       <PaneResize v-if="!narrow" pane="sidebar" :split="split" v-model="options.sidebar" />
     </div>
-    <div class="stage" :inert="!!drawer">
+    <div ref="stage" class="stage" :inert="!!drawer">
       <div v-if="readingProblem && !panel" class="connection row" role="alert">
         <span class="grow">{{ readingProblem }}</span><button
           type="button"
@@ -925,7 +955,7 @@ function mention(nick: string) {
           <div>
             <div class="landscape"></div>
             <div class="setup-form">
-              <h1>Connect to IRC</h1>
+              <h1 tabindex="-1">Connect to IRC</h1>
               <p class="note">Ghostlight stays connected when you close this tab.</p>
               <NetworkForm initial @saved="saved" />
               <button class="quiet" type="button" @click="show({ type: 'backup', restore: true })">
@@ -1359,6 +1389,15 @@ function mention(nick: string) {
   overflow: hidden;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--chat-bg);
+}
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: calc(env(safe-area-inset-left) + 8px);
+}
+.skip:not(:focus-within) {
+  clip-path: inset(50%);
 }
 .workspace.split {
   grid-template-columns:
