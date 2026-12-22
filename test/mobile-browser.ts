@@ -14,6 +14,29 @@ export async function exerciseMobile(
   const coffee = page.getByRole('log', { name: '#coffee' })
   const composer = page.getByLabel('Compose as Alice')
   const touch = await page.context().newCDPSession(page)
+  async function checkPrefixes(nickSize: number) {
+    await page.locator('.members .member').first().waitFor()
+    const rows = await page.locator('.members .member').evaluateAll((members) =>
+      members.map((member) => {
+        const role = member.querySelector('.role')!
+        const nick = member.querySelector('.nick')!
+        return {
+          prefix: role.textContent,
+          size: parseFloat(getComputedStyle(role).fontSize),
+          nickSize: parseFloat(getComputedStyle(nick).fontSize),
+          left: nick.getBoundingClientRect().left,
+          right: role.getBoundingClientRect().right,
+        }
+      }),
+    )
+    for (const prefix of ['@', '+', '']) assert.ok(rows.some((row) => row.prefix === prefix))
+    for (const row of rows) {
+      assert.ok(Math.abs(row.size / 14 - 4 / 3) < 0.01)
+      assert.equal(row.nickSize, nickSize)
+      assert.ok(row.right < row.left)
+      assert.equal(row.left, rows[0]!.left)
+    }
+  }
   async function setMode(mode: string) {
     await button('Open networks').click()
     await button('Settings').click()
@@ -73,8 +96,11 @@ export async function exerciseMobile(
     )
   }
   try {
+    await checkPrefixes(14)
+    await capture('member-prefixes')
     await page.setViewportSize({ width: 320, height: 640 })
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await button('Open networks').waitFor()
     const heading = page.locator('.chat-heading')
     assert.ok(
       await heading.locator('h1 .truncate').evaluate((el) => el.scrollWidth <= el.clientWidth),
@@ -88,6 +114,8 @@ export async function exerciseMobile(
     await capture('networks-narrow')
     await page.mouse.click(310, 250)
     await button('Show members').click()
+    await checkPrefixes(15)
+    await capture('member-prefixes-phone')
     await page.getByLabel('Filter members').fill('Alice')
     await keyboard(true, 260)
     await page.waitForFunction(

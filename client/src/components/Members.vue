@@ -136,7 +136,7 @@ header {
   font-size: 12px;
 }
 .role {
-  font: 14px var(--mono);
+  font: 18.67px/20px var(--mono);
   color: var(--mint);
   min-width: 12px;
   text-align: center;

@@ -7,6 +7,7 @@
 ### Changed
 
 - **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Updating `web` and `frontend` for this change keeps IRC connected.
+- **Member list.** Operator, voice and other mode prefixes are about a third larger. Nicknames keep their existing size.
 
 ## [0.1.0-beta.2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) — 2026-12-21
 
