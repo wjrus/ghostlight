@@ -75,7 +75,13 @@ export async function exerciseUpdate(page: Page, capture: (name: string) => Prom
     assert.deepEqual(sent, [], 'Restoring drafts must not send them')
 
     await box.press('Enter')
-    await radioLog.getByText('Still writing here', { exact: true }).waitFor()
+    // The local preview can appear while the request is still protected by beforeunload.
+    // Wait for both EPIC5's echo and the send receipt, which can arrive in either order.
+    await radioLog
+      .locator('[data-message-id]')
+      .getByText('Still writing here', { exact: true })
+      .waitFor()
+    await page.getByRole('button', { name: 'Reload', exact: true, disabled: false }).waitFor()
     await page.reload()
     await radioLog.waitFor()
     assert.equal(await box.inputValue(), '', 'A sent draft must stay cleared')
