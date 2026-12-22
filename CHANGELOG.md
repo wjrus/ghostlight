@@ -10,6 +10,8 @@
 
 - **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically.
 
+- **License and credits.** Original EPIC Web work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies.
+
 ### Changed
 
 - **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Highlighted script output stays visible without creating an alert for a message that cannot appear in Catch up.

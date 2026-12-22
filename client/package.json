@@ -1,6 +1,7 @@
 {
   "name": "epic-web-client",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0-beta.2",
   "type": "module",
   "engines": {

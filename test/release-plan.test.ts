@@ -141,7 +141,7 @@ test('every module copied into the IRC image participates in session release sel
   assert.ok(stage?.includes('server/session-main.ts'))
   for (const [, copy] of stage.matchAll(/^COPY (.+)$/gm)) {
     for (const path of copy.split(/\s+/).slice(0, -1)) {
-      if (path === 'package.json') continue
+      if (path === 'package.json' || path === 'licenses/') continue
       assert.ok(affected(path).includes('irc'), path)
     }
   }
@@ -162,11 +162,26 @@ test('the trial runner follows every shared engine input', () => {
   }
 })
 
-test('development dependencies and package scripts do not cause restarts', () => {
+test('browser and runtime images include the project and upstream notices', () => {
+  const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const license = read('LICENSE')
+  assert.equal(read('licenses/epic-web.txt'), license)
+  assert.equal(read('client/public/epic-web-license.txt'), license)
+  assert.equal(read('client/public/the-lounge-license.txt'), read('licenses/the-lounge.txt'))
+  const dockerfile = read('Dockerfile')
+  for (const name of ['engine', 'irc', 'web']) {
+    const stage = dockerfile.split(' AS ' + name + '\n')[1]?.split('\nFROM ')[0]
+    assert.ok(stage?.includes('COPY licenses/ licenses/'), name)
+  }
+  assert.ok(dockerfile.includes('FROM web AS frontend'))
+})
+
+test('development dependencies, license metadata and package scripts do not cause server restarts', () => {
   const before = { type: 'module', scripts: { test: 'node --test' } }
   const changed = (fields: object) =>
     affected('package.json', JSON.stringify(before), JSON.stringify({ ...before, ...fields }))
   assert.deepEqual(changed({ devDependencies: { linter: '1' }, scripts: {} }), [])
+  assert.deepEqual(changed({ license: 'MIT' }), [])
   assert.deepEqual(changed({ dependencies: { parser: '1' } }), ['web', 'frontend'])
   assert.deepEqual(changed({ type: 'commonjs' }), ['lab', 'engine', 'irc', 'web', 'frontend'])
   const lock = (version: string, dev: boolean) =>
