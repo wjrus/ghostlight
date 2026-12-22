@@ -54,6 +54,9 @@ test('read position is monotone across devices and counts only incoming chat', (
   t.after(() => db.close())
   db.saveNetwork('n', network)
   const one = db.append({ ...event, highlight: true }).message
+  // EPIC can highlight script output without creating a Catch up item.
+  const output = db.append({ ...event, kind: 'output', highlight: true }).message
+  assert.ok(output.highlight)
   db.append({ ...event, kind: 'event' })
   db.append({ ...event, self: true })
   const two = db.append({ ...event, target: '#Fixture' }).message

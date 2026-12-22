@@ -93,9 +93,9 @@ function messageQueries(db: DatabaseSync, hasMutes: boolean) {
   const counts = (through: '$through' | 'read_through') => {
     const newer = `FROM messages WHERE messages.network=chats.network
       AND messages.key=chats.key AND messages.id>${through}`
-    return `unread=(SELECT count(*) ${newer} AND self=0
-        AND kind IN ('message','action','notice') AND NOT (${muted})),
-      mentions=(SELECT count(*) ${newer} AND highlight=1)`
+    const unread = `${newer} AND self=0 AND kind IN ('message','action','notice') AND NOT (${muted})`
+    return `unread=(SELECT count(*) ${unread}),
+      mentions=(SELECT count(*) ${unread} AND highlight=1)`
   }
   return {
     read: db.prepare(`UPDATE chats SET read_through=min(last_id, $through), ${counts('$through')}
@@ -526,7 +526,7 @@ export class Store extends Database {
       }
       if (muted) this.sql.run`INSERT INTO muted_messages(id) VALUES (${id})`
       const row = this.sql
-        .get`UPDATE chats SET last_id=${id}, unread=unread+${Number(unread)}, mentions=mentions+${Number(highlight)}
+        .get`UPDATE chats SET last_id=${id}, unread=unread+${Number(unread)}, mentions=mentions+${Number(unread && highlight)}
         WHERE network=${networkId} AND key=${key} RETURNING target`
       const pending = (this.#pendingTrim.get(networkId) ?? 0) + 1
       let changed = opened
