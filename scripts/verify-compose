@@ -3,6 +3,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 unset ORIGIN COMPOSE_PROFILES GHOSTLIGHT_IMAGE_TAG GHOSTLIGHT_APPDATA GHOSTLIGHT_PROXY_NETWORK GHOSTLIGHT_IMAGE_PREFIX
+unset GHOSTLIGHT_TUNNEL_TOKEN_FILE
 export WEB_PORT=17887
 config() {
   docker compose --env-file /dev/null -p ghostlight-check -f compose.yaml "$@" config --format json
@@ -18,7 +19,7 @@ config | jq -e '
    .web.ports[0].published == "17887" and .web.ports[0].host_ip == "127.0.0.1")
 ' >/dev/null
 
-for option in ghcr cloud unraid; do
+for option in ghcr cloud unraid cloudflare; do
   if config -f "docs/compose.$option.yaml" >/dev/null 2>&1; then
     echo "Missing $option settings must fail before startup." >&2
     exit 1
@@ -55,4 +56,38 @@ for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid clo
      else all(.[].volumes[]?; .type == "volume") end)
   ' >/dev/null || { echo "Invalid Compose configuration for $combination" >&2; exit 1; }
 done
-echo 'Default, GHCR, proxy and Unraid Compose configurations passed.'
+
+if config -f docs/compose.cloudflare.yaml >/dev/null 2>&1; then
+  echo 'Cloudflare requires a token file even when ORIGIN is set.' >&2
+  exit 1
+fi
+export GHOSTLIGHT_TUNNEL_TOKEN_FILE=/dev/null
+if ORIGIN= config -f docs/compose.cloudflare.yaml >/dev/null 2>&1; then
+  echo 'Cloudflare requires an explicit ORIGIN.' >&2
+  exit 1
+fi
+for combination in cloudflare 'ghcr cloudflare' 'unraid cloudflare' 'ghcr unraid cloudflare'; do
+  files=()
+  for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
+  config "${files[@]}" | jq -e --arg options "$combination" '
+    .networks.origin.internal and .networks.tunnel.internal and
+    .secrets.tunnel_token.file == env.GHOSTLIGHT_TUNNEL_TOKEN_FILE and
+    (.services |
+      keys == ["cloudflared","engine","gateway","irc","lab","web"] and
+      all(.[]; .ports == null and .read_only and .cap_drop == ["ALL"] and .healthcheck) and
+      .engine.network_mode == "none" and .lab.network_mode == "none" and
+      .web.environment.ORIGIN == env.ORIGIN and
+      (.web.networks | keys == ["default","origin"]) and
+      (.irc.networks | keys == ["default"]) and
+      (.gateway.networks | keys == ["origin","tunnel"]) and
+      (.cloudflared.networks | keys == ["egress","tunnel"]) and
+      .gateway.volumes[0].read_only and .gateway.volumes[0].bind.create_host_path == false and
+      all(.gateway, .cloudflared; .logging.driver == "none" and .user == "65532:65532") and
+      [.[] | .secrets[]?.source] == ["tunnel_token"] and
+      .cloudflared.secrets[0].source == "tunnel_token" and
+      .cloudflared.command[-2:] == ["--token-file","/run/secrets/tunnel_token"] and
+      (.web.build == null) == ($options | contains("ghcr")) and
+      any(.web.volumes[]; .target == "/data" and (.type == "bind") == ($options | contains("unraid"))))
+  ' >/dev/null || { echo "Invalid Compose configuration for $combination" >&2; exit 1; }
+done
+echo 'Default, GHCR, proxy, Unraid and Cloudflare Tunnel Compose configurations passed.'

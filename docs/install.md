@@ -44,6 +44,8 @@ An IP address works too. Leave the terminal open and visit [localhost:8787](http
 
 ## Use HTTPS
 
+If you use Cloudflare DNS and want to keep inbound ports closed, follow the [Cloudflare Tunnel guide](cloudflare.md). Its Compose override includes a private gateway.
+
 Use an existing reverse proxy or a provider-issued hostname. Set the exact public address in a file called `.env` beside `compose.yaml`. For example, with a certificate for `irc.example.org`, use the following line.
 
 ```dotenv

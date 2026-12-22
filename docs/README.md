@@ -11,6 +11,7 @@ Start with [Docker Compose](install.md) if you have one computer with a terminal
 | Docker Desktop or a Linux server | [Install from source](install.md#run-locally) or [download the beta](install.md#self-host-the-beta) |
 | A VPS with SSH | [Connect privately](install.md#connect-over-ssh) |
 | A domain and a reverse proxy | [Use HTTPS](install.md#use-https) |
+| A Cloudflare domain and a server behind a router | [Use Cloudflare Tunnel](cloudflare.md) |
 | A cloud provider with persistent Compose apps | [Connect its private proxy](cloud.md) |
 | An Unraid server | [Set up appdata on a storage pool](unraid.md) |
 | A registry tag or a fork to publish | [Use GHCR images](images.md) |

@@ -45,6 +45,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | --- | --- |
 | My computer or a VPS | [Install with Docker Compose](docs/install.md) |
 | A managed server with a built-in HTTPS address | [Cloud and PaaS guide](docs/cloud.md) |
+| A domain on Cloudflare and no open inbound ports | [Cloudflare Tunnel](docs/cloudflare.md) |
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 

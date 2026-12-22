@@ -1,0 +1,81 @@
+# Apply last, after compose.yaml and any image or storage overrides.
+# See cloudflare.md for the public hostname and connector token.
+x-tunnel-service: &tunnel-service
+  restart: unless-stopped
+  read_only: true
+  init: true
+  user: "65532:65532"
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 64
+  mem_limit: 192m
+  cpus: 0.5
+  # Failed proxy requests can include private URLs.
+  logging:
+    driver: none
+
+services:
+  web:
+    environment:
+      ORIGIN: ${ORIGIN:?Set the public HTTPS origin without a trailing slash}
+    ports: !reset []
+    networks: [default, origin]
+
+  frontend:
+    ports: !reset []
+
+  gateway:
+    <<: *tunnel-service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [origin, tunnel]
+    volumes:
+      - type: bind
+        source: ./docs/Caddyfile.cloudflare
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  cloudflared:
+    <<: *tunnel-service
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [tunnel, egress]
+    secrets: [tunnel_token]
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --metrics
+      - 127.0.0.1:2000
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+networks:
+  origin:
+    internal: true
+  tunnel:
+    internal: true
+  egress: {}
+
+secrets:
+  tunnel_token:
+    file: ${GHOSTLIGHT_TUNNEL_TOKEN_FILE:?Set the absolute path to the Cloudflare Tunnel token file}

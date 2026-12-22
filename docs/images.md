@@ -27,7 +27,7 @@ Use this path to skip building on a small server. You need Docker Compose 2.24.4
 
 4. On first installation only, create the owner in a private interactive terminal with `docker compose exec web node server/owner.ts --create`. Open [localhost:8787](http://localhost:8787) or [connect remotely](install.md#connect-over-ssh).
 
-The override removes all builds. It keeps the base stack’s private sockets, writable volumes, health checks and sandboxing. Add [Unraid](unraid.md) or [private proxy](cloud.md) files **after** the image override. The proxy file goes last.
+The override removes all builds. It keeps the base stack’s private sockets, writable volumes, health checks and sandboxing. Add [Unraid](unraid.md) **after** the image override. If using a [private proxy](cloud.md) or [Cloudflare Tunnel](cloudflare.md), put that file last. The tunnel guide includes the extra files needed with Beta 4.
 
 | Service | Default GHCR repository |
 | --- | --- |

@@ -74,6 +74,8 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 root@tower.l
 
 Keep the tunnel running and sign in at [http://localhost:8787](http://localhost:8787). Closing the tunnel leaves your IRC connections running. For HTTPS through an existing private proxy, follow the [proxy setup](cloud.md) and append `:docs/compose.cloud.yaml` to `COMPOSE_FILE`.
 
+For public HTTPS without port forwarding, follow the [Cloudflare Tunnel guide](cloudflare.md). Use a checkout containing the tunnel files, which were added after Beta 4. Keep the Unraid storage override before the tunnel override.
+
 ## Updates and backups
 
 Keep the pool mounted. Back up the three storage directories with a [consistent SQLite snapshot](operations.md), protect the two keys separately and monitor free pool space. Never apply recursive ownership changes to the share.

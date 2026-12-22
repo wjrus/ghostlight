@@ -1,0 +1,15 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	log default {
+		output discard
+	}
+}
+
+:8080 {
+	# Only the private connector may reach this listener.
+	reverse_proxy web:8080 {
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+	}
+}
