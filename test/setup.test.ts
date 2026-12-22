@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { registerSetup, writeSetup } from '../server/owner.ts'
+import { createOwner, registerSetup, writeSetup } from '../server/owner.ts'
 import { fixture, origin } from './fixture.ts'
 
 function setupCode(html: string, url: string) {
@@ -15,6 +16,123 @@ function setupCode(html: string, url: string) {
   assert.ok(html.includes('<code>' + code + '</code>'))
   return code
 }
+
+function terminal() {
+  const input = Object.assign(new PassThrough(), {
+    isTTY: true,
+    isRaw: false,
+    setRawMode(value: boolean) {
+      this.isRaw = value
+      return this
+    },
+  })
+  const output = {
+    isTTY: true,
+    text: '',
+    write(text: string) {
+      if (text.endsWith(': ')) assert.ok(input.isRaw, 'Disable echo before prompting')
+      this.text += text
+    },
+  }
+  return { input, output }
+}
+
+test('interactive creation rejects extra arguments and redirected input or output', async (t) => {
+  const script = fileURLToPath(new URL('../server/owner.ts', import.meta.url))
+  const app = await fixture()
+  t.after(app.stop)
+  const marker = 'synthetic-invalid-input'
+  for (const args of [[], [marker]]) {
+    const result = spawnSync(process.execPath, [script, '--create', ...args], {
+      input: marker + '\n',
+      encoding: 'utf8',
+    })
+    assert.equal(result.status, 1)
+    assert.ok(!result.stdout && !result.stderr.includes(marker))
+    assert.match(result.stderr, args.length ? /Usage/ : /interactive terminal/)
+  }
+  const { input, output } = terminal()
+  output.isTTY = false
+  await assert.rejects(createOwner(app.store, input, output), /interactive terminal/)
+  assert.equal(output.text, '')
+  assert.equal(input.isRaw, false)
+})
+
+test('creating the owner clears the setup link, records the event and leaves sign-in to the browser', async (t) => {
+  const app = await fixture()
+  t.after(app.stop)
+  const { input, output } = terminal()
+  const creation = createOwner(app.store, input, output)
+  assert.ok(input.isRaw)
+  input.write(app.password + '\r' + app.password + '\r')
+  await creation
+  assert.equal(input.isRaw, false)
+  assert.ok(!output.text.includes(app.password))
+  assert.match(output.text, /New owner password.*\nConfirm password.*\nOwner account created/)
+  assert.equal(app.store.sql.get`SELECT setup_hash FROM owner`?.setup_hash, null)
+  assert.equal(app.store.sql.get`SELECT count(*) AS n FROM sessions`?.n, 0)
+  const log = app.store.sql.all`SELECT event,device FROM access_log`
+  assert.equal(log.length, 1)
+  assert.equal(log[0].event, 'Account created')
+  assert.equal(log[0].device, 'Server terminal')
+  assert.deepEqual((await app.http('session')).json, { authenticated: false, needsSetup: false })
+  assert.equal((await app.http('setup', { code: app.code, password: app.password })).status, 409)
+  assert.equal((await app.http('login', { password: app.password })).status, 200)
+  const retry = terminal()
+  await assert.rejects(createOwner(app.store, retry.input, retry.output), /already completed/)
+  assert.equal(retry.output.text, '')
+})
+
+test('cancellation, incomplete input, mismatches and weak passwords restore echo and preserve setup', async (t) => {
+  const app = await fixture()
+  t.after(app.stop)
+  for (const [keys, expected] of [
+    ['\x04', /cancelled/],
+    [app.password + '\r\x03', /cancelled/],
+    [app.password + '\rdifferent\r', /do not match/],
+    ['short\rshort\r', /at least 12/],
+    [undefined, /cancelled/],
+  ] as const) {
+    const { input, output } = terminal()
+    const creation = createOwner(app.store, input, output)
+    if (keys) input.write(keys)
+    else input.end(app.password + '\r' + app.password)
+    await assert.rejects(creation, expected)
+    assert.ok(!output.text.includes(app.password))
+    assert.equal(input.isRaw, false)
+  }
+  await app.login()
+})
+
+test('browser setup winning during a terminal prompt keeps its password and session', async (t) => {
+  const app = await fixture()
+  t.after(app.stop)
+  const { input, output } = terminal()
+  const creation = createOwner(app.store, input, output)
+  const cookie = await app.login()
+  const other = app.password + '-other'
+  input.write(other + '\r' + other + '\r')
+  await assert.rejects(creation, /already completed/)
+  assert.equal(
+    app.store.sql.get`SELECT count(*) AS n FROM access_log WHERE event='Account created'`?.n,
+    1,
+  )
+  assert.equal((await app.http('state', undefined, cookie)).status, 200)
+  assert.equal((await app.http('login', { password: app.password })).status, 200)
+})
+
+test('a failed access log write rolls back terminal setup', async (t) => {
+  const app = await fixture()
+  t.after(app.stop)
+  app.store.db.exec(`CREATE TRIGGER fail BEFORE INSERT ON access_log
+    BEGIN SELECT RAISE(ABORT, 'Synthetic write failure'); END`)
+  const { input, output } = terminal()
+  const creation = createOwner(app.store, input, output)
+  input.write(app.password + '\r' + app.password + '\r')
+  await assert.rejects(creation, /Synthetic write failure/)
+  app.store.db.exec('DROP TRIGGER fail')
+  await app.login()
+})
 
 test('Docker setup writes the page after registration and reissuing invalidates older links', async (t) => {
   const app = await fixture()

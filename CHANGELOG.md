@@ -8,6 +8,8 @@
 
 - **Permanent channel logs and statistics.** Opt in per channel under **Chat options → History & privacy**. **Channel statistics** shows activity over time, busiest hours, top speakers and message and participant totals. Logs can grow indefinitely. Turning logging off reapplies normal cleanup immediately. Installing this change updates `irc` and reconnects each network once. Changing the setting keeps IRC connected.
 
+- **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically.
+
 ### Changed
 
 - **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Highlighted script output stays visible without creating an alert for a message that cannot appear in Catch up.

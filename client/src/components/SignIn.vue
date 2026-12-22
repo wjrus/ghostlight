@@ -99,13 +99,15 @@ function enterSetupCode() {
             }}
           </p>
         </div>
-        <SecretField
-          v-if="needsSetup && manualCode"
-          v-model="code"
-          label="Setup code"
-          autocomplete="one-time-code"
-          required
-        />
+        <template v-if="needsSetup && manualCode">
+          <details class="setup-help">
+            <summary>Setting up your own server?</summary>
+            <p>Run this in the Compose directory on your server to choose a password privately.</p>
+            <code>docker compose exec web node server/owner.ts --create</code>
+            <p>Then reload this page to sign in. You can also use a private setup link.</p>
+          </details>
+          <SecretField v-model="code" label="Setup code" autocomplete="one-time-code" required />
+        </template>
         <div v-else-if="needsSetup" class="code row">
           <KeyRound /> Setup code from your link
           <button type="button" class="quiet" @click="enterSetupCode">Change</button>
@@ -204,6 +206,27 @@ h1 {
 .code {
   font-size: 14px;
   color: var(--mint);
+}
+.setup-help {
+  font-size: 14px;
+  color: #c0d2e5;
+  min-width: 0;
+}
+.setup-help summary {
+  cursor: pointer;
+  color: var(--mint);
+}
+.setup-help p {
+  margin-top: 10px;
+}
+.setup-help code {
+  display: block;
+  margin-top: 10px;
+  padding: 10px;
+  background: #0d1016;
+  border-radius: 6px;
+  user-select: all;
+  overflow-wrap: anywhere;
 }
 .button {
   margin-top: 5px;

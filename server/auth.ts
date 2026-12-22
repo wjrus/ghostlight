@@ -27,7 +27,7 @@ function derive(password: string, salt: Buffer): Promise<Buffer> {
   })
 }
 
-async function passwordHash(value: unknown): Promise<string> {
+export async function passwordHash(value: unknown): Promise<string> {
   const password = string(value, 'password', 512)
   check([...password].length >= 12, 'Use at least 12 characters for the new password.')
   const salt = randomBytes(16)

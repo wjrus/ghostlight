@@ -16,6 +16,7 @@ export function standaloneCompose(source: string, sha: string): string {
     .replace('name: epicweb\n', 'name: epicweb-selfhost\n')
     .replace(/^    image: .+\n/gm, '')
     .replace(/^      context: \.$/gm, '      context: ' + context)
+    // Older release commits predate WEB_PORT interpolation in the source file.
     .replaceAll('http://localhost:8787}', 'http://localhost:${WEB_PORT:-8787}}')
   return `# EPIC Web · single-owner installation
 # See https://github.com/wjrus/epicweb/tree/${sha} for source and instructions.

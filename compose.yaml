@@ -99,7 +99,7 @@ services:
     mem_limit: 512m
     pids_limit: 48
     environment:
-      ORIGIN: ${ORIGIN:-http://localhost:8787}
+      ORIGIN: ${ORIGIN:-http://localhost:${WEB_PORT:-8787}}
     ports:
       - "127.0.0.1:${WEB_PORT:-8787}:8080"
     volumes:
@@ -128,7 +128,7 @@ services:
     mem_limit: 384m
     pids_limit: 48
     environment:
-      ORIGIN: ${ORIGIN:-http://localhost:8787}
+      ORIGIN: ${ORIGIN:-http://localhost:${WEB_PORT:-8787}}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8788}:8080"
     healthcheck:

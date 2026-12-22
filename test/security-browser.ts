@@ -64,7 +64,12 @@ test(
         automaticPresenceSimulation: true,
       },
     })
+    await page.goto(origin)
+    const help = page.getByText('Setting up your own server?')
+    await help.click()
+    await page.getByText('docker compose exec web node server/owner.ts --create').waitFor()
     await page.goto(origin + '/#setup=' + setup)
+    await help.waitFor({ state: 'detached' })
     await page.getByLabel('New password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password', { exact: true }).fill(password)
     await button(page, 'Create password').click()
