@@ -10,6 +10,10 @@
 - **[Cloudflare Tunnel](docs/cloudflare.md).** Self-host Ghostlight on your own HTTPS hostname without opening inbound ports. The optional Compose override works with source builds, GHCR images and Unraid storage.
 - **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor, visit the [EPIC project](https://www.epicsol.org/) and find installation options for your own server.
 
+### Removed
+
+- **Beta 3 prebuilt images.** The `ghcr.io/wjrus/epicweb-*` packages have been retired. For Beta 3 installs or rollbacks, [build from source](docs/images.md). Running containers are unaffected.
+
 ## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
 
 The first Ghostlight release keeps your existing networks, scripts and history. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.4/docker-compose.yml) · [Compare with Beta 3](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...v0.1.0-beta.4)

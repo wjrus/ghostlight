@@ -2,7 +2,9 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-For [Ghostlight 0.1.0 Beta 4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.4) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images. [Beta 3](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/images.md) uses the old image names.
+For [Ghostlight 0.1.0 Beta 4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.4) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images.
+
+**Beta 3 installs and rollbacks.** The `epicweb-*` images have been retired. Use the [standalone Compose file](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) to build [Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) from source. If you already have the Beta 3 source tree, remove `docs/compose.ghcr.yaml` from `COMPOSE_FILE`, [keep the same project and storage](install.md#upgrading-an-existing-installation) and run `docker compose up --build --detach --wait`. Replacing the IRC service or engine reconnects your networks.
 
 ## Install from a published tag
 
