@@ -31,7 +31,7 @@ async function checkBothWidths(page: Page, state: string) {
     await checkAccessibility(page, state + ' at 320px with text spacing')
     const overflow = await page
       .locator(
-        'html, .gateway, .auth, .workspace, .chat, .chat-heading, .composer, dialog[open], dialog[open] .modal-body, dialog[open] .stack, .editor, .library, .tabs, .options, .filters button',
+        'html, .gateway, .auth, .workspace, .chat, .chat-heading, .transcript .scroll, .composer, dialog[open], dialog[open] .modal-body, dialog[open] .stack, .editor, .library, .tabs, .options, .filters button',
       )
       .evaluateAll((items) =>
         items
@@ -68,6 +68,22 @@ test(
           self: false,
           highlight: index === 1,
           kind: 'message',
+        })
+      for (const text of [
+        '*** Nova is user@cloak.example.org (Nova Example)',
+        '*** on channels: @#radio +#music #fixture',
+        '*** Nova has been idle 17 minutes, signed on at Thu Jan 01 12:34:56 2026',
+        '*** nova End of /WHOIS list.',
+      ])
+        store.append({
+          networkId: 'n',
+          target: '#fixture',
+          nick: '',
+          text,
+          self: false,
+          highlight: false,
+          kind: 'output',
+          lookup: { type: 'whois', id: 'one' },
         })
     })
     // Standalone documents also need to work with a long origin or unbroken text.
@@ -108,6 +124,27 @@ test(
       await log.getByRole('link').evaluate((el) => getComputedStyle(el).textDecorationLine),
       'underline',
     )
+    const replies = log.locator('.whois')
+    assert.deepEqual(await replies.locator('dt').allTextContents(), [
+      'User',
+      'Name',
+      'Channels',
+      'Idle',
+      'Signed on',
+    ])
+    assert.equal(await replies.locator('time').count(), 1)
+    const columns = await replies
+      .locator('dd')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().left))
+    assert.equal(new Set(columns).size, 1, 'WHOIS values share a column across messages')
+    assert.equal(await replies.getByRole('button', { name: 'Message actions' }).count(), 4)
+    assert.equal(await button('@#radio').getAttribute('title'), 'Open #radio')
+    assert.ok(await log.evaluate((el) => el.scrollHeight <= el.clientHeight))
+    await button('Hide WHOIS output').press('Enter')
+    await button('Show WHOIS output').waitFor()
+    assert.equal(await replies.locator('dt').count(), 0)
+    await button('Show WHOIS output').press('Space')
+    await button('@#radio').waitFor()
 
     if (browser.browserType().name() === 'chromium') {
       // Forced colors are applied at paint time. Check the actual focus and

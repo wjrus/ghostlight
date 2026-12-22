@@ -1,6 +1,7 @@
 import type { History, Message } from '../../contract.ts'
 import { activityRows } from './activity.ts'
 import { clearMediaSizes, saveMediaSizes } from './mediaSize.ts'
+import { whoisEnd, whoisNick } from './whois.ts'
 
 export interface Position {
   id: number
@@ -112,7 +113,11 @@ export function unreadMessage(message: Message) {
   return !message.self && !message.muted && ['message', 'action', 'notice'].includes(message.kind)
 }
 
-type Row = ReturnType<typeof activityRows>[number] & { command?: string }
+type Row = ReturnType<typeof activityRows>[number] & {
+  command?: string
+  whois?: string
+  whoisLast?: 'complete' | 'partial'
+}
 
 // Only EPIC5-labeled, contiguous response lines from the same lookup belong
 // together. Search and the underlying message list always retain every line.
@@ -132,18 +137,36 @@ export function timelineRows(
       result.push(current)
       continue
     }
+    // A comma-separated lookup can cover several nicks. Keep its original
+    // grouping instead of attributing nickless channel/server lines to one.
+    let whois =
+      lookup.type === 'whois' && current.message.kind === 'output'
+        ? whoisNick(current.message.text)
+        : undefined
     let end = i + 1
     while (
       rows[end]?.message.lookup?.id === lookup.id &&
       rows[end]?.message.lookup?.type === lookup.type
-    )
+    ) {
+      const next = rows[end]!.message
+      if (whois && (next.kind !== 'output' || whoisNick(next.text))) whois = undefined
       end++
+    }
     if (end === i + 1) result.push(current)
     else {
       const command = lookup.type.toUpperCase()
       const open = !collapsed.has(lookup.id)
-      result.push({ ...current, command, summary: command + ' · ' + (end - i) + ' lines', open })
-      if (open) result.push(...rows.slice(i + 1, end))
+      const summary = command + ' · ' + (whois ?? end - i + ' lines')
+      result.push({ ...current, command, summary, open, whois })
+      if (open && whois) {
+        for (let j = i + 1; j < end; j++) {
+          const row = rows[j]!
+          const item: Row = { ...row, whois }
+          if (j === end - 1)
+            item.whoisLast = whoisEnd(whois, row.message.text) ? 'complete' : 'partial'
+          result.push(item)
+        }
+      } else if (open) result.push(...rows.slice(i + 1, end))
       i = end - 1
     }
   }

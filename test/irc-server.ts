@@ -117,8 +117,9 @@ export async function syntheticIRC(trust = true) {
       }
       if (command === 'WHOIS' && target?.toLowerCase() === 'bob') {
         numeric('311', 'bob user example.org * :Bob Example')
+        numeric('319', 'bob :@#radio +#music')
         numeric('330', 'bob studio :is logged in as')
-        numeric('318', 'bob :End of WHOIS')
+        numeric('318', 'bob :End of /WHOIS list.')
       }
       if (command === 'AWAY') {
         if (target) numeric('306', ':You have been marked as being away')

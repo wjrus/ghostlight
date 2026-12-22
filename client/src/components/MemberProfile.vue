@@ -5,6 +5,7 @@ import { chatAt, fold, plainText, type Address } from '../chat.ts'
 import { commonChannels, whoisLine } from '../profile.ts'
 import { errorText, get } from '../api.ts'
 import { sendInput } from '../send-input.ts'
+import WhoisFields from './WhoisFields.vue'
 
 const props = defineProps<{
   network: Network
@@ -12,7 +13,11 @@ const props = defineProps<{
   active?: Address
   connected: boolean
 }>()
-const emit = defineEmits<{ choose: [value: Address]; jump: [message: Message] }>()
+const emit = defineEmits<{
+  choose: [value: Address]
+  jump: [message: Message]
+  channel: [name: string]
+}>()
 const shared = computed(() => commonChannels(props.network, props.nick))
 const away = computed(() => shared.value.some((row) => row.member.away))
 const problem = ref('')
@@ -48,7 +53,7 @@ async function lookup() {
   pending.value = true
   timer = window.setTimeout(() => {
     pending.value = false
-    if (!lines.value.length)
+    if (!lines.value.length && !account.value)
       problem.value = 'No matching WHOIS display yet. Check the conversation in Ghostlight.'
   }, 20000)
   try {
@@ -67,8 +72,8 @@ function append(message: Message) {
   const row = whoisLine(props.nick, context.value, message, group)
   if (!row) return
   group = row.id
-  lines.value.push(row.text)
   if (row.account) account.value = row.account
+  else if (!row.end || (!lines.value.length && !account.value)) lines.value.push(row.text)
   if (row.end) {
     clearTimeout(timer)
     pending.value = false
@@ -164,13 +169,23 @@ const visible = computed(() =>
       </button>
     </div>
     <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
-    <p v-else-if="pending && !lines.length" class="small" role="status">Waiting for EPIC5…</p>
-    <div v-if="lines.length">
-      <p v-if="account" class="account">
-        Account reported by EPIC5 · <bdi>{{ account }}</bdi>
+    <p v-else-if="pending && !lines.length && !account" class="small" role="status">
+      Waiting for EPIC5…
+    </p>
+    <div v-if="lines.length || account">
+      <p role="status" class="account">
+        <template v-if="account"
+          >Account reported by EPIC5 · <bdi>{{ account }}</bdi></template
+        >
       </p>
-      <div role="log" tabindex="0" aria-label="WHOIS replies" class="whois">
-        <div v-for="(line, index) in lines" :key="index">{{ line }}</div>
+      <div v-if="lines.length" role="log" tabindex="0" aria-label="WHOIS replies" class="whois">
+        <WhoisFields
+          v-for="(line, index) in lines"
+          :key="index"
+          :nick="nick"
+          :text="line"
+          @channel="emit('channel', $event)"
+        />
       </div>
     </div>
     <details
@@ -224,12 +239,10 @@ const visible = computed(() =>
 .whois {
   padding: 10px 12px;
   font: 13px/1.5 var(--mono);
-  white-space: pre-wrap;
+  border: 3px double color-mix(in srgb, var(--mint) 62%, var(--input));
+  border-radius: 0;
 }
-.whois div {
-  unicode-bidi: plaintext;
-}
-.account {
+.account:not(:empty) {
   font-size: 14px;
   margin-bottom: 8px;
 }

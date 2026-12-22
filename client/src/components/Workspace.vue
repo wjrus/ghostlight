@@ -594,8 +594,7 @@ function target(id: string, query: boolean, initial?: string) {
   show({ type: 'target', id, query, initial })
 }
 
-function openLink(name: string) {
-  const owner = network.value
+function openLink(name: string, owner = network.value) {
   if (!owner) return
   const item = chatAt(owner, name)
   if (item) navigate({ networkId: owner.id, target: item.target })
@@ -1293,6 +1292,7 @@ function mention(nick: string) {
         :nick="panel.nick"
         :active="active"
         @choose="navigate"
+        @channel="openLink($event, modalNetwork)"
         @jump="jump"
       >
         <p v-if="memberProblem" class="alert" role="alert">{{ memberProblem }}</p>

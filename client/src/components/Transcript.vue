@@ -10,7 +10,6 @@ import {
   Images,
   ChevronDown,
   ChevronRight,
-  Ellipsis,
   Hash,
   MessageCircle,
   MessagesSquare,
@@ -51,6 +50,8 @@ import { useSwipe } from '../useMobile.ts'
 import type { MobileFilter } from '../mobile.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
+import WhoisRow from './WhoisRow.vue'
+import MessageAction from './MessageAction.vue'
 import Modal from './Modal.vue'
 import ActivityCalendar from './ActivityCalendar.vue'
 import SharedLinks from './SharedLinks.vue'
@@ -135,20 +136,13 @@ const appearance = useAppearance()
 const grouped = computed(() =>
   appearance.group && !query.value ? groupedMessages(messages.value, divider.value) : undefined,
 )
-const timeline = computed(() => {
+const timeline = computed<ReturnType<typeof timelineRows>>(() => {
   const group =
     props.chat.kind === 'channel' &&
     props.preferences.collapseActivity &&
     !search.value &&
     !query.value
-  if (query.value || search.value)
-    return messages.value.map((message) => ({
-      message,
-      open: undefined,
-      summary: undefined,
-      joined: undefined,
-      command: undefined,
-    }))
+  if (query.value || search.value) return messages.value.map((message) => ({ message }))
   return timelineRows(messages.value, unreadIndex.value, group ? expanded : undefined, collapsed)
 })
 const {
@@ -721,7 +715,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
       </div>
       <div ref="rows" class="messages" @focusin="updateFocus" @focusout="updateFocus">
         <div
-          v-for="({ message, summary, open, command, joined }, i) in timeline"
+          v-for="({ message, summary, open, command, joined, whois, whoisLast }, i) in timeline"
           :key="message.id"
           :data-message-id="message.id"
           :style="reservation(i, message)"
@@ -747,6 +741,8 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
             !!query,
             summary,
             open,
+            whois,
+            whoisLast,
           ]"
         >
           <template v-if="rendered(i, message.id)">
@@ -759,7 +755,27 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               {{ calendarDay(message.time) }}
             </div>
             <div v-if="message.id === divider && !query" class="date unread">New messages</div>
-            <div v-if="summary" class="activity-group" :class="{ dimmed: focusedNick && !query }">
+            <WhoisRow
+              v-if="whois"
+              :message="message"
+              :nick="whois"
+              :seconds="preferences.seconds"
+              :open="open"
+              :last="whoisLast"
+              @toggle="toggleActivity(message, $event)"
+              @channel="emit('channel', $event)"
+            >
+              <MessageAction
+                :bookmarked="bookmarks?.has(message.id)"
+                :reminder="reminders?.has(message.id)"
+                @click="selected = message"
+              />
+            </WhoisRow>
+            <div
+              v-else-if="summary"
+              class="activity-group"
+              :class="{ dimmed: focusedNick && !query }"
+            >
               <time :datetime="new Date(message.time).toISOString()">{{
                 timestamp(message.time, preferences.seconds, appearance.clock === '12h')
               }}</time>
@@ -780,7 +796,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               </button>
             </div>
             <div
-              v-if="!summary || open"
+              v-if="!whois && (!summary || open)"
               class="line"
               :class="[
                 message.kind,
@@ -828,19 +844,11 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
                   @view="viewer = $event"
                 />
               </div>
-              <button
-                type="button"
-                class="message-action"
-                :class="{ saved: bookmarks?.has(message.id) || reminders?.has(message.id) }"
-                title="Message actions"
-                aria-label="Message actions"
-                aria-haspopup="dialog"
+              <MessageAction
+                :bookmarked="bookmarks?.has(message.id)"
+                :reminder="reminders?.has(message.id)"
                 @click="selected = message"
-              >
-                <Bookmark v-if="bookmarks?.has(message.id)" />
-                <Bell v-else-if="reminders?.has(message.id)" />
-                <Ellipsis v-else />
-              </button>
+              />
             </div>
             <button v-if="query" type="button" class="quiet context" @click="jump(message.id)">
               <MessagesSquare /> Show in context
@@ -953,7 +961,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
 .search-tools .lucide {
   width: 16px;
 }
-.destination .line {
+.destination :is(.line, .whois) {
   outline: 2px solid var(--mint);
   outline-offset: -2px;
 }
@@ -965,20 +973,6 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   padding-right: 36px;
   min-height: 24px;
 }
-.message-action {
-  /* Leave room for a 24px target in dense rows. Stay near the first line on long messages. */
-  --inset: clamp(0px, 50% - 12px, 4px);
-  position: absolute;
-  right: 4px;
-  top: var(--inset);
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: min(30px, 100% - 2 * var(--inset));
-  color: var(--muted);
-  border-radius: var(--round);
-}
-.message-action .lucide,
 .context .lucide,
 .unread-tools .lucide {
   width: 16px;
@@ -988,16 +982,6 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   .line:not(:hover, :focus-within) .message-action:not(.saved) {
     opacity: 0;
   }
-}
-.message-action.saved,
-.message-action:hover,
-.message-action:focus-visible,
-.context {
-  color: var(--mint);
-}
-.message-action:hover,
-.message-action:focus-visible {
-  background: var(--panel);
 }
 .excerpt {
   display: -webkit-box;
@@ -1018,6 +1002,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
   justify-self: start;
 }
 .context {
+  color: var(--mint);
   margin: 0 12px 8px;
   font-size: 13px;
 }

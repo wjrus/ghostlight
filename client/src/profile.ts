@@ -1,5 +1,6 @@
 import type { Message, Network } from '../../contract.ts'
 import { chatKey, fold, plainText, type Address } from './chat.ts'
+import { whoisAccount, whoisEnd } from './whois.ts'
 
 export function commonChannels(network: Network, nick: string) {
   const key = fold(nick)
@@ -20,10 +21,6 @@ export function whoisLine(nick: string, address: Address, message: Message, id?:
   const prefix = /^\*\*\* (\S+?)(?: |: )/.exec(text)?.[1]
   const matches = !!prefix && fold(prefix) === fold(nick)
   if (!id && !matches) return
-  const account = matches
-    ? /^\*\*\* \S+ is logged in as ([^\s\u0000-\u001f\u007f\u2028-\u202e\u2066-\u2069]{1,128})\s*$/.exec(
-        text,
-      )?.[1]
-    : undefined
-  return { text, id: lookup.id, account, end: matches && / End of WHOIS\s*$/i.test(text) }
+  const account = matches ? whoisAccount(text) : undefined
+  return { text, id: lookup.id, account, end: whoisEnd(nick, text) }
 }

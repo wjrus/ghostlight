@@ -1,11 +1,22 @@
 <script setup lang="ts">
 import { ShieldCheck } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import type { Message } from '../../../contract.ts'
 import { post } from '../api.ts'
 import { chatKey, timestamp } from '../chat.ts'
 import { colorClass } from '../lounge/helpers.ts'
 import Formatted from './Formatted.vue'
+import WhoisRow from './WhoisRow.vue'
+import { timelineRows } from '../reading.ts'
 import { useAppearance } from '../useLayout.ts'
 import { groupedMessages } from '../layout.ts'
 
@@ -18,12 +29,19 @@ const props = defineProps<{
 const emit = defineEmits<{ ready: [value: boolean]; channel: [name: string] }>()
 const log = ref<HTMLElement>()
 const entries = shallowRef<Message[]>([])
+const collapsed = reactive(new Set<string>())
+const timeline = computed(() => timelineRows(entries.value, -1, undefined, collapsed))
 const appearance = useAppearance()
 const grouped = computed(() => (appearance.group ? groupedMessages(entries.value) : undefined))
 const status = ref('')
 let stream: EventSource | undefined
 let retry: number | undefined
 let generation = 0
+
+function toggle(message: Message) {
+  const lookup = message.lookup
+  if (lookup && !collapsed.delete(lookup.id)) collapsed.add(lookup.id)
+}
 
 function stop() {
   generation++
@@ -80,6 +98,7 @@ async function connect() {
     if (stream === source) {
       stop()
       entries.value = []
+      collapsed.clear()
     }
   })
 }
@@ -109,28 +128,39 @@ onBeforeUnmount(() => {
     </p>
     <div ref="log" class="scroll" :class="{ seconds }" role="log" :aria-label="target" tabindex="0">
       <div class="messages">
-        <div
-          v-for="message in entries"
-          :key="message.id"
-          class="line"
-          :class="[message.kind, { own: message.self, 'no-nick': !message.nick }]"
-        >
-          <time :datetime="new Date(message.time).toISOString()">{{
-            timestamp(message.time, seconds, appearance.clock === '12h')
-          }}</time>
-          <span v-if="grouped?.has(message.id)" class="sr-only grouped-author">{{
-            message.nick
-          }}</span>
-          <span
-            v-else-if="message.nick"
-            class="author nick truncate"
-            :class="colorClass(message.nick)"
-            >{{ message.nick }}</span
+        <template v-for="{ message, whois, whoisLast, open } in timeline" :key="message.id">
+          <WhoisRow
+            v-if="whois"
+            :message="message"
+            :nick="whois"
+            :seconds="seconds"
+            :open="open"
+            :last="whoisLast"
+            @toggle="toggle(message)"
+            @channel="emit('channel', $event)"
+          />
+          <div
+            v-else
+            class="line"
+            :class="[message.kind, { own: message.self, 'no-nick': !message.nick }]"
           >
-          <div class="body">
-            <Formatted :text="message.text" @channel="emit('channel', $event)" />
+            <time :datetime="new Date(message.time).toISOString()">{{
+              timestamp(message.time, seconds, appearance.clock === '12h')
+            }}</time>
+            <span v-if="grouped?.has(message.id)" class="sr-only grouped-author">{{
+              message.nick
+            }}</span>
+            <span
+              v-else-if="message.nick"
+              class="author nick truncate"
+              :class="colorClass(message.nick)"
+              >{{ message.nick }}</span
+            >
+            <div class="body">
+              <Formatted :text="message.text" @channel="emit('channel', $event)" />
+            </div>
           </div>
-        </div>
+        </template>
       </div>
       <p v-if="!entries.length" class="muted">
         Only new messages appear here. Switching chats clears this view.
