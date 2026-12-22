@@ -6,6 +6,7 @@
 
 ### Added
 
+- **[GoldenEye theme](docs/using.md#make-a-theme).** Choose **Themes → Add GoldenEye** for an editable N64-inspired watch display with segmented gauges and a mountain dam backdrop. No IRC reconnect is needed.
 - **[Cloudflare Tunnel](docs/cloudflare.md).** Self-host Ghostlight on your own HTTPS hostname without opening inbound ports. The optional Compose override works with source builds, GHCR images and Unraid storage.
 - **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor, visit the [EPIC project](https://www.epicsol.org/) and find installation options for your own server.
 

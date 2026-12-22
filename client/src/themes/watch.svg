@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <linearGradient id="steel" x2=".42" y2="1">
+      <stop stop-color="#444d53"/>
+      <stop offset=".18" stop-color="#b9c7cb"/>
+      <stop offset=".29" stop-color="#5a626a"/>
+      <stop offset=".48" stop-color="#232931"/>
+      <stop offset=".71" stop-color="#7b888e"/>
+      <stop offset=".9" stop-color="#414952"/>
+      <stop offset="1" stop-color="#1a2026"/>
+    </linearGradient>
+    <linearGradient id="heat" x2="0" y2="1">
+      <stop stop-color="#fff26d"/>
+      <stop offset=".45" stop-color="#ffb516"/>
+      <stop offset=".82" stop-color="#ff4524"/>
+      <stop offset="1" stop-color="#dc1818"/>
+    </linearGradient>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#92fcff"/>
+      <stop offset=".5" stop-color="#16afff"/>
+      <stop offset="1" stop-color="#244aff"/>
+    </linearGradient>
+    <radialGradient id="glass">
+      <stop stop-color="#133b25"/>
+      <stop offset=".76" stop-color="#05190e"/>
+      <stop offset="1" stop-color="#030906"/>
+    </radialGradient>
+    <pattern id="grid" width="12" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 12V0H12" fill="none" stroke="#236438"/>
+    </pattern>
+    <clipPath id="dial"><circle cx="120" cy="120" r="65"/></clipPath>
+  </defs>
+  <!-- Bezel, minute graduations and luminous hour indices. -->
+  <g fill="none">
+    <circle cx="120" cy="120" r="118" fill="url(#steel)" stroke="#030608" stroke-width="3"/>
+    <circle cx="120" cy="120" r="112" fill="#121820" stroke="#080b0d" stroke-width="2"/>
+    <circle cx="120" cy="120" r="107" stroke="#8d999d" stroke-width="6" pathLength="600" stroke-dasharray="1 9"/>
+    <circle cx="120" cy="120" r="105" stroke="#e8ebd8" stroke-width="10" pathLength="360" stroke-dasharray="2 28" stroke-dashoffset="1"/>
+    <circle cx="120" cy="120" r="94" fill="#030809" stroke="url(#steel)" stroke-width="6"/>
+    <path d="M112 10h16l-8 15Z" fill="#ffcf57" stroke="#161b21" stroke-width="2"/>
+  </g>
+  <g fill="none" stroke-width="16" stroke-dasharray="8 2">
+    <path d="M78 53a79 79 0 0 0 0 134" pathLength="78" stroke="url(#heat)"/>
+    <path d="M162 53a79 79 0 0 1 0 134" pathLength="78" stroke="url(#ice)"/>
+  </g>
+  <circle cx="120" cy="120" r="66" fill="url(#glass)" stroke="#458855"/>
+  <g clip-path="url(#dial)" fill="none" stroke="#72ed88">
+    <circle cx="120" cy="120" r="65" fill="url(#grid)" stroke="none"/>
+    <!-- A wireframe valley on the display. -->
+    <path d="M48 105 68 88 75 91 94 72 118 100 139 81 147 87 160 75 193 108M50 87l43 31 13-6 28 6 49-25" stroke="#418e54"/>
+    <path d="M52 127Q120 149 188 127v61H52Z" fill="#062114"/>
+    <path d="M52 135q68 22 136 0M52 147q68 22 136 0M52 161q68 22 136 0M73 133l9 52m10-49 6 52m12-50 2 51m18-51-2 51m20-53-6 52m25-55-9 52" stroke="#358c4d"/>
+    <path d="M83 135v-22h11v24m-13-24v-6h15v6Zm65 24v-24h11v22m-13-22v-6h15v6ZM52 122q68 22 136 0" fill="#0b3018"/>
+    <path d="M113 67h14m-14 106h14M67 113v14m106-14v14" stroke-width="2"/>
+  </g>
+  <g stroke="#ff5341" stroke-width="2.5" fill="none">
+    <circle cx="120" cy="120" r="19"/>
+    <path d="M120 92v18m0 20v18M92 120h18m20 0h18"/>
+    <circle cx="120" cy="120" r="1"/>
+  </g>
+  <path d="M98 43h44m-44 154h44" stroke="#96fd8d" stroke-width="7" stroke-dasharray="3 3"/>
+</svg>

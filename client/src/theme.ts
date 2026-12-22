@@ -1,12 +1,17 @@
 import {
   maxThemeName,
   nameKey,
+  parseThemeDocument,
   type ColorKey,
   type Layout,
   type Theme,
   type ThemeLibrary,
 } from '../../themes.ts'
 import { presets } from './themePresets.ts'
+import goldenEyeDocument from './themes/goldeneye.ghostlight.json' with { type: 'json' }
+
+// Templates travel as ordinary custom themes, including on older servers.
+export const goldenEye = parseThemeDocument(goldenEyeDocument)
 
 const fontStacks: Record<Layout['chatFont'], string> = {
   sans: "'Plex Sans', system-ui, sans-serif",
@@ -115,9 +120,11 @@ export function copyTheme(source: Theme, library: ThemeLibrary): Theme {
         .replace(/[\uD800-\uDBFF]$/, '')
         .trimEnd() + suffix
   }
+  // Keep the built-in watch artwork on rename, duplicate and re-import.
+  const watch = source.id === goldenEye.id || source.id.startsWith(goldenEye.id + '-')
   return {
     ...source,
-    id: 'custom-' + crypto.randomUUID(),
+    id: (watch ? goldenEye.id : 'custom') + '-' + crypto.randomUUID(),
     name,
     colors: { ...source.colors },
     layout: { ...source.layout },

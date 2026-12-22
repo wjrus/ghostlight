@@ -13,7 +13,14 @@ import {
   themeDocument,
 } from '../../themes.ts'
 import { presets } from '../src/themePresets.ts'
-import { contrast, contrastChecks, copyTheme, resolveTheme, themeStyle } from '../src/theme.ts'
+import {
+  contrast,
+  contrastChecks,
+  copyTheme,
+  goldenEye,
+  resolveTheme,
+  themeStyle,
+} from '../src/theme.ts'
 
 const midnight = presets[0]
 function library() {
@@ -46,6 +53,30 @@ test('preset themes round trip as standalone files and pass core text contrast c
   }
   assert.equal(contrast('#000000', '#ffffff'), 21)
   assert.equal(contrast('#cccccc', '#cccccc'), 1)
+})
+
+test('GoldenEye imports as an editable theme, preserving existing names and artwork on copies', () => {
+  const file = JSON.stringify(themeDocument(goldenEye), null, 2)
+  assert.ok(Buffer.byteLength(file) < maxThemeFile)
+  for (const { label, ratio } of contrastChecks(goldenEye)) {
+    assert.ok(ratio >= 4.5, label + ' ' + ratio)
+  }
+
+  const draft = library()
+  const existing = draft.themes[0]
+  existing.name = 'GoldenEye'
+  const imported = copyTheme(parseThemeDocument(JSON.parse(file)), draft)
+  assert.equal(imported.name, 'GoldenEye copy')
+  assert.match(imported.id, /^custom-goldeneye-/)
+  assert.doesNotMatch(copyTheme(existing, draft).id, /^custom-goldeneye-/)
+  imported.name = 'Watch'
+  draft.themes.push(imported)
+  const duplicate = copyTheme(imported, draft)
+  assert.notEqual(duplicate.id, imported.id)
+  assert.match(duplicate.id, /^custom-goldeneye-/)
+  draft.themes.push(duplicate)
+  draft.selected = duplicate.id
+  assert.deepEqual(resolveTheme(parseLibrary(draft), false), duplicate)
 })
 
 test('copying and importing build independent, valid, uniquely named themes', () => {

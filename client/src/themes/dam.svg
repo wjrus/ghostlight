@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440">
+  <defs>
+    <linearGradient id="fade" x2="1" y2="0">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".48" stop-color="white" stop-opacity=".45"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <linearGradient id="fog" x2="0" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".72" stop-color="white" stop-opacity=".9"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="horizon"><path fill="url(#fade)" d="M0 0h720v440H0z"/></mask>
+    <mask id="valley"><path fill="url(#fog)" d="M0 0h720v440H0z"/></mask>
+    <g id="tower" stroke="#306141" stroke-linejoin="round">
+      <path fill="#0a211b" d="M-15 0v-51h30V0l-18 4Z"/>
+      <path fill="#11382a" d="M-3 4v-55h18V0Z"/>
+      <path fill="#0a1b16" d="M-22-51v-18l29-4 15 4v18L-4-46Z"/>
+      <path fill="#17422d" d="M-4-46v-19l26-4v18Z"/>
+      <path fill="#36633f" stroke="none" d="M0-61l18-3v6l-18 3Z"/>
+      <path fill="none" d="M-25-69l21 4 29-5M8-56v-8M2-72v-32m-7 10H9m-12-4H7"/>
+      <circle cx="2" cy="-105" r="2" fill="#a13626" stroke="none"/>
+    </g>
+    <path id="pine" d="M0 0l-13 37h6l-11 21h10l-16 25H24L9 58h10L7 37h6Z"/>
+  </defs>
+  <g mask="url(#horizon)">
+    <g mask="url(#valley)" opacity=".65" stroke-linejoin="round">
+      <!-- Faceted ridges behind the spillway. -->
+      <path fill="#112b24" stroke="#285237" d="M0 208 94 144 152 159 224 90 248 104 286 66 394 171 474 98 501 112 562 40 605 83 638 78 720 155V292H0Z"/>
+      <path fill="#1f4434" d="M224 90 196 159 245 121 258 127 286 66 248 104ZM562 40 518 139 553 104 577 121 567 73 605 83ZM394 171 474 98 434 188Z"/>
+      <path fill="#0a1d19" stroke="#204831" d="M0 159 103 102 180 197 302 141 334 152 421 225 491 206 552 168 633 143 720 79V290H0Z"/>
+      <path fill="#183828" d="M720 79 666 153 643 150 621 184 547 208 573 171 633 143ZM302 141 273 184 241 186 188 220 180 197Z"/>
+      <!-- Cables and lookout towers follow the curve of the wall. -->
+      <g fill="none" stroke="#2c5c3f">
+        <path d="M168 172q78 46 139-4 104 72 179-48 109 57 204-90"/>
+        <path d="M168 176q78 46 139-4 104 72 179-48 109 57 204-90"/>
+      </g>
+      <use href="#tower" transform="translate(167 232) scale(.62)"/>
+      <use href="#tower" transform="translate(305 248) scale(.83)"/>
+      <use href="#tower" transform="translate(484 232) scale(1.16)"/>
+      <use href="#tower" transform="translate(687 187) scale(1.62)"/>
+      <g stroke="#306141">
+        <path fill="#0d281e" d="M43 212Q351 303 730 169V445H43Z"/>
+        <path fill="none" d="M43 207Q351 298 730 164M43 225Q351 326 730 187M43 228Q351 332 730 193"/>
+        <path fill="#183e2c" stroke="#26523b" d="M155 253l-5 187h11l3-185Zm74 11-1 176h12l1-175Zm83 4 1 172h14l-2-172Zm93-4 6 176h16l-6-177Zm104-14 10 190h23l-12-194Zm115-27 21 217h29l-25-224Z"/>
+      </g>
+      <g fill="#050e0d">
+        <path d="M0 219 120 271 164 325 259 365 311 440H0ZM720 254 662 310 627 307 560 359 519 370 434 440H720Z"/>
+        <use href="#pine" transform="translate(622 273) scale(.65)"/>
+        <use href="#pine" transform="translate(652 259) scale(.8)"/>
+        <use href="#pine" transform="translate(688 193) scale(1.4)"/>
+        <use href="#pine" transform="translate(717 222)"/>
+      </g>
+    </g>
+  </g>
+</svg>

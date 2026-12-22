@@ -251,6 +251,8 @@ Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for gree
 
 Use **Export theme** to save a theme as a portable `.ghostlight.json` file. **Import theme** makes a new editable copy and accepts JSON themes from earlier versions. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](../themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
 
+For a look inspired by GoldenEye on the Nintendo 64, choose **Add GoldenEye** and **Save & apply**. This adds an editable copy to **My themes**. The watch appears below the member list when there’s room. Older clients can import the [GoldenEye theme file](../client/src/themes/goldeneye.ghostlight.json) for the colors and layout. After upgrading, choose **Add GoldenEye** to get the watch and dam artwork.
+
 If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
 
 ## Control sign-in and storage

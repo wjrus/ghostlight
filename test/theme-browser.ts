@@ -30,6 +30,23 @@ export async function exerciseThemes(page: Page, capture: (name: string) => Prom
     await selected(page, 'daylight')
     await button('Cancel').click()
     await selected(page, 'midnight')
+    await button('Themes').click()
+    await button('Add GoldenEye').click()
+    assert.equal(await label('Theme name').inputValue(), 'GoldenEye')
+    const watch = await page.locator('.workspace').getAttribute('data-theme')
+    assert.ok(watch?.startsWith('custom-goldeneye-') && watch)
+    assert.equal(
+      await editor.getByRole('img', { name: 'Chat preview' }).getAttribute('data-theme'),
+      watch,
+    )
+    await apply()
+    await selected(other, watch)
+    await other.goto(origin + '?theme=safe')
+    await other.getByText('Using safe colors').waitFor()
+    await selected(other, 'midnight')
+    await other.goto(origin)
+    await selected(other, watch)
+    await capture('goldeneye')
     await page.keyboard.press('Alt+Shift+KeyT')
     await button('Phosphor').click()
     await selected(page, 'phosphor')

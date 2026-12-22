@@ -1,0 +1,149 @@
+/* The watch is local artwork. Imported files supply only normal theme values. */
+.themed[data-theme^='custom-goldeneye-'] {
+  --bezel: linear-gradient(
+    #ffffff18,
+    #ffffff04 8%,
+    transparent 50%,
+    #0002 51%,
+    #0003 94%,
+    #ffffff0c
+  );
+  --display: repeating-linear-gradient(transparent 0 2px, #0002 2px 3px);
+
+  & .sidebar > header,
+  & .members > header,
+  & .chat-heading,
+  & .watch-bar,
+  & .sample .top {
+    background-color: var(--header-bg);
+    background-image: var(--bezel);
+    border-bottom-color: var(--edge);
+  }
+
+  & .sidebar .wordmark {
+    color: var(--mint);
+    font-style: italic;
+    text-shadow: 0 2px #000;
+  }
+
+  & .sidebar .wordmark img {
+    content: url('./watch.svg');
+    width: 1.9em;
+    height: 1.9em;
+  }
+
+  & .sidebar .eyebrow,
+  & .members .eyebrow {
+    color: var(--green);
+    letter-spacing: 0.15em;
+  }
+
+  & .status.online {
+    box-shadow: 0 0 6px color-mix(in srgb, var(--green) 50%, transparent);
+  }
+
+  & .sidebar .activity {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  & .network .selected,
+  & .rail .selected {
+    background-image: linear-gradient(100deg, transparent 35%, #0004);
+    box-shadow:
+      inset 3px 0 var(--mint),
+      inset 0 0 0 1px var(--edge);
+  }
+
+  & .sidebar .badge,
+  & .sidebar .avatar {
+    border-radius: var(--round);
+  }
+
+  & .chat-heading h1,
+  & .sample .top {
+    color: var(--mint);
+    letter-spacing: 0.01em;
+    text-shadow: 0 1px 2px #000;
+  }
+
+  /* Carry the two banks of segments across the top of narrow chats too. */
+  & .chat-heading::after,
+  & .sample .top::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: linear-gradient(
+      90deg,
+      #ff4331,
+      #ffa627 19%,
+      #ffed74 40%,
+      transparent 40% 60%,
+      #93faff 60%,
+      #22acff 81%,
+      #315cff
+    );
+    mask: linear-gradient(90deg, transparent 1px, #000 1px calc(100% - 1px), transparent 0) 0 0 / 5%
+      100%;
+    pointer-events: none;
+  }
+
+  & .chat-heading,
+  & .sample .top {
+    position: relative;
+  }
+
+  & .sample .top {
+    padding-bottom: 9px;
+  }
+
+  & .chat > .transcript,
+  & .sample .messages {
+    background:
+      var(--display),
+      url('./dam.svg') right bottom / var(--dam-size, min(80%, 720px) auto) no-repeat,
+      radial-gradient(
+        ellipse at top,
+        color-mix(in srgb, var(--green) 5%, transparent),
+        transparent 75%
+      );
+  }
+
+  & .sample .messages {
+    --dam-size: contain;
+  }
+
+  @media (max-width: 740px) {
+    & .chat > .transcript {
+      --dam-size: 100% auto;
+    }
+  }
+
+  & .date {
+    color: var(--timestamp);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  & .compose-box,
+  & .sample .entry {
+    box-shadow: inset 0 2px 5px #0008;
+    caret-color: var(--green);
+  }
+
+  /* Give the roster priority. A full or scrollable list takes the entire pane. */
+  & .members .list {
+    flex: 0 1 auto;
+  }
+
+  & .members::after {
+    content: '';
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: min(210px, var(--members-width));
+    width: 100%;
+    margin: auto auto 0;
+    background: url('./watch.svg') center / auto max(0px, 100% - 32px) no-repeat;
+  }
+}

@@ -32,6 +32,7 @@ onBeforeUnmount(() => observer?.disconnect())
     role="img"
     :style="style"
     :class="{ monospace }"
+    :data-theme="theme.id"
     :data-layout="theme.layout.messageLayout"
     :data-striped="theme.layout.striped"
     :data-time="theme.layout.showTime"

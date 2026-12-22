@@ -26,7 +26,7 @@ import {
 } from '../../../themes.ts'
 import { presets } from '../themePresets.ts'
 import { errorText } from '../api.ts'
-import { contrastChecks, copyTheme, resolveTheme } from '../theme.ts'
+import { contrastChecks, copyTheme, goldenEye, resolveTheme } from '../theme.ts'
 import Modal from './Modal.vue'
 import ThemeOptions from './ThemeOptions.vue'
 import ThemePreview from './ThemePreview.vue'
@@ -270,6 +270,15 @@ function close() {
               </span>
               <span class="truncate">{{ theme.name || 'Untitled' }}</span>
               <Check v-if="draft.selected === theme.id" />
+            </button>
+            <button
+              v-if="!index"
+              type="button"
+              :disabled="full"
+              title="Add GoldenEye to My themes"
+              @click="add(goldenEye, true)"
+            >
+              <span class="chip watch"></span> Add GoldenEye
             </button>
           </template>
         </nav>
@@ -547,6 +556,9 @@ fieldset {
   justify-items: center;
   color: var(--text);
   background: var(--raised);
+}
+.chip.watch {
+  background: #060e0c url('../themes/watch.svg') center / 25px no-repeat;
 }
 .system .lucide {
   width: 16px;
