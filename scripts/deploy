@@ -8,13 +8,24 @@ if [[ $# -ne 1 || ! $1 =~ ^[[:alnum:]][[:alnum:]_.@-]*$ ]]; then
 fi
 remote=(ssh -o BatchMode=yes "$1")
 revision=$(git rev-parse --verify 'HEAD^{commit}')
+changes=$(git status --porcelain=v1 --untracked-files=normal)
+if [[ -n $changes ]]; then
+  printf 'Deploy from a clean checkout of the tested commit. Check git status first.\n' >&2
+  exit 1
+fi
+# A checkout can change while SSH is in flight. Pin both helpers to the
+# same commit as the archive before contacting the deployment host.
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+git show "$revision:scripts/release-plan.ts" > "$work/release-plan.mts"
+git show "$revision:scripts/activate-release" > "$work/activate-release"
 previous=$("${remote[@]}" 'set -eu; cd /srv/ghostlight; test -f app.env
   if test -L current; then readlink current; else test ! -e current; echo none; fi')
 if [[ $previous != none && ! $previous =~ ^releases/[0-9a-f]{40}$ ]]; then
   printf 'Unexpected current release path. Check the deployment directory.\n' >&2
   exit 1
 fi
-plan=$(node scripts/release-plan.ts "${previous#releases/}" "$revision")
+plan=$(node "$work/release-plan.mts" "${previous#releases/}" "$revision")
 [[ $plan =~ ^(none|(lab|engine|irc|web|frontend)(,(lab|engine|irc|web|frontend))*)$ ]]
 suffix=$(openssl rand -hex 8)
 printf 'Uploading %s\n' "$revision"
@@ -22,4 +33,4 @@ git archive --format=tar "$revision" | "${remote[@]}" \
   "set -eu; umask 077; cd /srv/ghostlight; mkdir -p releases; cat > .upload-$suffix.tar"
 
 "${remote[@]}" "cd /srv/ghostlight && bash -s -- $revision $suffix $previous $plan" \
-  < scripts/activate-release
+  < "$work/activate-release"

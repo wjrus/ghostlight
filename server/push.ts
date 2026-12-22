@@ -14,6 +14,7 @@ import { onPublicAddress } from './transport.ts'
 import { check, object, string } from './validation.ts'
 
 type VapidDetails = VapidKeys & { subject: string }
+type WebIdentity = VapidKeys & { key: Buffer }
 const providers = new Set([
   'fcm.googleapis.com',
   'updates.push.services.mozilla.com',
@@ -87,14 +88,42 @@ async function send(details: VapidDetails, sub: PushSubscription, alert: Alert) 
   )
 }
 
-function identity(path: string) {
-  if (!existsSync(path))
+// Older installations may lack some tables. Subscriptions alone can be
+// replaced by re-enrolling, but a new key cannot recover personal content.
+function needsIdentity({ sql }: Database) {
+  const table = (name: string) =>
+    sql.get`SELECT 1 FROM sqlite_schema WHERE type='table' AND name=${name}`
+  return (
+    (table('personal_notes') && sql.get`SELECT 1 FROM personal_notes LIMIT 1`) ||
+    (table('saved_searches') && sql.get`SELECT 1 FROM saved_searches LIMIT 1`) ||
+    (table('watches') && sql.get`SELECT 1 FROM watches LIMIT 1`)
+  )
+}
+
+export function webIdentity(database: Database, path: string): WebIdentity {
+  const recovery =
+    'Restore the matching web notification key in the notifications volume before starting web.'
+  if (!existsSync(path)) {
+    if (needsIdentity(database)) throw new Error(recovery)
     writeFileSync(
       path,
       JSON.stringify({ ...generateVAPIDKeys(), key: randomBytes(32).toString('base64url') }),
       { flag: 'wx', mode: 0o600 },
     )
-  return JSON.parse(readFileSync(path, 'utf8'))
+  }
+  try {
+    const data = object(JSON.parse(readFileSync(path, 'utf8')))
+    const key = Buffer.from(string(data.key, 'notification key'), 'base64url')
+    check(key.length === 32, 'Invalid web notification key.')
+    return {
+      publicKey: string(data.publicKey, 'public key'),
+      privateKey: string(data.privateKey, 'private key'),
+      key,
+    }
+  } catch {
+    // JSON parser errors can include excerpts of the key file.
+    throw new Error('Unreadable web notification identity. ' + recovery)
+  }
 }
 
 // This v1 KDF prefix is part of the storage format. Changing it would make
@@ -103,11 +132,9 @@ const keyDomainV1 = Buffer.from('657069637765623a', 'hex')
 
 // Domain-separate saved rules from subscriptions. Production also supplies
 // this file for local HTTP deployments with push delivery disabled.
-export function webKey(path: string | undefined, purpose: string) {
-  if (!path) return randomBytes(32)
-  const key = Buffer.from(identity(path).key, 'base64url')
-  if (key.length !== 32) throw new Error('Invalid web notification key.')
-  return createHmac('sha256', key)
+export function webKey(identity: WebIdentity | undefined, purpose: 'personal' | 'watches') {
+  if (!identity) return randomBytes(32)
+  return createHmac('sha256', identity.key)
     .update(keyDomainV1)
     .update(purpose + ':v1')
     .digest()
@@ -134,16 +161,16 @@ export class PushService {
   constructor(
     database: Database,
     origin: string,
-    path: string,
+    identity: WebIdentity,
     deliver = send,
     blocked: Blocked = () => false,
   ) {
     this.#database = database
     this.#deliver = deliver
     this.#blocked = blocked
-    const { publicKey, privateKey, key } = identity(path)
+    const { publicKey, privateKey, key } = identity
     this.#details = { subject: origin, publicKey, privateKey }
-    this.#key = Buffer.from(key, 'base64url')
+    this.#key = key
     database.db.exec(`CREATE TABLE IF NOT EXISTS subscriptions(
       session TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE,
       endpoint_hash TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, through INTEGER NOT NULL, checked INTEGER NOT NULL

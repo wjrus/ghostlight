@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import { request, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -53,6 +54,43 @@ test('image publication requires an owner session, same origin, raw image type a
   assert.ok(readdirSync(directory).some((name) => name.endsWith('.1h')))
   await app.http('logout', {}, cookie)
   assert.equal((await upload({})).status, 401)
+})
+
+test('cancelling a download during open releases the descriptor without starting a stream', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-cancel-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const uploads = new Uploads(directory)
+  const name = await uploads.save(webp, 'image/webp')
+  const { server, stop } = await fixture({ uploads })
+  t.after(stop)
+  const errors = t.mock.method(console, 'error', () => {})
+  const open = uploads.open.bind(uploads)
+  const opened = Promise.withResolvers<FileHandle>()
+  const disconnected = Promise.withResolvers<void>()
+  // Hold the actual descriptor until the server observes the browser leaving.
+  server.once('request', (_, response) => response.once('close', disconnected.resolve))
+  t.mock.method(uploads, 'open', async (filename: string) => {
+    const result = await open(filename)
+    opened.resolve(result.file)
+    await disconnected.promise
+    return result
+  })
+  const req = request({
+    host: '127.0.0.1',
+    port: (server.address() as AddressInfo).port,
+    path: '/uploads/' + name,
+    headers: { Host: new URL(origin).host },
+  })
+  req.end()
+  const file = await opened.promise
+  t.after(() => file.close())
+  const streams = t.mock.method(file, 'createReadStream')
+  const reset = once(req, 'error')
+  req.destroy()
+  await reset
+  await t.waitFor(() => assert.equal(file.fd, -1))
+  assert.equal(streams.mock.callCount(), 0)
+  assert.equal(errors.mock.callCount(), 0)
 })
 
 test(

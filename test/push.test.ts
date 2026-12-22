@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { createECDH, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { PushService, pushRequest, webKey } from '../server/push.ts'
+import { generateVAPIDKeys } from 'web-push'
+import { createWeb } from '../server/app.ts'
+import { PersonalStore } from '../server/personal.ts'
+import { PushService, pushRequest, webIdentity, webKey } from '../server/push.ts'
 import { changeReading } from '../server/reading-list.ts'
 import { Store } from '../server/store.ts'
 import { Watches } from '../server/watches.ts'
@@ -29,15 +32,73 @@ function directory(t: TestContext) {
   return path
 }
 
-test('existing encrypted notes and watches retain the version 1 key derivation', (t) => {
+for (const kind of ['note', 'watch', 'search']) {
+  test(`web requires the original notification key when a ${kind} exists`, (t) => {
+    const store = new Store(':memory:', randomBytes(32))
+    t.after(() => store.close())
+    const path = join(directory(t), 'identity.json')
+    const identity = webIdentity(store, path)
+    if (kind === 'note') {
+      store.saveNetwork('network', network)
+      new PersonalStore(store, webKey(identity, 'personal')).change({
+        networkId: 'network',
+        kind: 'nick',
+        target: 'Alice',
+        text: 'Synthetic note',
+        version: '',
+      })
+    } else {
+      const watches = new Watches(store, webKey(identity, 'watches'))
+      if (kind === 'watch')
+        watches.change({ watch: { kind: 'speaker', value: 'Alice', once: true, expiresAt: 0 } })
+      else watches.change({ search: { name: 'Saved search', query: 'example' } })
+    }
+    const original = readFileSync(path)
+    rmSync(path)
+    for (const url of [origin, 'http://localhost:8787']) {
+      assert.throws(
+        () => createWeb(store, { origin: url, sessionSocket: 'unused', pushKeyFile: path }),
+        /Restore the matching web notification key/,
+      )
+      assert.equal(existsSync(path), false)
+    }
+    writeFileSync(path, original, { mode: 0o600 })
+    const restored = webIdentity(store, path)
+    const notes = new PersonalStore(store, webKey(restored, 'personal')).list()
+    const rules = new Watches(store, webKey(restored, 'watches')).list()
+    assert.equal(notes.notes.length + rules.searches.length + rules.watches.length, 1)
+  })
+}
+
+test('damaged notification identity errors never include file contents', (t) => {
+  const store = new Store(':memory:', randomBytes(32))
+  t.after(() => store.close())
   const path = join(directory(t), 'identity.json')
-  writeFileSync(path, JSON.stringify({ key: Buffer.alloc(32).toString('base64url') }))
+  for (const content of ['synthetic-private-data', '{"key":"synthetic-private-data"}']) {
+    writeFileSync(path, content)
+    assert.throws(
+      () => webIdentity(store, path),
+      /^Error: Unreadable web notification identity\. Restore the matching web notification key in the notifications volume before starting web\.$/,
+    )
+    assert.equal(readFileSync(path, 'utf8'), content)
+  }
+})
+
+test('existing encrypted notes and watches retain the version 1 key derivation', (t) => {
+  const store = new Store(':memory:', randomBytes(32))
+  t.after(() => store.close())
+  const path = join(directory(t), 'identity.json')
+  writeFileSync(
+    path,
+    JSON.stringify({ ...generateVAPIDKeys(), key: Buffer.alloc(32).toString('base64url') }),
+  )
+  const identity = webIdentity(store, path)
   assert.equal(
-    webKey(path, 'personal').toString('hex'),
+    webKey(identity, 'personal').toString('hex'),
     '21dd5b2c7184e60c841e629dac6aaf4e3b8991b68abcdc65cbdcc50a5904534f',
   )
   assert.equal(
-    webKey(path, 'watches').toString('hex'),
+    webKey(identity, 'watches').toString('hex'),
     'b493d187ec0e0a9cd30a346327442facb6fc145968bdbff3112b5c8bdcb3eb8a',
   )
 })
@@ -51,7 +112,7 @@ function setup(
   const keyFile = join(path, 'identity.json')
   const store = new Store(join(path, 'test.sqlite'), randomBytes(32))
   store.saveNetwork('network', network)
-  const push = new PushService(store, origin, keyFile, deliver, blocked)
+  const push = new PushService(store, origin, webIdentity(store, keyFile), deliver, blocked)
   t.after(() => {
     push.stop()
     store.close()
@@ -77,6 +138,20 @@ function setup(
   }
   return { store, push, keyFile, addSession, mention }
 }
+
+test('subscription-only installs can replace a missing identity and re-enroll', (t) => {
+  const deliver = async () => 201
+  const { store, push, keyFile, addSession } = setup(t, deliver)
+  const session = addSession()
+  push.configure(session, { subscription: subscription() })
+  push.stop()
+  rmSync(keyFile)
+  const next = new PushService(store, origin, webIdentity(store, keyFile), deliver)
+  t.after(() => next.stop())
+  assert.equal(next.status(session).enabled, false)
+  next.configure(session, { subscription: subscription() })
+  assert.equal(next.status(session).enabled, true)
+})
 
 test('push configuration needs an active login and rejects unsafe endpoints or malformed keys', async (t) => {
   // This HTTP fixture uses the real web service. Never run its delivery timer.
@@ -151,7 +226,7 @@ test('push keeps subscriptions encrypted, wraps only an alert ID and coalesces u
     assert.ok(!payload.includes(value))
 
   push.stop()
-  const restarted = new PushService(store, origin, keyFile, deliver)
+  const restarted = new PushService(store, origin, webIdentity(store, keyFile), deliver)
   t.after(() => restarted.stop())
   assert.deepEqual(restarted.status(session), status)
   await restarted.poll()

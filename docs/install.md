@@ -117,7 +117,7 @@ For changes confined to the web app and browser in a four-service installation, 
 
 ## Back up and restore
 
-**Settings → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. Permanent channel logs can grow beyond the portable export limit.
+**Settings → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. If notes, saved searches or watches exist, restoring without that key will prevent `web` from starting. Permanent channel logs can grow beyond the portable export limit.
 
 ## Troubleshooting
 

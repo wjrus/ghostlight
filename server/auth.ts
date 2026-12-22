@@ -135,9 +135,14 @@ export class Auth {
   }
 
   logout(session: string, response: ServerResponse, device: string): Session {
-    this.access.record('Signed out', device)
     this.#store.sql.run`DELETE FROM sessions WHERE hash=${session}`
     this.#setCookie(response, '')
+    try {
+      this.access.record('Signed out', device)
+    } catch {
+      // An audit failure must never prevent or undo session revocation.
+      console.error('Could not record sign-out.')
+    }
     return this.status('')
   }
 

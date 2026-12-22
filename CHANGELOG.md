@@ -14,6 +14,16 @@
 
 - **Beta 3 prebuilt images.** The `ghcr.io/wjrus/epicweb-*` packages have been retired. For Beta 3 installs or rollbacks, [build from source](docs/images.md). Running containers are unaffected.
 
+### Fixed
+
+- **Downloads.** Canceling an image or paste request while the file opens no longer leaves an open file descriptor.
+
+### Security
+
+- **Sign-out.** A failed access-log write no longer keeps the browser session active.
+- **[Restore](docs/operations.md#data-and-credentials).** Restore both matching keys, even on HTTP. If encrypted notes, watches or saved searches exist, the web service now stops on a missing notification key instead of creating a replacement.
+- **[Managed deployment](docs/operations.md#updates-without-interrupting-irc).** Start with a clean checkout. The release plan and activation script now come from the archived commit. These changes require no IRC reconnect on the split service layout.
+
 ## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
 
 The first Ghostlight release keeps your existing networks, scripts and history. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.4/docker-compose.yml) · [Compare with Beta 3](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...v0.1.0-beta.4)

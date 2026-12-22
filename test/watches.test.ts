@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import type { State, WatchList } from '../contract.ts'
-import { webKey } from '../server/push.ts'
+import { webIdentity, webKey } from '../server/push.ts'
 import { SessionClient } from '../server/session-client.ts'
 import { syncState } from '../server/session-events.ts'
 import { Store } from '../server/store.ts'
@@ -88,13 +88,14 @@ test('web key domains and row identities protect settings across service replace
   const directory = mkdtempSync('/tmp/ghostlight-watches-')
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const path = directory + '/identity'
-  const watches = new Watches(store, webKey(path, 'watches'))
+  const watches = new Watches(store, webKey(webIdentity(store, path), 'watches'))
   watches.change({ search })
   watches.change({ watch: phrase })
   watches.change({ watch: speaker })
   const expected = watches.list()
-  assert.deepEqual(new Watches(store, webKey(path, 'watches')).list(), expected)
-  assert.throws(() => new Watches(store, webKey(path, 'personal')).list(), HttpError)
+  const identity = webIdentity(store, path)
+  assert.deepEqual(new Watches(store, webKey(identity, 'watches')).list(), expected)
+  assert.throws(() => new Watches(store, webKey(identity, 'personal')).list(), HttpError)
   for (const row of store.sql
     .all`SELECT settings FROM watches UNION ALL SELECT settings FROM saved_searches`) {
     assert.ok(row.settings instanceof Uint8Array)

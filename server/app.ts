@@ -14,7 +14,7 @@ import { createHttp, type WebOptions } from './http.ts'
 import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
 import { publicOrigin } from './origin.ts'
 import { readingList, changeReading } from './reading-list.ts'
-import { PushService, webKey } from './push.ts'
+import { PushService, webIdentity, webKey } from './push.ts'
 import { PersonalStore } from './personal.ts'
 import { Watches } from './watches.ts'
 import { WatchService } from './watch-service.ts'
@@ -34,13 +34,14 @@ export interface Options extends WebOptions {
 export function createWeb(database: Database, options: Options) {
   const origin = publicOrigin(options.origin)
   const secure = origin.protocol === 'https:'
+  const identity = options.pushKeyFile ? webIdentity(database, options.pushKeyFile) : undefined
   const auth = new Auth(database, origin)
   const events = new Events(auth)
   const history = new HistoryReader(database)
-  const personal = new PersonalStore(database, webKey(options.pushKeyFile, 'personal'))
+  const personal = new PersonalStore(database, webKey(identity, 'personal'))
   const push =
-    secure && options.pushKeyFile
-      ? new PushService(database, origin.origin, options.pushKeyFile, undefined, personal.blocked)
+    secure && identity
+      ? new PushService(database, origin.origin, identity, undefined, personal.blocked)
       : undefined
   function security(session: string) {
     return auth.access.info(session, auth.passkeys.enabled, (id) =>
@@ -48,7 +49,7 @@ export function createWeb(database: Database, options: Options) {
     )
   }
   const sessions = new SessionClient(options.sessionSocket)
-  const watches = new Watches(database, webKey(options.pushKeyFile, 'watches'), personal.blocked)
+  const watches = new Watches(database, webKey(identity, 'watches'), personal.blocked)
   const monitor = new WatchService(database, sessions, watches, () => events.watchesChanged())
   const backup = backups({ database, personal, watches }, sessions, () => {
     monitor.refresh()
@@ -173,35 +174,31 @@ export function createWeb(database: Database, options: Options) {
         shared || (text && !url.searchParams.has('raw') && prefersPage(request.headers.accept))
       const files = text ? pastes : uploads
       check(files, 'File not found.', 404)
-      const { file, mime, size, expiresAt } = await files.open(name)
+      const opened = await files.open(name)
+      await using file = opened.file
+      // The browser can cancel while open checks the file. A pipeline
+      // attached to an already closed response may never close its source.
+      if (response.destroyed) return
       if (text && !shared) response.setHeader('Vary', 'Accept')
       response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
       if (page) {
-        try {
-          const data = pastePage(name, await file.readFile(), expiresAt)
-          response.setHeader('Content-Security-Policy', pagePolicy)
-          response.setHeader('Content-Type', 'text/html; charset=utf-8')
-          response.setHeader('Content-Length', data.length)
-          response.end(request.method === 'HEAD' ? undefined : data)
-        } finally {
-          await file.close()
-        }
+        const data = pastePage(name, await file.readFile(), opened.expiresAt)
+        response.setHeader('Content-Security-Policy', pagePolicy)
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.setHeader('Content-Length', data.length)
+        response.end(request.method === 'HEAD' ? undefined : data)
         return
       }
-      response.setHeader('Content-Type', mime)
-      response.setHeader('Content-Length', size)
+      response.setHeader('Content-Type', opened.mime)
+      response.setHeader('Content-Length', opened.size)
       response.setHeader('Content-Disposition', 'inline')
       response.setHeader(
         'Content-Security-Policy',
         "default-src 'none'; frame-ancestors 'none'; sandbox",
       )
       if (!text) response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
-      if (request.method === 'HEAD') {
-        await file.close()
-        response.end()
-      } else {
-        await pipeline(file.createReadStream(), response)
-      }
+      if (request.method === 'HEAD') response.end()
+      else await pipeline(file.createReadStream({ autoClose: false }), response)
       return
     }
     const session = auth.sessionHash(request)

@@ -117,6 +117,21 @@ test('older sessions keep their security scope and expire on sign-out', async (t
   assert.equal(await state(current), 401)
 })
 
+test('sign-out revokes the session even when the audit log is unavailable', async (t) => {
+  const { http, login, store, stop } = await fixture()
+  t.after(stop)
+  const current = await login()
+  store.db.exec(`CREATE TEMP TRIGGER fail_audit BEFORE INSERT ON access_log
+    BEGIN SELECT RAISE(ABORT, 'Audit unavailable'); END;`)
+  const errors = t.mock.method(console, 'error', () => {})
+  const logout = await http('logout', {}, current)
+  assert.equal(logout.status, 200)
+  assert.equal((logout.json as Session).authenticated, false)
+  assert.match(logout.setCookie, /^__Host-ghostlight=; .*Max-Age=0$/)
+  assert.equal((await http('state', undefined, current)).status, 401)
+  assert.deepEqual(errors.mock.calls[0].arguments, ['Could not record sign-out.'])
+})
+
 test('upgrading keeps existing sessions, enforces absolute expiration and bounds audit retention', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const store = new Store(':memory:', randomBytes(32))
