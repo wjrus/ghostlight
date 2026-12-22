@@ -6,7 +6,7 @@
 
 ### Added
 
-- **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor and find installation options for your own server.
+- **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor, visit the [EPIC project](https://www.epicsol.org/) and find installation options for your own server.
 
 ## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
 
