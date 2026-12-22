@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { buffer } from 'node:stream/consumers'
 import type { Page } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exerciseBackup(
   page: Page,
@@ -13,7 +14,7 @@ export async function exerciseBackup(
   const viewport = page.viewportSize()!
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const dialog = page.getByRole('dialog', { name: 'Backup and restore' })
-  await button('Settings').click()
+  await openSettingsSection(page, 'Files & system')
   await button('Backup and restore').click()
   await dialog.getByText(/Restore requires an empty installation/).waitFor()
   assert.equal(await button('Restore backup').count(), 0)

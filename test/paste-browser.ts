@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exercisePaste(page: Page, capture: (name: string) => Promise<void>) {
   const viewport = page.viewportSize()
@@ -86,7 +87,7 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
       await recipient.close()
       await page.bringToFront()
     }
-    await button('Settings').click()
+    await openSettingsSection(page, 'Files & system')
     await button('Shared pastes').click()
     assert.equal(await manager.getByRole('link').getAttribute('href'), url)
     await capture('shared-pastes')

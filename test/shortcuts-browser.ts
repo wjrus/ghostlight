@@ -2,13 +2,13 @@
 
 import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
+import { openSettingsSection, selectSettingsSection } from './settings.ts'
 
 export async function exerciseShortcuts(page: Page, capture: (name: string) => Promise<void>) {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const setting = (name: string) => page.getByRole('combobox', { name, exact: true })
   const open = async () => {
-    await button('Settings').click()
-    await page.getByText('Keyboard shortcuts', { exact: true }).click()
+    await openSettingsSection(page, 'Keyboard shortcuts')
     await setting('Switch chats').waitFor()
   }
   const box = page.getByLabel('Compose as Alice', { exact: true })
@@ -39,22 +39,25 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     await setting('Toggle focus mode').selectOption('Alt+Shift+G')
     await setting('Workspace layouts').selectOption('Alt+Shift+L')
     await setting('Themes').selectOption('')
-    const scroll = () =>
-      change.evaluate((field) => {
-        const body = field.closest('.modal-body')!
-        body.scrollTop +=
-          field.closest('details')!.getBoundingClientRect().top - body.getBoundingClientRect().top
-      })
-    await scroll()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const content = settings.locator('.settings-content:visible')
+    await content.evaluate((el) => el.scrollTo(0, 0))
     await capture('keyboard-shortcuts')
     await page.setViewportSize({ width: 390, height: 844 })
-    await scroll()
+    await content.evaluate((el) => el.scrollTo(0, 0))
     await capture('keyboard-shortcuts-phone')
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await button('Reset keyboard shortcuts').scrollIntoViewIfNeeded()
+    assert.ok(
+      await content.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1),
+    )
     assert.ok(
       await settings.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && !el.scrollTop),
       'Scrolling shortcut settings should keep the dialog header in place',
     )
+    assert.ok(
+      await page.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await selectSettingsSection(page, 'Chat & presence')
     for (const name of ['Swipe between chats', 'Send delay']) {
       const label = (await settings.getByText(name, { exact: true }).boundingBox())!
       const select = (await setting(name).boundingBox())!

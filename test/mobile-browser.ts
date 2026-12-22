@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exerciseMobile(
   page: Page,
@@ -39,7 +40,7 @@ export async function exerciseMobile(
   }
   async function setMode(mode: string) {
     await button('Open networks').click()
-    await button('Settings').click()
+    await openSettingsSection(page, 'Chat & presence')
     await page.getByLabel('Swipe between chats').selectOption(mode)
     await button('Close dialog').click()
     await page.getByRole('log').focus()

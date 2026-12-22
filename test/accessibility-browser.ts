@@ -9,6 +9,7 @@ import { presetNames } from '../themes.ts'
 import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
 import { network } from './fixture.ts'
+import { openSettingsSection, selectSettingsSection } from './settings.ts'
 
 const desktop = { width: 1280, height: 880 }
 const narrow = { width: 320, height: 640 }
@@ -31,7 +32,7 @@ async function checkBothWidths(page: Page, state: string) {
     await checkAccessibility(page, state + ' at 320px with text spacing')
     const overflow = await page
       .locator(
-        'html, .gateway, .auth, .workspace, .chat, .chat-heading, .transcript .scroll, .composer, dialog[open], dialog[open] .modal-body, dialog[open] .stack, .editor, .library, .tabs, .options, .filters button',
+        'html, .gateway, .auth, .workspace, .chat, .chat-heading, .transcript .scroll, .composer, dialog[open], dialog[open] .modal-body, dialog[open] .stack, .settings-content, .editor, .library, .tabs, .options, .filters button',
       )
       .evaluateAll((items) =>
         items
@@ -45,6 +46,76 @@ async function checkBothWidths(page: Page, state: string) {
     })
     await page.setViewportSize(desktop)
   }
+}
+
+async function checkSettings(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+  const current = dialog.getByRole('tab', { selected: true })
+  const menu = dialog.getByRole('combobox', { name: 'Settings section' })
+  await page.getByRole('button', { name: 'Settings', exact: true }).press('Enter')
+  await dialog.getByRole('button', { name: 'Close dialog' }).press('Tab')
+  for (const name of [
+    'Appearance',
+    'Chat & presence',
+    'Previews',
+    'Notifications',
+    'Keyboard shortcuts',
+    'Files & system',
+    'Account',
+  ]) {
+    assert.equal((await current.innerText()).trim(), name)
+    assert.ok(await current.evaluate((el) => el === document.activeElement))
+    const panel = dialog.getByRole('tabpanel', { name, exact: true })
+    assert.equal(await current.getAttribute('aria-controls'), await panel.getAttribute('id'))
+    for (const summary of await panel.locator('details > summary').all()) await summary.click()
+    await checkBothWidths(page, 'Settings · ' + name)
+    await current.press('ArrowDown')
+  }
+  assert.equal(await current.innerText(), 'Appearance')
+  await current.press('End')
+  await current.press('ArrowUp')
+  assert.equal(await current.innerText(), 'Files & system')
+  await current.press('Home')
+  await current.press('Tab')
+  assert.ok(
+    await dialog
+      .getByRole('button', { name: /^Themes/ })
+      .evaluate((el) => el === document.activeElement),
+  )
+
+  // A form draft and section selection survive changing sections and rotating the screen.
+  await selectSettingsSection(page, 'Chat & presence')
+  const names = dialog.getByLabel('Preferred nicknames')
+  await names.fill('Alice, Alice_')
+  await page.setViewportSize(narrow)
+  assert.equal(await menu.locator('option:checked').innerText(), 'Chat & presence')
+  await selectSettingsSection(page, 'Previews')
+  assert.ok(!(await names.isVisible()))
+  await selectSettingsSection(page, 'Chat & presence')
+  assert.equal(await names.inputValue(), 'Alice, Alice_')
+  await page.setViewportSize(desktop)
+
+  // A failed sync still offers recovery after switching to a different section.
+  await selectSettingsSection(page, 'Appearance')
+  const seconds = dialog.getByRole('checkbox', { name: 'Show seconds in timestamps' })
+  const before = await seconds.isChecked()
+  const unsaved = dialog.getByRole('alert').filter({ hasText: 'Settings not saved' })
+  await page.route('**/api/preferences', (route) => route.abort(), { times: 2 })
+  await seconds.setChecked(!before)
+  await unsaved.waitFor()
+  await selectSettingsSection(page, 'Notifications')
+  await dialog.getByRole('button', { name: 'Discard changes' }).click()
+  await selectSettingsSection(page, 'Appearance')
+  assert.equal(await seconds.isChecked(), before)
+  await seconds.setChecked(!before)
+  await unsaved.waitFor()
+  const saved = page.waitForResponse('**/api/preferences')
+  await dialog.getByRole('button', { name: 'Retry' }).click()
+  assert.ok((await saved).ok())
+  await unsaved.waitFor({ state: 'hidden' })
+  assert.equal(await seconds.isChecked(), !before)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
 }
 
 test(
@@ -229,30 +300,31 @@ test(
       await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'reduce' })
     }
 
-    const settingsPages = [
-      'Workspace layouts',
-      'Account security',
-      'System health',
-      'Backup and restore',
-      'Uploaded media',
-      'Shared pastes',
-    ]
+    await checkSettings(page)
+    const settingsPages = new Map([
+      ['Workspace layouts', 'Appearance'],
+      ['Account security', 'Account'],
+      ['System health', 'Files & system'],
+      ['Backup and restore', 'Files & system'],
+      ['Uploaded media', 'Files & system'],
+      ['Shared pastes', 'Files & system'],
+    ])
     for (const name of [
       'Add network',
       'Edit Test',
       'Switch chats',
       'Search all chats',
-      'Settings',
       'EPIC5 scripts',
       'Chat options',
-      ...settingsPages,
+      ...settingsPages.keys(),
       'Themes',
     ]) {
-      if (settingsPages.includes(name)) await button('Settings').click()
+      const section = settingsPages.get(name)
+      if (section) await openSettingsSection(page, section)
       await button(name).click()
       const dialog = page.getByRole('dialog')
       await dialog.waitFor()
-      if (name === 'Settings' || name === 'Add network' || name === 'Workspace layouts') {
+      if (name === 'Add network' || name === 'Workspace layouts') {
         for (const summary of await dialog.locator('details > summary').all()) {
           if (
             (await summary.isVisible()) &&
@@ -275,7 +347,7 @@ test(
       await checkAccessibility(page, 'Settings ' + name)
       await close()
     }
-    await button('Settings').click()
+    await openSettingsSection(page, 'Account')
     await button('Sign out').click()
     await button('Sign in').waitFor()
     await checkBothWidths(page, 'Sign in')

@@ -147,7 +147,9 @@ function resize(key: Metric, event: Event) {
           </select>
         </label>
       </div>
-      <p v-if="monospace" class="small">Monospace chat is forced in this browser’s Settings.</p>
+      <p v-if="monospace" class="small">
+        Settings → Appearance forces monospace chat in this browser.
+      </p>
     </template>
     <template v-else>
       <div class="layouts" role="group" aria-label="Message layout">

@@ -24,6 +24,8 @@ Ghostlight keeps a separate EPIC5 session on each IRC network. Close the tab or 
 
 To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
 
+**Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones.
+
 ## Keyboard shortcuts
 
 | Action | Default keys or command |
@@ -39,7 +41,7 @@ To keep the alias after you reconnect, enable **Autoload** on the script and sav
 | Add a line | Shift Enter. Press Enter to review multiple lines. |
 | Style a selection | ⌘/Ctrl B, I or U, or open **Formatting and templates** |
 | Recall earlier input | ↑/↓ on a single line |
-| Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
+| Change the theme | Palette icon, **Settings → Appearance → Themes** or Alt Shift T |
 | Search this chat | Magnifying glass in the chat header |
 | Attach an image | Paste, drag into the input bar or use the paperclip |
 | Save a script | ⌘/Ctrl S in the editor |
@@ -82,13 +84,13 @@ Standard replies appear in collapsible boxes that follow your theme.
 
 Select a channel name to open it or review joining it. Search and **Message actions** still show the original EPIC5 lines. Custom script output and unrecognized replies keep their text.
 
-When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
+When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings → Appearance**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
 
 ### Nickname and away settings
 
 Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, Ghostlight saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
 
-In **Settings → This browser**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts.
+In **Settings → Chat & presence**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts.
 
 Automatic away depends on a running tab and confirmation from your own entry in a joined channel. Tabs share a local activity time. Activity reported from another signed-in device delays automatic away. Use one browser for automation. A manual `/nick` or `/away` suspends that feature in this browser. If a connection or device changes, check your actual status before resuming. Turning off automation leaves any existing away status in place.
 
@@ -146,9 +148,9 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 
 Use your browser’s install or home screen command to open Ghostlight as a standalone app. The app still needs a connection to the server.
 
-Choose notifications separately on each device in **Settings**.
+Open **Settings → Notifications** on each device to choose which alerts you want.
 
-- **Desktop alerts** work with open tabs. The tabs coordinate to avoid duplicates and suppress alerts while you’re following a conversation in a focused tab. Browsers without Web Locks can still show duplicates.
+- **Desktop notifications** work with open tabs. The tabs coordinate to avoid duplicates and suppress alerts while you’re following a conversation in a focused tab. Browsers without Web Locks can still show duplicates.
 - **Background notifications** work on supported HTTPS browsers using Apple, Google or Mozilla push services. Push takes precedence over desktop alerts. Its encrypted payload includes an activity type and message ID. Notifications omit names, channels and text. Open one to visit the message after signing in.
 
 Signing out, changing your password or letting a session expire ends that browser’s push subscription. Enable it again after signing back in.
@@ -157,11 +159,11 @@ Signing out, changing your password or letting a session expire ends that browse
 
 In **Chat options**, choose alerts for that chat and up to 12 highlight phrases. Phrase matches ignore case and apply to new messages. You can snooze notifications for that chat across devices for an hour, until 9 tomorrow morning or until a local date and time. Unread counts continue.
 
-In **Settings → Sounds and quiet hours**, choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
+In **Settings → Notifications → Sounds and quiet hours**, choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
 
 ## Mute a sender
 
-Open a direct message and select **Mute** (the bell on phones), or click a nickname in chat and choose **Mute notifications**. To mute a service before it messages you, open **Settings → Muted senders**, select the network, enter the nickname and press **Mute**. You can unmute it there even after closing the conversation.
+Open a direct message and select **Mute** (the bell on phones), or click a nickname in chat and choose **Mute notifications**. To mute a service before it messages you, open **Settings → Notifications → Muted senders**, select the network, enter the nickname and press **Mute**. You can unmute it there even after closing the conversation.
 
 New messages, mentions and notices from that nickname stay in chat and search without desktop alerts, highlights or unread badges. Existing history stays unchanged. Mutes follow the nickname regardless of capitalization, apply only to the selected network and sync across devices. Each browser still controls its own desktop notification permission.
 
@@ -179,11 +181,11 @@ The review splits at the IRC byte limit, respects emoji sequences, skips blank l
 
 Select text and open **Formatting and templates** to style it, choose a color or remove formatting. **Message templates** saves reusable text in this browser, including optional `{nick}`, `{chat}`, `{selection}` and `{cursor}` placeholders. Inserting a template changes your draft. Templates remain on the device after sign-out. Avoid private information on shared devices.
 
-**Settings → Send delay** gives you 3, 5 or 10 seconds to cancel before sending ordinary messages and images. It starts off disabled. Commands run immediately. During the countdown, press Escape or **Cancel send** to keep the draft. Switching away cancels a pending countdown. Use **Drafts** to review drafts in this tab, return to a chat or discard a draft after confirmation.
+**Settings → Chat & presence → Send delay** gives you 3, 5 or 10 seconds to cancel before sending ordinary messages and images. It starts off disabled. Commands run immediately. During the countdown, press Escape or **Cancel send** to keep the draft. Switching away cancels a pending countdown. Use **Drafts** to review drafts in this tab, return to a chat or discard a draft after confirmation.
 
 ### Share a text paste
 
-Choose **Create paste** in the message review. It uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Choose one hour, one day, seven days or 30 days. In **Settings → Shared pastes**, you can copy a link or expire it early. Expiring a link deletes the file from the server. Recipients keep copies they already downloaded.
+Choose **Create paste** in the message review. It uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Choose one hour, one day, seven days or 30 days. In **Settings → Files & system → Shared pastes**, you can copy a link or expire it early. Expiring a link deletes the file from the server. Recipients keep copies they already downloaded.
 
 The shared page renders the paste as escaped text, with a **Raw text** link. Its link card lists line count, byte size and expiration. Anyone with the link, including a preview bot, can still read the entire paste. Legacy `.txt` links offer the page to clients that prefer HTML. Append `?raw=1` to the text link for the exact original bytes. To reshare a paste with a bot that skips text files, copy the new link from **Shared pastes**.
 
@@ -207,15 +209,15 @@ Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The brow
 
 Ghostlight stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
 
-Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected Ghostlight tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
+Open **Settings → Files & system → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected Ghostlight tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
 
 ## Choose which links expand
 
-Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
+Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings → Previews** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
 
 | Preview setting | What happens |
 | --- | --- |
-| Account defaults | Follow **Settings → Preview defaults**. |
+| Account defaults | Use the defaults in **Settings → Previews**. |
 | Expand automatically | Show page cards and allowed media as you scroll. |
 | Media only | Skip page cards. Keep uploads, direct images and videos. Useful when a bot already posts titles. |
 | Click to expand | Wait until you open an individual preview before loading it. |
@@ -230,7 +232,7 @@ Existing **Images only** choices become **Media only**. That option follows your
 - Turn off **Preview external images and videos** to hide external thumbnails and direct media while keeping local uploads and card text.
 - Turn off **Show image and video previews** to hide all media, including uploads.
 
-**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening Ghostlight in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
+Ghostlight syncs preview choices, channel activity grouping and timestamp seconds across devices. Opening Ghostlight in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
 
 ### Supported links and media
 
@@ -246,17 +248,17 @@ Previews load as you scroll. If a preview temporarily fails, select **Retry** to
 
 In **Chat options**, pin a chat to the top of the list or assign a sidebar group. On wide desktops, **Open split view** lets you watch another chat alongside the active one. Swap panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
 
-Open **Settings → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Use **Panel widths** in that dialog or drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
+Open **Settings → Appearance → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Use **Panel widths** in that dialog or drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
 
 Save up to 16 named layouts in this browser. Each keeps the selected chat, optional second chat across networks, widths and display choices. Closed and sensitive chats cannot be restored from a layout. Layout names stay readable in browser storage. References to chats use a hash of the network ID and folded target.
 
 ### Phone navigation
 
-On phones, tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts. Enable **Swipe between chats** in Settings to move through all chats or only unread chats, including ordinary channel activity. Swipe left for the next chat or right for the previous one. Start on message text away from interactive elements and screen edges. These gestures skip sensitive chats.
+On phones, tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts. Enable **Settings → Chat & presence → Swipe between chats** to move through all chats or only unread chats, including ordinary channel activity. Swipe left for the next chat or right for the previous one. Start on message text away from interactive elements and screen edges. These gestures skip sensitive chats.
 
 ## Make a theme
 
-Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
+Open **Themes** from the palette icon or **Settings → Appearance**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
 
 1. Choose a starting point. Editing a preset makes a named copy. Use **Duplicate theme** to branch off an existing custom theme.
 2. Change colors using swatches or hex values. **Text** controls the fonts, size, line height and nickname weight. **Layout** offers columns, stacked messages or inline nicks, plus timestamps, row spacing, widths, alternating rows and corner radius. Adjust the nickname palette, your own nick and the first 16 IRC colors separately.
@@ -274,9 +276,11 @@ If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This
 
 ### Devices and passkeys
 
-**Settings → Account security** lists devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running.
+In **Settings → Account**, open **Account security** to review devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running.
 
-You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity. Signing out discards unsent drafts.
+You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity.
+
+**Change password** and **Sign out** are both in **Settings → Account**. Signing out discards unsent drafts.
 
 On HTTPS or localhost, choose **Add passkey** and confirm your password. Follow your device’s prompt, then try **Sign in with a passkey**. Keep your password for recovery, security settings and backups. Changing the password ends existing sessions and keeps registered passkeys. Remove any passkey you no longer control.
 
@@ -312,7 +316,7 @@ Ghostlight skips saved history, draft recovery, automatic previews, uploads, wat
 
 ### Backup and restore
 
-Open **Settings → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+Open **Settings → Files & system → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
 
 The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. Ghostlight excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
 
@@ -320,7 +324,7 @@ Restore only your own trusted backup into a newly set up, empty installation. Au
 
 The archive excludes IRC credentials, certificate exceptions, uploads, paste files, browser sessions, passkeys and push subscriptions. Keep a separate [operator backup](operations.md) for disaster recovery.
 
-**System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
+**Settings → Files & system → System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
 
 ## Develop EPIC5 scripts
 

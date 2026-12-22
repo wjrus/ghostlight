@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exerciseUploads(page: Page, capture: (name: string) => Promise<void>) {
   const viewport = page.viewportSize()
@@ -33,7 +34,7 @@ export async function exerciseUploads(page: Page, capture: (name: string) => Pro
     await page.bringToFront()
 
     await page.setViewportSize({ width: 1366, height: 840 })
-    await button('Settings').click()
+    await openSettingsSection(page, 'Files & system')
     await button('Uploaded media').click()
     const dialog = page.getByRole('dialog', { name: 'Uploaded media' })
     const thumbnail = dialog.locator('img')

@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Locator, Page, Request, Route } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 async function decoded(image: Locator) {
   await image.waitFor()
@@ -213,13 +214,13 @@ export async function exerciseImages(
       await checkImageRetry(page, remote)
 
       const external = page.getByRole('checkbox', { name: 'Preview external images and videos' })
-      await button('Settings').click()
+      await openSettingsSection(page, 'Previews')
       await external.uncheck()
       await button('Close dialog').click()
       await photo.waitFor({ state: 'hidden' })
       assert.ok(await remote.locator('.formatted a').isVisible())
       assert.ok(await shared.isVisible())
-      await button('Settings').click()
+      await openSettingsSection(page, 'Previews')
       await external.check()
       await button('Close dialog').click()
       assert.match(await decoded(photo), /^blob:/)

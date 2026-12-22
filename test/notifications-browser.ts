@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 // Run the real application and independent consumers in two tabs. Their
 // disposable browser context keeps permissions and tab locks out of the main
@@ -118,7 +119,7 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
       ).then((counts) => counts.reduce((sum, count) => sum + count, 0))
     assert.equal(await sounds(), 0)
     for (const tab of tabs) {
-      await tab.getByRole('button', { name: 'Settings', exact: true }).click()
+      await openSettingsSection(tab, 'Notifications')
       await tab.getByText('Sounds and quiet hours', { exact: true }).click()
     }
     const tone = foreground.getByLabel('Alert sound')

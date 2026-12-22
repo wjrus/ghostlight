@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exercisePresence(page: Page, capture: (name: string) => Promise<void>) {
   const viewport = page.viewportSize()!
@@ -58,7 +59,7 @@ export async function exercisePresence(page: Page, capture: (name: string) => Pr
     await peer.getByLabel('Compose as Alice', { exact: true }).waitFor()
     await probe.goto(page.url())
     await probe.bringToFront()
-    await command(probe, 'Settings').click()
+    await openSettingsSection(probe, 'Chat & presence')
     await probe.getByText('Nickname and away settings', { exact: true }).click()
     const names = probe.getByLabel('Preferred nicknames', { exact: true })
     await names.fill('StudioAlice, Alice')
@@ -81,7 +82,7 @@ export async function exercisePresence(page: Page, capture: (name: string) => Pr
     await composer.fill('/nick Alice')
     await composer.press('Enter')
     await probe.getByLabel('Compose as Alice', { exact: true }).waitFor()
-    await command(probe, 'Settings').click()
+    await openSettingsSection(probe, 'Chat & presence')
     await probe.getByText('Nickname and away settings', { exact: true }).click()
     assert.ok(!(await probe.getByLabel('Automatically recover a preferred nickname').isChecked()))
     await names.fill('')

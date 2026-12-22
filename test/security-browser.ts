@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import type { Page, Locator } from 'playwright-core'
 import { legacyNamespace } from '../compat.ts'
 import { browserFixture } from './browser-fixture.ts'
+import { openSettingsSection } from './settings.ts'
 
 // Build the client first. Use Chrome's disposable virtual authenticator on
 // localhost, with no real account, network configuration or hardware prompt.
@@ -15,7 +16,7 @@ test(
     const page = await browser.newPage({ viewport: { width: 1260, height: 820 } })
     const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
     const security = async (p: Page) => {
-      await button(p, 'Settings').click()
+      await openSettingsSection(p, 'Account')
       await button(p, 'Account security').click()
       await button(p, 'Refresh security details').waitFor()
     }
@@ -85,7 +86,7 @@ test(
     await page.getByLabel('New password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password', { exact: true }).fill(password)
     await button(page, 'Create password').click()
-    await button(page, 'Settings').click()
+    await openSettingsSection(page, 'Notifications')
     await page.getByText('Sounds and quiet hours', { exact: true }).click()
     await t.waitFor(async () =>
       assert.equal(await page.getByLabel('Alert sound').inputValue(), 'drop'),
@@ -103,7 +104,7 @@ test(
     await confirm(page)
     await page.getByText('Security settings updated.', { exact: true }).waitFor()
     await button(page, 'Close dialog').click()
-    await button(page, 'Settings').click()
+    await openSettingsSection(page, 'Account')
     await button(page, 'Sign out').click()
     await button(page, 'Sign in with a passkey').click()
     await security(page)

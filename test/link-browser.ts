@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import type { Locator, Page, Request } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 const news = 'https://news.example.org'
 const story = news + '/stories/sunset'
@@ -299,7 +300,7 @@ export async function exerciseLinks(
   })
   page.on('request', track)
   try {
-    await button('Settings').click()
+    await openSettingsSection(page, 'Previews')
     assert.ok(await setting('Show link previews').isChecked())
     await setting('Start previews collapsed').check()
     await setting('Preview external images and videos').uncheck()
@@ -319,7 +320,7 @@ export async function exerciseLinks(
     await row.getByText('A field guide to the evening sky.', { exact: true }).waitFor()
     assert.equal(await row.locator('.link-card a').getAttribute('href'), story)
     assert.equal(await thumbnail.isVisible(), false)
-    await button('Settings').click()
+    await openSettingsSection(page, 'Previews')
     await setting('Start previews collapsed').uncheck()
     assert.deepEqual(metadata, [story])
     assert.deepEqual(thumbnails, [], 'External images are disabled')

@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { checkAccessibility } from './accessibility.ts'
+import { openSettingsSection, selectSettingsSection } from './settings.ts'
 import { exerciseScriptTools } from './script-tools-browser.ts'
 import { exerciseTrial, exerciseWebUI } from './trial-browser.ts'
 import { exerciseActivity, exerciseJoin } from './activity-browser.ts'
@@ -107,18 +108,18 @@ async function exerciseSharedPreferences(page: Page, password: string) {
     )
   }
   async function settings(tab: Page, imagesOnly: boolean) {
-    await button(tab, 'Settings').click()
+    await openSettingsSection(tab, 'Previews')
     const select = (name: string) => tab.getByRole('radio', { name, exact: true })
     assert.equal(await select('Media only').isChecked(), !imagesOnly)
     await savePreference(tab, () => select(imagesOnly ? 'Media only' : 'Account defaults').check())
-    for (const [name, enabled] of [
-      ['Preview external images and videos', !imagesOnly],
-      ['Collapse channel activity', !imagesOnly],
-    ] as const) {
+    async function togglePreference(name: string) {
       const toggle = tab.getByRole('checkbox', { name, exact: true })
-      assert.equal(await toggle.isChecked(), !enabled, name)
-      await savePreference(tab, () => toggle.setChecked(enabled))
+      assert.equal(await toggle.isChecked(), imagesOnly, name)
+      await savePreference(tab, () => toggle.setChecked(!imagesOnly))
     }
+    await togglePreference('Preview external images and videos')
+    await selectSettingsSection(tab, 'Appearance')
+    await togglePreference('Collapse channel activity')
     await button(tab, 'Close dialog').click()
   }
 
@@ -162,7 +163,7 @@ async function exerciseSharedPreferences(page: Page, password: string) {
     await page.getByAltText('Link thumbnail').waitFor()
     await button(page, 'Show channel activity').first().waitFor()
 
-    await button(page, 'Settings').click()
+    await openSettingsSection(page, 'Notifications')
     await page.locator('summary').filter({ hasText: 'Muted senders' }).click()
     await page.getByLabel('Nickname to mute').fill('BoB')
     await savePreference(page, () => button(page, 'Mute').click())
@@ -447,7 +448,7 @@ test(
     assert.ok(await details.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await button('Close dialog').click()
     await page.setViewportSize({ width: 1366, height: 840 })
-    await button('Settings').click()
+    await openSettingsSection(page, 'Files & system')
     await button('System health').click()
     const health = page.getByRole('dialog', { name: 'System health' })
     await health.getByText('IRC session service', { exact: true }).waitFor()
@@ -608,7 +609,7 @@ test(
     await button('Open networks').click()
     await networkHeading('Radio Room').waitFor()
     await networkHeading('alternate.example.org').waitFor()
-    await button('Settings').click()
+    await openSettingsSection(page, 'Account')
     await page.locator('summary').filter({ hasText: 'Change password' }).click()
     await label('Current password').fill(password)
     await label('New password').fill(password + '2')
@@ -622,7 +623,7 @@ test(
     await shown('Reconnected after password change.')
     await exerciseGallery(page, capture)
     await button('Open networks').click()
-    await button('Settings').click()
+    await openSettingsSection(page, 'Account')
     await button('Sign out').click()
     await page.getByRole('heading', { name: 'Sign in' }).waitFor()
     await capture('phone-login')

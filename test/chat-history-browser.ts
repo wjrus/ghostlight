@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
 import { savePreference } from './link-browser.ts'
+import { openSettingsSection } from './settings.ts'
 
 export async function exerciseChatHistory(page: Page, capture: (name: string) => Promise<void>) {
   const viewport = page.viewportSize()
@@ -50,7 +51,7 @@ export async function exerciseChatHistory(page: Page, capture: (name: string) =>
   const links = page.getByRole('dialog', { name: 'Links & media' })
   const remote = links.locator('article').filter({ hasText: picture })
   const external = page.getByRole('checkbox', { name: 'Preview external images and videos' })
-  await button('Settings').click()
+  await openSettingsSection(page, 'Previews')
   await savePreference(page, () => external.uncheck())
   await button('Close dialog').click()
   await button('Search messages').click()
@@ -60,7 +61,7 @@ export async function exerciseChatHistory(page: Page, capture: (name: string) =>
   assert.equal(await remote.locator('.inline-image').count(), 0)
   await button('Close dialog').click()
   await button('Close search').click()
-  await button('Settings').click()
+  await openSettingsSection(page, 'Previews')
   await savePreference(page, () => external.check())
   await button('Close dialog').click()
   await bob.getByAltText('Shared image').waitFor()

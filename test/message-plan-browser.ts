@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
+import { openSettingsSection } from './settings.ts'
 
 export async function exerciseMessagePlan(page: Page, capture: (name: string) => Promise<void>) {
   const box = page.getByLabel('Compose as Alice', { exact: true })
@@ -37,7 +38,7 @@ export async function exerciseMessagePlan(page: Page, capture: (name: string) =>
     await review.waitFor()
     await button('Edit').click()
     assert.equal(await box.inputValue(), 'example\npassword=fixture')
-    await button('Settings').click()
+    await openSettingsSection(page, 'Chat & presence')
     await page.getByLabel('Send delay', { exact: true }).selectOption('3')
     await button('Close dialog').click()
     await box.fill('keep this draft')
@@ -46,7 +47,7 @@ export async function exerciseMessagePlan(page: Page, capture: (name: string) =>
     await capture('send-delay')
     await button('Cancel send').click()
     assert.equal(await box.inputValue(), 'keep this draft')
-    await button('Settings').click()
+    await openSettingsSection(page, 'Chat & presence')
     await page.getByLabel('Send delay', { exact: true }).selectOption('0')
     await button('Close dialog').click()
     assert.deepEqual(sent, [])

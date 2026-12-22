@@ -2,7 +2,11 @@
 import { X } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
-defineProps<{ preview?: boolean; title: string; size?: 'large' | 'medium' | 'small' | 'themes' }>()
+defineProps<{
+  preview?: boolean
+  title: string
+  size?: 'large' | 'medium' | 'small' | 'themes' | 'settings'
+}>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const heading = useId()
@@ -34,6 +38,7 @@ function outside(event: MouseEvent) {
   >
     <div class="modal-heading row">
       <h2 :id="heading" class="grow truncate">{{ title }}</h2>
+      <slot name="status" />
       <button type="button" class="icon" aria-label="Close dialog" @click="emit('close')">
         <X />
       </button>
@@ -75,6 +80,11 @@ dialog.themes {
   width: min(1010px, calc(100% - 36px));
   height: min(780px, calc(100dvh - 36px));
 }
+dialog.settings {
+  width: min(800px, calc(100% - 36px));
+  height: min(540px, calc(100dvh - 36px));
+}
+.settings .modal-body,
 .themes .modal-body {
   display: flex;
   flex-direction: column;
@@ -102,7 +112,8 @@ dialog.themes {
   .modal-body {
     padding: 18px;
   }
-  dialog.themes {
+  dialog.themes,
+  dialog.settings {
     width: 100%;
     height: 100dvh;
     max-height: none;

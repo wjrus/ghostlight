@@ -6,7 +6,7 @@ Start with a [local instance](install.md#run-locally) or go directly to [verific
 
 ## System health and recovery
 
-Open **Settings → System health** or search for **System health** in ⌘/Ctrl K. Check how long each network has been connected, whether the IRC service answers, local database space and upload cleanup. **Stream diagnostics** shows how often a connection resumed, how much replay data the web service holds and this tab’s recent rendering delay. Samples measure frame timing in the visible tab. They exclude time in transit from IRC.
+Open **Settings → Files & system → System health** or search for **System health** in ⌘/Ctrl K. Check how long each network has been connected, whether the IRC service answers, local database space and upload cleanup. **Stream diagnostics** shows how often a connection resumed, how much replay data the web service holds and this tab’s recent rendering delay. Samples measure frame timing in the visible tab. They exclude time in transit from IRC.
 
 Tabs with the same session and client build can share a single connection using a SharedWorker. Browsers without this feature open a connection per tab. The server keeps a short replay window in memory. A dropped connection can resume for up to 30 seconds, within 512 events and 512 KiB per stream. If a gap is too large, the browser refreshes state and history. Replacing the web service clears replay data. Logging out retires the stream.
 

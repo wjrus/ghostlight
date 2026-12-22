@@ -90,6 +90,19 @@ async function reset() {
     <p v-if="temporary" class="small" role="alert">
       Storage is unavailable. Changes last until you reload this tab.
     </p>
+    <h3 class="eyebrow">Editor and EPIC5 shortcuts</h3>
+    <dl>
+      <dt>Complete a nick or command</dt>
+      <dd><kbd>Tab</kbd></dd>
+      <dt>Input history</dt>
+      <dd><kbd>↑ / ↓</kbd></dd>
+      <dt>Bold, italic or underline</dt>
+      <dd><kbd>⌘ / Ctrl</kbd> <kbd>B / I / U</kbd></dd>
+      <dt>EPIC5 commands</dt>
+      <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
+      <dt>Save a script</dt>
+      <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
+    </dl>
   </div>
 </template>
 
@@ -108,6 +121,17 @@ label {
   min-width: 0;
   font-size: 14px;
   padding: 8px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-size: 14px;
+  color: var(--subtle);
+  gap: 13px;
+}
+dd {
+  text-align: right;
 }
 @media (max-width: 480px) {
   label {

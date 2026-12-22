@@ -12,7 +12,7 @@ import {
   ClipboardList,
   Images,
   KeyRound,
-  Keyboard,
+  ChevronRight,
   LogOut,
   PanelsTopLeft,
   Palette,
@@ -24,6 +24,7 @@ import type { Preferences } from '../preferences.ts'
 import Modal from './Modal.vue'
 import ChannelPreviews from './ChannelPreviews.vue'
 import MutedSenders from './MutedSenders.vue'
+import SettingsSections from './SettingsSections.vue'
 import SecretField from './SecretField.vue'
 
 defineProps<{
@@ -59,10 +60,10 @@ const error = ref('')
 const changed = ref(false)
 const privacyNote = useId()
 const notifications = 'Notification' in window
-const shortcutsOpen = ref(false)
+const notificationError = ref('')
 
 async function enableAlerts() {
-  error.value = ''
+  notificationError.value = ''
   if (preferences.value.notify) {
     preferences.value.notify = false
     return
@@ -75,7 +76,7 @@ async function enableAlerts() {
   } catch {
     // Display the permission guidance below.
   }
-  error.value = 'Allow notifications in your browser’s site settings to enable alerts.'
+  notificationError.value = 'Allow notifications in your browser’s site settings to enable alerts.'
 }
 
 async function submit(logout: boolean) {
@@ -103,199 +104,245 @@ async function submit(logout: boolean) {
 </script>
 
 <template>
-  <Modal title="Settings" @close="emit('close')">
-    <div class="stack preferences">
-      <div class="action-list destinations">
-        <button type="button" class="button" @click="emit('themes')">
-          <Palette /> Themes <span class="small truncate">{{ themeName }}</span>
-        </button>
-        <button type="button" class="button" @click="emit('layouts')">
-          <PanelsTopLeft /> Workspace layouts
-        </button>
-        <button type="button" class="button" @click="emit('uploads')">
-          <Images /> Uploaded media
-        </button>
-        <button type="button" class="button" @click="emit('pastes')">
-          <ClipboardList /> Shared pastes
-        </button>
-        <button type="button" class="button" @click="emit('backup')">
-          <Archive /> Backup and restore
-        </button>
-        <button type="button" class="button" @click="emit('security')">
-          <ShieldCheck /> Account security
-        </button>
-        <button type="button" class="button" @click="emit('health')">
-          <Activity /> System health
-        </button>
-      </div>
-      <div v-if="saveError" class="alert" role="alert">
-        Settings not saved. {{ saveError }}
-        <div class="actions">
-          <button type="button" class="button" @click="emit('discard')">Discard changes</button>
-          <button type="button" class="button primary" @click="emit('retry')">Retry</button>
+  <Modal title="Settings" size="settings" @close="emit('close')">
+    <template #status>
+      <span class="small" role="status">{{ saving ? 'Saving…' : '' }}</span>
+    </template>
+    <SettingsSections>
+      <template #problem>
+        <div v-if="saveError" class="alert problem" role="alert">
+          Settings not saved. {{ saveError }}
+          <div class="actions">
+            <button type="button" class="button" @click="emit('discard')">Discard changes</button>
+            <button type="button" class="button primary" @click="emit('retry')">Retry</button>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <h3 class="eyebrow grow">Across devices</h3>
-        <span class="small" role="status">{{ saving ? 'Saving…' : '' }}</span>
-      </div>
-      <MutedSenders
-        v-if="networks.length"
-        :networks="networks"
-        :initial="network?.id"
-        :muted-nicks="mutedNicks"
-        @mute="(networkId, nick, muted) => emit('mute', networkId, nick, muted)"
-      />
-      <ChannelPreviews
-        v-if="network && channel"
-        v-model="channelMode"
-        :preferences="preferences"
-        :channel="channel"
-        :network-name="network.name"
-      />
-      <label class="check"
-        ><input v-model="preferences.seconds" type="checkbox" /> Show seconds in timestamps</label
-      >
-      <label class="check">
-        <input v-model="preferences.collapseActivity" type="checkbox" />
-        Collapse channel activity
-      </label>
-      <div class="previews">
-        <h3 class="eyebrow">Preview defaults</h3>
-        <label class="check">
-          <input
-            v-model="preferences.linkPreviews"
-            type="checkbox"
-            :aria-describedby="privacyNote"
-          />
-          Show link previews
-        </label>
-        <label class="check">
-          <input v-model="preferences.imagePreviews" type="checkbox" /> Show image and video
-          previews
-        </label>
-        <label class="check external">
-          <input
-            v-model="preferences.externalPreviews"
-            type="checkbox"
-            :disabled="!preferences.imagePreviews"
-            :aria-describedby="privacyNote"
-          />
-          Preview external images and videos
-        </label>
-        <label class="check">
-          <input
-            v-model="preferences.previewsCollapsed"
-            type="checkbox"
-            :aria-describedby="privacyNote"
-          />
-          Start previews collapsed
-        </label>
-        <p :id="privacyNote" class="small">
-          External sites see the Ghostlight server’s IP address when it loads a preview. Collapsed
-          previews load only when you open them.
-        </p>
-      </div>
-      <h3 class="eyebrow">This browser</h3>
-      <div class="field">
-        <label class="row">
-          <span class="grow">Swipe between chats</span>
-          <select v-model="swipeMode" aria-label="Swipe between chats">
-            <option value="off">Off</option>
-            <option value="all">All chats</option>
-            <option value="unread">Unread only</option>
-          </select>
-        </label>
-        <p class="small">
-          On a phone, swipe left in the message list for the next chat or right for the previous
-          one. Sensitive chats are skipped.
-        </p>
-      </div>
-      <PresenceControls v-if="network" :network="network" />
-      <div class="field">
-        <label class="row">
-          <span class="grow">Send delay</span>
-          <select v-model="sendDelay" aria-label="Send delay">
-            <option :value="0">Off</option>
-            <option v-for="seconds in [3, 5, 10]" :value="seconds" :key="seconds">
-              {{ seconds }} seconds
-            </option>
-          </select>
-        </label>
-        <p class="small">
-          Gives you time to cancel a message or image. EPIC5 commands run immediately.
-        </p>
-      </div>
-      <label class="check"
-        ><input v-model="preferences.monospace" type="checkbox" /> Force monospace chat on this
-        browser</label
-      >
-      <label class="check"
-        ><input v-model="preferences.members" type="checkbox" /> Show members on wide screens</label
-      >
-      <div v-if="notifications" class="row">
-        <Bell />
-        <div class="grow">
-          <div class="label">Desktop notifications</div>
-          <p class="small">While Ghostlight is open. Background alerts take precedence.</p>
+      </template>
+
+      <template #appearance>
+        <div class="group">
+          <h3 class="eyebrow">Workspace</h3>
+          <div class="destinations">
+            <button type="button" class="button" @click="emit('themes')">
+              <Palette /><span class="grow">Themes</span>
+              <span class="small truncate">{{ themeName }}</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+            <button type="button" class="button" @click="emit('layouts')">
+              <PanelsTopLeft /><span class="grow">Workspace layouts</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          class="button"
-          :aria-pressed="preferences.notify"
-          @click="enableAlerts"
-        >
-          {{ preferences.notify ? 'Disable' : 'Enable' }}
-        </button>
-      </div>
-      <PushSettings />
-      <details @toggle="shortcutsOpen = ($event.target as HTMLDetailsElement).open">
-        <summary><Keyboard /> Keyboard shortcuts</summary>
-        <ShortcutSettings v-if="shortcutsOpen" />
-        <h3 class="eyebrow">Editor and EPIC5 shortcuts</h3>
-        <dl>
-          <dt>Complete a nick or command</dt>
-          <dd><kbd>Tab</kbd></dd>
-          <dt>Input history</dt>
-          <dd><kbd>↑ / ↓</kbd></dd>
-          <dt>Bold, italic or underline</dt>
-          <dd><kbd>⌘ / Ctrl</kbd> <kbd>B / I / U</kbd></dd>
-          <dt>EPIC5 commands</dt>
-          <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
-          <dt>Save a script</dt>
-          <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
-        </dl>
-      </details>
-      <details>
-        <summary><KeyRound /> Change password</summary>
-        <form class="stack" @submit.prevent="submit(false)">
-          <SecretField
-            v-model="currentPassword"
-            label="Current password"
-            autocomplete="current-password"
-            required
-          />
-          <SecretField
-            v-model="password"
-            label="New password"
-            autocomplete="new-password"
-            placeholder="At least 12 characters"
-            minlength="12"
-            required
-          />
-          <SecretField
-            v-model="confirmation"
-            label="Confirm new password"
-            autocomplete="new-password"
-            required
-          />
-          <button class="button primary" :disabled="busy">Change password</button>
-        </form>
-      </details>
-      <p v-if="changed" class="success" role="status">Password changed.</p>
-      <p v-if="error" class="alert" role="alert">{{ error }}</p>
-      <div class="row">
-        <div class="small grow">
+        <div class="group">
+          <h3 class="eyebrow">Across devices</h3>
+          <label class="option">
+            Show seconds in timestamps
+            <input v-model="preferences.seconds" type="checkbox" />
+          </label>
+          <label class="option">
+            Collapse channel activity
+            <input v-model="preferences.collapseActivity" type="checkbox" />
+          </label>
+        </div>
+        <div class="group">
+          <h3 class="eyebrow">This browser</h3>
+          <label class="option">
+            Force monospace chat
+            <input v-model="preferences.monospace" type="checkbox" />
+          </label>
+          <label class="option">
+            Show members on wide screens
+            <input v-model="preferences.members" type="checkbox" />
+          </label>
+        </div>
+      </template>
+
+      <template #chat>
+        <h3 class="eyebrow">This browser</h3>
+        <div class="field">
+          <label class="row">
+            <span class="grow">Swipe between chats</span>
+            <select v-model="swipeMode" aria-label="Swipe between chats">
+              <option value="off">Off</option>
+              <option value="all">All chats</option>
+              <option value="unread">Unread only</option>
+            </select>
+          </label>
+          <p class="small">
+            On phones, swipe left for the next chat or right for the previous one. Skips sensitive
+            chats.
+          </p>
+        </div>
+        <div class="field">
+          <label class="row">
+            <span class="grow">Send delay</span>
+            <select v-model="sendDelay" aria-label="Send delay">
+              <option :value="0">Off</option>
+              <option v-for="seconds in [3, 5, 10]" :value="seconds" :key="seconds">
+                {{ seconds }} seconds
+              </option>
+            </select>
+          </label>
+          <p class="small">
+            Cancel a message or image before it sends. EPIC5 commands run immediately.
+          </p>
+        </div>
+        <PresenceControls v-if="network" :network="network" />
+      </template>
+
+      <template #previews>
+        <div class="group">
+          <h3 class="eyebrow">Preview defaults · Across devices</h3>
+          <label class="option">
+            Show link previews
+            <input
+              v-model="preferences.linkPreviews"
+              type="checkbox"
+              :aria-describedby="privacyNote"
+            />
+          </label>
+          <label class="option">
+            Show image and video previews
+            <input v-model="preferences.imagePreviews" type="checkbox" />
+          </label>
+          <label class="option external">
+            Preview external images and videos
+            <input
+              v-model="preferences.externalPreviews"
+              type="checkbox"
+              :disabled="!preferences.imagePreviews"
+              :aria-describedby="privacyNote"
+            />
+          </label>
+          <label class="option">
+            Start previews collapsed
+            <input
+              v-model="preferences.previewsCollapsed"
+              type="checkbox"
+              :aria-describedby="privacyNote"
+            />
+          </label>
+          <p :id="privacyNote" class="small">
+            External sites see the Ghostlight server’s IP address when it loads a preview. Collapsed
+            previews load only when you open them.
+          </p>
+        </div>
+        <ChannelPreviews
+          v-if="network && channel"
+          v-model="channelMode"
+          :preferences="preferences"
+          :channel="channel"
+          :network-name="network.name"
+        />
+      </template>
+
+      <template #notifications>
+        <h3 class="eyebrow">This browser</h3>
+        <div v-if="notifications" class="row">
+          <Bell />
+          <div class="grow">
+            <div class="label">Desktop notifications</div>
+            <p class="small">While Ghostlight is open. Background alerts take precedence.</p>
+          </div>
+          <button
+            type="button"
+            class="button"
+            :aria-pressed="preferences.notify"
+            @click="enableAlerts"
+          >
+            {{ preferences.notify ? 'Disable' : 'Enable' }}
+          </button>
+        </div>
+        <p v-if="notificationError" role="alert" class="alert">{{ notificationError }}</p>
+        <PushSettings />
+        <h3 v-if="networks.length" class="eyebrow">Across devices</h3>
+        <MutedSenders
+          v-if="networks.length"
+          :networks="networks"
+          :initial="network?.id"
+          :muted-nicks="mutedNicks"
+          @mute="(networkId, nick, muted) => emit('mute', networkId, nick, muted)"
+        />
+      </template>
+
+      <template #shortcuts="{ active }">
+        <ShortcutSettings v-if="active" />
+      </template>
+
+      <template #files>
+        <div class="group">
+          <h3 class="eyebrow">Shared files</h3>
+          <div class="destinations">
+            <button type="button" class="button" @click="emit('uploads')">
+              <Images /><span class="grow">Uploaded media</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+            <button type="button" class="button" @click="emit('pastes')">
+              <ClipboardList /><span class="grow">Shared pastes</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div class="group">
+          <h3 class="eyebrow">System</h3>
+          <div class="destinations">
+            <button type="button" class="button" @click="emit('backup')">
+              <Archive /><span class="grow">Backup and restore</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+            <button type="button" class="button" @click="emit('health')">
+              <Activity /><span class="grow">System health</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <template #account>
+        <div class="group">
+          <h3 class="eyebrow">Sign-in &amp; devices</h3>
+          <div class="destinations">
+            <button type="button" class="button" @click="emit('security')">
+              <ShieldCheck /><span class="grow">Account security</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <details>
+          <summary><KeyRound /> Change password</summary>
+          <form class="stack" @submit.prevent="submit(false)">
+            <SecretField
+              v-model="currentPassword"
+              label="Current password"
+              autocomplete="current-password"
+              required
+            />
+            <SecretField
+              v-model="password"
+              label="New password"
+              autocomplete="new-password"
+              placeholder="At least 12 characters"
+              minlength="12"
+              required
+            />
+            <SecretField
+              v-model="confirmation"
+              label="Confirm new password"
+              autocomplete="new-password"
+              required
+            />
+            <button class="button primary" :disabled="busy">Change password</button>
+          </form>
+        </details>
+        <p v-if="changed" class="success" role="status">Password changed.</p>
+        <p v-if="error" class="alert" role="alert">{{ error }}</p>
+        <div>
+          <button type="button" class="button" :disabled="busy" @click="submit(true)">
+            <LogOut /> Sign out
+          </button>
+        </div>
+        <div class="small credits">
           <strong
             ><a href="/ghostlight-license.txt" target="_blank" rel="noreferrer">Ghostlight</a> ·
             Powered by
@@ -308,44 +355,131 @@ async function submit(logout: boolean) {
             <a href="/gemoji-license.txt" target="_blank" rel="noreferrer">gemoji</a>.
           </p>
         </div>
-        <button type="button" class="button" :disabled="busy" @click="submit(true)">
-          <LogOut /> Sign out
-        </button>
-      </div>
-    </div>
+      </template>
+    </SettingsSections>
   </Modal>
 </template>
 
 <style scoped>
-.preferences {
-  gap: 17px;
+.problem {
+  margin: 12px 16px 0;
+  max-height: 50%;
+  overflow: auto;
+}
+.problem .actions {
+  margin-top: 8px;
+}
+.group {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.destinations .small {
-  margin-inline-start: auto;
+.group h3 {
+  margin-bottom: 9px;
 }
-.row select {
-  width: clamp(132px, 50%, 174px);
-}
-.previews {
-  display: grid;
-  gap: 10px;
-}
-.previews .external {
-  margin-left: 26px;
-}
-.previews p {
-  margin: -4px 0 0 26px;
-}
-details {
+.group + .group {
+  padding-top: 18px;
   border-top: 1px solid var(--line);
+}
+.destinations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--edge);
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+}
+.destinations .button {
+  border: none;
+  border-radius: 0;
+  min-height: 47px;
+  padding: 10px 13px;
+  gap: 11px;
+  text-align: start;
+}
+.destinations .button:first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.destinations .button:last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+.destinations .small {
+  max-width: 50%;
+}
+.destinations .lucide:last-child {
+  color: var(--muted);
+  width: 16px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 39px;
+  padding: 5px 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+.option:hover {
+  color: var(--ink);
+}
+.option.external {
+  padding-inline-start: 20px;
+  font-size: 14px;
+}
+.option:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+@media (forced-colors: none) {
+  .option input {
+    appearance: none;
+    width: 34px;
+    height: 20px;
+    border-radius: 12px;
+    background: var(--input);
+    border: 1px solid var(--control-edge);
+    padding: 3px;
+  }
+  .option input::before {
+    display: block;
+    content: '';
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--subtle);
+  }
+  .option input:checked {
+    background: var(--mint);
+    border-color: var(--mint);
+  }
+  .option input:checked::before {
+    background: var(--mint-dark);
+    margin-inline-start: auto;
+  }
+}
+.field select {
+  width: clamp(132px, 45%, 174px);
+}
+.credits {
   padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+:deep(details) {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.eyebrow + :deep(details) {
+  padding-top: 0;
+  border: none;
 }
 :deep(summary) {
   display: flex;
   align-items: center;
   gap: 10px;
   padding-inline-end: 0.25em;
+  min-height: 32px;
   font-size: 15px;
 }
 :deep(summary)::-webkit-details-marker {
@@ -362,18 +496,10 @@ details {
   color: var(--mint);
   margin-bottom: 15px;
 }
-details h3 {
-  margin: 18px 0 10px;
-}
-dl {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  font-size: 14px;
-  color: var(--subtle);
-  gap: 13px;
-}
-dd {
-  text-align: right;
+@media (pointer: coarse) {
+  .option,
+  :deep(summary) {
+    min-height: 44px;
+  }
 }
 </style>

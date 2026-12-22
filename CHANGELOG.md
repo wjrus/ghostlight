@@ -6,6 +6,7 @@
 
 ### Changed
 
+- **[Settings](docs/using.md#try-it).** Choose among seven sections in a desktop sidebar or a phone menu. Switching sections keeps unfinished edits, and labels show which choices sync across devices. Reload open tabs after updating the frontend. No IRC reconnect is needed.
 - **[Sending messages](docs/using.md#compose-and-review).** Ordinary messages and `/me` actions appear immediately with a faded clock while Ghostlight waits for EPIC5’s local echo. Failed sends still return to your draft. Reload open tabs after updating the frontend. No IRC reconnect is needed.
 
 ## [0.1.0-beta.6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) — 2026-12-22

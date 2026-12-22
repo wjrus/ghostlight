@@ -33,7 +33,7 @@ function describe(mode: ChannelPreviewMode) {
   if (mode === 'off') return 'Keep links clickable without loading previews.'
   if (!prefs.imagePreviews && !prefs.linkPreviews)
     return mode === 'media'
-      ? 'Media previews are off in Settings. No page cards.'
+      ? 'Media previews are off in Settings → Previews. No page cards.'
       : 'Show plain links only.'
   const media = prefs.externalPreviews ? 'images and videos' : 'uploads'
   let content = media

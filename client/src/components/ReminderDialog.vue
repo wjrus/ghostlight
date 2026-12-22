@@ -24,8 +24,8 @@ const minutes = ref(60)
         </select></label
       >
       <p class="small">
-        Reminders follow your history. Enable background notifications in Settings to get them while
-        Ghostlight is closed.
+        Reminders follow your history. Enable background notifications in Settings → Notifications
+        to get them while Ghostlight is closed.
       </p>
       <p v-if="problem" role="alert" class="alert">{{ problem }}</p>
       <div class="actions">
