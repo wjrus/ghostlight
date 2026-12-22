@@ -69,13 +69,13 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 ## Self-host the beta
 
-The [0.1.0 Beta 2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) download builds a pinned commit. It predates terminal password creation, channel statistics and the new Compose overrides.
+The [0.1.0 Beta 3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) download builds a pinned commit. To skip the build, follow the [GHCR instructions](images.md) instead.
 
-Save [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory.
+Save [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.3/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.3/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory. On a fresh installation, run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally).
 
 ### Create a private setup file
 
-This works with Beta 2 and current source. On your own computer, from the Compose directory, run the following in a macOS or Linux shell.
+This alternative works with Beta 2 and later. On your own computer, from the Compose directory, run the following in a macOS or Linux shell.
 
 ```sh
 private=$(mktemp -d) &&
@@ -121,7 +121,7 @@ For changes confined to the web app and browser in a four-service installation, 
 | --- | --- |
 | Port in use | Set `WEB_PORT=8877` in `.env` before startup. Use `http://localhost:8877` and the same port on both sides of any SSH tunnel. |
 | Unexpected host or origin | Visit the exact configured address. `127.0.0.1` and `localhost` are different hosts. After changing `ORIGIN`, recreate `web`. |
-| Asked for a code | On current source run the terminal owner command and reload, or use a [private setup file](#create-a-private-setup-file). |
+| Asked for a code | On Beta 3 and later run the terminal owner command and reload, or use a [private setup file](#create-a-private-setup-file). |
 | Chat loads but stops updating | Check that the proxy streams events and the provider keeps the machine awake. |
 | Cannot connect to IRC | Check outbound access and [IRC certificate settings](using.md#irc-server-certificates). |
 | A service is unhealthy | Run `docker compose ps` and check `/healthz` for `{"ok":true}`. Look at recent service logs privately. Remove identifying information before sharing errors. |

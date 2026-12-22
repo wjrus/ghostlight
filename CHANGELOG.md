@@ -2,20 +2,29 @@
 
 [All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.2...main)
+## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.3...main)
+
+## [0.1.0-beta.3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) — 2026-12-22
+
+Beta 3 separates alerts from unread history, adds opt-in channel statistics and makes self-hosting easier. [Download docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.3/docker-compose.yml) · [Compare with Beta 2](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.2...v0.1.0-beta.3)
+
+### Upgrading from Beta 2
+
+- **Expect one IRC reconnect per network.** Keep the same project and volumes, [back up the data and both keys](docs/install.md#back-up-and-restore), then [upgrade in place](docs/install.md#upgrading-an-existing-installation). Skip owner setup.
+- **Permanent logging starts off.** Back up long histories before rolling back. Older versions can prune them, and large logs can exceed the portable export limit.
 
 ### Added
 
-- **Permanent channel logs and statistics.** Opt in per channel under **Chat options → History & privacy**. **Channel statistics** shows activity over time, busiest hours, top speakers and message and participant totals. Logs can grow indefinitely. Turning logging off reapplies normal cleanup immediately. Installing this change updates `irc` and reconnects each network once. Changing the setting keeps IRC connected.
-- **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically.
-- **Hosting options.** Compose overrides support [managed HTTPS proxies](docs/cloud.md), [Unraid appdata](docs/unraid.md) and [prebuilt GHCR images](docs/images.md). Maintainers can build AMD64 and ARM64 images with a manual workflow. Publication is opt-in.
-- **License and credits.** Original EPIC Web work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies.
+- **Permanent channel logs and statistics.** Opt in per channel under **Chat options → History & privacy**. **Channel statistics** shows activity over time, busiest hours, top speakers and message and participant totals. Logs can grow indefinitely. Turning logging off reapplies normal cleanup immediately. Changing the setting keeps IRC connected. [`2f6a0b6`][2f6a0b6]
+- **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically. [`4b84eb8`][4b84eb8]
+- **Hosting options.** Compose overrides support [managed HTTPS proxies](docs/cloud.md), [Unraid appdata](docs/unraid.md) and [prebuilt GHCR images](docs/images.md). The manual workflow builds AMD64 and ARM64 images and can tag them with a verified release version. [`459e5ee`][459e5ee]
+- **License and credits.** Original EPIC Web work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies. [`7a7cc15`][7a7cc15]
 
 ### Changed
 
-- **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Highlighted script output stays visible without creating an alert for a message that cannot appear in Catch up.
-- **Member list.** Operator, voice and other mode prefixes are about a third larger. Nicknames keep their existing size.
-- **Documentation.** The [README](README.md) now includes a screenshot tour and quick start. The [documentation index](docs/README.md) brings together installation, everyday use, scripts, upgrades and recovery.
+- **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Highlighted script output stays visible without creating an alert for a message that cannot appear in Catch up. [`8946e7a`][8946e7a] [`f118d1e`][f118d1e]
+- **Member list.** Operator, voice and other mode prefixes are about a third larger. Nicknames keep their existing size. [`3e15f39`][3e15f39]
+- **Documentation.** The [README](README.md) now includes a screenshot tour and quick start. The [documentation index](docs/README.md) brings together installation, everyday use, scripts, upgrades and recovery. [`459e5ee`][459e5ee]
 
 ## [0.1.0-beta.2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) — 2026-12-21
 
@@ -116,6 +125,13 @@ The first public beta brought persistent EPIC5 sessions, native scripting and a 
 - **Standalone installation.** The Compose file builds from the exact release commit. A container command creates the private setup page. No local Node.js installation or Git checkout is required. [`4b2b0de`][4b2b0de]
 - **Upstream source.** The [engine guide](docs/engine.md) identifies the official EPIC5 repository and the `epic5-3.0.3` tag that matches the release archive. [`34139be`][34139be]
 
+[2f6a0b6]: https://github.com/wjrus/epicweb/commit/2f6a0b6c14af9115c55830bc38cf03ccc33b71ee
+[4b84eb8]: https://github.com/wjrus/epicweb/commit/4b84eb84309d92ca90422b8dd8a29eb5ec40545c
+[459e5ee]: https://github.com/wjrus/epicweb/commit/459e5eee648706076fd78cc9db6084c9306db368
+[7a7cc15]: https://github.com/wjrus/epicweb/commit/7a7cc156bb7fa4c8662a37da893719c3be2a90f0
+[8946e7a]: https://github.com/wjrus/epicweb/commit/8946e7acd4015d70864ef3d092c1bd0630545fca
+[f118d1e]: https://github.com/wjrus/epicweb/commit/f118d1eeaa2fbdf1703ee21e5713c77f032ba553
+[3e15f39]: https://github.com/wjrus/epicweb/commit/3e15f39ecf8859626fbe749ab707aca50123413f
 [805edf1]: https://github.com/wjrus/epicweb/commit/805edf153d931a74b83ed4e30046593134b91323
 [11a956e]: https://github.com/wjrus/epicweb/commit/11a956ee3583ad48aabe22b0fa13f4242380f4b1
 [fc05e48]: https://github.com/wjrus/epicweb/commit/fc05e487a7d2473af64d3733cb39f73a7a1b891a

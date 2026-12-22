@@ -2,18 +2,18 @@
 
 [EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-**Availability** — Beta 2 builds from source. The repository includes a manual publishing workflow and a Compose override for GHCR. Until a publisher supplies a working image tag, use the [source installation](install.md#run-locally). No tag defaults to `latest`.
+[Beta 3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) uses the tag `v0.1.0-beta.3` for Linux AMD64 and ARM64. If you cannot pull the images, the [standalone Compose download](install.md#self-host-the-beta) builds the same revision from source.
 
 ## Install from a published tag
 
-Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Each tag has the form `sha-` followed by the full 40-character Git commit ID.
+Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Choose a version from the release notes or use `sha-` followed by the full 40-character Git commit ID. There is no default `latest` tag.
 
-1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths. A source checkout also works.
-2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Replace the example tag. On Windows use `;` between file paths. For a fork set `EPIC_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
+1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths. For Beta 3 you can get both files with `git clone --branch v0.1.0-beta.3 --depth 1 https://github.com/wjrus/epicweb.git` and run the remaining steps in `epicweb`.
+2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Change the tag if you chose another revision. On Windows use `;` between file paths. For a fork set `EPIC_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
 
    ```dotenv
    COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
-   EPIC_IMAGE_TAG=sha-REPLACE_WITH_FULL_COMMIT_ID
+   EPIC_IMAGE_TAG=v0.1.0-beta.3
    ```
 
 3. Confirm that every image points to the expected registry and revision. Pull all images before starting.
@@ -48,7 +48,7 @@ The [Build container images workflow](../.github/workflows/images.yml) runs only
 
 1. Review the commit, run [the test suite](development.md#verify) and check the [redistribution notes](licenses.md#container-distribution). Ensure Actions is enabled and repository policy allows writing packages.
 2. In **Actions → Build container images → Run workflow** choose `main`. Leave **Publish** off to test the Compose configurations, native integration and Linux AMD64 and ARM64 builds. The [multi-platform build](https://docs.docker.com/build/ci/github-actions/multi-platform/) uses Buildx and QEMU.
-3. To publish, run the workflow on `main` with **Publish** checked. It uses the job’s GitHub token. The run summary prints the tag after inspecting all four manifests. A failed run can leave a partial set of images. Only distribute the tag from a successful run.
+3. To publish, run the workflow on `main` with **Publish** checked. For a release, push the Git tag matching `v` plus the version in `package.json` first and check **Also tag**. The workflow checks that this tag resolves to the exact revision being built. It uses the job’s GitHub token. The run summary prints the tag after inspecting all four manifests. A failed run can leave a partial set of images. Only distribute the tag from a successful run.
 4. Check the visibility of each package. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) is separate from the repository’s visibility. Before announcing a public tag, test all four pulls without registry credentials and complete a fresh installation using that revision.
 
 For a local build check, run the following from the repository root on a [multi-platform builder](https://docs.docker.com/build/building/multi-platform/). It leaves the results in the builder cache.

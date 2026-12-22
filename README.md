@@ -42,7 +42,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
-For a versioned download, [0.1.0 Beta 2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) includes a [standalone Compose file](docs/install.md#self-host-the-beta). The screenshots show the current source build with sample conversations. See [Unreleased](CHANGELOG.md#unreleased) for features added since Beta 2.
+For a versioned download, [0.1.0 Beta 3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) includes a [standalone Compose file](docs/install.md#self-host-the-beta). See [what changed](CHANGELOG.md) and [how to upgrade](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 
 ## Built on EPIC
 

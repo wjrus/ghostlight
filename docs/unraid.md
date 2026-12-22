@@ -62,7 +62,7 @@ Keep the pool mounted. Back up the three storage directories with a [consistent 
 
 For a source update, review and update the same checkout, preserve `.env` and the Compose project name, then run `docker compose up --build --detach --wait`. Replacing `irc` or `engine` reconnects IRC.
 
-To use [registry images](images.md) once a release provides them, set `EPIC_IMAGE_TAG` in `.env` to its published tag. Insert `docs/compose.ghcr.yaml` between the base and Unraid files, keeping any proxy override last.
+To use [registry images](images.md), set `EPIC_IMAGE_TAG` in `.env` to its published tag. Insert `docs/compose.ghcr.yaml` between the base and Unraid files, keeping any proxy override last.
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml

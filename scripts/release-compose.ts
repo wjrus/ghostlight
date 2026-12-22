@@ -27,7 +27,9 @@ export function standaloneCompose(source: string, sha: string): string {
 #   docker compose build
 #   docker compose stop web
 #   docker compose up --no-build --detach --wait
-# For a new installation, create a private one-time setup page
+# For a new installation only, create the owner in a private terminal
+#   docker compose exec web node server/owner.ts --create
+# Or create a private one-time setup page
 #   private=$(mktemp -d)
 #   (umask 077; docker compose exec -T web node server/owner.ts --setup-html > "$private/start.html")
 # Open "$private/start.html" locally, then delete it after choosing a password.
