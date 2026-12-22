@@ -3,16 +3,16 @@
 services:
   engine:
     build: !reset null
-    image: &engine ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-engine:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+    image: &engine ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-engine:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}
   lab:
     build: !reset null
     image: *engine
   irc:
     build: !reset null
-    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-irc:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+    image: ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-irc:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}
   web:
     build: !reset null
-    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-web:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+    image: ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-web:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}
   frontend:
     build: !reset null
-    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-frontend:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+    image: ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-frontend:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}

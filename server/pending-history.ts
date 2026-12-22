@@ -11,7 +11,7 @@ interface Pending {
   bytes: number
 }
 
-// The EPIC socket reader must not treat a local disk failure as a protocol
+// The EPIC5 socket reader must not treat a local disk failure as a protocol
 // failure. Keep a bounded, in-memory prefix of already redacted output, never
 // commands. Publish IDs only after SQLite commits. If the buffer fills, append
 // one visible gap after the prefix, then resume normal delivery.

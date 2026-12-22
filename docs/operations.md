@@ -1,12 +1,12 @@
-# Running EPIC Web
+# Running Ghostlight
 
-[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+[Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
 This guide covers the five-service managed deployment with nginx and Certbot on a Linux host. For a standard four-service installation use the [Compose guide](install.md). Both setups share the same [backup requirements](#data-and-credentials). Use an unprivileged deployment account with Docker access. Treat membership in the Docker group as privileged.
 
 ## Provision
 
-1. Create `/srv/epicweb` owned by the deployment account with mode 0700. In that directory create a private `app.env` with the exact public origin, no trailing slash, and two unused loopback ports.
+1. Create `/srv/ghostlight` owned by the deployment account with mode 0700. In that directory create a private `app.env` with the exact public origin, no trailing slash, and two unused loopback ports.
 
    ```dotenv
    ORIGIN=https://irc.example.org
@@ -21,32 +21,40 @@ This guide covers the five-service managed deployment with nginx and Certbot on 
      --cert-name irc.example.org -d irc.example.org --deploy-hook 'systemctl reload nginx'
    ```
 
-3. From a verified local Git checkout with Node 24.12+ and the previously deployed commit available, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds the required images on the destination, starts Compose project `epicweb` and waits for health checks. It updates `/srv/epicweb/current` only after success. A failed health check attempts to restore affected services to their prior images.
+3. From a verified local Git checkout with Node 24.12+ and the previously deployed commit available, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds the required images on the destination, starts Compose project `ghostlight` and waits for health checks. It updates `/srv/ghostlight/current` only after success. A failed health check attempts to restore affected services to their prior images.
 4. Install the complete HTTPS virtual host, test nginx and reload. Keep both Docker ports bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Allow 8 MiB request bodies for image uploads and turn off request buffering. Keep access logs off to avoid recording chat searches or private links. Check the certificate renewal timer.
 5. From the local machine, generate a private setup file. Replace both example hostnames.
 
    ```sh
    private=$(mktemp -d)
    node scripts/make-setup.ts https://irc.example.org "$private/start.html" |
-     ssh deploy@example.org 'cd /srv/epicweb && docker compose -p epicweb --env-file app.env --env-file current/.release -f current/compose.yaml exec -T web node server/owner.ts'
+     ssh deploy@example.org 'cd /srv/ghostlight && docker compose --env-file app.env --env-file current/.release -f current/compose.yaml exec -T web node server/owner.ts'
    open "$private/start.html"
    ```
 
    Keep the file off shared storage. It contains a one-use bearer secret in the URL fragment. The application removes the fragment on arrival. A visitor without the code cannot create the owner account. Delete the file after activation.
 
+## Upgrading to Ghostlight
+
+**Expect all networks to reconnect on this upgrade.** The release moves the engine socket to `/run/ghostlight/engine.sock` and replaces both `engine` and `irc`. Finish drafts and [back up the database, uploads and keys](#data-and-credentials) with the instructions for the version still running.
+
+1. Make the existing deployment directory accessible at `/srv/ghostlight`, for example with a symlink. Confirm that `app.env`, `current`, `current/.release` and `releases/` there belong to the running installation. An empty directory would start a new deployment.
+2. Keep the existing project and volumes. The deploy script reads the project name from `current/.release` or the previous Compose file, then records it in the new release alongside the `GHOSTLIGHT_*_RELEASE` image pins. Leave old pins and images available for rollback.
+3. After the normal deployment, [verify all services](#health-and-rollback), reload each browser and sign in if prompted. Confirm your existing networks and history are present. Skip owner setup.
+
 ## Updates without interrupting IRC
 
-The `irc` service keeps each network connected to its EPIC process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
+The `irc` service keeps each network connected to its EPIC5 process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
 
-The `lab` service starts its own runner with external networking disabled. Only the isolated `epicweb_lab` control volume is shared with `irc`, which mounts it read-only at `/run/lab`. Keep this volume separate from `epicweb_control`. The socket needs no backup. Both runners use the same image build target with independent release pins. Verify the lab's health before updating the live engine. Its health check opens the local socket without starting an EPIC process.
+The `lab` service starts its own runner with external networking disabled. Only the isolated `ghostlight_lab` control volume is shared with `irc`, which mounts it read-only at `/run/lab`. Keep this volume separate from `ghostlight_control`. The socket needs no backup. Both runners use the same image build target with independent release pins. Verify the lab's health before updating the live engine. Its health check opens the local socket without starting an EPIC5 process.
 
-The `web` service handles sign-in, uploads and browser event streams. It forwards authenticated commands over a private Unix socket and never automatically retries a send. It has no EPIC control socket or IRC storage key. It owns a separate web push identity and a read-only search worker. A browser can reconnect to a replacement web service with its existing session. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes. Local Compose runs the UI and API together unless you enable the `frontend` profile.
+The `web` service handles sign-in, uploads and browser event streams. It forwards authenticated commands over a private Unix socket and never automatically retries a send. It has no EPIC5 control socket or IRC storage key. It owns a separate web push identity and a read-only search worker. A browser can reconnect to a replacement web service with its existing session. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes. Local Compose runs the UI and API together unless you enable the `frontend` profile.
 
 **The first upgrade to the dedicated IRC service reconnects each network once.** The deploy script builds the images before stopping the old `web`, then starts `irc` against the existing data and keys. It also retires the new IRC owner before starting a legacy web service on rollback. For a manual upgrade, follow the [one-time switch](install.md#upgrading-an-existing-installation). An installation already using the split proxy needs no nginx changes.
 
 **Upgrading a two-service installation** requires a one-time proxy change. After the first deployment, apply the updated [nginx routes](../deploy/nginx.conf.example), test the configuration and reload nginx. Direct the browser assets, `/healthz`, `/api/preview`, `/api/link-preview` and `/api/link-thumbnail` to the frontend port. Keep uploads and all other API requests on the web port. Leaving everything pointed at the old port would serve stale assets after the next UI update.
 
-Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Updates to browser authentication, uploads or HTTP routing can replace `web` without reconnecting IRC. Documentation, tests and changes to the sample EPIC script need no service replacement. See [live script loading](scripts.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
+Use `scripts/deploy` for each update. It compares [runtime inputs](../scripts/release-plan.ts) and effective Compose settings, records each service's image tag in the release's private `.release` file, and verifies that preserved containers keep their start times. Client or preview-only updates replace just `frontend`. Updates to browser authentication, uploads or HTTP routing can replace `web` without reconnecting IRC. Documentation, tests and changes to the sample EPIC5 script need no service replacement. See [live script loading](scripts.md) for active connections. Update the input list when changing the build layout. Keep all images referenced by current and rollback releases, including older tags still in use.
 
 ## Optional ident
 
@@ -56,48 +64,49 @@ Follow the [ident installation and removal guide](ident.md) to answer matching I
 
 For a compatible engine update or recovery on one network, run an additional pinned engine image with the same restrictions and control volume. This optional operation is separate from replacing the default engine. Never mount data, keys or a Docker socket in the engine. Use a tested candidate with the same runner protocol and `runner/individual.ts`. A missing entrypoint must fail before it starts a runner.
 
-On the deployment host set `network` to **Network settings → Engine network ID** and `candidate` to the full release SHA of the locally built and verified engine image. From the deployment directory, in Bash:
+On the deployment host set `network` to **Network settings → Engine network ID** and `candidate` to the full release SHA of the locally built and verified engine image. Run the following in Bash from the deployment directory.
 
 ```bash
-[[ $network =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ && $candidate =~ ^[a-f0-9]{40}$ ]] &&
-  docker image inspect "epicweb-engine:$candidate" >/dev/null &&
-  EPIC_ENGINE_RELEASE="$candidate" docker compose -p epicweb --env-file app.env \
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' current/.release) &&
+  [[ $network =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ && $candidate =~ ^[a-f0-9]{40}$ ]] &&
+  docker image inspect "${project:?}-engine:$candidate" >/dev/null &&
+  GHOSTLIGHT_ENGINE_RELEASE="$candidate" docker compose -p "$project" --env-file app.env \
     --env-file current/.release -f current/compose.yaml run --no-deps --detach --rm \
-    --name "epicweb-stage-$network" engine node runner/individual.ts "$network"
+    --name "ghostlight-stage-$network" engine node runner/individual.ts "$network"
 ```
 
-Verify the candidate container stays running. Only a new connection to that exact network will use it. Choose **Restart EPIC on this network** and check for **Using the individually staged EPIC engine** and a new connection time. If the staged socket is absent or refuses the connection, the default engine takes over before any startup script executes. No command is retried against a second engine.
+Verify the candidate container stays running. Only a new connection to that exact network will use it. Choose **Restart EPIC5 on this network** and check for **Using the individually staged EPIC5 engine** and a new connection time. If the staged socket is absent or refuses the connection, the default engine takes over before any startup script executes. No command is retried against a second engine.
 
-To return to the default, stop just the confirmed candidate container with `docker stop "epicweb-stage-$network"`. Its network reconnects after the normal backoff. Check the staged indicator has disappeared and the default service is healthy. A staged runner has no restart policy. Retire it before a protocol upgrade. A crashed runner can leave a stale socket. Check for a live listener and remove only the verified stale per-network socket before staging that ID again. Never remove the shared socket or its volume.
+To return to the default, stop just the confirmed candidate container with `docker stop "ghostlight-stage-$network"`. Its network reconnects after the normal backoff. Check the staged indicator has disappeared and the default service is healthy. A staged runner has no restart policy. Retire it before a protocol upgrade. A crashed runner can leave a stale socket. Check for a live listener and remove only the verified stale per-network socket before staging that ID again. Never remove the shared socket or its volume.
 
 ## Health and rollback
 
-On the host, use the same project, environment and release every time.
+On the host, use the same project, environment and release every time. Run these commands in a shell without exported Compose overrides so the release file selects the project.
 
 ```sh
-cd /srv/epicweb
-epic_compose() {
-  docker compose -p epicweb --env-file app.env --env-file current/.release -f current/compose.yaml "$@"
+cd /srv/ghostlight
+ghostlight_compose() {
+  docker compose --env-file app.env --env-file current/.release -f current/compose.yaml "$@"
 }
-epic_compose ps
+ghostlight_compose ps
 curl --fail --silent --show-error https://irc.example.org/healthz
 ```
 
 All five services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
 
-For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Work from `/srv/epicweb` with `previous` set to that relative release path. Keep the current volumes.
+For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Work from `/srv/ghostlight` with `previous` set to that relative release path. Keep the current volumes.
 
 **If the previous release has no `irc` service**, first use the current Compose file to retire the dedicated IRC owner. Stop here if either command fails. Starting legacy web while `irc` is running would create duplicate connections.
 
 ```sh
-epic_compose stop web &&
-  epic_compose rm --stop --force irc
+ghostlight_compose stop web &&
+  ghostlight_compose rm --stop --force irc
 ```
 
 Start the previous services and change the symlink only after health checks succeed. For a frontend-only rollback within the same layout, append `--no-deps frontend` to the Compose command before `&&`. Restore the two-service proxy configuration if reverting to an installation without a separate frontend.
 
 ```sh
-docker compose -p epicweb --env-file app.env --env-file "$previous/.release" \
+docker compose --env-file app.env --env-file "$previous/.release" \
   -f "$previous/compose.yaml" up --pull never --no-build --detach --wait &&
   ln -s "$previous" .rollback && mv -Tf .rollback current
 ```
@@ -112,10 +121,10 @@ Whole-file video previews are limited to 16 MiB. For hosts supporting byte range
 
 ## Data and credentials
 
-The examples use project `epicweb`. Standalone beta downloads prefix volume names with `epicweb-selfhost_`. With the [Unraid override](unraid.md), the three persistent directories live under `EPIC_APPDATA`. In a standard Compose installation, run backup commands in the directory with your Compose files and replace `epic_compose` with `docker compose`.
+The examples use project `ghostlight`. Substitute the actual project prefix on upgraded or standalone installations. With the [Unraid override](unraid.md), the three persistent directories live under `GHOSTLIGHT_APPDATA`. In a standard Compose installation, run backup commands in the directory with your Compose files and replace `ghostlight_compose` with `docker compose`.
 
-- `epicweb_data` contains `/data/epic.sqlite` and its WAL. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, account preferences, theme libraries and script source use AES-256-GCM with a separate key.
-- Only `web` mounts `epicweb_notifications`. On HTTP and HTTPS installations `/run/notifications/key` holds the VAPID identity and a separate key for encrypting browser subscriptions and deriving keys for notes, saved searches and watches. Losing the key makes existing encrypted records unreadable. Protect this file like the IRC storage key. Include it in separate protected backups to preserve subscriptions. Losing the identity requires re-enabling background alerts. The service worker has no offline cache. The browser push service receives an encrypted event type and numeric ID. Delivery coalesces bursts and skips stale activity after five minutes.
+- `ghostlight_data` contains the SQLite database and its WAL. New installations use `/data/ghostlight.sqlite`. Upgrades keep the original filename so the previous release can still open it. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, account preferences, theme libraries and script source use AES-256-GCM with a separate key.
+- Only `web` mounts `ghostlight_notifications`. On HTTP and HTTPS installations `/run/notifications/key` holds the VAPID identity and a separate key for encrypting browser subscriptions and deriving keys for notes, saved searches and watches. Losing the key makes existing encrypted records unreadable. Protect this file like the IRC storage key. Include it in separate protected backups to preserve subscriptions. Losing the identity requires re-enabling background alerts. The service worker has no offline cache. The browser push service receives an encrypted event type and numeric ID. Delivery coalesces bursts and skips stale activity after five minutes.
 - The web app's encrypted backup is a portable export. It requires the current owner password and a separate passphrase of at least 16 characters. It accepts an encrypted file of up to 8 MiB minus 8 KiB with at most 48 MiB expanded data. If a large history exceeds those limits, export settings alone and keep a full volume backup. The archive excludes IRC credentials, certificate exceptions, access logs, device credentials, active sessions, subscriptions, uploaded files and sensitive chat history. Scripts, notes and retained chat text may themselves contain secrets. Protect the archive accordingly.
 - Restore only into a fresh installation after setting its password. Restore validates the archive, seals settings under the destination keys and inserts the data in a single transaction. It leaves networks offline, script autoload disabled and history marked read. Review code, TLS policy and login settings before connecting. **System health** records file generation, which cannot confirm the copy was saved or still exists.
 - Age limits are opt-in and shorten the row-based retention window. Enable sensitive chats only after all devices have updated. Rolling back to code that predates history policies can resume recording, notifications and previews for sensitive chats. Stop incoming IRC or disable affected networks before such a rollback.
@@ -124,27 +133,28 @@ The examples use project `epicweb`. Standalone beta downloads prefix volume name
 - Uploaded images live separately in `/data/uploads` in the same volume. Only the signed-in owner can upload, list or expire images. Anyone with the exact random link can view an image for up to 30 days. Manual expiration deletes the file immediately. Shorter lifetimes use private filename suffixes. Preserve those names during backup and restore. Releases predating this feature cannot serve or prune short-lived uploads. Automatic cleanup runs at startup, hourly and on subsequent uploads. Storage is limited to 512 MiB and 2048 files. The SQLite backup below excludes images. If restoring a separate image backup, preserve file modification times and exclude manually deleted files to avoid reactivating expired links.
 - The optional `theme_library` and `preferences` tables are created on the first save of each kind. Muting the first sender creates `muted_messages`, which tracks message IDs so old alerts stay quiet after unmuting. Earlier versions can read the database and ignore these tables. After rolling back, check preview opt-outs and mute support before opening chats. Before rolling back to a version without certificate support, disconnect networks using private certificates. Older versions use standard TLS verification and cannot edit saved trust settings safely.
 - Expiring plain-text pastes use `/data/pastes`, with a separate 16 MiB and 256 file quota. Public links use the existing `/uploads/` path. They require no new proxy routes. Preview pages under `/uploads/p/` and legacy `.txt` links use the same file and lifetime. Keep paste data private in any backups. Manual expiration unlinks the file immediately. Expired files are also pruned at startup, hourly and before publication.
-- Only `irc` mounts `epicweb_keys`, which holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
+- Only `irc` mounts `ghostlight_keys`, which holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
 - Chat history, nicknames, topics printed to chat, script filenames and search terms can contain private information. The message database is readable by a host administrator. Treat the entire database, the key and their backups as secrets.
-- `epicweb_control` carries the engine socket to `irc`. `epicweb_sessions` carries the private IRC service socket to `web`. Neither socket volume needs a backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
+- `ghostlight_control` carries the engine socket to `irc`. `ghostlight_sessions` carries the private IRC service socket to `web`. Neither socket volume needs a backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
 
-For a manual online backup, use the SQLite backup API to create a consistent copy, store it with restrictive permissions and copy the storage key to separate protected storage. Do not copy a live main database file by itself. For example, with the function above defined in a Bash session on the host, run the following in a private location.
+For a manual online backup, use the SQLite backup API to create a consistent copy, store it with restrictive permissions and copy the storage key to separate protected storage. Do not copy a live main database file by itself. Before the rename, use the guide included with your running version, such as [Beta 3](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/operations.md#data-and-credentials). Once Ghostlight is running, define the function above in a Bash session on the host and run the following in a private location.
 
 ```sh
 umask 077
-backup=$(mktemp -d "$HOME/epicweb-backup.XXXXXXXX")
-epic_compose exec -T web node --input-type=module -e '
+backup=$(mktemp -d "$HOME/ghostlight-backup.XXXXXXXX") &&
+ghostlight_compose exec -T web node --input-type=module -e '
   import { DatabaseSync, backup } from "node:sqlite"
   import { existsSync } from "node:fs"
+  import { databasePath } from "./server/database.ts"
   if (existsSync("/data/snapshot.sqlite")) throw Error("Previous snapshot still exists")
-  const db = new DatabaseSync("/data/epic.sqlite", { readOnly: true })
+  const db = new DatabaseSync(databasePath(), { readOnly: true })
   await backup(db, "/data/snapshot.sqlite")
   db.close()
-'
-epic_compose cp web:/data/snapshot.sqlite "$backup/epic.sqlite" &&
-  epic_compose exec -T web rm /data/snapshot.sqlite
+' &&
+  ghostlight_compose cp web:/data/snapshot.sqlite "$backup/ghostlight.sqlite" &&
+  ghostlight_compose exec -T web rm /data/snapshot.sqlite
 ```
 
-Back up `/keys/storage.key` and `/run/notifications/key` separately with a secrets manager or encrypted offline storage. To restore, run `epic_compose stop` to stop all services, including both database users, `web` and `irc`. Preserve the old volumes and populate fresh volumes with the consistent database and its matching key as UID 1000, file mode 0600. Do not mix WAL files between backups. Validate with outbound network access disabled before reconnecting networks. Never use `docker compose down -v` on a deployment.
+Back up `/keys/storage.key` and `/run/notifications/key` separately with a secrets manager or encrypted offline storage. To restore, run `ghostlight_compose stop` to stop all services, including both database users, `web` and `irc`. Preserve the old volumes and populate fresh volumes with the consistent database and its matching key as UID 1000, file mode 0600. Do not mix WAL files between backups. Validate with outbound network access disabled before reconnecting networks. Never use `docker compose down -v` on a deployment.
 
 No backup scheduler is included.

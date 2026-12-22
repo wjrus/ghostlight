@@ -75,7 +75,7 @@ async function load() {
         const problem =
           error instanceof ApiError && error.status < 500
             ? errorText(error)
-            : 'Delivery uncertain. Check EPIC before trying again.'
+            : 'Delivery uncertain. Check EPIC5 before trying again.'
         results.value.set(target.id, { problem })
       }
     }
@@ -111,7 +111,7 @@ async function load() {
         <span class="grow">
           <b>{{ network.name }}</b>
           <span v-if="last?.problem" class="danger">{{ last.problem }}</span>
-          <span v-if="pending" class="small">Waiting for a new EPIC report…</span>
+          <span v-if="pending" class="small">Waiting for a new EPIC5 report…</span>
           <span v-else class="small"
             >{{ label
             }}<template v-if="report">
@@ -143,8 +143,8 @@ async function load() {
     </template>
     <template v-else>
       <p class="small">
-        Loading runs saved code immediately. Reports show what EPIC read. A hook can intercept a
-        load before EPIC reports it.
+        Loading runs saved code immediately. Reports show what EPIC5 read. A hook can intercept a
+        load before EPIC5 reports it.
       </p>
       <div class="actions">
         <button

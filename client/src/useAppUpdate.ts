@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 
 export function useAppUpdate() {
-  const current = document.querySelector<HTMLMetaElement>('meta[name="epic-build"]')?.content
+  const current = document.querySelector<HTMLMetaElement>('meta[name="ghostlight-build"]')?.content
   const latest = ref(current)
   const dismissed = ref<string>()
   const available = computed(() => latest.value !== current && latest.value !== dismissed.value)

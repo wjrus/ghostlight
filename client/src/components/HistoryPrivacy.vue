@@ -197,8 +197,8 @@ async function save() {
           <p v-if="message" class="excerpt">{{ plainText(message.text) }}</p>
         </template>
         <p class="small">
-          Deleting local messages also deletes attached notes, bookmarks and reminders on all EPIC
-          Web devices. It cannot be undone. Existing uploads, IRC logs elsewhere and previous
+          Deleting local messages also deletes attached notes, bookmarks and reminders on all
+          Ghostlight devices. It cannot be undone. Existing uploads, IRC logs elsewhere and previous
           backups are unaffected.
         </p>
         <p v-if="problem" role="alert" class="alert">{{ problem }}</p>

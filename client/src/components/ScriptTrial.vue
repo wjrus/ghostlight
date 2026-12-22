@@ -43,7 +43,7 @@ function close() {
   <Modal v-if="opened" title="Test draft" size="large" @close="!running && close()">
     <div class="stack">
       <p>
-        Load this draft in a fresh EPIC interpreter as Alice in #lab with Bob. The test container
+        Load this draft in a fresh EPIC5 interpreter as Alice in #lab with Bob. The test container
         has no external network access. Your saved scripts and live networks stay untouched.
       </p>
       <p class="small">
@@ -98,7 +98,7 @@ function close() {
         <div class="trial" role="log" aria-label="Lab output">
           <div v-for="(entry, i) in result.lines" :key="i">
             <strong :class="entry.kind">{{
-              entry.kind === 'wire' ? 'Wire' : 'EPIC'
+              entry.kind === 'wire' ? 'Wire' : 'EPIC5'
             }}</strong><code>{{ entry.text }}</code>
           </div>
           <p v-if="!result.lines.length">No output captured.</p>

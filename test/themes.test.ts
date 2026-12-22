@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { defaultLibrary, maxThemes } from '../themes.ts'
+import { legacyNamespace } from '../compat.ts'
+import { defaultLibrary, maxThemes, parseThemeDocument, themeDocument } from '../themes.ts'
 import { presets } from '../client/src/themePresets.ts'
 import { Store } from '../server/store.ts'
 import { fixture, network } from './fixture.ts'
@@ -12,8 +13,16 @@ import { fixture, network } from './fixture.ts'
 const custom = { ...presets[0], id: 'custom-field', name: 'Field test' }
 const library = { revision: 0, selected: custom.id, themes: [custom] }
 
+test('theme exports use Ghostlight names and accept earlier documents', () => {
+  const current = themeDocument(custom)
+  assert.equal(current.format, 'ghostlight-theme')
+  const previous = { ...current, format: legacyNamespace + '-web-theme' }
+  assert.deepEqual(parseThemeDocument(previous), custom)
+  assert.throws(() => parseThemeDocument({ ...previous, version: 2 }))
+})
+
 test('theme changes survive a restart, share a revision and leave old data untouched', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-themes-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-themes-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'test.sqlite')
   const key = randomBytes(32)

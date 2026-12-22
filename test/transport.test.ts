@@ -81,7 +81,7 @@ test('network config, recipient selection and script files reject framing, expan
     assert.throws(() => inputText('#a', text))
   assert.throws(() => inputText('*', 'do not send'))
   assert.equal(inputText('#a', 'x'.repeat(498)).length, 498)
-  assert.equal(inputText('*', '/echo epic'), '/echo epic')
+  assert.equal(inputText('*', '/echo ghostlight'), '/echo ghostlight')
 })
 
 test('framing preserves non-UTF8 wire bytes, handles split data and drops malformed frames', () => {
@@ -106,7 +106,7 @@ test('framing preserves non-UTF8 wire bytes, handles split data and drops malfor
   }
 })
 
-test('SASL PLAIN negotiates on TLS, keeps credentials off the EPIC stream, and respects the 400-byte boundary', () => {
+test('SASL PLAIN negotiates on TLS, keeps credentials off the EPIC5 stream, and respects the 400-byte boundary', () => {
   const lines: string[] = []
   const config = {
     ...network,

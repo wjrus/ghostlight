@@ -146,7 +146,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
       check(store.sql.get`SELECT 1 FROM owner WHERE id=1`, 'Database unavailable.', 503)
       return json(response, { ok: true })
     }
-    const session = request.headers['x-epic-session']
+    const session = request.headers['x-ghostlight-session']
     function requireSession() {
       check(!closing, 'Shutting down.', 503)
       check(typeof session === 'string' && store.active(session), 'Sign in to continue.', 401)

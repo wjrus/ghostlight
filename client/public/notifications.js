@@ -8,7 +8,7 @@ self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 async function quiet() {
   if (!('indexedDB' in self)) return false
   return new Promise((resolve, reject) => {
-    const request = self.indexedDB.open('epic-alerts', 1)
+    const request = self.indexedDB.open('ghostlight-alerts', 1)
     const timeout = setTimeout(() => resolve(true), 1500)
     request.onupgradeneeded = () => request.result.createObjectStore('settings')
     request.onerror = () => {
@@ -22,7 +22,10 @@ async function quiet() {
         get.onerror = request.onerror
         get.onsuccess = () => {
           clearTimeout(timeout)
-          const { enabled, start, end, until } = get.result || {}
+          // Before the first upgraded tab imports this device's quiet hours,
+          // deliver silently, just as when settings cannot be read.
+          if (!get.result) return resolve(true)
+          const { enabled, start, end, until } = get.result
           const now = new Date()
           const time = now.toTimeString().slice(0, 5)
           resolve(
@@ -47,10 +50,10 @@ self.addEventListener('push', (event) => {
   if (!Number.isSafeInteger(id) || id <= 0) return
   event.waitUntil(
     quiet().then((silent) =>
-      self.registration.showNotification('EPIC', {
+      self.registration.showNotification('Ghostlight', {
         ...(silent ? { silent: true } : {}),
-        icon: '/epic-192.png',
-        tag: kind === 'watch' ? 'epic-watch-' + id : 'epic-' + id,
+        icon: '/ghostlight-192.png',
+        tag: kind === 'watch' ? 'ghostlight-watch-' + id : 'ghostlight-' + id,
         data: kind === 'watch' ? { watch: id } : id,
         body:
           kind === 'watch'
@@ -73,7 +76,7 @@ self.addEventListener('notificationclick', (event) => {
       const tab = tabs.find((client) => new URL(client.url).pathname === '/')
       if (tab) {
         await tab.focus()
-        tab.postMessage({ type: watch ? 'epic-watch' : 'epic-message', id })
+        tab.postMessage({ type: watch ? 'ghostlight-watch' : 'ghostlight-message', id })
       } else await self.clients.openWindow((watch ? '/#watch=' : '/#message=') + id)
     })(),
   )

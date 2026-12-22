@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { Writable } from 'node:stream'
 import { Access } from './access.ts'
 import { passwordHash } from './auth.ts'
-import { Database } from './database.ts'
+import { Database, databasePath } from './database.ts'
 import { makeSetup } from './setup.ts'
 
 const alreadySetup = 'An owner has already completed setup.'
@@ -79,7 +79,7 @@ export async function createOwner(store: Database, input: Input, output: Output)
     if (!result.changes) throw new Error(alreadySetup)
     new Access(store).record('Account created', 'Server terminal')
   })
-  output.write('Owner account created. Sign in to EPIC Web.\n')
+  output.write('Owner account created. Sign in to Ghostlight.\n')
 }
 
 async function main() {
@@ -88,7 +88,7 @@ async function main() {
   if (extra !== undefined || (mode !== undefined && mode !== '--setup-html' && mode !== '--create'))
     throw new Error('Usage: node server/owner.ts [--setup-html | --create]')
   if (mode === '--create') requireTerminal(process.stdin, process.stdout)
-  const file = '/data/epic.sqlite'
+  const file = databasePath()
   if (!existsSync(file)) throw new Error('Start the IRC service before setting up the owner.')
   const store = new Database(file)
   try {

@@ -15,7 +15,7 @@ export function inConversation(message: Message, nick: string, own = ''): boolea
   const selected = fold(nick)
   const me = fold(own)
   if (fold(message.nick) === selected) return true
-  // EPIC nick characters, including brackets and backslashes. Compare
+  // EPIC5 nick characters, including brackets and backslashes. Compare
   // complete tokens so "Ada" does not also focus "Adaline" or "Ada-away".
   for (const [token] of fold(plainText(message.text)).matchAll(/[A-}0-9-]+/g)) {
     if (token === selected || token === me) return true

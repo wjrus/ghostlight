@@ -39,7 +39,7 @@ export function useChats(state: ShallowRef<State | undefined>, ask: ReturnType<t
     network.value && active.value ? chatAt(network.value, active.value.target) : undefined,
   )
   let timer: number | undefined
-  const selection = 'epic-active-chat'
+  const selection = 'ghostlight-active-chat'
   let confirmed = false
   let prepared: string | undefined
 

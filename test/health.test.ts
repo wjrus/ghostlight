@@ -13,7 +13,7 @@ import { Uploads } from '../server/uploads.ts'
 import { fixture, network } from './fixture.ts'
 
 function temporary(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-health-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-health-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   return directory
 }

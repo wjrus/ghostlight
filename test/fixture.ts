@@ -23,7 +23,7 @@ export const network: NetworkInput = {
   saslUsername: '',
 }
 
-export const origin = 'https://epic.example.org'
+export const origin = 'https://ghostlight.example.org'
 
 export async function fixture(
   options: Omit<Options, 'origin' | 'sessionSocket'> & BridgeOptions = {},
@@ -33,7 +33,7 @@ export async function fixture(
   const password = randomBytes(18).toString('hex')
   const hash = createHash('sha256').update(code).digest('hex')
   store.sql.run`UPDATE owner SET setup_hash=${hash}`
-  const directory = mkdtempSync('/tmp/epic-api-')
+  const directory = mkdtempSync('/tmp/ghostlight-api-')
   const sessionSocket = directory + '/irc.sock'
   const sessions = await startSessions(store, sessionSocket, options)
   const app = createWeb(store, { origin, ...options, sessionSocket })

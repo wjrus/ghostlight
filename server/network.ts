@@ -469,7 +469,7 @@ export class NetworkSession {
     return this.#bridge
   }
 
-  // Confirmation means queued to this EPIC interpreter, not delivery by
+  // Confirmation means queued to this EPIC5 interpreter, not delivery by
   // an IRC server. Never store input text or retry a command automatically.
   accepted(sendId: unknown) {
     const id = inputId(sendId)

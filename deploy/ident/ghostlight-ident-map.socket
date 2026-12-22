@@ -1,10 +1,10 @@
 [Unit]
-Description=Local EPIC ident source mapping requests
+Description=Local Ghostlight ident source mapping requests
 
 [Socket]
-ListenStream=/run/epic-ident-map.sock
+ListenStream=/run/ghostlight-ident-map.sock
 SocketUser=root
-SocketGroup=epic-ident
+SocketGroup=ghostlight-ident
 SocketMode=0660
 Accept=yes
 MaxConnections=16

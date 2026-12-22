@@ -95,9 +95,9 @@ onBeforeUnmount(() => observer.disconnect())
       <textarea
         ref="input"
         v-model="source"
-        aria-label="EPIC script"
+        aria-label="EPIC5 script"
         :disabled="disabled"
-        placeholder="Write, paste or drop an EPIC script here…"
+        placeholder="Write, paste or drop an EPIC5 script here…"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="none"

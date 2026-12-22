@@ -163,7 +163,7 @@ export async function onPublicAddress<T>(
 export const dial: Dial = (server, signal) =>
   onPublicAddress(server.host, signal, (address) => dialAddress(server, address, signal))
 
-// Handle optional PASS and SASL PLAIN outside the EPIC process, before IRC
+// Handle optional PASS and SASL PLAIN outside the EPIC5 process, before IRC
 // registration completes. The script sandbox never receives saved credentials.
 export class Registration {
   readonly #config: NetworkInput

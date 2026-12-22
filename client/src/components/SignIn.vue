@@ -90,9 +90,9 @@ function enterSetupCode() {
         <div class="caption"><Radio /> Internet Relay Chat</div>
       </div>
       <form ref="form" class="auth" @submit.prevent="submit">
-        <input type="hidden" name="username" value="EPIC" autocomplete="username" />
+        <input type="hidden" name="username" value="Ghostlight" autocomplete="username" />
         <div>
-          <h1>{{ needsSetup ? 'Set up EPIC' : 'Sign in' }}</h1>
+          <h1>{{ needsSetup ? 'Set up Ghostlight' : 'Sign in' }}</h1>
           <p class="note">
             {{
               needsSetup ? 'Choose a password for this IRC client.' : 'Return to your IRC session.'
@@ -168,7 +168,7 @@ function enterSetupCode() {
 .landscape {
   min-height: 470px;
   padding: 38px;
-  background: #132137 url('/relay.svg') center / cover no-repeat;
+  background: #11131e url('/stage.webp') 58% 50% / cover no-repeat;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -183,10 +183,11 @@ function enterSetupCode() {
   text-transform: uppercase;
 }
 .caption .lucide {
-  color: var(--mint);
+  color: #ffc05c;
 }
-.wordmark {
-  width: 124px;
+.landscape .wordmark {
+  color: #fff8e8;
+  font-size: 31px;
 }
 .auth {
   align-self: center;
@@ -244,10 +245,10 @@ h1 {
   .landscape {
     min-height: clamp(160px, 48vw, 190px);
     padding: 19px;
-    background-position: center 44%;
+    background-position: center 51%;
   }
-  .wordmark {
-    width: 84px;
+  .landscape .wordmark {
+    font-size: 23px;
   }
   .caption {
     display: none;

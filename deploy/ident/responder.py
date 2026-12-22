@@ -1,4 +1,4 @@
-"""Serve one ident lookup per TCP connection during EPIC's IRC registration."""
+"""Serve one ident lookup per TCP connection during Ghostlight's IRC registration."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
-MAPPER = "/run/epic-ident-map.sock"
+MAPPER = "/run/ghostlight-ident-map.sock"
 LIFETIME = 60
 MAP_TIMEOUT = 1.5
 READ_TIMEOUT = 2

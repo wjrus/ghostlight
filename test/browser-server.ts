@@ -17,12 +17,12 @@ const input = createInterface({ input: process.stdin, crlfDelay: Infinity })[Sym
 const digest = (await input.next()).value
 if (!digest || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('Expected a test digest')
 store.sql.run`UPDATE owner SET setup_hash=${digest}`
-const sessionSocket = '/tmp/epic-browser-' + process.pid + '.sock'
+const sessionSocket = '/tmp/ghostlight-browser-' + process.pid + '.sock'
 const sessions = await startSessions(store, sessionSocket, {
   dial: irc.dial,
   inspectCertificate: irc.inspectCertificate,
 })
-const pasteDirectory = mkdtempSync('/tmp/epic-pastes-')
+const pasteDirectory = mkdtempSync('/tmp/ghostlight-pastes-')
 let videoUnavailable = true
 const app = createWeb(store, {
   sessionSocket,

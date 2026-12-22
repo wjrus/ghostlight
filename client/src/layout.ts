@@ -1,3 +1,4 @@
+import { legacyNamespace } from '../../compat.ts'
 import { ranges } from '../../themes.ts'
 import type { Message, Network } from '../../contract.ts'
 import { chatAt, chatKey, type Address } from './chat.ts'
@@ -102,7 +103,8 @@ export function layoutStyle(options: LayoutOptions) {
 // A saved layout only identifies an already open chat. Avoid persisting room
 // names, network IDs or nicknames as plain text in local storage.
 export async function layoutKey(address: Address) {
-  const bytes = new TextEncoder().encode('epic-layout:' + chatKey(address))
+  // The digest domain is part of the saved layout format.
+  const bytes = new TextEncoder().encode(legacyNamespace + '-layout:' + chatKey(address))
   const hash = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

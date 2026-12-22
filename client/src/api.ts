@@ -93,7 +93,7 @@ export class ApiError extends Error {
 export function errorText(error: unknown): string {
   return error instanceof ApiError
     ? error.message
-    : 'Couldn’t reach EPIC. Check your connection and try again.'
+    : 'Couldn’t reach Ghostlight. Check your connection and try again.'
 }
 
 let checkingSession: Promise<Session | undefined> | undefined
@@ -120,7 +120,7 @@ async function fetchApi(path: string, options: RequestInit): Promise<Response> {
   })
   if (!response.ok) {
     if (response.status === 401 && (await sessionExpired(path)) && !options.signal?.aborted) {
-      window.dispatchEvent(new Event('epic:expired'))
+      window.dispatchEvent(new Event('ghostlight:expired'))
     }
     const details: unknown = await response.json().catch(() => null)
     const reason =
@@ -129,7 +129,7 @@ async function fetchApi(path: string, options: RequestInit): Promise<Response> {
       'error' in details &&
       typeof details.error === 'string'
         ? details.error
-        : 'EPIC couldn’t complete this request. Try again.'
+        : 'Ghostlight couldn’t complete this request. Try again.'
     throw new ApiError(response.status, reason)
   }
   return response
@@ -191,7 +191,10 @@ export async function createPaste(text: string, hours = 24) {
     throw new ApiError(413, 'Paste exceeds 128 KiB.')
   const result = await request<{ url?: unknown }>('paste', {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Epic-Lifetime': String(hours) },
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Ghostlight-Lifetime': String(hours),
+    },
     body: text,
     signal: AbortSignal.timeout(30000),
   })
@@ -209,7 +212,7 @@ export async function createPaste(text: string, hours = 24) {
 export async function uploadImage(image: Blob, hours = 720) {
   const result = await request<{ url?: unknown }>('upload', {
     method: 'POST',
-    headers: { 'Content-Type': image.type, 'X-Epic-Lifetime': String(hours) },
+    headers: { 'Content-Type': image.type, 'X-Ghostlight-Lifetime': String(hours) },
     body: image,
     signal: AbortSignal.timeout(60000),
   })

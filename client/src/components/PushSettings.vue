@@ -28,8 +28,8 @@ async function change() {
     <div class="grow">
       <div class="label">Background notifications</div>
       <p class="small">
-        Use this browser’s push service for alerts and reminders, even when EPIC is closed. No names
-        or message text. Ends when you sign out.
+        Use this browser’s push service for alerts and reminders, even when Ghostlight is closed. No
+        names or message text. Ends when you sign out.
       </p>
       <p v-if="problem" role="alert">{{ problem }}</p>
     </div>

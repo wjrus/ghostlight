@@ -41,7 +41,7 @@ test('headless mode requires the separate display descriptor', () => {
 })
 
 async function fixture(t) {
-  const home = mkdtempSync('/tmp/epic-test-')
+  const home = mkdtempSync('/tmp/ghostlight-test-')
   const server = createServer()
   t.after(() => {
     server.close()
@@ -75,8 +75,8 @@ async function fixture(t) {
         IRCPATH: home + ':' + stock,
         IRCUSER: 'sample',
         IRCNAME: 'Alice Example',
-        EPICWEB_SCRIPT_DIR: realpathSync(home),
-        EPICWEB_RELAY_PORT: String(server.address().port),
+        GHOSTLIGHT_SCRIPT_DIR: realpathSync(home),
+        GHOSTLIGHT_RELAY_PORT: String(server.address().port),
       },
     },
   )
@@ -308,7 +308,7 @@ test(
 )
 
 test(
-  'rainbow sends matching EPIC and ANSI colors only to the selected channel or query',
+  'rainbow sends matching EPIC5 and ANSI colors only to the selected channel or query',
   { timeout: 5000 },
   async (t) => {
     const { home, wire, display, input, receive, quit } = await fixture(t)
@@ -475,7 +475,7 @@ test('WHOWAS and LINKS replies carry separate request IDs', { timeout: 5000 }, a
 })
 
 test(
-  'EPIC routes live IRC, aliases and hooks through the selected conversation',
+  'EPIC5 routes live IRC, aliases and hooks through the selected conversation',
   {
     timeout: 15_000,
   },
@@ -695,7 +695,7 @@ test(
   },
 )
 
-test('bare /quit uses the EPIC default reason and one CRLF', { timeout: 15_000 }, async (t) => {
+test('bare /quit uses the EPIC5 default reason and one CRLF', { timeout: 15_000 }, async (t) => {
   const { quit } = await fixture(t)
   await quit('/quit', 'QUIT :ircII EPIC5-3.0.3 -- Are we there yet?')
 })

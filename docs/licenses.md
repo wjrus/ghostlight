@@ -1,8 +1,8 @@
-# EPIC Web licenses and credits
+# Ghostlight licenses and credits
 
-Copyright (c) 2026 EPIC Web contributors
+Copyright (c) 2026 Ghostlight contributors
 
-EPIC Web’s original code, scripts, artwork and documentation use the [MIT License](../LICENSE). You can run, modify, share and sell copies. Include the copyright and permission notice when distributing copies or substantial portions of the work. The [MIT text](https://opensource.org/license/mit) also explains the warranty disclaimer.
+Ghostlight’s original code, scripts, artwork and documentation use the [MIT License](../LICENSE). You can run, modify, share and sell copies. Include the copyright and permission notice when distributing copies or substantial portions of the work. The [MIT text](https://opensource.org/license/mit) also explains the warranty disclaimer.
 
 Upstream code, fonts and other bundled materials keep their own licenses. Keep their notices with the parts you distribute.
 
@@ -24,7 +24,7 @@ When copying a browser build, keep these files at the root of the site.
 
 | File | Coverage |
 | --- | --- |
-| [`epic-web-license.txt`](../client/public/epic-web-license.txt) | Original EPIC Web work under MIT |
+| [`ghostlight-license.txt`](../client/public/ghostlight-license.txt) | Original Ghostlight work under MIT |
 | [`the-lounge-license.txt`](../client/public/the-lounge-license.txt) | The Lounge and Shout under MIT |
 | [`gemoji-license.txt`](../client/public/gemoji-license.txt) | [GitHub gemoji](https://github.com/github/gemoji) under MIT |
 | [`plex-license.txt`](../client/public/plex-license.txt) | IBM Plex Sans and Mono under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) |

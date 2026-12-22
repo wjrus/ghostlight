@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { buffer } from 'node:stream/consumers'
 import { test } from 'node:test'
+import { legacyNamespace } from '../compat.ts'
 import { MAX_UPLOAD_BYTES, type State } from '../contract.ts'
 import { publicOrigin } from '../server/origin.ts'
 import { Uploads } from '../server/uploads.ts'
@@ -22,7 +23,7 @@ const emptyState: State = {
 const webp = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 
 test('image publication requires an owner session, same origin, raw image type and a bounded body', async (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-upload-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-upload-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const app = await fixture({ uploads: new Uploads(directory) })
   t.after(app.stop)
@@ -47,6 +48,9 @@ test('image publication requires an owner session, same origin, raw image type a
   const files = readdirSync(directory)
   assert.equal(files.length, 1)
   assert.deepEqual(response.json, { url: origin + '/uploads/' + files[0] })
+  const oldUpload = await upload({ [`x-${legacyNamespace}-lifetime`]: '1' })
+  assert.equal(oldUpload.status, 200)
+  assert.ok(readdirSync(directory).some((name) => name.endsWith('.1h')))
   await app.http('logout', {}, cookie)
   assert.equal((await upload({})).status, 401)
 })
@@ -55,7 +59,7 @@ test(
   'only the signed-in owner can list images and revoke a public link',
   { timeout: 8000 },
   async (t) => {
-    const directory = mkdtempSync(join(tmpdir(), 'epic-expire-'))
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlight-expire-'))
     t.after(() => rmSync(directory, { recursive: true, force: true }))
     const uploads = new Uploads(directory)
     const { server, http, login, stop } = await fixture({ uploads })
@@ -150,7 +154,7 @@ test(
     assert.equal(first.status, 200)
     assert.match(
       first.setCookie,
-      /^__Host-epic=[a-f0-9]{64}; Path=\/; SameSite=Strict; HttpOnly; Secure;/,
+      /^__Host-ghostlight=[a-f0-9]{64}; Path=\/; SameSite=Strict; HttpOnly; Secure;/,
     )
     assert.equal(store.sql.get`SELECT setup_hash FROM owner`?.setup_hash, null)
     assert.equal((await http('setup', { password, code })).status, 409)

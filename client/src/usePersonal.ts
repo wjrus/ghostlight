@@ -54,13 +54,13 @@ export function providePersonal() {
   onMounted(() => {
     void refresh()
     window.addEventListener('focus', refresh)
-    window.addEventListener('epic-reading', refresh)
+    window.addEventListener('ghostlight-reading', refresh)
   })
   onBeforeUnmount(() => {
     generation++
     clearTimeout(timer)
     window.removeEventListener('focus', refresh)
-    window.removeEventListener('epic-reading', refresh)
+    window.removeEventListener('ghostlight-reading', refresh)
   })
   const muted = computed(
     () =>

@@ -5,7 +5,7 @@ import { fixture, network } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 
 test(
-  'EPIC channel administration uses the normal input path and displays replies in history',
+  'EPIC5 channel administration uses the normal input path and displays replies in history',
   { timeout: 20_000 },
   async (t) => {
     const irc = await syntheticIRC()

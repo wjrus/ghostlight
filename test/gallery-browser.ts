@@ -97,8 +97,8 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
       requests.map((req) => new URL(req.url()).pathname),
       ['/api/upload', '/api/input', '/api/upload', '/api/input'],
     )
-    assert.equal(requests[0].headers()['x-epic-lifetime'], '24')
-    assert.equal(requests[2].headers()['x-epic-lifetime'], '720')
+    assert.equal(requests[0].headers()['x-ghostlight-lifetime'], '24')
+    assert.equal(requests[2].headers()['x-ghostlight-lifetime'], '720')
     assert.match(requests[1].postDataJSON().text, / Second image$/)
     assert.match(requests[3].postDataJSON().text, / First image$/)
     const pixels = await page.evaluate(async (url) => {

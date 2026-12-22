@@ -86,7 +86,7 @@ export function fold(target: string, mapping: CaseMap = 'rfc1459') {
 }
 
 function clean(text: string, display = false) {
-  // Only display records carry normalized EPIC colors. Never pass terminal
+  // Only display records carry normalized EPIC5 colors. Never pass terminal
   // escapes, line breaks or invisible direction overrides to the browser.
   const styled = display ? epicColors(text) : text.replaceAll('\x18', '')
   return stripVTControlCharacters(styled).replace(
@@ -128,7 +128,7 @@ export function sensitive(event: EpicDisplay, plain: string) {
       serviceCommand.test(plain)
     )
   }
-  // EPIC can display mode changes (including +k keys) and raw commands from
+  // EPIC5 can display mode changes (including +k keys) and raw commands from
   // scripts or debugging. Preserve server guidance like "please identify".
   const serviceEcho =
     /(?:^|[\s/*\[])(?:nickserv|chanserv|authserv|ns|cs|q|x)(?:@\S+)?(?:\*?>)?\s+:?(.+)/i.exec(plain)
@@ -191,8 +191,8 @@ function displayFeature(name: string, value: string) {
   return !value && /^(SAFELIST|WHOX|KNOCK|UTF8ONLY)$/.test(name)
 }
 
-// One instance per EPIC process. The wire drives presence and membership only.
-// All chat text comes from an unsuppressed EPIC display, including script output.
+// One instance per EPIC5 process. The wire drives presence and membership only.
+// All chat text comes from an unsuppressed EPIC5 display, including script output.
 export class IrcState {
   nick: string
   readonly channels = new Map<string, Channel>()
@@ -368,7 +368,7 @@ export class IrcState {
     if (irc?.command === 'NICK' && validNick(irc.params[0] ?? '')) {
       const nick = irc.params[0]
       // Registration retries (e.g. Alice_ after 433) are temporary. Once
-      // online, wait for the server to confirm a request EPIC actually sent.
+      // online, wait for the server to confirm a request EPIC5 actually sent.
       if (!this.registered) {
         this.nick = nick
         return { changed: true, self: true }
@@ -553,7 +553,7 @@ export class IrcState {
       target = target.slice(1)
     if (serverLevels.has(level) || (!validNick(target) && !this.isChannel(target))) target = '*'
     // /msg nick1,nick2 and service addresses like Name@host have no single
-    // chat. EPIC's own rendering keeps the recipients attached to the text.
+    // chat. EPIC5's own rendering keeps the recipients attached to the text.
     if (self && target === '*' && event.target !== '*') {
       return {
         target,

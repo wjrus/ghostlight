@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import { test } from 'node:test'
 import { effectScope, nextTick, shallowRef } from 'vue'
+import { legacyNamespace } from '../../compat.ts'
 import { alertMessage, nickMuted, usePreferences } from '../src/preferences.ts'
 
 const room = { networkId: 'one', target: '#Radio' }
@@ -59,10 +60,13 @@ function preferences(t, values = new Map()) {
 
 test('legacy opt-outs apply immediately and import only missing choices from visible channels', async (t) => {
   const values = new Map([
-    ['epic-images-only:one/#radio', '1'],
-    ['epic-images-only:two/#radio', '1'],
-    ['epic-images-only:one/#hidden', '1'],
-    ['epic-display', JSON.stringify({ imagePreviews: false, seconds: true, monospace: true })],
+    ['ghostlight-images-only:one/#radio', '1'],
+    ['ghostlight-images-only:two/#radio', '1'],
+    ['ghostlight-images-only:one/#hidden', '1'],
+    [
+      'ghostlight-display',
+      JSON.stringify({ imagePreviews: false, seconds: true, monospace: true }),
+    ],
   ])
   const { broadcast, active, requests, preferences: prefs, channelMode } = preferences(t, values)
   const current = broadcast(3, { display: { seconds: false }, imagesOnly: { 'two/#radio': false } })
@@ -84,7 +88,7 @@ test('legacy opt-outs apply immediately and import only missing choices from vis
     importOnly: true,
     channels: [{ ...room, imagesOnly: true }],
   })
-  assert.ok(values.has('epic-images-only:one/#radio'))
+  assert.ok(values.has('ghostlight-images-only:one/#radio'))
   requests[1].resolve(
     Response.json({
       ...current,
@@ -98,14 +102,33 @@ test('legacy opt-outs apply immediately and import only missing choices from vis
   // previews back on in a tab still running the old client.
   assert.deepEqual(
     [...values.keys()],
-    ['epic-images-only:one/#radio', 'epic-images-only:one/#hidden', 'epic-display'],
+    [
+      'ghostlight-images-only:one/#radio',
+      'ghostlight-images-only:one/#hidden',
+      'ghostlight-display',
+    ],
   )
-  assert.deepEqual(JSON.parse(values.get('epic-display')), {
+  assert.deepEqual(JSON.parse(values.get('ghostlight-display')), {
     monospace: true,
     members: true,
     notify: false,
   })
   assert.equal(requests.length, 2)
+})
+
+test('unmigrated preview opt-outs protect both older tabs and the initial transcript', (t) => {
+  const channel = legacyNamespace + '-images-only:one/#radio'
+  const values = new Map([
+    [channel, '1'],
+    [legacyNamespace + '-display', '{"externalPreviews":false}'],
+  ])
+  const { broadcast, preferences: prefs, channelMode } = preferences(t, values)
+  broadcast(1)
+  assert.equal(prefs.externalPreviews, false)
+  assert.equal(prefs.linkPreviews, false)
+  assert.equal(channelMode.value, 'media')
+  broadcast(2, { imagesOnly: { 'one/#radio': true } })
+  assert.equal(values.get(channel), '1')
 })
 
 test('media-only exceptions follow just one network and channel, even with disabled browser storage', async (t) => {
@@ -197,12 +220,12 @@ test('sender mutes suppress desktop notices and mentions even while a save is pe
   notify(4, 'two', 'ChanServ', 'ChanServ')
   notify(5, 'one', 'GlobalNews', '#radio')
   notify(6, 'two', 'NewBot', 'NewBot', false, true)
-  assert.deepEqual(alerts, ['epic-4', 'epic-5'])
+  assert.deepEqual(alerts, ['ghostlight-4', 'ghostlight-5'])
   requests[0].resolve(Response.json(broadcast(2, { mutedNicks: { one: ['Global', 'ChanServ'] } })))
   await setImmediate()
   mute('one', 'CHANSERV', false)
   notify(7, 'one', 'chanserv', 'ChanServ')
-  assert.deepEqual(alerts, ['epic-4', 'epic-5', 'epic-7'])
+  assert.deepEqual(alerts, ['ghostlight-4', 'ghostlight-5', 'ghostlight-7'])
 })
 
 test('rapid changes are serialized, failed opt-outs stay in effect until retried, and device settings stay local', async (t) => {

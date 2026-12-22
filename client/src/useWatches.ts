@@ -93,7 +93,7 @@ export function useWatches(revision: Ref<number>) {
     }
   }
   function notified(event: MessageEvent) {
-    if (event.origin !== location.origin || event.data?.type !== 'epic-watch') return
+    if (event.origin !== location.origin || event.data?.type !== 'ghostlight-watch') return
     const id = watchId(event.data.id)
     if (id) {
       state.pending = id
@@ -111,7 +111,7 @@ export function useWatches(revision: Ref<number>) {
     fromFragment()
     window.addEventListener('hashchange', fromFragment)
     navigator.serviceWorker?.addEventListener('message', notified)
-    window.addEventListener('epic-watches', schedule)
+    window.addEventListener('ghostlight-watches', schedule)
     window.addEventListener('focus', schedule)
   })
   onBeforeUnmount(() => {
@@ -121,7 +121,7 @@ export function useWatches(revision: Ref<number>) {
     clearTimeout(timer)
     window.removeEventListener('hashchange', fromFragment)
     navigator.serviceWorker?.removeEventListener('message', notified)
-    window.removeEventListener('epic-watches', schedule)
+    window.removeEventListener('ghostlight-watches', schedule)
     window.removeEventListener('focus', schedule)
   })
   return state

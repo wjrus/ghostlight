@@ -17,7 +17,7 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
     if (request.method() !== 'POST') return
     const path = new URL(request.url()).pathname
     if (path === '/api/input') sends++
-    if (path === '/api/paste') lifetimes.push(request.headers()['x-epic-lifetime'])
+    if (path === '/api/paste') lifetimes.push(request.headers()['x-ghostlight-lifetime'])
   }
 
   // Check Copy link without reading or overwriting the developer's clipboard.
@@ -70,7 +70,7 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
       const response = await recipient.goto(url)
       assert.equal(response?.status(), 200)
       assert.equal(response.headers()['content-type'], 'text/html; charset=utf-8')
-      assert.equal(await recipient.title(), 'EPIC Web paste · 3 lines')
+      assert.equal(await recipient.title(), 'Ghostlight paste · 3 lines')
       assert.equal(
         await recipient.locator('meta[property="og:title"]').getAttribute('content'),
         await recipient.title(),

@@ -20,12 +20,12 @@ const origin = 'http://images.example.org'
 const preview = (url: string, signal = AbortSignal.timeout(3000)) =>
   fetchPreview(new URL(url), signal)
 const video = (url: string, signal = AbortSignal.timeout(3000)) =>
-  fetchPreview(new URL(url), signal, 'https://epic.example.org', 'video')
+  fetchPreview(new URL(url), signal, 'https://ghostlight.example.org', 'video')
 const segment = (path: string, start: number, end: number) =>
   fetchPreview(
     new URL(path, origin),
     AbortSignal.timeout(3000),
-    'https://epic.example.org',
+    'https://ghostlight.example.org',
     'video',
     {
       start,
@@ -78,7 +78,7 @@ async function loopback(t: TestContext, handler: http.RequestListener, tls = fal
 }
 
 function certificate() {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-preview-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-preview-'))
   const key = join(dir, 'key.pem')
   try {
     const cert = execFileSync(
@@ -212,7 +212,7 @@ test('each redirect checks scheme, destination, credentials, port and hop limit'
 test('page redirects cannot bypass application and action link exclusions', async (t) => {
   let location = ''
   const { calls } = await loopback(t, (_req, res) => res.writeHead(302, { location }).end())
-  const appOrigin = 'https://epic.example.org'
+  const appOrigin = 'https://ghostlight.example.org'
   for (location of [appOrigin, '/unsubscribe', '/story?token=test', '/report.pdf', '/clip.webm']) {
     const before = calls.length
     await assert.rejects(

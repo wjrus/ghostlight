@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
+import { legacyNamespace } from '../compat.ts'
 import type { SecurityInfo, Session } from '../contract.ts'
 import { Access, deviceName, sessionLifetime } from '../server/access.ts'
 import { Auth } from '../server/auth.ts'
@@ -95,6 +96,27 @@ test('inactivity is enforced by the shared session deadline, never extended by r
   assert.equal((await session(fresh.cookie)).authenticated, true)
 })
 
+test('older sessions keep their security scope and expire on sign-out', async (t) => {
+  const { http, login, stop } = await fixture()
+  t.after(stop)
+  const current = await login()
+  const previous = current.replace('ghostlight', legacyNamespace)
+  const state = async (cookie: string) => (await http('state', undefined, cookie)).status
+  assert.equal(await state(previous), 200)
+  assert.equal(await state(previous.replace('__Host-', '')), 401)
+  assert.equal(await state(previous + '; __Host-ghostlight=invalid'), 401)
+  const logout = await http('logout', {}, previous)
+  assert.equal(logout.status, 200)
+  assert.ok(
+    logout.headers['set-cookie']?.some(
+      (item: string) =>
+        item.startsWith('__Host-' + legacyNamespace + '=;') && item.endsWith('Max-Age=0'),
+    ),
+  )
+  assert.equal(await state(previous), 401)
+  assert.equal(await state(current), 401)
+})
+
 test('upgrading keeps existing sessions, enforces absolute expiration and bounds audit retention', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const store = new Store(':memory:', randomBytes(32))
@@ -139,13 +161,17 @@ test('passkey enrollment requires reauthentication, anti-CSRF checks and a sessi
   const start = await http('add-passkey-options', { password }, first)
   assert.match(
     start.setCookie,
-    /^__Host-epic-challenge=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=120; Secure/,
+    /^__Host-ghostlight-challenge=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=120; Secure/,
   )
   const options = start.json as {
-    rp: { id: string }
+    rp: { id: string; name: string }
+    user: { name: string; displayName: string }
     authenticatorSelection: { residentKey: string; userVerification: string }
   }
   assert.equal(options.rp.id, new URL(origin).hostname)
+  assert.equal(options.rp.name, 'Ghostlight')
+  assert.equal(options.user.name, 'Ghostlight')
+  assert.equal(options.user.displayName, 'Ghostlight')
   assert.equal(options.authenticatorSelection.residentKey, 'required')
   assert.equal(options.authenticatorSelection.userVerification, 'required')
   const add = (cookie: string) =>

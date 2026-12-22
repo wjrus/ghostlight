@@ -153,7 +153,7 @@ export function contrastChecks({ colors: c, nicks, layout }: Theme) {
     { label: 'Events', ratio: contrast(c.event, c.chat) },
     { label: 'Actions', ratio: contrast(c.action, c.chat) },
     { label: 'Notices', ratio: contrast(c.notice, c.chat) },
-    { label: 'EPIC output', ratio: contrast(c.output, c.chat) },
+    { label: 'EPIC5 output', ratio: contrast(c.output, c.chat) },
     {
       label: 'Nicknames',
       ratio: Math.min(

@@ -22,7 +22,7 @@ export const shortcutDefaults: Readonly<Shortcuts> = {
   themes: 'Alt+Shift+T',
 }
 
-// Keep editor commands, browser keys, AltGr and EPIC's numbered actions
+// Keep editor commands, browser keys, AltGr and EPIC5's numbered actions
 // outside the configurable set. Mod retains both existing Ctrl and ⌘ bindings.
 export const shortcutChoices = [
   'Mod+K',

@@ -1,19 +1,19 @@
 # Prebuilt images on GitHub Container Registry
 
-[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+[Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-[Beta 3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) uses the tag `v0.1.0-beta.3` for Linux AMD64 and ARM64. If you cannot pull the images, the [standalone Compose download](install.md#self-host-the-beta) builds the same revision from source.
+[Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) predates the Ghostlight image names. For that version use the [Beta 3 image guide](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/images.md) or [standalone Compose download](install.md#self-host-the-beta). For the current revision, [build from source](install.md#run-locally) until the [image workflow](../.github/workflows/images.yml) publishes a matching tag.
 
 ## Install from a published tag
 
 Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Choose a version from the release notes or use `sha-` followed by the full 40-character Git commit ID. There is no default `latest` tag.
 
-1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths. For Beta 3 you can get both files with `git clone --branch v0.1.0-beta.3 --depth 1 https://github.com/wjrus/epicweb.git` and run the remaining steps in `epicweb`.
-2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Change the tag if you chose another revision. On Windows use `;` between file paths. For a fork set `EPIC_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
+1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths.
+2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Replace `PUBLISHED_TAG` with the tag you chose. On Windows use `;` between file paths. For a fork set `GHOSTLIGHT_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
 
    ```dotenv
    COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
-   EPIC_IMAGE_TAG=v0.1.0-beta.3
+   GHOSTLIGHT_IMAGE_TAG=PUBLISHED_TAG
    ```
 
 3. Confirm that every image points to the expected registry and revision. Pull all images before starting.
@@ -31,14 +31,14 @@ The override removes all builds. It keeps the base stack’s private sockets, wr
 
 | Service | Default GHCR repository |
 | --- | --- |
-| Live EPIC interpreter and isolated script lab | `ghcr.io/wjrus/epicweb-engine` |
-| IRC connections and storage | `ghcr.io/wjrus/epicweb-irc` |
-| Browser, authentication and API | `ghcr.io/wjrus/epicweb-web` |
-| Optional split frontend | `ghcr.io/wjrus/epicweb-frontend` |
+| Live EPIC5 interpreter and isolated script lab | `ghcr.io/wjrus/ghostlight-engine` |
+| IRC connections and storage | `ghcr.io/wjrus/ghostlight-irc` |
+| Browser, authentication and API | `ghcr.io/wjrus/ghostlight-web` |
+| Optional split frontend | `ghcr.io/wjrus/ghostlight-frontend` |
 
 ## Upgrade or roll back
 
-Keep the project name, Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention. Update both Compose files and `EPIC_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. A full stack replacement can reconnect all networks. Avoid automatic per-container updates that mix versions.
+[Pin the existing Compose project name](install.md#upgrading-an-existing-installation) and keep the Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention. Update both Compose files and `GHOSTLIGHT_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. A full stack replacement can reconnect all networks. Avoid automatic per-container updates that mix versions.
 
 If a pull fails, keep the running stack and check the repository prefix, tag and [package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Public images support anonymous pulls. For private packages use Docker’s credential store. Keep tokens out of `.env`. If an update fails after startup, restore the matching files and previous tag, check data compatibility and repeat step 3. Never delete volumes to resolve a pull error.
 

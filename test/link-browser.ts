@@ -36,7 +36,7 @@ async function checkTabSelections(page: Page, radioLink: string) {
 
     // A stale tab should choose an open chat without trying to rejoin the old one.
     await other.evaluate(() => {
-      const key = 'epic-active-chat'
+      const key = 'ghostlight-active-chat'
       const selected = sessionStorage.getItem(key)
       if (!selected?.endsWith('/#radio')) throw new Error('Missing tab selection')
       sessionStorage.setItem(key, selected.replace(/#radio$/, '#closed'))
@@ -54,7 +54,9 @@ async function checkTabSelections(page: Page, radioLink: string) {
     await radio.getByRole('link', { name: radioLink }).waitFor()
     assert.deepEqual(attempts, [])
     assert.ok(
-      await other.evaluate(() => sessionStorage.getItem('epic-active-chat')?.endsWith('/#radio')),
+      await other.evaluate(() =>
+        sessionStorage.getItem('ghostlight-active-chat')?.endsWith('/#radio'),
+      ),
     )
   } finally {
     await other.close()

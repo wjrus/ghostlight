@@ -1,6 +1,6 @@
 // Geometry hints are scoped to this tab and never contain message text, URLs,
 // thumbnails or user names. Network-wide message IDs identify each preview.
-const key = 'epic.preview-sizes'
+const key = 'ghostlight.preview-sizes'
 const limit = 512
 interface Size {
   width: number

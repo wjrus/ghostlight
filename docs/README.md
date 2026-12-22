@@ -1,8 +1,8 @@
-# EPIC Web documentation
+# Ghostlight documentation
 
-[Project overview](../README.md) · [Changelog](../CHANGELOG.md) · [Releases](https://github.com/wjrus/epicweb/releases)
+[Project overview](../README.md) · [Changelog](../CHANGELOG.md) · [Releases](https://github.com/wjrus/ghostlight/releases)
 
-Start with [Docker Compose](install.md) if you have one computer with a terminal. Once you can sign in, [join a channel and try an EPIC alias](using.md#try-it).
+Start with [Docker Compose](install.md) if you have one computer with a terminal. Once you can sign in, [join a channel and try an EPIC5 alias](using.md#try-it).
 
 ## Pick a host
 
@@ -28,7 +28,7 @@ Start with [Docker Compose](install.md) if you have one computer with a terminal
 ## Write scripts and run the service
 
 - [Custom aliases, live loading and script controls](scripts.md)
-- [What the EPIC adapter does](engine.md)
+- [What the EPIC5 adapter does](engine.md)
 - [Managed deployment, health checks, backup and rollback](operations.md)
 - [Optional ident for Linux](ident.md)
 - [Architecture, limits and verification](development.md)

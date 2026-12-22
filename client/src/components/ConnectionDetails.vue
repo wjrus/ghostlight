@@ -94,7 +94,7 @@ function duration(start: number, end = now.value) {
         <dd v-else>No sample</dd>
       </dl>
       <p class="small">
-        EPIC Web measures round trips during its existing idle checks. Busy networks may have no
+        Ghostlight measures round trips during its existing idle checks. Busy networks may have no
         recent sample.
       </p>
       <details open>

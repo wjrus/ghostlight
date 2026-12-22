@@ -74,10 +74,10 @@ function ruleInput(database: Database, data: Record<string, unknown>): Omit<Watc
 }
 
 // applySync preserves unchanged arrays. Index each watched roster once even
-// when several rules follow the same busy channel. EPIC accepts ASCII nicks.
+// when several rules follow the same busy channel. EPIC5 accepts ASCII nicks.
 const rosters = new WeakMap<Member[], Map<string, string>>()
 
-// Compare only published EPIC membership. A fresh stream or network connection
+// Compare only published EPIC5 membership. A fresh stream or network connection
 // establishes a new baseline. No guesswork from human-readable event lines.
 function presence(state: State, rule: Watch) {
   const network = state.networks.find((item) => item.id === rule.networkId)

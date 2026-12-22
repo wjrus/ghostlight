@@ -118,14 +118,15 @@ function finish() {
   waiting.value = false
   const reply = current.value
   if (!reply) return
-  if (reply.query === 'action') status.value = 'Sent to EPIC. Check the chat for the result.'
-  else if (!reply.done) status.value = 'The reply may be incomplete. Check EPIC output for details.'
+  if (reply.query === 'action') status.value = 'Sent to EPIC5. Check the chat for the result.'
+  else if (!reply.done)
+    status.value = 'The reply may be incomplete. Check EPIC5 output for details.'
   else if (reply.truncated)
     status.value = directory
       ? 'List truncated. Request a narrower name match.'
       : 'Display limit reached. More lines may be in chat history.'
   else if (reply.conflict)
-    status.value = 'The replies did not match the requested list. Review EPIC output and refresh.'
+    status.value = 'The replies did not match the requested list. Review EPIC5 output and refresh.'
   else status.value = 'Reply received.'
   triggerRef(current)
 }
@@ -150,7 +151,7 @@ async function run(kind: Query, text: string) {
   current.value = reply
   sending.value = true
   waiting.value = kind !== 'action'
-  status.value = waiting.value ? 'Waiting for EPIC…' : 'Sending to EPIC…'
+  status.value = waiting.value ? 'Waiting for EPIC5…' : 'Sending to EPIC5…'
   try {
     await sendInput({ networkId: props.network.id, target }, text, false, { connectedAt })
     if (reply !== current.value) return
@@ -249,7 +250,8 @@ function confirm() {
           each mode works.
         </p>
         <p class="note">
-          EPIC will run this command with your current aliases and hooks. The network may reject it.
+          EPIC5 will run this command with your current aliases and hooks. The network may reject
+          it.
         </p>
         <div class="actions">
           <button type="button" class="quiet" @click="review = undefined">Cancel</button>
@@ -259,7 +261,7 @@ function confirm() {
       <template v-else>
         <template v-if="directory">
           <p class="note">
-            Ask EPIC for up to 1,000 matching channels. Results also appear in the server console.
+            Ask EPIC5 for up to 1,000 matching channels. Results also appear in the server console.
           </p>
           <label class="field"
             ><span>Channel name contains</span>
@@ -567,7 +569,7 @@ function confirm() {
           v-if="current"
           :open="current.conflict || (!current.done && !waiting && current.output.length > 0)"
         >
-          <summary>EPIC output</summary>
+          <summary>EPIC5 output</summary>
           <p class="small">
             Latest 80 output lines in this chat and the server console. Other commands and custom
             hooks can change the replies.

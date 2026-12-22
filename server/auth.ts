@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { legacyNamespace } from '../compat.ts'
 import type { Session } from '../contract.ts'
 import { Access, sessionLifetime } from './access.ts'
 import { Passkeys } from './passkeys.ts'
@@ -7,6 +8,14 @@ import type { Database } from './database.ts'
 import { check, string } from './validation.ts'
 
 const attemptsWindow = 5 * 60 * 1000
+
+function cookieValue(request: IncomingMessage, name: string) {
+  return request.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(name + '='))
+    ?.slice(name.length + 1)
+}
 
 function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex')
@@ -43,6 +52,7 @@ async function verify(value: unknown, stored: string): Promise<boolean> {
 export class Auth {
   readonly #store: Database
   readonly #cookie: string
+  readonly #legacyCookie: string
   readonly #attributes: string
   #busy = false
   #attempts = new Map<string, number[]>()
@@ -55,7 +65,9 @@ export class Auth {
     this.access = new Access(store)
     this.passkeys = new Passkeys(store, origin, this.access)
     const secure = origin.protocol === 'https:'
-    this.#cookie = secure ? '__Host-epic' : 'epic'
+    const prefix = secure ? '__Host-' : ''
+    this.#cookie = prefix + 'ghostlight'
+    this.#legacyCookie = prefix + legacyNamespace
     this.#attributes = 'Path=/; SameSite=Strict; HttpOnly' + (secure ? '; Secure' : '')
   }
 
@@ -80,11 +92,19 @@ export class Auth {
   }
 
   sessionHash(request: IncomingMessage): string {
-    for (const part of request.headers.cookie?.split(';') ?? []) {
-      const [name, token] = part.trim().split('=')
-      if (name === this.#cookie && /^[a-f0-9]{64}$/.test(token)) return hash(token)
-    }
-    return ''
+    // Honor existing sessions until their usual expiry, without extending
+    // their lifetime or accepting an insecure cookie on an HTTPS origin.
+    const token = cookieValue(request, this.#cookie) ?? cookieValue(request, this.#legacyCookie)
+    return token && /^[a-f0-9]{64}$/.test(token) ? hash(token) : ''
+  }
+
+  #setCookie(response: ServerResponse, token: string) {
+    const cookies = [
+      `${this.#cookie}=${token}; ${this.#attributes}; Max-Age=${token ? sessionLifetime : 0}`,
+    ]
+    if (cookieValue(response.req, this.#legacyCookie) !== undefined)
+      cookies.push(`${this.#legacyCookie}=; ${this.#attributes}; Max-Age=0`)
+    response.setHeader('Set-Cookie', cookies)
   }
 
   active(session: string): boolean {
@@ -110,17 +130,14 @@ export class Auth {
       if (previous) this.#store.sql.run`DELETE FROM sessions WHERE hash=${previous}`
       this.access.issue(digest, device, event, passkey)
     })
-    response.setHeader(
-      'Set-Cookie',
-      `${this.#cookie}=${token}; ${this.#attributes}; Max-Age=${sessionLifetime}`,
-    )
+    this.#setCookie(response, token)
     return this.status(digest)
   }
 
   logout(session: string, response: ServerResponse, device: string): Session {
     this.access.record('Signed out', device)
     this.#store.sql.run`DELETE FROM sessions WHERE hash=${session}`
-    response.setHeader('Set-Cookie', `${this.#cookie}=; ${this.#attributes}; Max-Age=0`)
+    this.#setCookie(response, '')
     return this.status('')
   }
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Private EPIC registration notifications
+Description=Private Ghostlight registration notifications
 ConditionPathIsDirectory=@SESSIONS@
 RequiresMountsFor=@SESSIONS@
 

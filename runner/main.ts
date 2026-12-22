@@ -34,7 +34,7 @@ class Engine {
 
   constructor(control: Socket) {
     this.#control = control
-    this.#home = mkdtempSync('/tmp/epic-')
+    this.#home = mkdtempSync('/tmp/ghostlight-')
     this.#scripts = this.#home + '/scripts'
     mkdirSync(this.#scripts)
     control.once('close', () => this.#stop())
@@ -57,7 +57,7 @@ class Engine {
     this.#listener?.close()
     const pid = this.#process?.pid
     if (pid) {
-      // EPIC and its /exec children have a private process group.
+      // EPIC5 and its /exec children have a private process group.
       try {
         process.kill(-pid, 'SIGKILL')
       } catch {
@@ -69,7 +69,7 @@ class Engine {
     } catch {
       // A script can change permissions within its temporary home. Never let
       // a cleanup error interrupt another network, or log private filenames.
-      console.error('A temporary EPIC directory could not be removed.')
+      console.error('A temporary EPIC5 directory could not be removed.')
     }
   }
 
@@ -130,8 +130,8 @@ class Engine {
           IRCPATH: stock,
           IRCUSER: username,
           IRCNAME: realname,
-          EPICWEB_RELAY_PORT: String(address.port),
-          EPICWEB_SCRIPT_DIR: realpathSync(this.#scripts),
+          GHOSTLIGHT_RELAY_PORT: String(address.port),
+          GHOSTLIGHT_SCRIPT_DIR: realpathSync(this.#scripts),
         },
       })
       this.#process = child
@@ -146,7 +146,7 @@ class Engine {
       const display = child.stdio[3]
       if (!(display instanceof Readable)) return this.#fail()
       display.on('error', this.#fail)
-      // Native counters restart with EPIC. Scope them to this process so a
+      // Native counters restart with EPIC5. Scope them to this process so a
       // lookup in older history never merges with a new command.
       const lookupPrefix = randomUUID().replaceAll('-', '') + '-'
       lines(
@@ -192,14 +192,14 @@ class Engine {
     )
   }
 
-  // EPIC can service stdin before its relay socket. A JOIN on the latter
+  // EPIC5 can service stdin before its relay socket. A JOIN on the latter
   // must take effect before the first command in the joined channel.
   #input(input: string) {
     if (this.#processed === this.#delivered) {
-      check(this.#process?.stdin, 'EPIC unavailable')
+      check(this.#process?.stdin, 'EPIC5 unavailable')
       return write(this.#process.stdin, input)
     }
-    check(this.#pending.length < 128, 'EPIC input queue is full')
+    check(this.#pending.length < 128, 'EPIC5 input queue is full')
     this.#pending.push({ after: this.#delivered, input })
   }
 
@@ -211,7 +211,7 @@ class Engine {
       rmSync(this.#scripts + '/' + scriptName(frame.name), { force: true })
       return
     }
-    check(this.#client && this.#process?.stdin, 'EPIC unavailable')
+    check(this.#client && this.#process?.stdin, 'EPIC5 unavailable')
     if (frame.type === 'receive') {
       write(this.#client, Buffer.concat([wireBytes(frame.data, 16_384), Buffer.from('\r\n')]))
       ++this.#delivered

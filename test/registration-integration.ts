@@ -11,7 +11,7 @@ test(
   'only a verified IRC connection reaches the private registration socket, which closes at welcome',
   { timeout: 12000 },
   async (t) => {
-    const root = mkdtempSync('/tmp/epic-ident-')
+    const root = mkdtempSync('/tmp/ghostlight-ident-')
     const identSocket = root + '/ident'
     const notices: string[] = []
     let closed = 0
@@ -71,7 +71,7 @@ test(
     t.after(irc.stop)
     const app = await fixture({
       dial: irc.dial,
-      identSocket: '/tmp/epic-test-no-helper/missing.sock',
+      identSocket: '/tmp/ghostlight-test-no-helper/missing.sock',
     })
     t.after(app.stop)
     const first = await app.login()

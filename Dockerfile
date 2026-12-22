@@ -18,7 +18,7 @@ RUN sh engine/build.sh epic.tar.xz /opt/epic
 FROM ${NODE_IMAGE} AS engine
 RUN apt-get update && apt-get install -y --no-install-recommends libtinfo6 libssl3t64 libcrypt1 \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o node -g node -m 0700 /run/epicweb
+    && install -d -o node -g node -m 0700 /run/ghostlight
 WORKDIR /app
 COPY --from=epic-build /opt/epic /opt/epic
 COPY package.json irc-rules.ts protocol.ts ./
@@ -29,13 +29,13 @@ USER node
 CMD ["node", "runner/main.ts"]
 
 # Keep browser builds, HTTP handlers and npm packages out of the service
-# that owns the live IRC and EPIC connections.
+# that owns the live IRC and EPIC5 connections.
 FROM ${NODE_IMAGE} AS irc
 WORKDIR /app
 # Large history indexes can spill to disk. The root filesystem is read-only.
 ENV SQLITE_TMPDIR=/data
-RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb /run/lab /run/sessions
-COPY package.json irc-rules.ts protocol.ts themes.ts ./
+RUN install -d -o node -g node -m 0700 /data /keys /run/ghostlight /run/lab /run/sessions
+COPY package.json compat.ts irc-rules.ts protocol.ts themes.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
 COPY server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/epic-colors.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 COPY licenses/ licenses/
@@ -53,7 +53,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY server/ server/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY contract.ts themes.ts previews.ts roster.ts ./
+COPY compat.ts contract.ts themes.ts previews.ts roster.ts ./
 COPY test/ test/
 COPY engine/verify.mjs engine/
 COPY epic/custom.epic epic/
@@ -64,7 +64,7 @@ FROM ${NODE_IMAGE} AS client-build
 WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY contract.ts irc-rules.ts themes.ts previews.ts roster.ts /build/
+COPY compat.ts contract.ts irc-rules.ts themes.ts previews.ts roster.ts /build/
 COPY client/ ./
 RUN npm run build
 
@@ -73,7 +73,7 @@ WORKDIR /app
 RUN install -d -o node -g node -m 0700 /data /run/sessions /run/notifications
 COPY --from=client-build /build/client/dist/ public/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY package.json contract.ts irc-rules.ts previews.ts roster.ts ./
+COPY package.json compat.ts contract.ts irc-rules.ts previews.ts roster.ts ./
 COPY server/backup*.ts server/reading-list.ts server/personal.ts server/watch*.ts server/history*.ts server/push.ts server/seal.ts server/
 COPY server/access.ts server/passkeys.ts server/app.ts server/health.ts server/auth.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/pastes.ts server/
 COPY server/http.ts server/irc.ts server/epic-colors.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
@@ -84,7 +84,7 @@ EXPOSE 8080
 CMD ["node", "server/main.ts"]
 
 # The separately deployed browser and preview service has no mounted data,
-# storage key or access to the socket that controls EPIC.
+# storage key or access to the socket that controls EPIC5.
 FROM web AS frontend
 CMD ["node", "server/frontend-main.ts"]
 

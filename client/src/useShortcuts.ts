@@ -8,7 +8,7 @@ import {
   type Shortcuts,
 } from './shortcuts.ts'
 
-const key = 'epic-shortcuts'
+const key = 'ghostlight-shortcuts'
 const context: InjectionKey<ReturnType<typeof provideShortcuts>> = Symbol('workspace shortcuts')
 
 function read() {

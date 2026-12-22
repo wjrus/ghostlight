@@ -39,7 +39,7 @@ onBeforeUnmount(() => observer?.disconnect())
     :data-irc="theme.layout.ircColors"
   >
     <div class="rail">
-      <b><span class="status online"></span> EPIC</b>
+      <b><span class="status online"></span> Ghostlight</b>
       <div class="selected"><Hash />radio</div>
       <div><Hash />dev <span class="badge">3</span></div>
       <div><MessageCircle />nova</div>

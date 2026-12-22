@@ -10,11 +10,11 @@ import { Store } from '../server/store.ts'
 import { network } from './fixture.ts'
 
 test(
-  'latency samples the existing idle heartbeat without extra traffic or altering EPIC replies',
+  'latency samples the existing idle heartbeat without extra traffic or altering EPIC5 replies',
   { timeout: 5000 },
   async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() })
-    const dir = mkdtempSync('/tmp/epic-telemetry-')
+    const dir = mkdtempSync('/tmp/ghostlight-telemetry-')
     const store = new Store(':memory:', randomBytes(32))
     const config = { ...network, autoConnect: true, channels: [], serverPassword: '123456' }
     store.saveNetwork('test', config)
@@ -51,7 +51,7 @@ test(
       config,
       store,
       { changed() {}, counts() {}, message() {} },
-      { engineSocket: dir + '/epic', dial: async () => connect(dir + '/irc') },
+      { engineSocket: dir + '/engine', dial: async () => connect(dir + '/irc') },
     )
     t.after(() => {
       session.dispose(false)
@@ -62,7 +62,7 @@ test(
     })
     await Promise.all([
       once(irc.listen(dir + '/irc'), 'listening'),
-      once(engine.listen(dir + '/epic'), 'listening'),
+      once(engine.listen(dir + '/engine'), 'listening'),
     ])
     session.start()
     await t.waitFor(() => assert.equal(forwarded.length, 2))
@@ -72,11 +72,11 @@ test(
     t.mock.timers.tick(120000)
     assert.deepEqual(wire, ['PASS :123456'])
     t.mock.timers.tick(30000)
-    await t.waitFor(() => assert.deepEqual(wire, ['PASS :123456', 'PING :epic-web']))
+    await t.waitFor(() => assert.deepEqual(wire, ['PASS :123456', 'PING :ghostlight']))
     peer!.write(':s PONG s :another\r\n')
     await t.waitFor(() => assert.equal(forwarded.at(-1), ':s PONG s :another'))
     assert.equal(session.snapshot().connections?.[0].latencyMs, undefined)
-    peer!.write(':s PONG s :epic-web\r\n')
+    peer!.write(':s PONG s :ghostlight\r\n')
     await t.waitFor(() => assert.equal(session.snapshot().connections?.[0].measuredAt, Date.now()))
     const measured = session.snapshot().connections![0]
     assert.ok(measured.latencyMs! >= 0)

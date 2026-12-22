@@ -5,8 +5,12 @@ import { check, HttpError, string } from './validation.ts'
 
 // Version 1 fixes all work factors and field lengths. No untrusted cost,
 // compression or encryption parameters are accepted from an archive.
-const magic = Buffer.from('EPICWEB1')
-const head = magic.length + 16 + 12
+const magic = Buffer.from('GHOSTLIGHT1')
+// Older archives authenticate their original eight-byte prefix as part of
+// the header. Never substitute the new prefix when reading an existing file.
+const legacyMagic = Buffer.from('4550494357454231', 'hex')
+const saltSize = 16
+const nonceSize = 12
 const tagSize = 16
 const compress = promisify(gzip)
 const expand = promisify(gunzip)
@@ -32,9 +36,9 @@ export function passphrase(raw: unknown) {
 export async function encryptBackup(plain: Buffer, phrase: string, limit: number) {
   check(plain.length <= maxPlain, tooLarge, 413)
   const compressed = await compress(plain, { level: 5 })
-  check(compressed.length + head + tagSize <= limit, tooLarge, 413)
-  const salt = randomBytes(16)
-  const nonce = randomBytes(12)
+  check(compressed.length + magic.length + saltSize + nonceSize + tagSize <= limit, tooLarge, 413)
+  const salt = randomBytes(saltSize)
+  const nonce = randomBytes(nonceSize)
   const header = Buffer.concat([magic, salt, nonce])
   const key = await derive(phrase, salt)
   try {
@@ -49,17 +53,19 @@ export async function encryptBackup(plain: Buffer, phrase: string, limit: number
 }
 
 export async function decryptBackup(file: Buffer, phrase: string) {
-  const header = file.subarray(0, head)
-  check(file.length > head + tagSize && header.subarray(0, magic.length).equals(magic), badFile)
-  const salt = header.subarray(magic.length, magic.length + 16)
+  const prefix = [magic, legacyMagic].find((value) => file.subarray(0, value.length).equals(value))
+  check(prefix, badFile)
+  const header = file.subarray(0, prefix.length + saltSize + nonceSize)
+  check(file.length > header.length + tagSize, badFile)
+  const salt = header.subarray(prefix.length, prefix.length + saltSize)
   const key = await derive(phrase, salt)
   try {
-    const cipher = createDecipheriv('aes-256-gcm', key, header.subarray(magic.length + 16), {
+    const cipher = createDecipheriv('aes-256-gcm', key, header.subarray(-nonceSize), {
       authTagLength: tagSize,
     })
     cipher.setAAD(header)
     cipher.setAuthTag(file.subarray(-tagSize))
-    const compressed = cipher.update(file.subarray(head, -tagSize))
+    const compressed = cipher.update(file.subarray(header.length, -tagSize))
     // Authenticate the entire payload before decompressing or parsing.
     cipher.final()
     return await expand(compressed, { maxOutputLength: maxPlain })

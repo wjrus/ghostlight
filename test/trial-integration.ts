@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { Trial } from '../contract.ts'
 import { fixture } from './fixture.ts'
 
-test('draft script loads on a fresh disposable EPIC and never reaches a live network', async (t) => {
+test('draft script loads on a fresh disposable EPIC5 and never reaches a live network', async (t) => {
   const app = await fixture()
   t.after(app.stop)
   const cookie = await app.login()

@@ -26,8 +26,8 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
     await tab.addInitScript((visible) => {
       Object.defineProperty(document, 'hidden', { get: () => !visible })
       Object.defineProperty(document, 'hasFocus', { value: () => visible })
-      localStorage.setItem('epic-display', JSON.stringify({ notify: true }))
-      const monitor = new BroadcastChannel('epic-desktop')
+      localStorage.setItem('ghostlight-display', JSON.stringify({ notify: true }))
+      const monitor = new BroadcastChannel('ghostlight-desktop')
       let seen = 0
       monitor.onmessage = ({ data }) => {
         if (data?.seen) document.body.dataset.receipts = String(++seen)
@@ -73,7 +73,9 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
     const tabs = [foreground, background]
     const live = () =>
       foreground.waitForFunction(async () =>
-        (await navigator.locks.query()).held?.some((lock) => lock.name?.startsWith('epic-view-')),
+        (await navigator.locks.query()).held?.some((lock) =>
+          lock.name?.startsWith('ghostlight-view-'),
+        ),
       )
     const receipts = (expected: number) =>
       Promise.all(
@@ -92,7 +94,9 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
     await receipts(1)
     await foreground.waitForFunction(
       async () =>
-        !(await navigator.locks.query()).held?.some((lock) => lock.name?.startsWith('epic-alert-')),
+        !(await navigator.locks.query()).held?.some((lock) =>
+          lock.name?.startsWith('ghostlight-alert-'),
+        ),
     )
     assert.equal(await alerts(), 0)
     await foreground.getByTitle('#coffee', { exact: true }).click()
@@ -106,7 +110,7 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
     assert.equal(await alerts(), 1)
     for (const tab of tabs) {
       const notice = await tab.evaluate(() => document.body.dataset.notice)
-      if (notice) assert.equal(notice, 'EPIC You were mentioned on IRC.')
+      if (notice) assert.equal(notice, 'Ghostlight You were mentioned on IRC.')
     }
     const sounds = () =>
       Promise.all(
@@ -180,8 +184,9 @@ export async function exerciseNotifications(page: Page, receive: (line: string) 
     await receipts(3)
     await foreground.waitForFunction(
       async () =>
-        (await navigator.locks.query()).held?.filter((lock) => lock.name?.startsWith('epic-alert-'))
-          .length! <= 1,
+        (await navigator.locks.query()).held?.filter((lock) =>
+          lock.name?.startsWith('ghostlight-alert-'),
+        ).length! <= 1,
     )
     assert.equal(await alerts(), 1)
     assert.equal(await sounds(), 1)

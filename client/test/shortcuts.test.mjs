@@ -68,7 +68,7 @@ test('disable, swap and reassign remain unambiguous after storing only local ove
   assert.deepEqual(shortcutChanges(shortcutDefaults), {})
 })
 
-test('invalid storage, editing keys, unmodified keys and EPIC commands stay unavailable', () => {
+test('invalid storage, editing keys, unmodified keys and EPIC5 commands stay unavailable', () => {
   for (const value of [null, false, 1, 'Alt+Shift+Q', [], { scripts: ['Alt+Shift+Q'] }])
     assert.equal(validShortcuts(value), undefined)
   for (const chord of [

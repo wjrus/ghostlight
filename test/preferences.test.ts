@@ -9,7 +9,7 @@ import { Store } from '../server/store.ts'
 import { fixture, network } from './fixture.ts'
 
 test('preferences survive a restart in an encrypted row on an existing database', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-preferences-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-preferences-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'test.sqlite')
   const key = randomBytes(32)

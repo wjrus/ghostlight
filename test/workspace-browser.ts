@@ -21,7 +21,7 @@ export async function exerciseWorkspace(
   await send('/webui panel Studio Live')
   await button('Chat options').click()
   await page
-    .getByRole('region', { name: 'Live EPIC tools' })
+    .getByRole('region', { name: 'Live EPIC5 tools' })
     .getByText('Live', { exact: true })
     .waitFor()
   await page.getByLabel('Pin to top of list').check()
@@ -42,7 +42,7 @@ export async function exerciseWorkspace(
   await page.keyboard.press('Control+k')
   const palette = page.getByLabel('Filter chats')
   await palette.fill('>scripts')
-  await page.getByRole('option').filter({ hasText: 'EPIC scripts' }).waitFor()
+  await page.getByRole('option').filter({ hasText: 'EPIC5 scripts' }).waitFor()
   await palette.fill('/')
   await capture('command-palette')
   await palette.fill('/sttn')
@@ -60,7 +60,7 @@ export async function exerciseWorkspace(
     assert.deepEqual(await catchUp.locator('.badge').allTextContents(), badges)
     const icon = (await page.locator('link[rel="icon"]').getAttribute('href')) ?? ''
     if (count) assert.ok(decodeURIComponent(icon).includes('>' + count + '</text>'))
-    else assert.match(icon, /\/epic\.svg$/)
+    else assert.match(icon, /\/ghostlight\.svg$/)
   }
   await room('coffee').click()
   await page.locator('h1').getByText('coffee').waitFor()

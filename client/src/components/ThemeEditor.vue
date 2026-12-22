@@ -164,7 +164,7 @@ function exportTheme() {
   const link = document.createElement('a')
   link.href = url
   link.download =
-    (active.value.name.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'theme') + '.epic.json'
+    (active.value.name.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'theme') + '.ghostlight.json'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -183,7 +183,7 @@ async function importTheme(event: Event) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await source.arrayBuffer())
     add(parseThemeDocument(JSON.parse(text)), true)
   } catch {
-    error.value = 'Choose a valid EPIC theme JSON file. No changes were made.'
+    error.value = 'Choose a valid Ghostlight theme JSON file. No changes were made.'
   } finally {
     busy.value = false
   }

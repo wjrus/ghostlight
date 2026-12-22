@@ -61,17 +61,17 @@ def packet(
 class MapperTests(unittest.TestCase):
     def test_activation_is_local_and_uses_the_installed_mapper(self):
         config = ConfigParser(interpolation=None)
-        for name in ("epic-ident-map.socket", "epic-ident-map@.service"):
+        for name in ("ghostlight-ident-map.socket", "ghostlight-ident-map@.service"):
             config.read_string(Path(__file__).with_name(name).read_text(encoding="utf-8"))
         listener = config["Socket"]
-        self.assertEqual(listener["ListenStream"], "/run/epic-ident-map.sock")
-        self.assertEqual(listener["SocketGroup"], "epic-ident")
+        self.assertEqual(listener["ListenStream"], "/run/ghostlight-ident-map.sock")
+        self.assertEqual(listener["SocketGroup"], "ghostlight-ident")
         self.assertEqual(listener["SocketMode"], "0660")
         self.assertTrue(listener.getboolean("Accept"))
         service = config["Service"]
         self.assertEqual(
             service["ExecStart"],
-            "/usr/bin/python3 -I -B -S /usr/local/lib/epic-ident/mapper.py",
+            "/usr/bin/python3 -I -B -S /usr/local/lib/ghostlight-ident/mapper.py",
         )
         self.assertEqual(service["StandardInput"], "socket")
         self.assertEqual(service["StandardOutput"], "socket")

@@ -1,5 +1,5 @@
-#ifndef EPIC_WEB_H
-#define EPIC_WEB_H
+#ifndef GHOSTLIGHT_WEB_H
+#define GHOSTLIGHT_WEB_H
 
 extern int web_hide_channel;
 extern const char *web_relay_port;

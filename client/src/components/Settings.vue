@@ -192,7 +192,7 @@ async function submit(logout: boolean) {
           Start previews collapsed
         </label>
         <p :id="privacyNote" class="small">
-          External sites see the EPIC server’s IP address when it loads a preview. Collapsed
+          External sites see the Ghostlight server’s IP address when it loads a preview. Collapsed
           previews load only when you open them.
         </p>
       </div>
@@ -223,7 +223,7 @@ async function submit(logout: boolean) {
           </select>
         </label>
         <p class="small">
-          Gives you time to cancel a message or image. EPIC commands run immediately.
+          Gives you time to cancel a message or image. EPIC5 commands run immediately.
         </p>
       </div>
       <label class="check"
@@ -237,7 +237,7 @@ async function submit(logout: boolean) {
         <Bell />
         <div class="grow">
           <div class="label">Desktop notifications</div>
-          <p class="small">While EPIC is open. Background alerts take precedence.</p>
+          <p class="small">While Ghostlight is open. Background alerts take precedence.</p>
         </div>
         <button
           type="button"
@@ -252,7 +252,7 @@ async function submit(logout: boolean) {
       <details @toggle="shortcutsOpen = ($event.target as HTMLDetailsElement).open">
         <summary><Keyboard /> Keyboard shortcuts</summary>
         <ShortcutSettings v-if="shortcutsOpen" />
-        <h3 class="eyebrow">Editor and EPIC shortcuts</h3>
+        <h3 class="eyebrow">Editor and EPIC5 shortcuts</h3>
         <dl>
           <dt>Complete a nick or command</dt>
           <dd><kbd>Tab</kbd></dd>
@@ -260,7 +260,7 @@ async function submit(logout: boolean) {
           <dd><kbd>↑ / ↓</kbd></dd>
           <dt>Bold, italic or underline</dt>
           <dd><kbd>⌘ / Ctrl</kbd> <kbd>B / I / U</kbd></dd>
-          <dt>EPIC commands</dt>
+          <dt>EPIC5 commands</dt>
           <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
           <dt>Save a script</dt>
           <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
@@ -296,7 +296,11 @@ async function submit(logout: boolean) {
       <p v-if="error" class="alert" role="alert">{{ error }}</p>
       <div class="row">
         <div class="small grow">
-          <strong>EPIC5 3.0.3</strong>
+          <strong
+            ><a href="/ghostlight-license.txt" target="_blank" rel="noreferrer">Ghostlight</a> ·
+            Powered by
+            <a href="https://epicsol.org/" target="_blank" rel="noreferrer">EPIC5 3.0.3</a></strong
+          >
           <p>
             Includes code from
             <a href="/the-lounge-license.txt" target="_blank" rel="noreferrer">The Lounge</a>

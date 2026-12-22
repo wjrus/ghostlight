@@ -23,12 +23,12 @@ import {
 
 const token: InjectionKey<ReturnType<typeof usePresence>> = Symbol('presence')
 export const usePresenceControls = () => inject(token)!
-const prefix = 'epic-presence-v1:'
+const prefix = 'ghostlight-presence-v1:'
 const activityKey = prefix + 'active'
 const stateKey = (id: string) => prefix + 'state:' + id
 const server = (network: Network) => [network.host, network.port, network.tls].join(':')
 const actions = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'beforeinput']
-const manual = 'epic-manual-presence'
+const manual = 'ghostlight-manual-presence'
 
 // Called only for commands the owner entered, never generated actions.
 // The event carries neither command arguments nor conversation text.
@@ -156,7 +156,7 @@ export function usePresence(networks: Ref<Network[]>, connected: Ref<boolean>) {
       connected.value &&
       supported &&
       !storageError.value &&
-      !document.documentElement.classList.contains('epic-idle')
+      !document.documentElement.classList.contains('ghostlight-idle')
     )
   }
   async function tick(id: string) {
@@ -190,7 +190,7 @@ export function usePresence(networks: Ref<Network[]>, connected: Ref<boolean>) {
             raw &&
             localStorage.getItem(stateKey(id)) === updated
           ) {
-            // An active device vetoed this attempt before it reached EPIC.
+            // An active device vetoed this attempt before it reached EPIC5.
             localStorage.setItem(stateKey(id), raw)
             deferred.set(id, Date.now() + 60000)
             refresh()

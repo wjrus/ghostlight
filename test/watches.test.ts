@@ -85,7 +85,7 @@ test('the authenticated watch API validates scopes, operators, actions and timin
 
 test('web key domains and row identities protect settings across service replacement', (t) => {
   const { store } = setup(t)
-  const directory = mkdtempSync('/tmp/epic-watches-')
+  const directory = mkdtempSync('/tmp/ghostlight-watches-')
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const path = directory + '/identity'
   const watches = new Watches(store, webKey(path, 'watches'))
@@ -255,7 +255,7 @@ test('roster changes need a baseline on the same network connection and respect 
 
 test('one private stream observes roster and message events with no browser and tears down after logout', async (t) => {
   const { store, watches } = setup(t)
-  const directory = mkdtempSync('/tmp/epic-watch-stream-')
+  const directory = mkdtempSync('/tmp/ghostlight-watch-stream-')
   const socket = directory + '/irc.sock'
   const digest = randomBytes(32).toString('hex')
   store.sql.run`INSERT INTO sessions(hash,expires) VALUES(${digest},${Date.now() + 60000})`
@@ -268,7 +268,7 @@ test('one private stream observes roster and message events with no browser and 
   const server = createServer((req, res) => {
     calls++
     assert.equal(req.url, '/api/events?sync=1')
-    assert.equal(req.headers['x-epic-session'], digest)
+    assert.equal(req.headers['x-ghostlight-session'], digest)
     assert.equal(req.headers.cookie, undefined)
     res.write('state ' + JSON.stringify(previous) + '\n')
     response.resolve(res)

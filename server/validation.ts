@@ -57,7 +57,7 @@ export function inputText(target: string, value: unknown): string {
   )
   check(
     Buffer.byteLength(value) <= 4000 && Buffer.byteLength(target + '\t' + value) <= 4094,
-    'EPIC input is too long.',
+    'EPIC5 input is too long.',
   )
   const action = /^\/me\s(.*)$/i.exec(value)
   if (!value.startsWith('/') || action) {

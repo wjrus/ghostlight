@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { legacyNamespace } from '../../compat.ts'
 import { chatKey } from '../src/chat.ts'
 import { emptyDraft } from '../src/composer.ts'
 import {
@@ -9,7 +10,7 @@ import {
   saveReloadDrafts,
 } from '../src/draftReload.ts'
 
-const storageKey = 'epic-reload-drafts-v1'
+const storageKey = 'ghostlight-reload-drafts-v1'
 const rooms = new Map(
   ['a', 'b'].map((networkId) => [
     chatKey({ networkId, target: '#RADIO' }),
@@ -18,7 +19,7 @@ const rooms = new Map(
 )
 
 function tab(t) {
-  const values = new Map([['epic-active-chat', 'a/#radio']])
+  const values = new Map([['ghostlight-active-chat', 'a/#radio']])
   const sessionStorage = {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
@@ -73,7 +74,7 @@ test('reload consumes drafts once, only for the same open chat on the same netwo
   assert.deepEqual(first.previous, [])
   assert.deepEqual(after.get('b/#radio'), { ...emptyDraft(), text: '/me waves' })
   assert.equal(values.has(storageKey), false)
-  assert.equal(values.get('epic-active-chat'), 'a/#radio')
+  assert.equal(values.get('ghostlight-active-chat'), 'a/#radio')
   after.clear()
   restoreReloadDrafts(rooms, after)
   assert.equal(after.size, 0)
@@ -248,4 +249,17 @@ test('sensitive drafts and attached images cannot cross a reload or be restored 
   restoreReloadDrafts(current, restored)
   assert.equal(restored.size, 0)
   assert.equal(values.has(storageKey), false)
+})
+
+test('a reload across the rename consumes the older draft snapshot exactly once', (t) => {
+  const values = tab(t)
+  const key = legacyNamespace + '-reload-drafts-v1'
+  const before = new Map([['a/#radio', { ...emptyDraft(), text: 'sound check' }]])
+  values.set(key, prepareReloadDrafts(before).data)
+  history.state[key] = []
+  const after = new Map()
+  restoreReloadDrafts(rooms, after)
+  assert.equal(after.get('a/#radio').text, 'sound check')
+  assert.equal(values.has(key), false)
+  assert.deepEqual(history.state, { other: true })
 })

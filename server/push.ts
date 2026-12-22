@@ -97,6 +97,10 @@ function identity(path: string) {
   return JSON.parse(readFileSync(path, 'utf8'))
 }
 
+// This v1 KDF prefix is part of the storage format. Changing it would make
+// existing encrypted notes and watches unreadable.
+const keyDomainV1 = Buffer.from('657069637765623a', 'hex')
+
 // Domain-separate saved rules from subscriptions. Production also supplies
 // this file for local HTTP deployments with push delivery disabled.
 export function webKey(path: string | undefined, purpose: string) {
@@ -104,7 +108,8 @@ export function webKey(path: string | undefined, purpose: string) {
   const key = Buffer.from(identity(path).key, 'base64url')
   if (key.length !== 32) throw new Error('Invalid web notification key.')
   return createHmac('sha256', key)
-    .update('epicweb:' + purpose + ':v1')
+    .update(keyDomainV1)
+    .update(purpose + ':v1')
     .digest()
 }
 

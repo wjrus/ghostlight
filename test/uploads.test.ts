@@ -37,7 +37,7 @@ const alpha = Buffer.from(
 const lossless = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'epic-images-'))
+  const root = mkdtempSync(join(tmpdir(), 'ghostlight-images-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const directory = join(root, 'uploads')
   return { root, directory, uploads: new Uploads(directory) }

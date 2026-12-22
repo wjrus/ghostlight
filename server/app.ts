@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
+import { legacyNamespace } from '../compat.ts'
 import { displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
 import { Auth } from './auth.ts'
@@ -279,7 +280,10 @@ export function createWeb(database: Database, options: Options) {
       uploading = true
       try {
         const active = () => !closing && auth.active(session)
-        const lifetime = request.headers['x-epic-lifetime']
+        // Respect short lifetimes from tabs still open across an upgrade.
+        const lifetime =
+          request.headers['x-ghostlight-lifetime'] ??
+          request.headers[`x-${legacyNamespace}-lifetime`]
         let name: string
         if (path === '/api/paste') {
           check(pastes, 'Text pastes are unavailable.', 503)

@@ -39,7 +39,7 @@ export class EpicMetadata {
 
   put(script: ScriptFile) {
     // A save and the result of a previous /load can cross on the socket.
-    // Match the bytes EPIC actually read, never the last revision requested.
+    // Match the bytes EPIC5 actually read, never the last revision requested.
     const versions = this.#versions.get(script.name) ?? new Map<string, number>()
     const digest = createHash('sha256').update(script.content).digest('hex')
     versions.delete(digest)

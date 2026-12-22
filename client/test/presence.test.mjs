@@ -14,7 +14,7 @@ function fixture() {
   }
   return { member, network }
 }
-test('profile results follow one matching EPIC group and retain the reported account', () => {
+test('profile results follow one matching EPIC5 group and retain the reported account', () => {
   const { network } = fixture()
   assert.deepEqual(
     commonChannels(network, 'Alice_').map((item) => item.target),

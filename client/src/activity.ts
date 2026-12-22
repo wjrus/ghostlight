@@ -11,7 +11,7 @@ interface Row {
 
 const kinds = ['join', 'part', 'quit', 'nick', 'mode'] as const
 
-// EPIC prints "Users on" only while syncing a channel we joined. The join
+// EPIC5 prints "Users on" only while syncing a channel we joined. The join
 // itself has no self flag and the current nick may differ from old history.
 function joinEnd(messages: Message[], start: number, unreadIndex: number) {
   const first = messages[start]!

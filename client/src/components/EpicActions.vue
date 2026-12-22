@@ -36,10 +36,10 @@ watch(
   <div
     class="tools row"
     role="group"
-    aria-label="EPIC script actions"
+    aria-label="EPIC5 script actions"
     v-if="epic.status || actions?.length || epic.forms?.length"
   >
-    <span class="small">EPIC</span>
+    <span class="small">EPIC5</span>
     <span
       v-if="epic.status"
       class="indicator truncate"
@@ -68,7 +68,7 @@ watch(
       {{ form.label }}…
     </button>
   </div>
-  <Modal v-if="selected" :title="'EPIC script · /' + selected.name" @close="selected = undefined">
+  <Modal v-if="selected" :title="'EPIC5 script · /' + selected.name" @close="selected = undefined">
     <form class="stack" @submit.prevent="submit">
       <label class="field"
         >{{ selected.label }}

@@ -50,7 +50,7 @@ const error = ref('')
 const lifetime = new AbortController()
 const clock = new Intl.DateTimeFormat([], { timeStyle: 'medium' })
 const date = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' })
-const build = document.querySelector<HTMLMetaElement>('meta[name="epic-build"]')?.content
+const build = document.querySelector<HTMLMetaElement>('meta[name="ghostlight-build"]')?.content
 
 async function refresh() {
   if (loading.value) return

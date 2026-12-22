@@ -27,7 +27,7 @@ test('only eligible external page URLs get cards, independent of image preferenc
     story + '#a\n',
     origin + '/api/session',
     origin + '/uploads/' + 'a'.repeat(32) + '.jpg',
-    'http://epic.example.org/',
+    'http://ghostlight.example.org/',
     'http://127.0.0.1',
     'http://[::1]/',
     'http://server.internal',

@@ -57,6 +57,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     if (runtime(before) === runtime(after)) return []
   }
   if (path === 'contract.ts' || path === 'roster.ts') return ['web', 'frontend']
+  if (path === 'compat.ts') return ['irc', 'web', 'frontend']
   if (path === 'irc-rules.ts' || path === 'server/validation.ts') return services
   if (path === 'protocol.ts') return ['lab', 'engine', 'irc']
   if (path === 'themes.ts') return ['irc', 'frontend']

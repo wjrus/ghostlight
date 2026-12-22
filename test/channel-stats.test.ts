@@ -173,7 +173,7 @@ test('all-time charts bound long histories and fill gaps through today', (t) => 
 })
 
 test('the read-only history worker counts every speaker and returns the top ten after deletion', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-stats-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-stats-'))
   const store = new Store(join(dir, 'db.sqlite'), randomBytes(32))
   const reader = new HistoryReader(store)
   t.after(async () => {

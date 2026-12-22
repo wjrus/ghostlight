@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { EpicMetadata } from '../server/epic-runtime.ts'
 
-test('EPIC reports match the content actually loaded across concurrent saves', () => {
+test('EPIC5 reports match the content actually loaded across concurrent saves', () => {
   const runtime = new EpicMetadata({})
   const script = {
     name: 'sample.epic',
@@ -42,7 +42,7 @@ test('EPIC reports match the content actually loaded across concurrent saves', (
   assert.deepEqual(runtime.snapshot().loads, [])
 })
 
-test('EPIC shortcuts are bounded, unique, and only attached to live alias names', () => {
+test('EPIC5 shortcuts are bounded, unique, and only attached to live alias names', () => {
   const runtime = new EpicMetadata({})
   const command = { web: 'command', name: 'Start', key: '1', description: 'Begin' }
   runtime.receive(command)

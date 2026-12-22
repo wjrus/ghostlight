@@ -9,7 +9,7 @@ const { available, dismiss } = useAppUpdate()
 
 <template>
   <div v-if="available" class="update row">
-    <p class="grow" role="status"><strong>EPIC Web updated.</strong> Reload to apply changes.</p>
+    <p class="grow" role="status"><strong>Ghostlight updated.</strong> Reload to apply changes.</p>
     <button
       type="button"
       class="quiet"

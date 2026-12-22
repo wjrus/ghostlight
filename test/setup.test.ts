@@ -180,7 +180,7 @@ test('terminal output, invalid origins and malformed digests leave the previous 
 test('remote setup keeps the link in a new private file and pipes only a usable digest', async (t) => {
   const app = await fixture()
   t.after(app.stop)
-  const directory = mkdtempSync(join(tmpdir(), 'epic-setup-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-setup-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'start.html')
   const script = fileURLToPath(new URL('../scripts/make-setup.ts', import.meta.url))

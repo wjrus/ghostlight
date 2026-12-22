@@ -52,11 +52,11 @@ export function commandChoices(epic?: EpicRuntime) {
     const descriptions = new Map(
       epic.commands.map((command) => [command.name, command.description]),
     )
-    // EPIC resolves a live alias ahead of a built-in command of the same name.
+    // EPIC5 resolves a live alias ahead of a built-in command of the same name.
     for (const alias of epic.aliases) {
-      if (alias === 'query') continue // Handled locally before input reaches EPIC.
+      if (alias === 'query') continue // Handled locally before input reaches EPIC5.
       const name = '/' + alias
-      choices.set(name, { name, args: '', detail: descriptions.get(alias) ?? 'EPIC alias' })
+      choices.set(name, { name, args: '', detail: descriptions.get(alias) ?? 'EPIC5 alias' })
     }
   }
   return [...choices.values()]

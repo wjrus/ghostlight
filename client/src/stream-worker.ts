@@ -102,7 +102,7 @@ function attach(port: MessagePort) {
     // again for every consumer, including after page restoration.
     const key = await streamKey().catch(() => undefined)
     if (left) return
-    if (!key || key !== data || self.name !== 'epic-' + key) {
+    if (!key || key !== data || self.name !== 'ghostlight-' + key) {
       port.postMessage({ type: 'closed', data: '' })
       return leave()
     }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { commandChoices, completions, suggestions } from '../src/composer.ts'
 import { highlight } from '../src/epic-script.ts'
 
-test('live EPIC aliases augment command search and tab completion only for their interpreter', () => {
+test('live EPIC5 aliases augment command search and tab completion only for their interpreter', () => {
   const epic = {
     aliases: ['song_id.2', 'next-song', 'echo'],
     commands: [{ name: 'song_id.2', description: 'Track details' }],

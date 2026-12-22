@@ -82,13 +82,13 @@ const limit = 80
         class="control grow"
         type="search"
         v-model="query"
-        placeholder="Search EPIC names…"
-        aria-label="Search EPIC names"
+        placeholder="Search EPIC5 names…"
+        aria-label="Search EPIC5 names"
         autocapitalize="none"
         spellcheck="false"
         autocomplete="off"
       />
-      <select class="control" v-model="kind" aria-label="Filter EPIC names">
+      <select class="control" v-model="kind" aria-label="Filter EPIC5 names">
         <option value="">All names</option>
         <option
           v-for="item of ['Alias', 'Hook', 'Setting', 'Variable', 'Action', 'Form']"
@@ -122,8 +122,8 @@ const limit = 80
         </div>
       </div>
       <div>
-        <h3 class="eyebrow">Live in EPIC · {{ state.length }}</h3>
-        <div class="entries" tabindex="0" role="region" aria-label="Live EPIC names">
+        <h3 class="eyebrow">Live in EPIC5 · {{ state.length }}</h3>
+        <div class="entries" tabindex="0" role="region" aria-label="Live EPIC5 names">
           <template v-for="(item, i) of state.slice(0, limit)" :key="i">
             <button
               v-if="item.definition"
@@ -151,7 +151,7 @@ const limit = 80
       </div>
     </div>
     <p class="small">
-      Choose a definition to move to its line. EPIC can create names dynamically. Values and hook
+      Choose a definition to move to its line. EPIC5 can create names dynamically. Values and hook
       patterns stay private.
     </p>
     <p v-if="found.length > limit || state.length > limit" role="status" class="small">

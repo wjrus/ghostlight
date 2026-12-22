@@ -26,6 +26,18 @@ function payload(password: string, passphrase: string, data: Buffer, confirm = '
   ])
 }
 
+test('pre-rename archives use their original authenticated header', async () => {
+  // Synthetic fixture produced by the beta 3 exporter.
+  const file = Buffer.from(
+    'RVBJQ1dFQjG+HB5YG7CtCKiqH7yDOwm/+cgqKIplxBMgfdxFPtzqv87W4Qi0DdoHdYs3uAu6i4dbdMMnozK0cPp6TuSdBF1MYdrN2reLuA==',
+    'base64',
+  )
+  const phrase = 'synthetic test archive'
+  assert.equal((await decryptBackup(file, phrase)).toString(), 'fixture')
+  const swapped = Buffer.concat([Buffer.from('GHOSTLIGHT1'), file.subarray(8)])
+  await assert.rejects(decryptBackup(swapped, phrase), { message: badFile })
+})
+
 test('portable backup requires reauthentication, has a separate passphrase and no public staging endpoint', async (t) => {
   const app = await fixture()
   t.after(app.stop)
@@ -133,6 +145,11 @@ test('two installations exchange only selected data, replacing keys and enforcin
     assert.equal(reply.status, 200)
     assert.equal(reply.headers['cache-control'], 'no-store')
     assert.equal(reply.headers['content-type'], 'application/octet-stream')
+    assert.equal(
+      reply.headers['content-disposition'],
+      'attachment; filename="ghostlight-backup.ghostlight"',
+    )
+    assert.equal(reply.bytes.subarray(0, 11).toString(), 'GHOSTLIGHT1')
     assert.ok(!reply.bytes.includes(chat.text))
     return reply.bytes
   }

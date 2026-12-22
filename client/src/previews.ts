@@ -41,7 +41,7 @@ export function previewSources(
 
 // Only explicitly hidden previews are remembered. A reveal when previews
 // start collapsed applies to this visit, never to the next page load.
-const historyKey = 'epic-collapsed-previews'
+const historyKey = 'ghostlight-collapsed-previews'
 const maxHidden = 256
 const validId = (id: unknown): id is string =>
   typeof id === 'string' && /^\d{1,16}\.\d{1,6}$/.test(id)

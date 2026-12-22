@@ -252,7 +252,7 @@ test('partial and unrelated IRC commands cannot create or corrupt channels', () 
   assert.equal(state.channels.size, 0)
 })
 
-test('only EPIC output supplies chat, preserving script formatting, suppression and target selection', () => {
+test('only EPIC5 output supplies chat, preserving script formatting, suppression and target selection', () => {
   const state = online()
   assert.deepEqual(state.receive(':bob!u@host PRIVMSG Alice :suppressed'), { changed: false })
   assert.deepEqual(state.display(chat()), {
@@ -288,7 +288,7 @@ test('only EPIC output supplies chat, preserving script formatting, suppression 
   assert.equal(state.display({ level: 'OTHER', target: '#room', text: '\x02 \x03' }), null)
 })
 
-test('EPIC and ANSI colors share a palette and leave visible words intact', () => {
+test('EPIC5 and ANSI colors share a palette and leave visible words intact', () => {
   const state = online()
   const message = '\x18C4\x1b[38;5;196mAl\x18D0ice\x18-1,abcdef'
   const result = state.display(chat({ message }))
@@ -389,7 +389,7 @@ test('service credentials, raw authorization, keyed joins and mode keys are excl
   assert.equal(state.display({ level: 'PUBLICS', target: '#Room', text: scripted })?.text, scripted)
 })
 
-test('the EPIC event boundary rejects partial chat fields, wrong types and oversized data', () => {
+test('the EPIC5 event boundary rejects partial chat fields, wrong types and oversized data', () => {
   assert.ok(isEpicDisplay(chat()))
   assert.ok(isEpicDisplay({ level: 'OTHER', target: '*', text: 'ok' }))
   for (const bad of [

@@ -23,7 +23,7 @@ export function messagePlan(target: string, value: string) {
   if (value.length > 131072 || /[\ud800-\udfff]/u.test(value) || /[\0\x01]/.test(value))
     return { parts, issue: 'Use valid text without null or CTCP control characters.' }
   // Recheck the start of EVERY fragment. A pasted slash or a split at the
-  // wrong byte must never turn untrusted clipboard text into EPIC commands.
+  // wrong byte must never turn untrusted clipboard text into EPIC5 commands.
   function push(part: string) {
     if (!part.trim()) return true
     if (part.trimStart().startsWith('/') || parts.length >= 12) return false

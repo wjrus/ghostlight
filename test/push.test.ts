@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createECDH, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { PushService, pushRequest } from '../server/push.ts'
+import { PushService, pushRequest, webKey } from '../server/push.ts'
 import { changeReading } from '../server/reading-list.ts'
 import { Store } from '../server/store.ts'
 import { Watches } from '../server/watches.ts'
@@ -24,10 +24,23 @@ function subscription() {
 type Deliver = NonNullable<ConstructorParameters<typeof PushService>[3]>
 
 function directory(t: TestContext) {
-  const path = mkdtempSync(join(tmpdir(), 'epic-push-'))
+  const path = mkdtempSync(join(tmpdir(), 'ghostlight-push-'))
   t.after(() => rmSync(path, { recursive: true, force: true }))
   return path
 }
+
+test('existing encrypted notes and watches retain the version 1 key derivation', (t) => {
+  const path = join(directory(t), 'identity.json')
+  writeFileSync(path, JSON.stringify({ key: Buffer.alloc(32).toString('base64url') }))
+  assert.equal(
+    webKey(path, 'personal').toString('hex'),
+    '21dd5b2c7184e60c841e629dac6aaf4e3b8991b68abcdc65cbdcc50a5904534f',
+  )
+  assert.equal(
+    webKey(path, 'watches').toString('hex'),
+    'b493d187ec0e0a9cd30a346327442facb6fc145968bdbff3112b5c8bdcb3eb8a',
+  )
+})
 
 function setup(
   t: TestContext,

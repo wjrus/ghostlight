@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     vue(),
     {
-      name: 'epic-build-id',
+      name: 'ghostlight-build-id',
       enforce: 'post',
       generateBundle(_, bundle) {
         // The built HTML references Vite's content-hashed JS and CSS. Identical
@@ -17,11 +17,11 @@ export default defineConfig({
           typeof page.source !== 'string' ||
           !page.source.includes('</head>')
         )
-          this.error('Missing index.html head for the EPIC Web build ID')
+          this.error('Missing index.html head for the Ghostlight build ID')
         const id = hash('sha256', page.source)
         page.source = page.source.replace(
           '</head>',
-          `  <meta name="epic-build" content="${id}">\n  </head>`,
+          `  <meta name="ghostlight-build" content="${id}">\n  </head>`,
         )
         this.emitFile({ type: 'asset', fileName: 'build.txt', source: id })
       },

@@ -1,3 +1,3 @@
-# Custom EPIC aliases
+# Custom EPIC5 aliases
 
-[Loading and testing EPIC scripts](../docs/scripts.md) · [All documentation](../docs/README.md)
+[Loading and testing EPIC5 scripts](../docs/scripts.md) · [All documentation](../docs/README.md)

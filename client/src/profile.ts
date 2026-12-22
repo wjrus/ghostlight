@@ -11,7 +11,7 @@ export function commonChannels(network: Network, nick: string) {
 }
 
 // Follow only a native lookup group for this nickname, network and
-// conversation. EPIC can omit the nick from subsequent channel/server lines.
+// conversation. EPIC5 can omit the nick from subsequent channel/server lines.
 export function whoisLine(nick: string, address: Address, message: Message, id?: string) {
   const lookup = message.lookup
   if (lookup?.type !== 'whois' || chatKey(address) !== chatKey(message) || (id && lookup.id !== id))

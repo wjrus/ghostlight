@@ -68,9 +68,9 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
         // A fresh snapshot means the cursor was unavailable. Reload
         // history and saved items only when the replay window was missed.
         if (revision.value) {
-          window.dispatchEvent(new Event('epic-reading'))
-          window.dispatchEvent(new Event('epic-watches'))
-          window.dispatchEvent(new Event('epic-security'))
+          window.dispatchEvent(new Event('ghostlight-reading'))
+          window.dispatchEvent(new Event('ghostlight-watches'))
+          window.dispatchEvent(new Event('ghostlight-security'))
         }
         revision.value++
       }
@@ -107,8 +107,8 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
             // A server-side privacy change invalidates old reading lists,
             // watch alerts and pages even without a transport reconnect.
             revision.value++
-            window.dispatchEvent(new Event('epic-reading'))
-            window.dispatchEvent(new Event('epic-watches'))
+            window.dispatchEvent(new Event('ghostlight-reading'))
+            window.dispatchEvent(new Event('ghostlight-watches'))
           }
           ready(false)
           return
@@ -130,13 +130,13 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
           expirePreview(JSON.parse(data).name)
           return
         case 'security':
-          window.dispatchEvent(new Event('epic-security'))
+          window.dispatchEvent(new Event('ghostlight-security'))
           return
         case 'watches':
-          window.dispatchEvent(new Event('epic-watches'))
+          window.dispatchEvent(new Event('ghostlight-watches'))
           return
         case 'reading':
-          window.dispatchEvent(new Event('epic-reading'))
+          window.dispatchEvent(new Event('ghostlight-reading'))
       }
     } catch {
       interrupted()
@@ -158,7 +158,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
       if (generation !== attempt) return
       if (key) {
         try {
-          const worker = new StreamWorker({ name: 'epic-' + key })
+          const worker = new StreamWorker({ name: 'ghostlight-' + key })
           const port = worker.port
           streamStats.shared = true
           worker.onerror = port.onmessageerror = () => {

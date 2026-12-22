@@ -73,7 +73,7 @@ export function pastePage(name: string, data: Buffer, expiresAt: number) {
   check(pasteName.test(name), 'Paste not found.', 404)
   const value = data.toString('utf8')
   const lines = (value.match(/\r\n?|\n/g)?.length ?? 0) + Number(!/[\r\n]$/.test(value))
-  const title = 'EPIC Web paste · ' + lines + (lines === 1 ? ' line' : ' lines')
+  const title = 'Ghostlight paste · ' + lines + (lines === 1 ? ' line' : ' lines')
   const description =
     'Plain text · ' +
     data.length.toLocaleString('en-US') +
@@ -87,7 +87,7 @@ export function pastePage(name: string, data: Buffer, expiresAt: number) {
 <title>${title}</title>
 <meta name="description" content="${description}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="EPIC Web">
+<meta property="og:site_name" content="Ghostlight">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta name="twitter:card" content="summary">

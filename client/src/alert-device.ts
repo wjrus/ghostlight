@@ -1,3 +1,4 @@
+import { legacyNamespace } from '../../compat.ts'
 import { onBeforeUnmount, onMounted, shallowRef } from 'vue'
 
 export type Tone = 'off' | 'chime' | 'bell' | 'drop'
@@ -40,21 +41,22 @@ export function quietNow(options: AlertOptions, now = new Date()) {
 
 // A single origin-local record shared with the service worker. Changes from
 // different tabs merge in a read/write transaction. Never store a chat or ID.
-function readOptions(patch?: Partial<AlertOptions>) {
-  return new Promise<AlertOptions>((resolve, reject) => {
-    const request = indexedDB.open('epic-alerts', 1)
+function accessOptions(name: string, patch?: Partial<AlertOptions>, initial?: AlertOptions) {
+  return new Promise<AlertOptions | undefined>((resolve, reject) => {
+    const request = indexedDB.open(name, 1)
     request.onupgradeneeded = () => request.result.createObjectStore('settings')
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
       const db = request.result
       try {
-        const tx = db.transaction('settings', patch ? 'readwrite' : 'readonly')
+        const tx = db.transaction('settings', patch || initial ? 'readwrite' : 'readonly')
         const store = tx.objectStore('settings')
         const current = store.get('options')
-        let result: AlertOptions
+        let result: AlertOptions | undefined
         current.onsuccess = () => {
-          result = alertOptions({ ...alertOptions(current.result), ...patch })
-          if (patch) store.put(result, 'options')
+          if (!current.result && !initial) return
+          result = alertOptions({ ...alertOptions(current.result ?? initial), ...patch })
+          if (patch || !current.result) store.put(result, 'options')
         }
         tx.oncomplete = () => resolve(result)
         tx.onabort = () => reject(tx.error)
@@ -65,6 +67,23 @@ function readOptions(patch?: Partial<AlertOptions>) {
       }
     }
   })
+}
+
+async function readOptions(patch?: Partial<AlertOptions>) {
+  const name = 'ghostlight-alerts'
+  const current = await accessOptions(name, patch)
+  if (current) return current
+
+  // A background push can create the database before the first page load.
+  // Import only if the record itself is missing. A concurrent edit wins.
+  const previous = legacyNamespace + '-alerts'
+  const databases = await indexedDB.databases?.()
+  const saved =
+    databases && !databases.some((db) => db.name === previous)
+      ? undefined
+      : await accessOptions(previous)
+  const initial = saved ?? alertOptions(null)
+  return (await accessOptions(name, patch, initial)) ?? initial
 }
 
 export const deviceAlerts = shallowRef(alertOptions(null))
@@ -95,7 +114,7 @@ export function useDeviceAlerts() {
   const refresh = () => void updateAlerts()
   onMounted(() => {
     if (typeof BroadcastChannel !== 'undefined') {
-      updates = new BroadcastChannel('epic-alerts')
+      updates = new BroadcastChannel('ghostlight-alerts')
       updates.onmessage = refresh
     }
     refresh()

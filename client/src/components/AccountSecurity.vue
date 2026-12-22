@@ -67,7 +67,7 @@ async function submit() {
     show(await result)
     confirmation.value = undefined
     note.value = change ? 'Security settings updated.' : 'Passkey added.'
-    window.dispatchEvent(new Event('epic-security'))
+    window.dispatchEvent(new Event('ghostlight-security'))
   } catch (error) {
     failure.value = errorText(error)
   } finally {
@@ -76,11 +76,11 @@ async function submit() {
 }
 
 onMounted(() => {
-  window.addEventListener('epic-security', load)
+  window.addEventListener('ghostlight-security', load)
   void load()
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('epic-security', load)
+  window.removeEventListener('ghostlight-security', load)
   password.value = ''
 })
 </script>

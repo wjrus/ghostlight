@@ -63,7 +63,7 @@ export function backups(stores: Stores, sessions: SessionClient, reloaded: () =>
         database.sql.run`UPDATE backup_status SET exported=${Date.now()} WHERE id=1`
         response.writeHead(200, {
           'Content-Type': 'application/octet-stream',
-          'Content-Disposition': 'attachment; filename="epic-backup.epic"',
+          'Content-Disposition': 'attachment; filename="ghostlight-backup.ghostlight"',
           'Content-Length': file.byteLength,
         })
         response.end(file)

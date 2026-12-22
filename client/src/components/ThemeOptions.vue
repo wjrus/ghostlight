@@ -38,7 +38,7 @@ const groups: { title: string; colors: [ColorKey, string][] }[] = [
       ['link', 'Links'],
       ['action', 'Actions'],
       ['event', 'Events'],
-      ['output', 'EPIC output'],
+      ['output', 'EPIC5 output'],
       ['notice', 'Notices'],
       ['mention', 'Mention background'],
       ['mentionEdge', 'Mention border'],

@@ -8,7 +8,8 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'client/src/components/Transcript.vue',
     'client/src/themePresets.ts',
     'client/src/preferences.ts',
-    'client/public/favicon.svg',
+    'client/public/ghostlight.svg',
+    'client/public/stage.webp',
     'client/package-lock.json',
     'previews.ts',
     'server/frontend-main.ts',
@@ -85,6 +86,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
   ])
     assert.deepEqual(affected(path), ['irc'], path)
   for (const path of [
+    'compat.ts',
     'server/json.ts',
     'server/irc.ts',
     'server/epic-colors.ts',
@@ -165,8 +167,8 @@ test('the trial runner follows every shared engine input', () => {
 test('browser and runtime images include the project and upstream notices', () => {
   const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
   const license = read('LICENSE')
-  assert.equal(read('licenses/epic-web.txt'), license)
-  assert.equal(read('client/public/epic-web-license.txt'), license)
+  assert.equal(read('licenses/ghostlight.txt'), license)
+  assert.equal(read('client/public/ghostlight-license.txt'), license)
   assert.equal(read('client/public/the-lounge-license.txt'), read('licenses/the-lounge.txt'))
   const dockerfile = read('Dockerfile')
   for (const name of ['engine', 'irc', 'web']) {

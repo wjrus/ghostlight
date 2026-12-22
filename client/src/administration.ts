@@ -37,7 +37,7 @@ export type Change =
   | { kind: 'mask'; mode: AccessList; mask: string; add: boolean }
   | { kind: 'member'; action: MemberAction; nick: string; reason?: string }
 
-// The client submits ordinary EPIC input only. Each argument which must fit
+// The client submits ordinary EPIC5 input only. Each argument which must fit
 // one word is validated separately, including server-provided masks.
 const unsafe = /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u
 function argument(value: string) {

@@ -11,7 +11,7 @@ export interface Definition {
 }
 
 // A navigation aid for literal declarations. Dynamic names and nested
-// expressions have to be resolved by EPIC itself.
+// expressions have to be resolved by EPIC5 itself.
 export function outline(content: string, script?: ScriptInfo) {
   const result: Definition[] = []
   let comment = false
@@ -44,10 +44,10 @@ const guides = new Map([
     ['alias name { … }', 'Define a command. Loading another definition replaces the alias.'],
   ],
   ['assign', ['assign name value', 'Assign a variable. Use $name to expand it.']],
-  ['on', ['on event "pattern" { … }', 'Run code when an EPIC event matches the pattern.']],
+  ['on', ['on event "pattern" { … }', 'Run code when an EPIC5 event matches the pattern.']],
   ['set', ['set name value', 'Change an interpreter setting on this network.']],
   ['load', ['load file.epic', 'Execute a saved file in this interpreter.']],
-  ['echo', ['echo text', 'Display output in EPIC.']],
+  ['echo', ['echo text', 'Display output in EPIC5.']],
   [
     'webui',
     [

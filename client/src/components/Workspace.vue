@@ -189,7 +189,7 @@ const recent = ref<string[]>([])
 const watchAddress = shallowRef<Address>()
 const watchView = ref<InstanceType<typeof Transcript>>()
 const watchSearch = ref(false)
-const watchKey = 'epic-watch'
+const watchKey = 'ghostlight-watch'
 function rememberWatch(address?: Address) {
   try {
     if (address) sessionStorage.setItem(watchKey, chatKey(address))
@@ -391,7 +391,7 @@ async function openMessage(id: number) {
   }
 }
 function pushMessage(event: MessageEvent) {
-  if (event.origin === location.origin && event.data?.type === 'epic-message')
+  if (event.origin === location.origin && event.data?.type === 'ghostlight-message')
     void openMessage(event.data.id)
 }
 watch(
@@ -466,7 +466,7 @@ const title = computed(() => {
     chat.value && !chat.value.history?.sensitive && chat.value.kind !== 'server'
       ? chat.value.target + ' · '
       : ''
-  return (count ? '(' + count + ') ' : '') + target + (name ? name + ' · ' : '') + 'EPIC'
+  return (count ? '(' + count + ') ' : '') + target + (name ? name + ' · ' : '') + 'Ghostlight'
 })
 
 watch(
@@ -691,7 +691,7 @@ function keyboard(event: KeyboardEvent) {
 onMounted(() => {
   void refreshPush()
   if ('BroadcastChannel' in window) {
-    pushChannel = new BroadcastChannel('epic-push')
+    pushChannel = new BroadcastChannel('ghostlight-push')
     pushChannel.onmessage = refreshPush
   }
   navigator.serviceWorker?.addEventListener('message', pushMessage)
@@ -729,7 +729,9 @@ function mention(nick: string) {
 <template>
   <div v-if="!state" class="center">
     <Wordmark />
-    <p role="status" class="muted">{{ retrying ? 'Reconnecting to EPIC…' : 'Opening chats…' }}</p>
+    <p role="status" class="muted">
+      {{ retrying ? 'Reconnecting to Ghostlight…' : 'Opening chats…' }}
+    </p>
     <button v-if="retrying" class="button" type="button" @click="reconnect">Try now</button>
   </div>
   <div
@@ -903,8 +905,8 @@ function mention(nick: string) {
           <button
             type="button"
             class="icon"
-            aria-label="EPIC scripts"
-            v-bind="hint('scripts', 'EPIC scripts')"
+            aria-label="EPIC5 scripts"
+            v-bind="hint('scripts', 'EPIC5 scripts')"
             @click="show({ type: 'scripts' })"
           >
             <FileCode2 />
@@ -924,7 +926,7 @@ function mention(nick: string) {
             <div class="landscape"></div>
             <div class="setup-form">
               <h1>Connect to IRC</h1>
-              <p class="note">EPIC stays connected when you close this tab.</p>
+              <p class="note">Ghostlight stays connected when you close this tab.</p>
               <NetworkForm initial @saved="saved" />
               <button class="quiet" type="button" @click="show({ type: 'backup', restore: true })">
                 Restore backup
@@ -1274,7 +1276,7 @@ function mention(nick: string) {
             :title="'Insert /' + command.name"
             @click="insert('/' + command.name + ' ' + panel.nick)"
           >
-            <Terminal /> EPIC · {{ command.label }}
+            <Terminal /> EPIC5 · {{ command.label }}
           </button>
           <button v-if="hasMembers" type="button" class="button" @click="focusOn(panel.nick)">
             <Focus /> Focus conversation
@@ -1448,6 +1450,9 @@ function mention(nick: string) {
   flex: 1;
   min-height: 0;
 }
+.first-run header .wordmark {
+  font-size: clamp(15px, 5vw, 21px);
+}
 .first-run header {
   background: var(--header-bg);
   gap: 4px;
@@ -1473,7 +1478,7 @@ function mention(nick: string) {
 }
 .landscape {
   height: clamp(76px, 100dvh - 744px, 165px);
-  background: #243354 url('/relay.svg') center 50% / cover;
+  background: #11131e url('/stage.webp') center 43% / cover;
 }
 .setup-form {
   padding: 26px 35px 32px;

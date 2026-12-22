@@ -47,7 +47,7 @@ export function checkPictures(items: CaptionedImage[], target: string, origin: s
     if (image.state !== 'ready')
       return { index, message: 'Wait for the images to finish preparing.' }
     if (text.trimStart().startsWith('/'))
-      return { index, message: 'Remove the image before running an EPIC command.' }
+      return { index, message: 'Remove the image before running an EPIC5 command.' }
     if (/[\r\n\0]/.test(text)) return { index, message: 'Use one line for each image caption.' }
     const left = bytesLeft(
       target,

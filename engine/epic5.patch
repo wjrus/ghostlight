@@ -165,7 +165,7 @@ index 0c08f1e..3007c6e 100644
 -                continue;
 +	    {
 +		if (!web_load_error("file") && quiet)
-+		    yell("Could not open the saved EPIC script");
++		    yell("Could not open the saved EPIC5 script");
 +		continue;
 +	    }
 @@ -1806 +1844,5 @@ BUILT_IN_COMMAND(load)
@@ -357,7 +357,7 @@ index 4626cd4..aa85d9d 100644
 @@ -42,0 +43 @@
 +#include "web.h"
 @@ -843,0 +845,9 @@ static void 	kill_process (Process *proc, int sig)
-+	/* Under the web supervisor every child shares EPIC's process group.
++	/* Under the web supervisor every child shares EPIC5's process group.
 +	 * Only the supervisor may signal the entire group on teardown. */
 +	if (web_relay_port)
 +	{
@@ -424,12 +424,12 @@ index e72d8f2..450074e 100644
 -         { print $1 " "  $2 " " $3 " "  $6 " at " $4 " " $5 } \
 -else \
 -         { print $1 " "  $2 " " $3 " " $7 " at " $4 " " $5 " " $6 }}'`
-+comp_host=epicweb
++comp_host=ghostlight
 +comp_user=builder
 +comp_time=$(date -u -d "@$SOURCE_DATE_EPOCH" '+%F %T UTC')
 @@ -33 +29 @@ const char *info_c_sum   = "$info_c_sum";
 -const char *compile_info = "Compiled by $comp_user@$comp_host on $comp_time";
-+const char *compile_info = "EPIC Web build (source timestamp $comp_time)";
++const char *compile_info = "Ghostlight build (source timestamp $comp_time)";
 diff --git a/source/irc.c b/source/irc.c
 index b784d8a..e9b17e3 100644
 --- a/source/irc.c
@@ -545,7 +545,7 @@ index c2ac38e..6ce3e3d 100644
 +	if (web_relay_port)
 +	{
 +		/* The supervising process selects and verifies the real server.
-+		 * Keep the logical hostname and port intact for EPIC scripts. */
++		 * Keep the logical hostname and port intact for EPIC5 scripts. */
 +		hints.ai_family = AF_INET;
 +		hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
 +		async_getaddrinfo("127.0.0.1", web_relay_port, &hints, xvfd[0]);

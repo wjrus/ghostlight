@@ -65,7 +65,7 @@ export async function exerciseLayouts(
     await dialog.getByLabel('Layout name').fill('Evening')
     await button('Save layout').click()
     await button('Apply layout Evening').waitFor()
-    const stored = await page.evaluate(() => localStorage.getItem('epic-layouts'))
+    const stored = await page.evaluate(() => localStorage.getItem('ghostlight-layouts'))
     assert.ok(stored && !/radio|coffee|Draft while/i.test(stored))
     await capture('workspace-layouts')
     await button('Done').click()

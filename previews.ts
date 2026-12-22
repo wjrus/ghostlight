@@ -65,7 +65,7 @@ export function pageLink(raw: string, origin: string): boolean {
   return true
 }
 
-// Match EPIC's stock channel announcements in both scrollback and live
+// Match EPIC5's stock channel announcements in both scrollback and live
 // messages. Never infer activity from text that an IRC user can send as chat.
 export function channelActivity(
   message: Message,

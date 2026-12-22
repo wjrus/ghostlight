@@ -11,7 +11,7 @@ import { fixture } from './fixture.ts'
 const name = 'fixture.epic'
 
 test('previous scripts stay encrypted, bounded and separate from the active library', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-script-history-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-script-history-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const path = join(directory, 'test.sqlite')
   const key = randomBytes(32)

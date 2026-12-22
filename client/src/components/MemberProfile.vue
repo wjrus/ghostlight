@@ -49,7 +49,7 @@ async function lookup() {
   timer = window.setTimeout(() => {
     pending.value = false
     if (!lines.value.length)
-      problem.value = 'No matching WHOIS display yet. Check the conversation in EPIC.'
+      problem.value = 'No matching WHOIS display yet. Check the conversation in Ghostlight.'
   }, 20000)
   try {
     await sendInput(address, '//whois ' + props.nick, !!(chat && chat.history?.sensitive), {
@@ -164,10 +164,10 @@ const visible = computed(() =>
       </button>
     </div>
     <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
-    <p v-else-if="pending && !lines.length" class="small" role="status">Waiting for EPIC…</p>
+    <p v-else-if="pending && !lines.length" class="small" role="status">Waiting for EPIC5…</p>
     <div v-if="lines.length">
       <p v-if="account" class="account">
-        Account reported by EPIC · <bdi>{{ account }}</bdi>
+        Account reported by EPIC5 · <bdi>{{ account }}</bdi>
       </p>
       <div role="log" tabindex="0" aria-label="WHOIS replies" class="whois">
         <div v-for="(line, index) in lines" :key="index">{{ line }}</div>

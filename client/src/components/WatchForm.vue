@@ -153,8 +153,8 @@ async function submit() {
         ><input type="checkbox" v-model="once" />Stop after the first match</label
       >
       <p class="small">
-        Watches run while EPIC is connected, even with your browser closed. Review matches under
-        Alerts.
+        Watches run while Ghostlight is connected, even with your browser closed. Review matches
+        under Alerts.
       </p>
     </template>
     <p class="alert" v-if="issue && (search ? name && query : value || channel)" role="alert">

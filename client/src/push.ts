@@ -64,7 +64,7 @@ export async function setPush(enabled: boolean) {
 }
 function announceChange() {
   if (!('BroadcastChannel' in window)) return
-  const channel = new BroadcastChannel('epic-push')
+  const channel = new BroadcastChannel('ghostlight-push')
   channel.postMessage('refresh')
   channel.close()
 }
@@ -100,7 +100,7 @@ export class DesktopAlerts {
   constructor(locks: LockManager | null = navigator.locks ?? null) {
     this.#locks = locks
     if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel('epic-desktop')
+      const channel = new BroadcastChannel('ghostlight-desktop')
       this.#channel = channel
       channel.onmessage = ({ data }) => {
         if (this.#closed) return
@@ -143,7 +143,7 @@ export class DesktopAlerts {
     const held = new Promise<void>((release) => {
       reader.release = release
     })
-    void this.#locks.request('epic-view-' + key, () => held).catch(() => {})
+    void this.#locks.request('ghostlight-view-' + key, () => held).catch(() => {})
   }
 
   #remember(key: string) {
@@ -196,7 +196,7 @@ export class DesktopAlerts {
       if (visible || here()) return
       const available = this.#locks
         ? await this.#locks.request(
-            'epic-view-' + chat,
+            'ghostlight-view-' + chat,
             { mode: 'shared', ifAvailable: true },
             (lock) => !!lock,
           )
@@ -204,7 +204,7 @@ export class DesktopAlerts {
       if (available && !this.#closed && !here() && !pushEnabled.value) await this.#display(show)
     }
     if (this.#locks) {
-      await this.#locks.request('epic-alert-' + key, { ifAvailable: true }, (lock) =>
+      await this.#locks.request('ghostlight-alert-' + key, { ifAvailable: true }, (lock) =>
         lock ? decide() : undefined,
       )
     } else await decide()

@@ -47,7 +47,7 @@ async function action(text: string) {
   error.value = notice.value = ''
   try {
     error.value = await direct(props.network, text)
-    if (!error.value) notice.value = 'Sent to EPIC. Check the server window for the result.'
+    if (!error.value) notice.value = 'Sent to EPIC5. Check the server window for the result.'
   } finally {
     busy.value = false
   }
@@ -77,8 +77,8 @@ async function action(text: string) {
         />
       </label>
       <p class="small">
-        List up to five in preference order. Nicknames and settings stay in this browser. EPIC saves
-        a confirmed nickname change on the network.
+        List up to five in preference order. Nicknames and settings stay in this browser. Ghostlight
+        saves a confirmed nickname change on the network.
       </p>
       <div v-if="saved.nicks.length" class="nicks">
         <button
@@ -126,10 +126,10 @@ async function action(text: string) {
         This browser cannot coordinate automatic actions across tabs.
       </p>
       <p v-if="current?.nickError" role="alert" class="alert">
-        Nickname delivery was uncertain. Check EPIC before resuming.
+        Nickname delivery was uncertain. Check EPIC5 before resuming.
       </p>
       <p v-if="current?.away === 'paused'" role="alert" class="alert">
-        Away status could not be confirmed. Check EPIC before resuming.
+        Away status could not be confirmed. Check EPIC5 before resuming.
       </p>
       <p v-if="storageError || error || problem" role="alert" class="alert">
         {{ storageError || error || problem }}

@@ -8,7 +8,7 @@ if [[ $# -ne 1 || ! $1 =~ ^[[:alnum:]][[:alnum:]_.@-]*$ ]]; then
 fi
 remote=(ssh -o BatchMode=yes "$1")
 revision=$(git rev-parse --verify 'HEAD^{commit}')
-previous=$("${remote[@]}" 'set -eu; cd /srv/epicweb; test -f app.env
+previous=$("${remote[@]}" 'set -eu; cd /srv/ghostlight; test -f app.env
   if test -L current; then readlink current; else test ! -e current; echo none; fi')
 if [[ $previous != none && ! $previous =~ ^releases/[0-9a-f]{40}$ ]]; then
   printf 'Unexpected current release path. Check the deployment directory.\n' >&2
@@ -19,7 +19,7 @@ plan=$(node scripts/release-plan.ts "${previous#releases/}" "$revision")
 suffix=$(openssl rand -hex 8)
 printf 'Uploading %s\n' "$revision"
 git archive --format=tar "$revision" | "${remote[@]}" \
-  "set -eu; umask 077; cd /srv/epicweb; mkdir -p releases; cat > .upload-$suffix.tar"
+  "set -eu; umask 077; cd /srv/ghostlight; mkdir -p releases; cat > .upload-$suffix.tar"
 
-"${remote[@]}" "cd /srv/epicweb && bash -s -- $revision $suffix $previous $plan" \
+"${remote[@]}" "cd /srv/ghostlight && bash -s -- $revision $suffix $previous $plan" \
   < scripts/activate-release

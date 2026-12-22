@@ -46,7 +46,7 @@ test('IRC decoration is stripped for topic and link matching and rendered as sty
   assert.equal(parseStyle('\x04url(unsafe)')[0].color, undefined)
 })
 
-test('EPIC RGB colors keep punctuation, offsets and resets separate from text', () => {
+test('EPIC5 RGB colors keep punctuation, offsets and resets separate from text', () => {
   const text = '\x18{#ff0000,}A\x18{#ff8700,010203}é\x18{#,ffffff}🌈\x18{#,},abcdef'
   assert.equal(plainText(text), 'Aé🌈,abcdef')
   assert.equal(stripFormatting(text), plainText(text))

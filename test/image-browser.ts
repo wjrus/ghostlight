@@ -107,7 +107,7 @@ export async function exerciseImages(
       ['/api/upload', '/api/input'],
     )
     assert.equal(requests[1].postDataJSON().target, '#radio')
-    assert.equal(requests[0].headers()['x-epic-lifetime'], '1')
+    assert.equal(requests[0].headers()['x-ghostlight-lifetime'], '1')
     const href = await link.getAttribute('href')
     assert.ok(href)
     const url = new URL(href)

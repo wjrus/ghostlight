@@ -24,7 +24,7 @@ test('a focused live view suppresses alerts in another tab even if the backgroun
   await focused.read(room)
   await t.waitFor(async () => {
     const { held } = await navigator.locks.query()
-    assert.ok(held.some((item) => item.name.startsWith('epic-view-')))
+    assert.ok(held.some((item) => item.name.startsWith('ghostlight-view-')))
     assert.ok(!JSON.stringify(held).includes('fixture'))
   })
   await background.notify(room, 41, show)
@@ -35,7 +35,7 @@ test('a focused live view suppresses alerts in another tab even if the backgroun
   await focused.read(undefined)
   await t.waitFor(async () => {
     const { held } = await navigator.locks.query()
-    assert.ok(!held.some((item) => item.name.startsWith('epic-view-')))
+    assert.ok(!held.some((item) => item.name.startsWith('ghostlight-view-')))
   })
   await background.notify(room, 41, show)
   assert.equal(alerts.length, 1)
@@ -64,7 +64,7 @@ test('two background tabs claim an eligible message once, release notices on log
   const secondClaim = second.notify(room, 42, show)
   await t.waitFor(() => assert.equal(notices.length, 1))
   const { held } = await navigator.locks.query()
-  assert.equal(held.filter((entry) => entry.name.startsWith('epic-alert-')).length, 1)
+  assert.equal(held.filter((entry) => entry.name.startsWith('ghostlight-alert-')).length, 1)
   assert.ok(!JSON.stringify(held).includes('fixture'))
   notices[0].onclose()
   await Promise.all([firstClaim, secondClaim])
@@ -102,7 +102,7 @@ test('a quick room switch or logout cancels stale async work', async (t) => {
 
 test('the fallback shares opaque reader and receipt tokens, never addresses or raw IDs', async (t) => {
   const frames = []
-  const monitor = new BroadcastChannel('epic-desktop')
+  const monitor = new BroadcastChannel('ghostlight-desktop')
   monitor.onmessage = (event) => frames.push(event.data)
   t.after(() => monitor.close())
   const first = tab(t, null)
@@ -192,11 +192,11 @@ test('worker leaves chat content out of alerts and opens the same message in a n
   })
   assert.deepEqual(notifications, [
     {
-      title: 'EPIC',
+      title: 'Ghostlight',
       body: 'New activity on IRC.',
       data: 27,
-      icon: '/epic-192.png',
-      tag: 'epic-27',
+      icon: '/ghostlight-192.png',
+      tag: 'ghostlight-27',
     },
   ])
   await dispatch('push', { data: { json: () => ({ kind: 'message', id: -4 }) } })
@@ -205,10 +205,10 @@ test('worker leaves chat content out of alerts and opens the same message in a n
   await dispatch('notificationclick', { notification })
   assert.deepEqual(opened, ['/#message=27'])
   tabs.push({
-    url: 'https://epic.example.org/',
+    url: 'https://ghostlight.example.org/',
     focus: async () => opened.push('focus'),
     postMessage: (m) => opened.push(m),
   })
   await dispatch('notificationclick', { notification })
-  assert.deepEqual(opened.slice(1), ['focus', { type: 'epic-message', id: 27 }])
+  assert.deepEqual(opened.slice(1), ['focus', { type: 'ghostlight-message', id: 27 }])
 })

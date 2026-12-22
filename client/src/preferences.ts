@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, toRefs, watch, type Ref } from 'vue'
+import { legacyNamespace } from '../../compat.ts'
 import {
   displayDefaults as defaults,
   validNick,
@@ -42,8 +43,8 @@ export function displayPreferences(saved: unknown): Preferences {
   return prefs
 }
 
-const storageKey = 'epic-display'
-const channelPrefix = 'epic-images-only:'
+const storageKey = 'ghostlight-display'
+const channelPrefixes = ['ghostlight-images-only:', legacyNamespace + '-images-only:']
 
 function readBrowser() {
   const channels = new Set<string>()
@@ -51,10 +52,15 @@ function readBrowser() {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (key?.startsWith(channelPrefix) && localStorage.getItem(key) === '1')
-        channels.add(key.slice(channelPrefix.length))
+      const prefix = channelPrefixes.find((prefix) => key?.startsWith(prefix))
+      if (key && prefix && localStorage.getItem(key) === '1') channels.add(key.slice(prefix.length))
     }
-    saved = JSON.parse(localStorage.getItem(storageKey) || '{}')
+    // A full browser store can prevent migration even when reads succeed.
+    saved = JSON.parse(
+      localStorage.getItem(storageKey) ??
+        localStorage.getItem(legacyNamespace + '-display') ??
+        '{}',
+    )
   } catch {
     // Storage can be disabled or contain malformed settings.
   }
@@ -141,7 +147,7 @@ export function usePreferences(
       // page previews. Leave its opt-out in place until explicitly disabled.
       if (current.imagesOnly[key]) continue
       try {
-        localStorage.removeItem(channelPrefix + key)
+        for (const prefix of channelPrefixes) localStorage.removeItem(prefix + key)
       } catch {
         // importOnly also protects against stale copies in other browsers.
       }
@@ -296,13 +302,14 @@ export function alertMessage(
   function show(silent?: boolean) {
     if (!desktop || !('Notification' in window) || Notification.permission !== 'granted') return
     try {
-      const notification = new Notification('EPIC', {
+      const notification = new Notification('Ghostlight', {
+        icon: '/ghostlight-192.png',
         body: message.highlight
           ? 'You were mentioned on IRC.'
           : /^[#&]/.test(message.target)
             ? 'New activity on IRC.'
             : 'New direct message.',
-        tag: 'epic-' + message.id,
+        tag: 'ghostlight-' + message.id,
         ...(silent ? { silent: true } : {}),
       })
       notification.onclick = () => {

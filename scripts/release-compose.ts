@@ -4,24 +4,27 @@ import { execFileSync } from 'node:child_process'
 // volumes as the source checkout. Never render a release with host .env values.
 export function standaloneCompose(source: string, sha: string): string {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Use the full public release commit SHA.')
-  const context = 'https://github.com/wjrus/epicweb.git#' + sha
+  const context = 'https://github.com/wjrus/ghostlight.git#' + sha
   if (
-    !source.startsWith('name: epicweb\n') ||
+    !source.startsWith('name: ghostlight\n') ||
     source.match(/^      context: \.$/gm)?.length !== 5 ||
     source.match(/^    image: .+$/gm)?.length !== 5
   )
     throw new Error('Review the changed Compose layout before packaging a release.')
 
   const yaml = source
-    .replace('name: epicweb\n', 'name: epicweb-selfhost\n')
+    .replace('name: ghostlight\n', 'name: ghostlight-selfhost\n')
     .replace(/^    image: .+\n/gm, '')
     .replace(/^      context: \.$/gm, '      context: ' + context)
     // Older release commits predate WEB_PORT interpolation in the source file.
     .replaceAll('http://localhost:8787}', 'http://localhost:${WEB_PORT:-8787}}')
-  return `# EPIC Web · single-owner installation
-# See https://github.com/wjrus/epicweb/tree/${sha} for source and instructions.
+  return `# Ghostlight · single-owner installation
+# See https://github.com/wjrus/ghostlight/tree/${sha} for source and instructions.
 # In an empty directory, save this file as docker-compose.yml and run
 #   docker compose up --build --detach --wait
+# Before replacing an existing installation, record the running project name
+# with docker compose ls. Pin that name using COMPOSE_PROJECT_NAME in .env
+# to keep using the original volumes, even if the new default differs.
 # When upgrading from a release without the irc service, first build the new
 # images, then stop the old web service before starting the new IRC owner.
 #   docker compose build
@@ -35,7 +38,7 @@ export function standaloneCompose(source: string, sha: string): string {
 # Open "$private/start.html" locally, then delete it after choosing a password.
 # Open http://localhost:8787 by default. For a reverse proxy set ORIGIN to
 # the exact public HTTPS origin without a trailing slash before starting.
-# Keep the same project name and all named volumes on upgrade. Back up data,
+# Keep all named volumes on upgrade. Back up data,
 # keys and notifications, even on HTTP installations.
 ${yaml}`
 }

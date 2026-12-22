@@ -71,7 +71,7 @@ test('logging requires an explicit, current channel choice and rejects incompati
 })
 
 test('upgrading old policies leaves them unchanged and a hidden log survives pruning and restart', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-logs-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-logs-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'store.sqlite')
   const key = randomBytes(32)

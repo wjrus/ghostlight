@@ -8,7 +8,7 @@ alias shrug {
     }
 }
 
-# Send the same palette index as EPIC ^X (hex) and ANSI SGR (decimal).
+# Send the same palette index as EPIC5 ^X (hex) and ANSI SGR (decimal).
 alias rainbow {
     if (!strlen($T)) {
         //echo Use /rainbow in a joined channel or private chat.

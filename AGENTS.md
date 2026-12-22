@@ -1,6 +1,6 @@
-# EPIC Web contributor guide
+# Ghostlight contributor guide
 
-EPIC Web is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. See [documentation](docs/README.md) for [behavior](docs/using.md), [installation](docs/install.md) and [limits](docs/development.md#limits).
+Ghostlight is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. See [documentation](docs/README.md) for [behavior](docs/using.md), [installation](docs/install.md) and [limits](docs/development.md#limits).
 
 ## Start on another computer
 
@@ -24,7 +24,7 @@ For an interactive instance use [Run locally](docs/install.md#run-locally) with 
 - `themes.ts` validates the shared theme library. Preserve the `?theme=safe` recovery path. Keep external previews behind the authenticated, bounded proxy in `server/`. IRC certificate exceptions apply to one IRC network only.
 - Keep test drafts in the separate `lab` service. Its networkless runner has a dedicated control volume and never falls back to the live engine. Test both sockets in isolated Compose.
 - Keep custom aliases together in `epic/custom.epic`. [Live script loading](docs/scripts.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
-- Preserve upstream notices for EPIC and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
+- Preserve upstream notices for EPIC5 and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
 
 ## Keep the changelog current
 
@@ -45,7 +45,7 @@ scripts/verify-deploy
 scripts/verify-engine --browser
 ```
 
-`scripts/verify-compose` checks the source, GHCR, proxy and Unraid configurations using Compose 2.24.4+ and jq. `scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
+`scripts/verify-compose` checks the source, GHCR, proxy and Unraid configurations using Compose 2.24.4+ and jq. `scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC5 and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
 
 ## Releases and privacy
 

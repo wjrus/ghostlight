@@ -14,4 +14,4 @@ services:
 networks:
   proxy:
     external: true
-    name: ${EPIC_PROXY_NETWORK:?Set the private network used by the platform proxy}
+    name: ${GHOSTLIGHT_PROXY_NETWORK:?Set the private network used by the platform proxy}

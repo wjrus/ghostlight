@@ -1,7 +1,7 @@
 import { ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
 import { keyboardBounds, swipeDirection, unreadIcon } from './mobile.ts'
 
-const key = 'epic-swipe'
+const key = 'ghostlight-swipe'
 type SwipeMode = 'off' | 'all' | 'unread'
 function savedMode(): SwipeMode {
   try {

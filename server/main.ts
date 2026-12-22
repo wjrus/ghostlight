@@ -1,10 +1,10 @@
 import { createWeb } from './app.ts'
-import { Database } from './database.ts'
+import { Database, databasePath } from './database.ts'
 import { Pastes } from './pastes.ts'
 import { Uploads } from './uploads.ts'
 
 process.umask(0o077)
-const database = new Database('/data/epic.sqlite')
+const database = new Database(databasePath())
 const uploads = new Uploads('/data/uploads')
 const pastes = new Pastes('/data/pastes')
 function pruneFiles() {
@@ -21,7 +21,7 @@ const app = createWeb(database, {
   uploads,
   pastes,
 })
-app.server.listen(8080, '0.0.0.0', () => console.log('EPIC Web listening on port 8080.'))
+app.server.listen(8080, '0.0.0.0', () => console.log('Ghostlight listening on port 8080.'))
 
 async function shutdown() {
   clearInterval(cleanup)

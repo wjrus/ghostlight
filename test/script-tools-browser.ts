@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
 
 export async function exerciseScriptTools(page: Page, capture: (name: string) => Promise<void>) {
-  const editor = page.getByRole('dialog', { name: 'EPIC scripts' })
+  const editor = page.getByRole('dialog', { name: 'EPIC5 scripts' })
   const button = (name: string) => editor.getByRole('button', { name, exact: true })
   const count = { input: 0, load: 0, writes: 0 }
   function track(request: Request) {
@@ -17,17 +17,17 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
   page.on('request', track)
   try {
     await button('Explore').click()
-    await editor.getByLabel('Search EPIC names').fill('webhello')
+    await editor.getByLabel('Search EPIC5 names').fill('webhello')
     await editor
-      .getByRole('region', { name: 'Live EPIC names' })
+      .getByRole('region', { name: 'Live EPIC5 names' })
       .getByText('webhello', { exact: true })
       .waitFor()
     assert.ok(
-      await editor.getByLabel('Search EPIC names').evaluate((node) => node.clientWidth > 200),
+      await editor.getByLabel('Search EPIC5 names').evaluate((node) => node.clientWidth > 200),
     )
     await capture('script-explorer')
     await editor.getByRole('button').filter({ hasText: 'Line 1' }).click()
-    const field = editor.getByLabel('EPIC script', { exact: true })
+    const field = editor.getByLabel('EPIC5 script', { exact: true })
     assert.equal(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart), 0)
     await editor.getByText('alias name { … }', { exact: true }).waitFor()
     await button('Networks').click()
@@ -37,10 +37,10 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
     assert.equal(count.load, 0)
     await button('Load on 1 network').click()
     await editor.getByText(/Sent \/load to 1 of 1/).waitFor()
-    await editor.getByText('Waiting for a new EPIC report…').waitFor({ state: 'hidden' })
+    await editor.getByText('Waiting for a new EPIC5 report…').waitFor({ state: 'hidden' })
     assert.equal(count.load, 1)
     await button('Console').click()
-    const command = editor.getByLabel('Live EPIC command')
+    const command = editor.getByLabel('Live EPIC5 command')
     await command.fill('/echo Synthetic console check')
     await button('Review command').click()
     await button('Edit').click()
@@ -48,7 +48,7 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
     assert.equal(count.input, 0)
     await button('Run command').click()
     await editor
-      .getByRole('log', { name: 'EPIC server output' })
+      .getByRole('log', { name: 'EPIC5 server output' })
       .getByText(/Synthetic console check/)
       .waitFor()
     assert.equal(count.input, 1)

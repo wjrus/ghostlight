@@ -58,7 +58,7 @@ function applySgr(colors: Colors, parameters: string) {
   }
 }
 
-// Only recognize numeric SGR and EPIC ^X colors. Unknown terminal controls
+// Only recognize numeric SGR and EPIC5 ^X colors. Unknown terminal controls
 // still pass through stripVTControlCharacters in irc.ts. The lowercase m
 // matters: ESC[M is a terminal editing command.
 const indexPair = /[\da-fA-F]{2}(?:,[\da-fA-F]{2})?|,[\da-fA-F]{2}/

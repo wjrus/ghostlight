@@ -80,7 +80,7 @@ const { attached, preparing, uploading, canAttach, count, attach, removeImage, s
   })
 const placeholder = computed(() => {
   if (!props.online) return 'Offline · draft a message'
-  if (props.chat.kind === 'server') return 'Enter an EPIC command…'
+  if (props.chat.kind === 'server') return 'Enter an EPIC5 command…'
   if (props.chat.kind === 'channel' && !props.chat.joined) return 'Join to send a message'
   if (count.value > 1) return 'Caption for image ' + ((props.draft.gallery?.index ?? 0) + 1) + '…'
   if (attached.value) return 'Add a caption…'
@@ -317,7 +317,7 @@ async function submit() {
   }
   if (props.chat.kind === 'server' && !text.startsWith('/')) {
     draft.failure =
-      'Choose a channel or conversation to send a message, or start an EPIC command with /.'
+      'Choose a channel or conversation to send a message, or start an EPIC5 command with /.'
     return
   }
   draft.busy = true
@@ -511,8 +511,8 @@ defineExpose({ focus, insertNick, insert })
           v-if="!attached"
           type="button"
           class="icon slash"
-          aria-label="EPIC command suggestions"
-          title="EPIC commands"
+          aria-label="EPIC5 command suggestions"
+          title="EPIC5 commands"
           :disabled="!!draft.text && !/^\/[a-z]*$/i.test(draft.text)"
           @click="showCommands"
         >

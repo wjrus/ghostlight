@@ -2,7 +2,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { containsSecret } from './message-plan.ts'
 import { useConfirm } from './useConfirm.ts'
 
-const setting = 'epic-send-delay'
+const setting = 'ghostlight-send-delay'
 function delay() {
   try {
     const stored = Number(localStorage.getItem(setting))
@@ -73,7 +73,7 @@ export function useDelivery(online: () => boolean) {
       options.pastedCommand &&
       !(await ask({
         title: 'Run pasted command?',
-        message: 'This EPIC command may affect your connection or send a message.',
+        message: 'This EPIC5 command may affect your connection or send a message.',
         action: 'Run command',
         danger: true,
       }))

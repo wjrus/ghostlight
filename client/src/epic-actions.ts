@@ -1,7 +1,7 @@
 import type { EpicRuntime } from '../../contract.ts'
 type Form = NonNullable<EpicRuntime['forms']>[number]
 
-// One literal argument or phrase. EPIC aliases can evaluate input, so keep
+// One literal argument or phrase. EPIC5 aliases can evaluate input, so keep
 // expressions, separators, quotes and control bytes out of generated commands.
 export function formArgument(form: Form, raw: string) {
   const value = raw.trim()

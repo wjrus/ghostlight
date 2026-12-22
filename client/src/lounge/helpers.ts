@@ -23,7 +23,7 @@ export function extractInputHistory(messages: Message[], limit: number): string[
     .slice(0, limit)
 }
 
-// The EPIC command language and aliases can hide arbitrary credentials. Only
+// The EPIC5 command language and aliases can hide arbitrary credentials. Only
 // recall a narrow set of known commands and never recall service exchanges.
 export function safeToRecall(text: string, target: string) {
   if (/^(?:nickserv|chanserv|authserv|operserv|ns|cs|q|x)(?:@|,|$)/i.test(target)) return false

@@ -2,7 +2,7 @@
 # Build and exercise the native client and bridge with no external IRC traffic.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-project="epicweb-check-$(openssl rand -hex 8)"
+project="ghostlight-check-$(openssl rand -hex 8)"
 compose=(docker compose -p "$project")
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans
@@ -15,7 +15,7 @@ verify_runner() {
   id=$("${compose[@]}" ps --quiet "$service")
   [[ -n $id && $id != *$'\n'* ]]
   layout=$(docker container inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{range .Mounts}}{{if ne .Type "tmpfs"}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}}{{end}}{{end}}' "$id")
-  if [[ $layout != "none true volume:${project}_${volume}:/run/epicweb:true" ]]; then
+  if [[ $layout != "none true volume:${project}_${volume}:/run/ghostlight:true" ]]; then
     printf 'Isolation check failed for %s. Check network, root filesystem and mounts.\n' "$service" >&2
     exit 1
   fi
@@ -26,7 +26,7 @@ image=$(docker build --quiet --target verify .)
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --ulimit nofile=1024:1024 \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m \
-  --mount "type=volume,src=${project}_control,dst=/run/epicweb,readonly" \
+  --mount "type=volume,src=${project}_control,dst=/run/ghostlight,readonly" \
   --mount "type=volume,src=${project}_lab,dst=/run/lab,readonly" \
   "$image" node --test engine/verify.mjs test/integration.ts test/trial-integration.ts
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run by scripts/deploy under the deployment account, in /srv/epicweb.
+# Run by scripts/deploy under the deployment account, in /srv/ghostlight.
 set -euo pipefail
 umask 077
 revision=$1
@@ -14,10 +14,11 @@ candidate=".env-$suffix"
 link=".current-$suffix"
 stage=
 services=(lab engine irc web frontend)
+project=ghostlight
 changed=()
 legacy=0
 declare -A prior pinned preserved attempted=()
-unset EPIC_RELEASE EPIC_LAB_RELEASE EPIC_ENGINE_RELEASE EPIC_IRC_RELEASE EPIC_WEB_RELEASE EPIC_FRONTEND_RELEASE
+unset GHOSTLIGHT_RELEASE GHOSTLIGHT_LAB_RELEASE GHOSTLIGHT_ENGINE_RELEASE GHOSTLIGHT_IRC_RELEASE GHOSTLIGHT_WEB_RELEASE GHOSTLIGHT_FRONTEND_RELEASE
 up=(up --no-deps --pull never --no-build --detach --wait --wait-timeout 90)
 
 fail() {
@@ -28,7 +29,7 @@ fail() {
 compose() {
   local source=$1 env_file=$2
   shift 2
-  docker compose -p epicweb --profile frontend --env-file app.env --env-file "$env_file" \
+  docker compose -p "$project" --profile frontend --env-file app.env --env-file "$env_file" \
     -f "$source/compose.yaml" "$@"
 }
 next() { compose "$dir" "$candidate" "$@"; }
@@ -83,6 +84,15 @@ flock -n 9 || fail 'Another release is running.'
 current=none
 if [[ -L current ]]; then current=$(readlink current); else [[ ! -e current ]]; fi
 [[ $current == "$previous" ]] || fail 'The active release changed during upload. Retry deployment.'
+if [[ $previous != none ]]; then
+  # The Compose project owns the volumes, containers and rollback images.
+  # Older deployments used the name from compose.yaml and did not record it.
+  project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$previous/.release")
+  if [[ -z $project ]]; then
+    project=$(sed -n 's/^name: //p' "$previous/compose.yaml")
+  fi
+  [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Cannot determine the previous Compose project.'
+fi
 if [[ ! -d $dir ]]; then
   stage=$(mktemp -d releases/.staging.XXXXXXXX)
   # Runtime source must be readable by the unprivileged container user.
@@ -97,13 +107,13 @@ snapshot() {
   local id image state
   id=$(next ps --quiet "$1") || return 1
   [[ -n $id && $id != *$'\n'* ]] || return 1
-  image=$(docker image inspect --format '{{.Id}}' "epicweb-$1:$2") || return 1
+  image=$(docker image inspect --format '{{.Id}}' "$project-$1:$2") || return 1
   state=$(docker container inspect --format '{{.Id}} {{.State.StartedAt}} {{.State.Health.Status}} {{.Image}}' "$id") || return 1
   [[ $state == *" healthy $image" ]] || return 1
   printf '%s\n' "$state"
 }
 
-printf 'EPIC_RELEASE=%s\nCOMPOSE_PROFILES=frontend\n' "$revision" >"$candidate"
+printf 'GHOSTLIGHT_RELEASE=%s\nCOMPOSE_PROJECT_NAME=%s\nCOMPOSE_PROFILES=frontend\n' "$revision" "$project" >"$candidate"
 next config --quiet
 old_hashes=
 new_hashes=
@@ -118,8 +128,9 @@ for service in "${services[@]}"; do
   hash=$(awk -v name="$service" '$1 == name {print $2}' <<< "$old_hashes")
   pinned[$service]=$revision
   if [[ -n $hash ]]; then
-    key="EPIC_${service^^}_RELEASE"
-    tag=$(awk -F= -v key="$key" '$1 == key {print $2}' "$previous/.release")
+    # Pins written before the rename have a different product prefix.
+    key="^[A-Z]+_${service^^}_RELEASE$"
+    tag=$(awk -F= -v key="$key" '$1 ~ key {print $2}' "$previous/.release")
     tag=${tag:-${previous#releases/}}
     [[ $tag =~ ^[0-9a-f]{40}$ ]] || fail "Invalid previous $service image tag."
     prior[$service]=$tag
@@ -136,7 +147,7 @@ for service in "${services[@]}"; do
     id=$(next ps --all --quiet "$service")
     [[ -z $id ]] || fail "Unexpected existing $service container."
   fi
-  printf 'EPIC_%s_RELEASE=%s\n' "${service^^}" "${pinned[$service]}" >>"$candidate"
+  printf 'GHOSTLIGHT_%s_RELEASE=%s\n' "${service^^}" "${pinned[$service]}" >>"$candidate"
   if [[ ${preserved[$service]:-} ]]; then
     printf 'Keeping healthy %s at %s.\n' "$service" "${pinned[$service]}"
   else

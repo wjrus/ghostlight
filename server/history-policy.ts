@@ -156,7 +156,7 @@ export class HistoryPolicies {
         const { sensitive, eraseExisting, permanent = false } = body
         check(
           !wasPermanent || body.permanent !== undefined,
-          'Reload EPIC Web to change permanent logging.',
+          'Reload Ghostlight to change permanent logging.',
           409,
         )
         check(

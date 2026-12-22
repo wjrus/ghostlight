@@ -20,7 +20,7 @@ interface Cached extends History {
   revision: number
   fetched: number
 }
-const storageKey = 'epic.reading'
+const storageKey = 'ghostlight.reading'
 const windows = new Map<string, Cached & ReadingState>()
 let generation = 0
 
@@ -114,7 +114,7 @@ export function unreadMessage(message: Message) {
 
 type Row = ReturnType<typeof activityRows>[number] & { command?: string }
 
-// Only EPIC-labeled, contiguous response lines from the same lookup belong
+// Only EPIC5-labeled, contiguous response lines from the same lookup belong
 // together. Search and the underlying message list always retain every line.
 export function timelineRows(
   messages: Message[],

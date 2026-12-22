@@ -24,7 +24,7 @@ export function useActivity(session: Ref<Session | undefined>, expired: () => vo
         window.clearTimeout(trailing)
         trailing = undefined
       }
-      document.documentElement.classList.remove('epic-idle')
+      document.documentElement.classList.remove('ghostlight-idle')
     }
 
     async function refresh(input = false) {
@@ -49,7 +49,7 @@ export function useActivity(session: Ref<Session | undefined>, expired: () => vo
       }
       // Another tab may still be using this session. Hide even an open modal
       // until the server confirms that access remains valid.
-      document.documentElement.classList.add('epic-idle')
+      document.documentElement.classList.add('ghostlight-idle')
       void refresh()
     }
 
@@ -72,18 +72,18 @@ export function useActivity(session: Ref<Session | undefined>, expired: () => vo
     schedule(current)
     for (const type of events)
       window.addEventListener(type, activity, { capture: true, passive: true })
-    window.addEventListener('epic-security', changed)
+    window.addEventListener('ghostlight-security', changed)
     window.addEventListener('pageshow', verifyDeadline)
     document.addEventListener('visibilitychange', verifyDeadline)
     onCleanup(() => {
       live = false
       for (const type of events) window.removeEventListener(type, activity, true)
-      window.removeEventListener('epic-security', changed)
+      window.removeEventListener('ghostlight-security', changed)
       window.removeEventListener('pageshow', verifyDeadline)
       document.removeEventListener('visibilitychange', verifyDeadline)
       window.clearTimeout(checkTimer)
       window.clearTimeout(trailing)
-      document.documentElement.classList.remove('epic-idle')
+      document.documentElement.classList.remove('ghostlight-idle')
     })
   })
 }

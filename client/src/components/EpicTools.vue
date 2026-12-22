@@ -9,9 +9,9 @@ defineEmits<{ insert: [text: string] }>()
   <section
     v-if="epic && (epic.panels.length || epic.commands.length)"
     class="tools"
-    aria-label="Live EPIC tools"
+    aria-label="Live EPIC5 tools"
   >
-    <h3>EPIC tools</h3>
+    <h3>EPIC5 tools</h3>
     <dl v-if="epic.panels.length">
       <div v-for="panel in epic.panels" :key="panel.title">
         <dt>{{ panel.title }}</dt>

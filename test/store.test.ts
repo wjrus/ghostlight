@@ -18,7 +18,7 @@ const event = {
 }
 
 test('durable configuration and scripts are sealed, versioned and recoverable after a clean restart', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'db.sqlite')
   const key = randomBytes(32)
@@ -54,7 +54,7 @@ test('read position is monotone across devices and counts only incoming chat', (
   t.after(() => db.close())
   db.saveNetwork('n', network)
   const one = db.append({ ...event, highlight: true }).message
-  // EPIC can highlight script output without creating a Catch up item.
+  // EPIC5 can highlight script output without creating a Catch up item.
   const output = db.append({ ...event, kind: 'output', highlight: true }).message
   assert.ok(output.highlight)
   db.append({ ...event, kind: 'event' })
@@ -119,7 +119,7 @@ test('muted notices, DMs and mentions stay readable for an exact sender on one n
 })
 
 test('unmuting keeps previously muted messages quiet through restart, trimming and partial reads', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-mute-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-mute-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'db.sqlite')
   const key = randomBytes(32)

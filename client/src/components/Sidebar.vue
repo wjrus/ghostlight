@@ -228,7 +228,7 @@ watch(
               <span
                 v-if="network.epic?.badge"
                 class="badge truncate"
-                :title="'EPIC script · ' + network.epic.badge"
+                :title="'EPIC5 script · ' + network.epic.badge"
                 >{{ network.epic.badge }}</span
               >
               <span
@@ -377,10 +377,10 @@ watch(
         <button
           class="scripts row grow"
           type="button"
-          v-bind="hint('scripts', 'EPIC scripts')"
+          v-bind="hint('scripts', 'EPIC5 scripts')"
           @click="emit('scripts')"
         >
-          <FileCode2 /> <span class="truncate">EPIC scripts</span>
+          <FileCode2 /> <span class="truncate">EPIC5 scripts</span>
         </button>
         <button
           v-if="draftKeys.size"
@@ -394,7 +394,7 @@ watch(
         </button>
       </div>
       <div class="account row">
-        <span class="avatar" aria-hidden="true">{{ user?.charAt(0) || 'E' }}</span>
+        <span class="avatar" aria-hidden="true">{{ user?.charAt(0) || 'G' }}</span>
         <span class="truncate grow">{{ user || 'Settings' }}</span>
         <button
           type="button"
@@ -448,8 +448,14 @@ header {
   min-height: var(--header);
   border-bottom: 1px solid var(--line-dim);
 }
-.wordmark {
-  width: 86px;
+header .wordmark {
+  font-size: clamp(15px, 8.3cqi, 21px);
+}
+@container (max-width: 220px) {
+  header {
+    padding-inline: 8px;
+    gap: 0;
+  }
 }
 .network-title {
   margin: 10px 15px 4px 23px;

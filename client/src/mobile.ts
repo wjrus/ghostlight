@@ -58,7 +58,7 @@ export function unreadIcon(count: number) {
   const text = count > 99 ? '99+' : String(count)
   const size = [0, 28, 24, 18][text.length]
   const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="8" fill="#62edc8"/><text x="18" y="18" dominant-baseline="central" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="8" fill="#ffc05c"/><text x="18" y="18" dominant-baseline="central" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="' +
     size +
     '" fill="#121721">' +
     text +

@@ -1,41 +1,41 @@
-# Run EPIC Web on Unraid
+# Run Ghostlight on Unraid
 
-[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+[Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-This setup keeps EPIC Web on your server and gives you private access through SSH. You can use it without a domain or a public web port.
+This setup keeps Ghostlight on your server and gives you private access through SSH. You can use it without a domain or a public web port.
 
 ## Before you start
 
 Enable Docker and run `docker compose version` in the [Unraid terminal](https://docs.unraid.net/unraid-os/system-administration/advanced-tools/command-line-interface/). Use Docker Compose 2.24.4 or newer. If you need the CLI, [Compose Manager Plus](https://github.com/mstrhakr/compose_plugin) is one option in [Community Applications](https://ca.unraid.net/apps/compose-manager-plus-0wft8je0ra0zhy). These steps use the CLI directly.
 
-Choose a private [share](https://docs.unraid.net/unraid-os/using-unraid-to/manage-storage/shares/) that stays on one local pool with no secondary storage or network exports. The example uses `appdata` on a pool called `cache`. If your existing share moves files to the array, create a separate pool-only share for EPIC Web. Use its physical path under `/mnt/<pool>` so SQLite, uploads and keys stay together.
+Choose a private [share](https://docs.unraid.net/unraid-os/using-unraid-to/manage-storage/shares/) that stays on one local pool with no secondary storage or network exports. The example uses `appdata` on a pool called `cache`. If your existing share moves files to the array, create a separate pool-only share for Ghostlight. Use its physical path under `/mnt/<pool>` so SQLite, uploads and keys stay together.
 
 ## Set up a new installation
 
-In the Unraid terminal, set `pool` and `appdata` to your actual paths. These commands require a mounted pool and an existing share directory. They stop before changing an existing `epicweb` directory. Only the three new storage directories belong to the container user (UID and GID 1000).
+In the Unraid terminal, set `pool` and `appdata` to your actual paths. These commands require a mounted pool and an existing share directory. They stop before changing an existing `ghostlight` directory. Only the three new storage directories belong to the container user (UID and GID 1000).
 
 ```sh
 pool=/mnt/cache
 appdata="$pool/appdata"
-export EPIC_APPDATA="$appdata/epicweb"
+export GHOSTLIGHT_APPDATA="$appdata/ghostlight"
 mountpoint -q "$pool" &&
   test -d "$appdata" &&
-  mkdir -m 0700 "$EPIC_APPDATA" &&
+  mkdir -m 0700 "$GHOSTLIGHT_APPDATA" &&
   install -d -m 0700 -o 1000 -g 1000 \
-    "$EPIC_APPDATA/data" "$EPIC_APPDATA/keys" "$EPIC_APPDATA/notifications"
+    "$GHOSTLIGHT_APPDATA/data" "$GHOSTLIGHT_APPDATA/keys" "$GHOSTLIGHT_APPDATA/notifications"
 ```
 
-Continue only if that succeeded. Put a checkout or extracted source archive containing this guide in `$EPIC_APPDATA/source`. With Git installed, run the following.
+Continue only if that succeeded. Put a checkout or extracted source archive containing this guide in `$GHOSTLIGHT_APPDATA/source`. With Git installed, run the following.
 
 ```sh
-git clone https://github.com/wjrus/epicweb.git "$EPIC_APPDATA/source"
+git clone https://github.com/wjrus/ghostlight.git "$GHOSTLIGHT_APPDATA/source"
 ```
 
-Save the path and Compose file order in the checkout. The [Unraid override](compose.unraid.yaml) binds the three directories above. The isolated EPIC engine and script lab keep separate named volumes for their private Unix sockets.
+Save the path and Compose file order in the checkout. The [Unraid override](compose.unraid.yaml) binds the three directories above. The isolated EPIC5 engine and script lab keep separate named volumes for their private Unix sockets.
 
 ```sh
-cd "$EPIC_APPDATA/source" &&
-  (umask 077; set -C; printf 'EPIC_APPDATA=%s\nCOMPOSE_FILE=compose.yaml:docs/compose.unraid.yaml\n' "$EPIC_APPDATA" > .env) &&
+cd "$GHOSTLIGHT_APPDATA/source" &&
+  (umask 077; set -C; printf 'GHOSTLIGHT_APPDATA=%s\nCOMPOSE_FILE=compose.yaml:docs/compose.unraid.yaml\n' "$GHOSTLIGHT_APPDATA" > .env) &&
   docker compose config --quiet &&
   docker compose up --build --detach --wait
 ```
@@ -60,9 +60,9 @@ Keep the tunnel running and sign in at [http://localhost:8787](http://localhost:
 
 Keep the pool mounted. Back up the three storage directories with a [consistent SQLite snapshot](operations.md), protect the two keys separately and monitor free pool space. Never apply recursive ownership changes to the share.
 
-For a source update, review and update the same checkout, preserve `.env` and the Compose project name, then run `docker compose up --build --detach --wait`. Replacing `irc` or `engine` reconnects IRC.
+For a source update, [pin the original Compose project name](install.md#upgrading-an-existing-installation) and update the same checkout. When upgrading to Ghostlight, set `GHOSTLIGHT_APPDATA` in `.env` to the existing appdata path. Keep the directories and their contents in place. Check the mounts with `docker compose config` before running `docker compose up --build --detach --wait`. Replacing `irc` or `engine` reconnects IRC.
 
-To use [registry images](images.md), set `EPIC_IMAGE_TAG` in `.env` to its published tag. Insert `docs/compose.ghcr.yaml` between the base and Unraid files, keeping any proxy override last.
+To use [registry images](images.md), set `GHOSTLIGHT_IMAGE_TAG` in `.env` to its published tag. Insert `docs/compose.ghcr.yaml` between the base and Unraid files, keeping any proxy override last.
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml
@@ -70,4 +70,4 @@ COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml
 
 Run `docker compose config --quiet && docker compose pull && docker compose up --no-build --detach --wait` from that checkout.
 
-If startup fails with a missing mount or permission error, check that the pool is mounted, `EPIC_APPDATA` points to the intended directory and UID 1000 can write the three subdirectories. The override refuses to create missing paths. If an established installation asks for setup, stop and verify its mounts before creating another account. See [common problems](install.md#troubleshooting).
+If startup fails with a missing mount or permission error, check that the pool is mounted, `GHOSTLIGHT_APPDATA` points to the intended directory and UID 1000 can write the three subdirectories. The override refuses to create missing paths. If an established installation asks for setup, stop and verify its mounts before creating another account. See [common problems](install.md#troubleshooting).

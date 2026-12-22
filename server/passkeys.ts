@@ -36,7 +36,7 @@ export class Passkeys {
     this.enabled =
       origin.hostname === 'localhost' ||
       (secure && !isIP(origin.hostname) && !origin.hostname.startsWith('['))
-    this.#cookie = secure ? '__Host-epic-challenge' : 'epic-challenge'
+    this.#cookie = secure ? '__Host-ghostlight-challenge' : 'ghostlight-challenge'
   }
 
   reset() {
@@ -53,9 +53,9 @@ export class Passkeys {
       check(keys.length < limit, 'Keep up to 12 passkeys.')
       options = await generateRegistrationOptions({
         rpID,
-        rpName: 'EPIC Web',
-        userName: 'EPIC',
-        userDisplayName: 'EPIC',
+        rpName: 'Ghostlight',
+        userName: 'Ghostlight',
+        userDisplayName: 'Ghostlight',
         userID: Buffer.from(this.#handle, 'base64url'),
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         attestationType: 'none',

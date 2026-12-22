@@ -45,13 +45,13 @@ export function useReadingList() {
       now.value = Date.now()
     }, 15000)
     window.addEventListener('focus', refresh)
-    window.addEventListener('epic-reading', refresh)
+    window.addEventListener('ghostlight-reading', refresh)
   })
   onBeforeUnmount(() => {
     generation++
     clearInterval(timer)
     window.removeEventListener('focus', refresh)
-    window.removeEventListener('epic-reading', refresh)
+    window.removeEventListener('ghostlight-reading', refresh)
   })
   return { list, bookmarks, reminders, due, bookmark, problem, change, refresh }
 }

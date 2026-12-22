@@ -1,8 +1,8 @@
-# Using EPIC Web
+# Using Ghostlight
 
-[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+[Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-EPIC Web keeps a separate EPIC5 session on each IRC network. Close the tab or sign out and those sessions stay connected. When you sign in again, you can read the messages that arrived while you were away. To leave a network, use **Disconnect** in its settings or type `/quit`.
+Ghostlight keeps a separate EPIC5 session on each IRC network. Close the tab or sign out and those sessions stay connected. When you sign in again, you can read the messages that arrived while you were away. To leave a network, use **Disconnect** in its settings or type `/quit`.
 
 ## In this guide
 
@@ -12,17 +12,17 @@ EPIC Web keeps a separate EPIC5 session on each IRC network. Close the tab or si
 | Find something I missed | [Catch up](#catch-up-and-find-a-message) · [Search](#search-history) · [Watches](#saved-searches-and-watches) · [Notes and reminders](#notes-bookmarks-and-reminders) |
 | Control notifications | [Alerts and quiet hours](#install-and-choose-alerts) · [Mute a sender](#mute-a-sender) |
 | Write and share | [Compose](#compose-and-review) · [Pastes](#share-a-text-paste) · [Draft recovery](#draft-recovery) · [Images](#share-an-image) · [Link previews](#choose-which-links-expand) |
-| Customize the client | [Layouts and mobile navigation](#arrange-your-workspace) · [Themes](#make-a-theme) · [EPIC scripts](#develop-epic-scripts) |
+| Customize the client | [Layouts and mobile navigation](#arrange-your-workspace) · [Themes](#make-a-theme) · [EPIC5 scripts](#develop-epic5-scripts) |
 | Manage my data | [Sign-in](#control-sign-in-and-storage) · [Retention](#history-limits-and-deletion) · [Permanent logs and statistics](#permanent-channel-logs-and-statistics) · [Sensitive chats](#sensitive-chats) · [Backups](#backup-and-restore) |
 
 ## Try it
 
 1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
-2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. EPIC Web defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
+2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. Ghostlight defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
 3. Add any **Autojoin channels** and connect. You can join a channel later with `/join #room` or [browse the directory](#channel-directory-and-controls).
-4. Open **EPIC scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC should print `Hello from EPIC5-3.0.3!` locally. Only you see it.
+4. Open **EPIC5 scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC5 should print `Hello from EPIC5-3.0.3!` locally. Only you see it.
 
-To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC scripts](#develop-epic-scripts) for importing, testing and loading your own files.
+To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
 
 ## Keyboard shortcuts
 
@@ -47,7 +47,7 @@ To keep the alias after you reconnect, enable **Autoload** on the script and sav
 
 In the chat switcher, combine parts of a network and chat name to narrow the list. Use ↑/↓ or Page Up and Page Down to browse, then Enter to choose. Selecting a command puts it in the input box for review.
 
-**Settings → Keyboard shortcuts** lets you reassign or disable workspace shortcuts. Editing, completion and the numbered EPIC commands have dedicated keys. The switcher shows current bindings. Use `>layouts` and `>focus` there to find the display controls.
+**Settings → Keyboard shortcuts** lets you reassign or disable workspace shortcuts. Editing, completion and the numbered EPIC5 commands have dedicated keys. The switcher shows current bindings. Use `>layouts` and `>focus` there to find the display controls.
 
 On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
 
@@ -60,24 +60,24 @@ Use the sliders beside a network heading to edit it, then select **Save changes*
 | Change | Effect on IRC |
 | --- | --- |
 | Edit **Network name** or save unchanged settings | The session stays connected. |
-| Edit **Autojoin channels** while online | EPIC sends JOIN or PART for the changes and keeps the connection. |
+| Edit **Autojoin channels** while online | EPIC5 sends JOIN or PART for the changes and keeps the connection. |
 | Change the server, IRC identity, credentials or TLS settings | That network reconnects. |
 
 ### Channel directory and controls
 
-Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
+Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC5. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC5’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
 
-Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. Read the proposed EPIC command before confirming it. Aliases and hooks can affect the result.
+Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
 
 Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.
 
 Use `/whois nick`, `/whowas nick` or `/links` to see grouped replies in the chat where you ran the command. Collapse the output when done. Only you see the results.
 
-When you join a channel, EPIC’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
+When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
 
 ### Nickname and away settings
 
-Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, EPIC Web saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
+Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, Ghostlight saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
 
 In **Settings → This browser**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts.
 
@@ -119,13 +119,13 @@ The magnifying glass in a chat header searches that conversation for literal tex
 
 **First unread** can reach beyond the most recent 100 lines. The transcript follows new messages as previews load. Scroll up to read older messages and choose **Jump to latest** to follow live messages again.
 
-EPIC Web remembers the line and its position on screen in this tab across chat changes, reloads and reconnects. The tab keeps recent history in memory and saves position markers in session storage.
+Ghostlight remembers the line and its position on screen in this tab across chat changes, reloads and reconnects. The tab keeps recent history in memory and saves position markers in session storage.
 
 ### Saved searches and watches
 
 Use **Search → Save search** to give a query a name in the sidebar. Its live view collects matching lines across open chats.
 
-**Watches** can alert you when a nick speaks, a phrase appears, someone joins, a topic changes or you receive operator status. Choose a one-time or recurring watch and an optional end time. The server follows EPIC’s roster while at least one sign-in remains valid, even with no open tabs. A new nickname can look like an arrival. Roster and topic changes during disconnection can be missed. Message watches catch up from retained history.
+**Watches** can alert you when a nick speaks, a phrase appears, someone joins, a topic changes or you receive operator status. Choose a one-time or recurring watch and an optional end time. The server follows EPIC5’s roster while at least one sign-in remains valid, even with no open tabs. A new nickname can look like an arrival. Roster and topic changes during disconnection can be missed. Message watches catch up from retained history.
 
 ### Notes, bookmarks and reminders
 
@@ -135,7 +135,7 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 
 ## Install and choose alerts
 
-Use your browser’s install or home screen command to open EPIC as a standalone app. The app still needs a connection to the server.
+Use your browser’s install or home screen command to open Ghostlight as a standalone app. The app still needs a connection to the server.
 
 Choose notifications separately on each device in **Settings**.
 
@@ -162,7 +162,7 @@ Tab completes nicknames and commands. Recent participants appear first in nickna
 
 In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**.
 
-The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
+The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC5 command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
 
 Select text and open **Formatting and templates** to style it, choose a color or remove formatting. **Message templates** saves reusable text in this browser, including optional `{nick}`, `{chat}`, `{selection}` and `{cursor}` placeholders. Inserting a template changes your draft. Templates remain on the device after sign-out. Avoid private information on shared devices.
 
@@ -178,7 +178,7 @@ The shared page renders the paste as escaped text, with a **Raw text** link. Its
 
 When a new web client is available, a notice appears above chat. Select **Reload** to apply it or dismiss the notice for that build. Reloading keeps IRC connected and returns to your current chat.
 
-A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. EPIC Web clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.
+A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. Ghostlight clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.
 
 The update button warns if anything cannot be saved. This includes slash commands other than `/me`, recognized service conversations and credential commands, existing upload links, and images still being prepared. Recovery supports up to eight images and depends on available browser storage. Finish sensitive messages before refreshing. Closing the tab, signing out or a browser crash can lose drafts.
 
@@ -192,9 +192,9 @@ The local editor can crop, draw, add arrows and highlight. **Use opaque black pi
 
 Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before upload to omit the original filename and metadata. Animated images become still images.
 
-EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
+Ghostlight stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
 
-Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected EPIC Web tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
+Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected Ghostlight tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
 
 ## Choose which links expand
 
@@ -217,17 +217,17 @@ Existing **Images only** choices become **Media only**. That option follows your
 - Turn off **Preview external images and videos** to hide external thumbnails and direct media while keeping local uploads and card text.
 - Turn off **Show image and video previews** to hide all media, including uploads.
 
-**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
+**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening Ghostlight in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
 
 ### Supported links and media
 
-EPIC Web previews up to three distinct links per message. A web page can supply a title, description and thumbnail. A card always shows the linked hostname. Pages without usable metadata stay clickable. Direct PNG, JPEG, WebP and GIF links also work, including common `format` and `fm` query parameters.
+Ghostlight previews up to three distinct links per message. A web page can supply a title, description and thumbnail. A card always shows the linked hostname. Pages without usable metadata stay clickable. Direct PNG, JPEG, WebP and GIF links also work, including common `format` and `fm` query parameters.
 
 Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
 
-Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused. EPIC streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. If loading or playback fails, select **Retry** or use the original link. Pasting a file into the composer still supports images only.
+Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused. Ghostlight streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. If loading or playback fails, select **Retry** or use the original link. Pasting a file into the composer still supports images only.
 
-Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
+Previews load as you scroll. External sites see the Ghostlight server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
 
 ## Arrange your workspace
 
@@ -249,7 +249,7 @@ Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for gree
 2. Change colors using swatches or hex values. **Text** controls the fonts, size, line height and nickname weight. **Layout** offers columns, stacked messages or inline nicks, plus timestamps, row spacing, widths, alternating rows and corner radius. Adjust the nickname palette, your own nick and the first 16 IRC colors separately.
 3. Check the sample and contrast report. **Preview workspace** shows your real chats. **Cancel** discards the draft. **Save & apply** syncs the library and the selection to other signed-in devices. Browser-specific preferences like forced monospace still apply.
 
-Use **Export theme** to save a theme as a portable JSON file. **Import theme** makes a new editable copy. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](../themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
+Use **Export theme** to save a theme as a portable `.ghostlight.json` file. **Import theme** makes a new editable copy and accepts JSON themes from earlier versions. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](../themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
 
 If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
 
@@ -279,7 +279,7 @@ Deleting local history removes associated bookmarks, reminders and message notes
 2. Check **Permanent logging and statistics**, then choose **Review changes → Apply changes**. The setting takes effect across devices and keeps IRC connected.
 3. Open **Chat options → Channel statistics**. Choose **7 days**, **30 days**, **90 days** or **All time**. Refresh the report to include newer messages.
 
-Permanent logging is off by default. Enabling it keeps the remaining searchable history and all new lines received while EPIC is connected, even with your browser closed. It cannot recover expired lines or traffic EPIC missed. Direct messages, server windows and sensitive chats are ineligible.
+Permanent logging is off by default. Enabling it keeps the remaining searchable history and all new lines received while Ghostlight is connected, even with your browser closed. It cannot recover expired lines or traffic Ghostlight missed. Direct messages, server windows and sensitive chats are ineligible.
 
 **Permanent logs can grow indefinitely on disk.** They bypass the network’s age and message limits. Manual deletion and removing the network still delete history. Turning off permanent logging disables statistics and immediately reapplies normal limits, which can delete older lines.
 
@@ -291,13 +291,13 @@ Statistics count retained messages and actions, including your own. Notices, eve
 
 In **Chat options → History & privacy**, select **Sensitive chat**. Turn off permanent logging first if it is enabled. Sensitive mode applies across devices. **Only messages received while you’re viewing this chat in a focused tab are shown.** Messages that arrive while you’re away cannot be recovered.
 
-EPIC Web skips saved history, draft recovery, automatic previews, uploads, watches and alerts for that chat. Existing history stays hidden until you turn off the setting, unless you choose **Also erase existing chat history**. IRC servers, other people and scripts inside EPIC can still see traffic. Load only scripts you trust.
+Ghostlight skips saved history, draft recovery, automatic previews, uploads, watches and alerts for that chat. Existing history stays hidden until you turn off the setting, unless you choose **Also erase existing chat history**. IRC servers, other people and scripts inside EPIC5 can still see traffic. Load only scripts you trust.
 
 ### Backup and restore
 
-Open **Settings → Backup and restore** to download an encrypted file. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+Open **Settings → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
 
-The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. EPIC Web excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
+The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. Ghostlight excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
 
 Restore only your own trusted backup into a newly set up, empty installation. Automatic connections and script loading stay off. Review scripts, network settings and certificates before reconnecting. You’ll need to re-enter your IRC credentials.
 
@@ -305,11 +305,11 @@ The archive excludes IRC credentials, certificate exceptions, uploads, paste fil
 
 **System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
 
-## Develop EPIC scripts
+## Develop EPIC5 scripts
 
 Scripts can read IRC traffic, send commands as you and run programs inside the engine container. **Only load scripts you trust.**
 
-Open **EPIC scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. Try these definitions in a test network. `/webhello` prints a local message, `/wave` sends an action and the hook reports a connection locally.
+Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. Try these definitions in a test network. `/webhello` prints a local message, `/wave` sends an action and the hook reports a connection locally.
 
 ```irc
 alias webhello { echo Hello from $J! }
@@ -327,9 +327,9 @@ Enable **Autoload** and save to load the file before registration on future conn
 
 ### Explore and test a draft
 
-In **EPIC scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings on a network. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands. **Networks** compares the saved file to the last reported load on each network. Choose which online networks should load that exact revision.
+In **EPIC5 scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings on a network. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands. **Networks** compares the saved file to the last reported load on each network. Choose which online networks should load that exact revision.
 
-**Test draft** runs the current editor text in a separate container with no external network access. EPIC starts with a synthetic conversation between Alice and Bob in `#lab`. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
+**Test draft** runs the current editor text in a separate container with no external network access. EPIC5 starts with a synthetic conversation between Alice and Bob in `#lab`. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
 
 **Console** runs commands in the selected live interpreter. Review the destination and command carefully. A command or alias can send messages or change the connection. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
 
@@ -337,11 +337,11 @@ In **EPIC scripts**, search **Explore** to find live aliases, hook names and cou
 
 See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. The [script guide](scripts.md) covers updating the aliases on each live network. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
 
-Chat, script output and server messages of the day can use ANSI and EPIC `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](scripts.md) and try `/rainbow Hello` in a joined channel or private chat.
+Chat, script output and server messages of the day can use ANSI and EPIC5 `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](scripts.md) and try `/rainbow Hello` in a joined channel or private chat.
 
 ## IRC server certificates
 
-Leave **Use TLS** and **Verify server certificate** enabled when possible. A server can fail to resolve your hostname and still let you sign in. A certificate verification failure happens earlier, before EPIC sends a nickname or any saved credentials.
+Leave **Use TLS** and **Verify server certificate** enabled when possible. A server can fail to resolve your hostname and still let you sign in. A certificate verification failure happens earlier, before EPIC5 sends a nickname or any saved credentials.
 
 ### Trust a specific certificate
 

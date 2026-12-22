@@ -243,7 +243,7 @@ test('collapsed previews retain bounded message numbers and ordinals only', () =
   const store = () => ({
     getItem: () => raw,
     setItem: (key, value) => {
-      assert.equal(key, 'epic-collapsed-previews')
+      assert.equal(key, 'ghostlight-collapsed-previews')
       raw = value
     },
   })
@@ -296,7 +296,7 @@ test('a preview 401 is rejected without signing out a rotated or uncertain sessi
     else delete globalThis.window
   })
   let expired = 0
-  browser.addEventListener('epic:expired', () => expired++)
+  browser.addEventListener('ghostlight:expired', () => expired++)
   let checks = 0
   let authenticated = true
   t.mock.method(globalThis, 'fetch', async (path) => {

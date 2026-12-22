@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { send, socketPath, type FromRunner } from '../protocol.ts'
 
 test(
-  'a command queued immediately behind JOIN sees the joined channel in EPIC',
+  'a command queued immediately behind JOIN sees the joined channel in EPIC5',
   { timeout: 10000 },
   async (t) => {
     const runner = connect(socketPath)
@@ -29,7 +29,7 @@ test(
       const line = Buffer.from(event.data, 'base64').toString()
       if (line === 'NICK Alice') {
         // Both descriptors become readable together. There is no delay here
-        // for EPIC to catch up with the relay before servicing user input.
+        // for EPIC5 to catch up with the relay before servicing user input.
         const feed = (data: string) =>
           send(runner, { type: 'receive', data: Buffer.from(data).toString('base64') })
         runner.cork()

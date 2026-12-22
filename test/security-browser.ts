@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
+import { legacyNamespace } from '../compat.ts'
 import { createWeb } from '../server/app.ts'
 import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
@@ -16,7 +17,7 @@ test(
   'passkey enrollment, login, device revocation, passkey removal and password fallback',
   { timeout: 60000 },
   async (t) => {
-    const directory = mkdtempSync('/tmp/epic-security-')
+    const directory = mkdtempSync('/tmp/ghostlight-security-')
     const store = new Store(':memory:', randomBytes(32))
     const socket = directory + '/irc.sock'
     const setup = randomBytes(32).toString('base64url')
@@ -65,6 +66,39 @@ test(
       },
     })
     await page.goto(origin)
+    await page.getByRole('heading', { name: 'Set up Ghostlight' }).waitFor()
+    assert.equal(await page.title(), 'Ghostlight · IRC')
+    assert.equal(await page.locator('.wordmark').textContent(), 'Ghostlight')
+    const manifest = await (await page.request.get(origin + '/manifest.webmanifest')).json()
+    assert.equal(manifest.name, 'Ghostlight')
+    assert.equal(manifest.short_name, 'Ghostlight')
+    for (const [path, type] of [
+      ['/stage.webp', 'image/webp'],
+      ['/ghostlight.svg', 'image/svg+xml'],
+      ...manifest.icons.map(({ src }: { src: string }) => [src, 'image/png']),
+    ]) {
+      const image = await page.request.get(origin + path)
+      assert.equal(image.status(), 200)
+      assert.equal(image.headers()['content-type'], type)
+    }
+    // The notification worker may already have opened an empty database
+    // before the first signed-in tab can import this device's preferences.
+    await page.evaluate(async (prior) => {
+      for (const name of [prior, 'ghostlight']) {
+        await new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open(name + '-alerts', 1)
+          req.onupgradeneeded = () => {
+            const settings = req.result.createObjectStore('settings')
+            if (name === prior) settings.put({ tone: 'drop' }, 'options')
+          }
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            req.result.close()
+            resolve()
+          }
+        })
+      }
+    }, legacyNamespace)
     const help = page.getByText('Setting up your own server?')
     await help.click()
     await page.getByText('docker compose exec web node server/owner.ts --create').waitFor()
@@ -73,6 +107,12 @@ test(
     await page.getByLabel('New password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password', { exact: true }).fill(password)
     await button(page, 'Create password').click()
+    await button(page, 'Settings').click()
+    await page.getByText('Sounds and quiet hours', { exact: true }).click()
+    await t.waitFor(async () =>
+      assert.equal(await page.getByLabel('Alert sound').inputValue(), 'drop'),
+    )
+    await button(page, 'Close dialog').click()
     await security(page)
     await button(page, 'Add passkey').click()
     await confirm(page)

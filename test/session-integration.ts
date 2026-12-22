@@ -56,11 +56,11 @@ async function subscribe(server: Server, cookie: string) {
 }
 
 test(
-  'replacing web preserves the IRC socket, live EPIC aliases, scrollback and owner session',
+  'replacing web preserves the IRC socket, live EPIC5 aliases, scrollback and owner session',
   { timeout: 20_000 },
   async (t) => {
-    const directory = mkdtempSync('/tmp/epic-sessions-')
-    const path = join(directory, 'epic.sqlite')
+    const directory = mkdtempSync('/tmp/ghostlight-sessions-')
+    const path = join(directory, 'ghostlight.sqlite')
     const socket = join(directory, 'sessions.sock')
     const store = new Store(path, randomBytes(32))
     const irc = await syntheticIRC()

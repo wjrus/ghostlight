@@ -91,7 +91,7 @@ export interface SystemHealth {
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 // GET /api/backup -> BackupTimes & {canRestore:boolean}
-// POST /api/backup {password,passphrase,history} -> encrypted .epic file
+// POST /api/backup {password,passphrase,history} -> encrypted .ghostlight file
 // POST /api/restore octet-stream, one JSON line {password,passphrase,confirm:'RESTORE'}
 // followed by the file. The proxy permits 8 MiB including the metadata line.
 export const MAX_BACKUP_BYTES = 8 * 1024 * 1024 - 8192
@@ -100,7 +100,7 @@ export interface BackupTimes {
   restoredAt?: number
 }
 
-// POST /api/paste raw UTF-8 text/plain + X-Epic-Lifetime hours (1, 24, 168, 720)
+// POST /api/paste raw UTF-8 text/plain + X-Ghostlight-Lifetime hours (1, 24, 168, 720)
 // -> {url:string}. Anyone with the random /uploads/<token>.txt URL can read it.
 // GET /uploads/p/<token> -> preview page. The legacy .txt link also supports
 // explicit HTML negotiation. Add ?raw=1 to .txt for byte-exact UTF-8.
@@ -474,7 +474,7 @@ export interface Counts extends Pick<
 // GET /api/reading or POST {id, bookmark:boolean | handled:boolean | due:number} -> ReadingList.
 //   Reminder timestamps use Unix milliseconds, zero clears the reminder.
 // GET /api/push -> {publicKey,enabled}. POST {subscription} or {enabled:false}.
-// POST /api/upload accepts X-Epic-Lifetime in hours (1, 24, 168, 720).
+// POST /api/upload accepts X-Ghostlight-Lifetime in hours (1, 24, 168, 720).
 export interface ActivityDay {
   day: number
   count: number

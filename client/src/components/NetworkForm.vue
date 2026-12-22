@@ -122,12 +122,12 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   const { id: networkId, connectedAt } = props.network
   if (action === 'restart') {
     const approved = await ask({
-      title: 'Restart EPIC?',
+      title: 'Restart EPIC5?',
       message:
         'Restarting ' +
         props.network.name +
         ' uses the saved settings. Unsaved form changes, aliases and temporary state on this network will be lost. Other networks stay connected.',
-      action: 'Restart EPIC',
+      action: 'Restart EPIC5',
       danger: true,
     })
     if (!approved || busy.value || props.network?.id !== networkId) return
@@ -199,12 +199,12 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           :disabled="busy || network.historyPaused"
           @click="change('restart')"
         >
-          <RefreshCw /> Restart EPIC on this network
+          <RefreshCw /> Restart EPIC5 on this network
         </button>
         <ConnectionDetails :network="network" />
       </div>
       <p v-if="network.individualEngine" class="small">
-        Using the individually staged EPIC engine.
+        Using the individually staged EPIC5 engine.
       </p>
       <details>
         <summary class="small">Engine network ID</summary>

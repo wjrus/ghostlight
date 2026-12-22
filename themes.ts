@@ -1,3 +1,5 @@
+import { legacyNamespace } from './compat.ts'
+
 // Shared by the HTTP boundary and the editor. Theme files are data only.
 // Every value that reaches a CSS property has a closed set or a finite range.
 export const maxThemes = 24
@@ -237,14 +239,14 @@ export function parseLibrary(input: unknown): ThemeLibrary {
 }
 
 export function themeDocument(theme: Theme) {
-  return { format: 'epic-web-theme', version: 1, theme: parseTheme(theme, true) }
+  return { format: 'ghostlight-theme', version: 1, theme: parseTheme(theme, true) }
 }
 
 export function parseThemeDocument(input: unknown): Theme {
   const { format, version, theme } = fields(input, ['format', 'version', 'theme'])
   requireValid(
-    format === 'epic-web-theme' && version === 1,
-    'This is not a supported EPIC theme file.',
+    (format === 'ghostlight-theme' || format === legacyNamespace + '-web-theme') && version === 1,
+    'This is not a supported Ghostlight theme file.',
   )
   return parseTheme(theme, true)
 }

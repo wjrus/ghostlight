@@ -6,16 +6,18 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { buffer } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
+import { legacyNamespace } from '../compat.ts'
 import { createWeb } from '../server/app.ts'
-import { Database } from '../server/database.ts'
+import { Database, databasePath } from '../server/database.ts'
 import { SessionClient } from '../server/session-client.ts'
 import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 import { api, origin } from './fixture.ts'
 
 function shared(t: TestContext) {
-  const directory = mkdtempSync('/tmp/epic-worker-')
-  const file = directory + '/epic.sqlite'
+  const directory = mkdtempSync('/tmp/ghostlight-worker-')
+  const file = databasePath(directory)
+  assert.equal(file, directory + '/ghostlight.sqlite')
   const socket = directory + '/irc.sock'
   assert.throws(() => new Database(file), /unable to open database/i)
   assert.equal(existsSync(file), false)
@@ -29,8 +31,26 @@ function shared(t: TestContext) {
     store.close()
     rmSync(directory, { recursive: true, force: true })
   })
-  return { store, socket, database, digest, cookie: '__Host-epic=' + token }
+  return { store, socket, database, digest, cookie: '__Host-ghostlight=' + token }
 }
+
+test('upgrades keep the original SQLite file and WAL, refusing ambiguous volumes', (t) => {
+  const directory = mkdtempSync('/tmp/ghostlight-data-')
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const current = databasePath(directory)
+  const previous = directory + '/' + legacyNamespace + '.sqlite'
+  const store = new Store(previous, randomBytes(32))
+  t.after(() => store.close())
+  const session = randomBytes(32).toString('hex')
+  store.sql.run`INSERT INTO sessions VALUES(${session},${Date.now() + 60_000})`
+  assert.equal(databasePath(directory), previous)
+  const web = new Database(databasePath(directory))
+  t.after(() => web.close())
+  assert.ok(web.active(session))
+  assert.equal(existsSync(current), false)
+  writeFileSync(current, '')
+  assert.throws(() => databasePath(directory), /two databases/)
+})
 
 test('the private listener refuses a duplicate IRC owner and validates active sessions', async (t) => {
   const { store, database, socket, digest } = shared(t)
@@ -73,16 +93,21 @@ test('web reports a missing session service and recovers without losing login or
   const interrupted = createServer((request, response) => {
     attempts++
     assert.equal(request.headers.cookie, undefined)
-    assert.equal(request.headers['x-epic-session'], digest)
+    assert.equal(request.headers['x-ghostlight-session'], digest)
     response.destroy()
   })
   try {
     assert.equal(await health(), 503)
     assert.equal((await http('state', undefined, cookie)).status, 503)
-    assert.equal((await http('state', undefined, '', { 'X-Epic-Session': digest })).status, 401)
+    assert.equal(
+      (await http('state', undefined, '', { 'X-Ghostlight-Session': digest })).status,
+      401,
+    )
     interrupted.listen(socket)
     await once(interrupted, 'listening')
-    const result = await http('input', { text: 'fixture' }, cookie, { 'X-Epic-Session': 'ignored' })
+    const result = await http('input', { text: 'fixture' }, cookie, {
+      'X-Ghostlight-Session': 'ignored',
+    })
     assert.equal(result.status, 503)
     assert.equal(attempts, 1)
     await new Promise<void>((resolve) => interrupted.close(() => resolve()))

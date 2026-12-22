@@ -1,3 +1,4 @@
+import './upgrade-storage.ts'
 import { createApp } from 'vue'
 import './base.css'
 import './theme.css'

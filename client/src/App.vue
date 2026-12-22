@@ -26,7 +26,7 @@ function accept(next: Session) {
   if (!next.needsSetup) setupCode.value = ''
   if (!next.authenticated) {
     clearReloadDrafts()
-    document.title = 'EPIC · IRC'
+    document.title = 'Ghostlight · IRC'
   }
 }
 
@@ -51,10 +51,10 @@ function handleFragment() {
 }
 
 window.addEventListener('hashchange', handleFragment)
-window.addEventListener('epic:expired', expired)
+window.addEventListener('ghostlight:expired', expired)
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', handleFragment)
-  window.removeEventListener('epic:expired', expired)
+  window.removeEventListener('ghostlight:expired', expired)
 })
 void check()
 </script>

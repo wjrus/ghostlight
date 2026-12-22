@@ -86,7 +86,7 @@ jobs:
                   -W -f='${source:Package}\t${source:Version}\n' | LC_ALL=C sort -u
               done
             done
-            printf 'Published `EPIC_IMAGE_TAG=%s`\n' "${VERSION_TAG:-$tag}" >> "$GITHUB_STEP_SUMMARY"
+            printf 'Published `GHOSTLIGHT_IMAGE_TAG=%s`\n' "${VERSION_TAG:-$tag}" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Sign out of GHCR
         if: always() && inputs.publish

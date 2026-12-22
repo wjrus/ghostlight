@@ -1,4 +1,4 @@
-/* EPIC's dumb screen, adapted for one supervised, headless IRC connection. */
+/* EPIC5's dumb screen, adapted for one supervised, headless IRC connection. */
 #include "irc.h"
 #include "cJSON.h"
 #include "commands.h"
@@ -20,7 +20,7 @@ static const char *script_dir;
 
 int web_init(void)
 {
-    const char *port = getenv("EPICWEB_RELAY_PORT");
+    const char *port = getenv("GHOSTLIGHT_RELAY_PORT");
     int flags = fcntl(3, F_GETFL);
     if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY ||
         fcntl(3, F_SETFD, FD_CLOEXEC) < 0 || fcntl(3, F_SETFL, flags & ~O_NONBLOCK) < 0) {
@@ -35,7 +35,7 @@ int web_init(void)
         }
         /* Keep this independent of any later /SETENV calls. */
         web_relay_port = malloc_strdup(port);
-        const char *dir = getenv("EPICWEB_SCRIPT_DIR");
+        const char *dir = getenv("GHOSTLIGHT_SCRIPT_DIR");
         if (dir && *dir)
             script_dir = malloc_strdup(dir);
     }
@@ -88,7 +88,7 @@ static int valid_target(char *target)
 
 /* Match actual outgoing commands after alias expansion and send hooks.
  * The nick can disappear from formatted output. Match the numeric's
- * original arguments in FIFO order before EPIC pastes them together. */
+ * original arguments in FIFO order before EPIC5 pastes them together. */
 #define LOOKUP_SLOTS 64
 static struct lookup {
     struct web_lookup key;
@@ -353,7 +353,7 @@ void web_loaded(const char *name, const char *digest, int errors, int line, cons
     cJSON_Delete(row);
 }
 
-/* Registration emits a declaration only. EPIC never receives a callback
+/* Registration emits a declaration only. EPIC5 never receives a callback
  * body, a variable expansion or a command to run from these records. */
 static const char *option(const char *value, const char *const *choices)
 {
@@ -440,7 +440,7 @@ usage:
 }
 
 /* Same path as add_to_screen() in dumb mode. Build the record before calling
- * WINDOW because hooks can recursively print and reuse EPIC's static buffer.
+ * WINDOW because hooks can recursively print and reuse EPIC5's static buffer.
  * Only stock chat output carries metadata, never lookalike lines from scripts. */
 void web_display(const char *text, const char *nick, const char *message)
 {
@@ -476,7 +476,7 @@ void web_display(const char *text, const char *nick, const char *message)
 }
 
 /* Keep put_it()'s display and logging semantics at the few stock chat sites.
- * nick == NULL denotes messages originating from this EPIC process. */
+ * nick == NULL denotes messages originating from this EPIC5 process. */
 void web_chat(const char *nick, const char *message, const char *format, ...)
 {
     char text[BIG_BUFFER_SIZE * 10 + 1];

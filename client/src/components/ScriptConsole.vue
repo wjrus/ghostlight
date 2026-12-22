@@ -95,7 +95,7 @@ async function run() {
       }
     }
     command.value = ''
-    result.value = 'Sent to the IRC session. EPIC may display output in another chat.'
+    result.value = 'Sent to the IRC session. EPIC5 may display output in another chat.'
   } catch (error) {
     problem.value = errorText(error)
   } finally {
@@ -117,7 +117,7 @@ async function run() {
       ref="pane"
       @scroll.passive="scrolled"
       role="log"
-      aria-label="EPIC server output"
+      aria-label="EPIC5 server output"
       tabindex="0"
       class="output"
     >
@@ -144,7 +144,7 @@ async function run() {
     </template>
     <template v-else>
       <label class="field"
-        ><span>Live EPIC command</span>
+        ><span>Live EPIC5 command</span>
         <textarea
           v-model="command"
           class="control"

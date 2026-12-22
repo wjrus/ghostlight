@@ -1,12 +1,16 @@
-# EPIC Web changelog
+# Ghostlight changelog
 
-[All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](docs/install.md)
+[All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.3...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...main)
 
-## [0.1.0-beta.3](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.3) — 2026-12-22
+### Changed
 
-Beta 3 separates alerts from unread history, adds opt-in channel statistics and makes self-hosting easier. [Download docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.3/docker-compose.yml) · [Compare with Beta 2](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.2...v0.1.0-beta.3)
+- **The client is now Ghostlight.** EPIC5 still powers every network. [Keep your existing Compose project and storage](docs/install.md#upgrading-an-existing-installation), update any prefixed settings to `GHOSTLIGHT_*` and allow for an IRC reconnect. [Managed deployments](docs/operations.md#upgrading-to-ghostlight) also need the existing release directory accessible at `/srv/ghostlight`. Reload each browser after upgrading. Older backups and themes still import.
+
+## [0.1.0-beta.3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) — 2026-12-22
+
+Beta 3 separates alerts from unread history, adds opt-in channel statistics and makes self-hosting easier. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) · [Compare with Beta 2](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.2...v0.1.0-beta.3)
 
 ### Upgrading from Beta 2
 
@@ -18,7 +22,7 @@ Beta 3 separates alerts from unread history, adds opt-in channel statistics and 
 - **Permanent channel logs and statistics.** Opt in per channel under **Chat options → History & privacy**. **Channel statistics** shows activity over time, busiest hours, top speakers and message and participant totals. Logs can grow indefinitely. Turning logging off reapplies normal cleanup immediately. Changing the setting keeps IRC connected. [`2f6a0b6`][2f6a0b6]
 - **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically. [`4b84eb8`][4b84eb8]
 - **Hosting options.** Compose overrides support [managed HTTPS proxies](docs/cloud.md), [Unraid appdata](docs/unraid.md) and [prebuilt GHCR images](docs/images.md). The manual workflow builds AMD64 and ARM64 images and can tag them with a verified release version. [`459e5ee`][459e5ee]
-- **License and credits.** Original EPIC Web work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies. [`7a7cc15`][7a7cc15]
+- **License and credits.** Original Ghostlight work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies. [`7a7cc15`][7a7cc15]
 
 ### Changed
 
@@ -26,9 +30,9 @@ Beta 3 separates alerts from unread history, adds opt-in channel statistics and 
 - **Member list.** Operator, voice and other mode prefixes are about a third larger. Nicknames keep their existing size. [`3e15f39`][3e15f39]
 - **Documentation.** The [README](README.md) now includes a screenshot tour and quick start. The [documentation index](docs/README.md) brings together installation, everyday use, scripts, upgrades and recovery. [`459e5ee`][459e5ee]
 
-## [0.1.0-beta.2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) — 2026-12-21
+## [0.1.0-beta.2](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.2) — 2026-12-21
 
-Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and more control over what gets saved, shared and previewed. [Download docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/docker-compose.yml) · [Compare with Beta 1](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.1...v0.1.0-beta.2)
+Beta 2 adds a cross-network inbox, a separate lab for testing EPIC5 scripts and more control over what gets saved, shared and previewed. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.2/docker-compose.yml) · [Compare with Beta 1](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.1...v0.1.0-beta.2)
 
 ### Upgrading from Beta 1
 
@@ -56,19 +60,19 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 #### Workspace and alerts
 
 - **Layouts.** Pin and group chats, watch a second chat in split view, resize panes and save named layouts in this browser. Adjust density, timestamps and sender grouping, use focus mode and customize keyboard shortcuts. [`d6436af`][d6436af] [`3e5639e`][3e5639e]
-- **Navigation.** Use ⌘/Ctrl K for chats, actions and live EPIC aliases. Filter by chat and network together, press Alt U for unread chats or start with `>` for actions and `/` for commands. Alt Shift ↑/↓ jumps between unread chats. On phones, tap the unread button or enable swipe navigation. [`74e1ab2`][74e1ab2] [`3e5639e`][3e5639e]
+- **Navigation.** Use ⌘/Ctrl K for chats, actions and live EPIC5 aliases. Filter by chat and network together, press Alt U for unread chats or start with `>` for actions and `/` for commands. Alt Shift ↑/↓ jumps between unread chats. On phones, tap the unread button or enable swipe navigation. [`74e1ab2`][74e1ab2] [`3e5639e`][3e5639e]
 - **Notifications.** Choose alerts and highlight phrases by chat. Mute a nickname from a direct message, its nickname menu or **Settings → Muted senders**. Mutes sync per network and keep new messages searchable without alerts, highlights or unread badges. [`e980d0e`][e980d0e] [`d6436af`][d6436af]
-- **Home screen and background alerts.** Install EPIC as a web app and opt into push on supported HTTPS browsers. Push alerts omit chat text. The page title and favicon show unread activity. Choose a tone, snooze alerts or set quiet hours for this browser. Quiet hours silence tones and desktop alerts. Background push stays visible and requests silent delivery. [`d6436af`][d6436af] [`3e5639e`][3e5639e]
+- **Home screen and background alerts.** Install Ghostlight as a web app and opt into push on supported HTTPS browsers. Push alerts omit chat text. The page title and favicon show unread activity. Choose a tone, snooze alerts or set quiet hours for this browser. Quiet hours silence tones and desktop alerts. Background push stays visible and requests silent delivery. [`d6436af`][d6436af] [`3e5639e`][3e5639e]
 
-#### EPIC and IRC
+#### EPIC5 and IRC
 
 - **Script workbench.** Explore live aliases, variables, settings and hooks. Use syntax coloring and line numbers, jump to definitions and inspect load reports. Restore one of ten encrypted revisions into a draft or load a saved revision on selected networks. The console runs reviewed commands on a live interpreter. [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
-- **Test draft.** The new `lab` service runs a disposable, networkless EPIC process. Compare displayed output with the lines EPIC would send without touching live connections or saved scripts. [`c11b2e3`][c11b2e3]
+- **Test draft.** The new `lab` service runs a disposable, networkless EPIC5 process. Compare displayed output with the lines EPIC5 would send without touching live connections or saved scripts. [`c11b2e3`][c11b2e3]
 - **Script controls.** Use `/webui` for panels, badges, buttons, shortcuts, member actions and forms. Generated commands open in the composer for review. [Script guide](docs/scripts.md#add-commands-and-panels-to-chat-options) [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
-- **Colors.** Messages, script output and MOTDs display ANSI and EPIC foreground and background colors. [Import and load the updated custom script](docs/scripts.md) to send `/rainbow <text>` in channels or private chats. [`c54522b`][c54522b]
+- **Colors.** Messages, script output and MOTDs display ANSI and EPIC5 foreground and background colors. [Import and load the updated custom script](docs/scripts.md) to send `/rainbow <text>` in channels or private chats. [`c54522b`][c54522b]
 - **Channel tools.** Browse the channel directory and review topic, mode, access list and member changes before sending. Inspect shared channels, recent messages and WHOIS results. Choose preferred nicknames, automatic recovery and idle away per browser. Manual commands take priority. [`0f391f6`][0f391f6]
 - **System health.** Review the last 20 connection periods, advertised limits and latency from existing heartbeats. Check stream recovery, browser delay and storage cleanup. Restart one network’s interpreter or [stage a compatible engine](docs/operations.md#stage-an-individual-engine) for it without reconnecting other networks. [`7108bf6`][7108bf6] [`c11b2e3`][c11b2e3] [`0f391f6`][0f391f6]
-- **Optional ident.** A [separate Linux helper](docs/ident.md) for the `epicweb` Compose project answers matching IPv4 registration queries with a `UNIX` username. The standalone download leaves it disabled. [Port aliases](docs/ident.md#server-port-aliases) support explicit rules and `IDENT_PORT_ALIASES=auto` for unambiguous matches. Strict matching is the default. [Update the helper separately](docs/ident.md#disable-upgrade-or-remove) for the next connection. [`c947541`][c947541] [`f8b68b5`][f8b68b5] [`29fd206`][29fd206] [`03f6bba`][03f6bba]
+- **Optional ident.** A [separate Linux helper](docs/ident.md) for the default Compose project answers matching IPv4 registration queries with a `UNIX` username. The standalone download leaves it disabled. [Port aliases](docs/ident.md#server-port-aliases) support explicit rules and `IDENT_PORT_ALIASES=auto` for unambiguous matches. Strict matching is the default. [Update the helper separately](docs/ident.md#disable-upgrade-or-remove) for the next connection. [`c947541`][c947541] [`f8b68b5`][f8b68b5] [`29fd206`][29fd206] [`03f6bba`][03f6bba]
 
 ### Changed
 
@@ -81,8 +85,8 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 
 - **Nickname persistence.** A server-confirmed `/nick` becomes the saved nickname for reconnects. Rejected changes, forced renames, temporary login nicknames and stale settings edits leave the preferred nickname intact. [`0f77105`][0f77105]
 - **Private replies.** `/whois` replies appear where you requested them and stay private. Collapse grouped WHOIS, WHOWAS and LINKS output when finished. [`1e7cb78`][1e7cb78] [`d6436af`][d6436af]
-- **IRC reliability.** Large channel lists stay bounded. Commands sent just after a join or reconnect follow EPIC’s channel state. EPIC Web detects stale edits and rejects reviewed actions if the connection changed. [`0f391f6`][0f391f6] [`c11b2e3`][c11b2e3] [`d6436af`][d6436af]
-- **History and delivery.** EPIC Web buffers history during brief storage failures while IRC stays connected. It reports gaps if the buffer fills. If a send confirmation is lost, the browser checks for a bridge receipt without automatically resending. [`d6436af`][d6436af]
+- **IRC reliability.** Large channel lists stay bounded. Commands sent just after a join or reconnect follow EPIC5’s channel state. Ghostlight detects stale edits and rejects reviewed actions if the connection changed. [`0f391f6`][0f391f6] [`c11b2e3`][c11b2e3] [`d6436af`][d6436af]
+- **History and delivery.** Ghostlight buffers history during brief storage failures while IRC stays connected. It reports gaps if the buffer fills. If a send confirmation is lost, the browser checks for a bridge receipt without automatically resending. [`d6436af`][d6436af]
 - **Focus and scrolling.** Returning to a desktop tab restores typing focus without stealing it from a selection or another control. Image-heavy chats follow the latest message as previews load unless you scroll up. Compatible tabs coordinate desktop alerts to avoid duplicates. [`d1f81f1`][d1f81f1] [`27e0b64`][27e0b64] [`74e1ab2`][74e1ab2]
 - **Message actions.** The hover button stays inside its row. Dialogs separate the sender from the preview and leave more room around **Delete local copy**. [`0e64563`][0e64563] [`a928235`][a928235] [`526156d`][526156d]
 - **Small screens.** Settings headers and search actions stay visible. Channel names and multiline drafts have more space, and member filtering, suggestions and formatting controls fit above the phone keyboard. [`f345d47`][f345d47] [`efb7fcf`][efb7fcf]
@@ -91,20 +95,20 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 
 - **Account access.** Add passkeys on HTTPS or localhost, review and revoke devices, set an inactivity timeout and inspect recent security activity. Keep your password for recovery, account changes and backups. [`ebec8d4`][ebec8d4]
 - **Local history.** Set retention by network or chat. Shortening it can delete history immediately. Remove one message, clear a chat or choose which side of a date to delete. [`ebec8d4`][ebec8d4]
-- **Sensitive chats.** New messages appear only in a focused, open chat. EPIC Web skips saved history, draft recovery, automatic previews and alerts. Missed messages cannot be recovered. IRC servers, recipients and EPIC scripts can still see the traffic. [`ebec8d4`][ebec8d4]
+- **Sensitive chats.** New messages appear only in a focused, open chat. Ghostlight skips saved history, draft recovery, automatic previews and alerts. Missed messages cannot be recovered. IRC servers, recipients and EPIC5 scripts can still see the traffic. [`ebec8d4`][ebec8d4]
 - **Portable backups.** Export encrypted settings and optional history with a separate passphrase. Restore into an empty installation. Networks start offline with script autoload disabled. Re-enter IRC credentials and review certificate settings because the export omits passwords and certificate exceptions. Passkeys, sessions, subscriptions, uploads and pastes stay outside the archive. [Backup and restore](docs/using.md#backup-and-restore) [`ebec8d4`][ebec8d4]
 
-## [0.1.0-beta.1](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) — 2026-12-21
+## [0.1.0-beta.1](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.1) — 2026-12-21
 
-The first public beta brought persistent EPIC5 sessions, native scripting and a browser client together in a [single Docker Compose download](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.1/docker-compose.yml).
+The first public beta brought persistent EPIC5 sessions, native scripting and a browser client together in a [single Docker Compose download](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.1/docker-compose.yml).
 
 ### December 20 · First public build ([`805edf1`][805edf1])
 
 - **Persistent IRC.** Each network runs its own EPIC5 3.0.3 interpreter. Closing the browser leaves it connected. Channels, private conversations, read positions and searchable scrollback follow you across devices.
-- **Native scripting.** The browser editor can load EPIC aliases and hooks live or autoload scripts on reconnect. The chat interface uses The Lounge’s formatting, nickname colors and input history.
+- **Native scripting.** The browser editor can load EPIC5 aliases and hooks live or autoload scripts on reconnect. The chat interface uses The Lounge’s formatting, nickname colors and input history.
 - **Certificate pinning.** Inspect an IRC server’s certificate before signing in and trust that exact certificate for one host and port.
 - **Custom themes.** Start with eight presets, edit colors, typography and message layout, and preview changes in your chats. The theme library syncs across devices and supports JSON import and export.
-- **Local diagnostics.** The sample `/webinfo` alias displays the EPIC version and your current nickname without sending anything to IRC.
+- **Local diagnostics.** The sample `/webinfo` alias displays the EPIC5 version and your current nickname without sending anything to IRC.
 - **Legacy TLS servers.** Networks can opt out of certificate verification individually. TLS still encrypts the connection, but the server’s identity goes unchecked. Verification stays on by default.
 
 ### December 20 · Images and aliases
@@ -125,49 +129,49 @@ The first public beta brought persistent EPIC5 sessions, native scripting and a 
 - **Standalone installation.** The Compose file builds from the exact release commit. A container command creates the private setup page. No local Node.js installation or Git checkout is required. [`4b2b0de`][4b2b0de]
 - **Upstream source.** The [engine guide](docs/engine.md) identifies the official EPIC5 repository and the `epic5-3.0.3` tag that matches the release archive. [`34139be`][34139be]
 
-[2f6a0b6]: https://github.com/wjrus/epicweb/commit/2f6a0b6c14af9115c55830bc38cf03ccc33b71ee
-[4b84eb8]: https://github.com/wjrus/epicweb/commit/4b84eb84309d92ca90422b8dd8a29eb5ec40545c
-[459e5ee]: https://github.com/wjrus/epicweb/commit/459e5eee648706076fd78cc9db6084c9306db368
-[7a7cc15]: https://github.com/wjrus/epicweb/commit/7a7cc156bb7fa4c8662a37da893719c3be2a90f0
-[8946e7a]: https://github.com/wjrus/epicweb/commit/8946e7acd4015d70864ef3d092c1bd0630545fca
-[f118d1e]: https://github.com/wjrus/epicweb/commit/f118d1eeaa2fbdf1703ee21e5713c77f032ba553
-[3e15f39]: https://github.com/wjrus/epicweb/commit/3e15f39ecf8859626fbe749ab707aca50123413f
-[805edf1]: https://github.com/wjrus/epicweb/commit/805edf153d931a74b83ed4e30046593134b91323
-[11a956e]: https://github.com/wjrus/epicweb/commit/11a956ee3583ad48aabe22b0fa13f4242380f4b1
-[fc05e48]: https://github.com/wjrus/epicweb/commit/fc05e487a7d2473af64d3733cb39f73a7a1b891a
-[70427e2]: https://github.com/wjrus/epicweb/commit/70427e22f949973fd1cac91e438c333bbc8fea8b
-[df97a83]: https://github.com/wjrus/epicweb/commit/df97a83680408fc5849995751954fb4765a2e061
-[b51e412]: https://github.com/wjrus/epicweb/commit/b51e4124d386a81de5e28c14c6c4b6db09263c77
-[9869a41]: https://github.com/wjrus/epicweb/commit/9869a41d2e21838964a9c5586735a1e3b0708f36
-[3b2710e]: https://github.com/wjrus/epicweb/commit/3b2710e1e29cf6176dcbe4e6154d7b8f474e80ff
-[4b2b0de]: https://github.com/wjrus/epicweb/commit/4b2b0ded1cc5f44f0d75f6c911f976069fcd943c
-[34139be]: https://github.com/wjrus/epicweb/commit/34139bea92915c2faba83285bf99048404efe3b4
-[0f77105]: https://github.com/wjrus/epicweb/commit/0f77105a7d0a4527476c5117cbd31853a284d965
-[e980d0e]: https://github.com/wjrus/epicweb/commit/e980d0efb64aa50d8bd634b6b98a071f1009cb4e
-[d1f81f1]: https://github.com/wjrus/epicweb/commit/d1f81f11554a54d97ed01201400a241ac7378ace
-[f7a75c4]: https://github.com/wjrus/epicweb/commit/f7a75c410650f3c990554e969e3064e4a2411090
-[27e0b64]: https://github.com/wjrus/epicweb/commit/27e0b64b0e4707aedf7a8f1a3a2a61735b34c7f0
-[18d649a]: https://github.com/wjrus/epicweb/commit/18d649a89773e8eac06223e63b463b1026f8dd44
-[1e7cb78]: https://github.com/wjrus/epicweb/commit/1e7cb78940b8a12f9fcb5db35c82b4e3f82254c7
-[d06e8c2]: https://github.com/wjrus/epicweb/commit/d06e8c2b368cc7b819f2ad6047c748b9d72ae16c
-[d6436af]: https://github.com/wjrus/epicweb/commit/d6436afff1a137b5087b417b29a99fcb734f81cd
-[74e1ab2]: https://github.com/wjrus/epicweb/commit/74e1ab257c47d7c33bf3f0de56d836f2e760baed
-[7108bf6]: https://github.com/wjrus/epicweb/commit/7108bf6abebff143910c7e059dd505f5c9d1ec63
-[5c47f1f]: https://github.com/wjrus/epicweb/commit/5c47f1f5d7234f5af7ff7049140edd369b5afda9
-[35a883a]: https://github.com/wjrus/epicweb/commit/35a883a860836ea49e7178d025583054cac8e9cc
-[ebec8d4]: https://github.com/wjrus/epicweb/commit/ebec8d49a09e72d7c6b41c889317c7c646bdb2d6
-[c11b2e3]: https://github.com/wjrus/epicweb/commit/c11b2e39dd93353b35c77b56668aaf3232dad60a
-[0f391f6]: https://github.com/wjrus/epicweb/commit/0f391f6003cc726d10c07acfd705e4cb764f56d5
-[3e5639e]: https://github.com/wjrus/epicweb/commit/3e5639eed989236065f0dab5003a52a840b9bcb2
-[0e64563]: https://github.com/wjrus/epicweb/commit/0e64563e69f0779816823d3f0fa6302af53f21de
-[a928235]: https://github.com/wjrus/epicweb/commit/a928235d0058f157c169e9721180ee628dab9872
-[c947541]: https://github.com/wjrus/epicweb/commit/c947541d98d05e41fbcfd537ee4607dd17329638
-[526156d]: https://github.com/wjrus/epicweb/commit/526156de5a8937d09f12edbfc36c240afafc51d8
-[f345d47]: https://github.com/wjrus/epicweb/commit/f345d47731ef8eff2a6e4998f5a9496e054ae217
-[c54522b]: https://github.com/wjrus/epicweb/commit/c54522be4bcdb9bffe347b61826256927f96844d
-[efb7fcf]: https://github.com/wjrus/epicweb/commit/efb7fcfde5b9ef0255b19d627d52e77efeff7e61
-[f8b68b5]: https://github.com/wjrus/epicweb/commit/f8b68b536e1a2ca8c77be47e785ff575802bda23
-[29fd206]: https://github.com/wjrus/epicweb/commit/29fd206f2d1f6a667043be3b6150e308dc8f4452
-[27096c0]: https://github.com/wjrus/epicweb/commit/27096c042368be928a8d9d0a0ee616302033b510
-[03f6bba]: https://github.com/wjrus/epicweb/commit/03f6bba243d6dfd7036c5531b49b060bd74a69a1
-[d9ccc47]: https://github.com/wjrus/epicweb/commit/d9ccc47d65d953917b1c10584a800469d5b5df9b
+[2f6a0b6]: https://github.com/wjrus/ghostlight/commit/2f6a0b6c14af9115c55830bc38cf03ccc33b71ee
+[4b84eb8]: https://github.com/wjrus/ghostlight/commit/4b84eb84309d92ca90422b8dd8a29eb5ec40545c
+[459e5ee]: https://github.com/wjrus/ghostlight/commit/459e5eee648706076fd78cc9db6084c9306db368
+[7a7cc15]: https://github.com/wjrus/ghostlight/commit/7a7cc156bb7fa4c8662a37da893719c3be2a90f0
+[8946e7a]: https://github.com/wjrus/ghostlight/commit/8946e7acd4015d70864ef3d092c1bd0630545fca
+[f118d1e]: https://github.com/wjrus/ghostlight/commit/f118d1eeaa2fbdf1703ee21e5713c77f032ba553
+[3e15f39]: https://github.com/wjrus/ghostlight/commit/3e15f39ecf8859626fbe749ab707aca50123413f
+[805edf1]: https://github.com/wjrus/ghostlight/commit/805edf153d931a74b83ed4e30046593134b91323
+[11a956e]: https://github.com/wjrus/ghostlight/commit/11a956ee3583ad48aabe22b0fa13f4242380f4b1
+[fc05e48]: https://github.com/wjrus/ghostlight/commit/fc05e487a7d2473af64d3733cb39f73a7a1b891a
+[70427e2]: https://github.com/wjrus/ghostlight/commit/70427e22f949973fd1cac91e438c333bbc8fea8b
+[df97a83]: https://github.com/wjrus/ghostlight/commit/df97a83680408fc5849995751954fb4765a2e061
+[b51e412]: https://github.com/wjrus/ghostlight/commit/b51e4124d386a81de5e28c14c6c4b6db09263c77
+[9869a41]: https://github.com/wjrus/ghostlight/commit/9869a41d2e21838964a9c5586735a1e3b0708f36
+[3b2710e]: https://github.com/wjrus/ghostlight/commit/3b2710e1e29cf6176dcbe4e6154d7b8f474e80ff
+[4b2b0de]: https://github.com/wjrus/ghostlight/commit/4b2b0ded1cc5f44f0d75f6c911f976069fcd943c
+[34139be]: https://github.com/wjrus/ghostlight/commit/34139bea92915c2faba83285bf99048404efe3b4
+[0f77105]: https://github.com/wjrus/ghostlight/commit/0f77105a7d0a4527476c5117cbd31853a284d965
+[e980d0e]: https://github.com/wjrus/ghostlight/commit/e980d0efb64aa50d8bd634b6b98a071f1009cb4e
+[d1f81f1]: https://github.com/wjrus/ghostlight/commit/d1f81f11554a54d97ed01201400a241ac7378ace
+[f7a75c4]: https://github.com/wjrus/ghostlight/commit/f7a75c410650f3c990554e969e3064e4a2411090
+[27e0b64]: https://github.com/wjrus/ghostlight/commit/27e0b64b0e4707aedf7a8f1a3a2a61735b34c7f0
+[18d649a]: https://github.com/wjrus/ghostlight/commit/18d649a89773e8eac06223e63b463b1026f8dd44
+[1e7cb78]: https://github.com/wjrus/ghostlight/commit/1e7cb78940b8a12f9fcb5db35c82b4e3f82254c7
+[d06e8c2]: https://github.com/wjrus/ghostlight/commit/d06e8c2b368cc7b819f2ad6047c748b9d72ae16c
+[d6436af]: https://github.com/wjrus/ghostlight/commit/d6436afff1a137b5087b417b29a99fcb734f81cd
+[74e1ab2]: https://github.com/wjrus/ghostlight/commit/74e1ab257c47d7c33bf3f0de56d836f2e760baed
+[7108bf6]: https://github.com/wjrus/ghostlight/commit/7108bf6abebff143910c7e059dd505f5c9d1ec63
+[5c47f1f]: https://github.com/wjrus/ghostlight/commit/5c47f1f5d7234f5af7ff7049140edd369b5afda9
+[35a883a]: https://github.com/wjrus/ghostlight/commit/35a883a860836ea49e7178d025583054cac8e9cc
+[ebec8d4]: https://github.com/wjrus/ghostlight/commit/ebec8d49a09e72d7c6b41c889317c7c646bdb2d6
+[c11b2e3]: https://github.com/wjrus/ghostlight/commit/c11b2e39dd93353b35c77b56668aaf3232dad60a
+[0f391f6]: https://github.com/wjrus/ghostlight/commit/0f391f6003cc726d10c07acfd705e4cb764f56d5
+[3e5639e]: https://github.com/wjrus/ghostlight/commit/3e5639eed989236065f0dab5003a52a840b9bcb2
+[0e64563]: https://github.com/wjrus/ghostlight/commit/0e64563e69f0779816823d3f0fa6302af53f21de
+[a928235]: https://github.com/wjrus/ghostlight/commit/a928235d0058f157c169e9721180ee628dab9872
+[c947541]: https://github.com/wjrus/ghostlight/commit/c947541d98d05e41fbcfd537ee4607dd17329638
+[526156d]: https://github.com/wjrus/ghostlight/commit/526156de5a8937d09f12edbfc36c240afafc51d8
+[f345d47]: https://github.com/wjrus/ghostlight/commit/f345d47731ef8eff2a6e4998f5a9496e054ae217
+[c54522b]: https://github.com/wjrus/ghostlight/commit/c54522be4bcdb9bffe347b61826256927f96844d
+[efb7fcf]: https://github.com/wjrus/ghostlight/commit/efb7fcfde5b9ef0255b19d627d52e77efeff7e61
+[f8b68b5]: https://github.com/wjrus/ghostlight/commit/f8b68b536e1a2ca8c77be47e785ff575802bda23
+[29fd206]: https://github.com/wjrus/ghostlight/commit/29fd206f2d1f6a667043be3b6150e308dc8f4452
+[27096c0]: https://github.com/wjrus/ghostlight/commit/27096c042368be928a8d9d0a0ee616302033b510
+[03f6bba]: https://github.com/wjrus/ghostlight/commit/03f6bba243d6dfd7036c5531b49b060bd74a69a1
+[d9ccc47]: https://github.com/wjrus/ghostlight/commit/d9ccc47d65d953917b1c10584a800469d5b5df9b

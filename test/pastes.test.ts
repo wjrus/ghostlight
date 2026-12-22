@@ -31,7 +31,7 @@ const status = (code: number) => (reason: unknown) =>
   reason instanceof HttpError && reason.status === code
 
 function temporary(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'epic-paste-'))
+  const directory = mkdtempSync(join(tmpdir(), 'ghostlight-paste-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   return { directory, pastes: new Pastes(directory) }
 }
@@ -43,7 +43,7 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
     uploads: new Uploads(join(directory, 'images')),
   })
   t.after(stop)
-  const headers = { 'Content-Type': 'text/plain; charset=utf-8', 'X-Epic-Lifetime': '24' }
+  const headers = { 'Content-Type': 'text/plain; charset=utf-8', 'X-Ghostlight-Lifetime': '24' }
   const crossSite = { Origin: 'https://other.example.org' }
   const cookie = await login()
   const publish = (extra: Record<string, string>) =>
@@ -56,7 +56,7 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
   assert.equal((await publish({ 'Content-Encoding': 'gzip' })).status, 415)
   assert.equal((await http('paste', text, cookie, { 'Content-Type': 'text/plain' })).status, 400)
   for (const lifetime of ['0', '48', '0x18', '2e1', '3600'])
-    assert.equal((await publish({ 'X-Epic-Lifetime': lifetime })).status, 400)
+    assert.equal((await publish({ 'X-Ghostlight-Lifetime': lifetime })).status, 400)
   assert.equal(
     (await publish({ 'Content-Length': String(MAX_PASTE_BYTES + 1), Connection: 'close' })).status,
     413,
@@ -117,7 +117,7 @@ test('a paste is owner-managed, shared as inert UTF-8 text and removed immediate
     { url: new URL(pagePath, origin), data: view.bytes, mime: 'text/html' },
     'https://bot.example.org',
   )
-  assert.equal(preview?.card.title, 'EPIC Web paste · 3 lines')
+  assert.equal(preview?.card.title, 'Ghostlight paste · 3 lines')
   assert.ok(preview.card.description.includes(text.length + ' bytes · Expires '))
   assert.ok(!JSON.stringify(preview).includes('untrusted'))
   const head = await read('HEAD', pagePath)

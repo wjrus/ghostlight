@@ -89,8 +89,8 @@ function describe(mode: ChannelPreviewMode) {
     <p v-if="detailed" class="small privacy">
       <Info aria-hidden="true" />
       <span
-        >External sites see the EPIC server’s IP address when it loads a preview. Media permissions
-        follow your account settings.</span
+        >External sites see the Ghostlight server’s IP address when it loads a preview. Media
+        permissions follow your account settings.</span
       >
     </p>
     <p v-else class="small" aria-hidden="true">{{ describe(selected) }}</p>

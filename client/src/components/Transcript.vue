@@ -714,7 +714,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
             query
               ? 'Try a different search.'
               : chat.kind === 'server'
-                ? 'Server notices and EPIC output will appear here.'
+                ? 'Server notices and EPIC5 output will appear here.'
                 : 'No messages yet.'
           }}
         </p>

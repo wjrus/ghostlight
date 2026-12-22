@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 export async function exerciseTrial(page: Page, capture: (name: string) => Promise<void>) {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const field = page.getByLabel('EPIC script', { exact: true })
+  const field = page.getByLabel('EPIC5 script', { exact: true })
   const original = await field.inputValue()
   await field.fill(original + '\nalias checklab {msg #lab test from $N}\n')
   const sent: string[] = []
@@ -54,7 +54,7 @@ export async function exerciseWebUI(page: Page, send: (line: string) => Promise<
         '',
     )
   }
-  const bar = page.getByRole('group', { name: 'EPIC script actions' })
+  const bar = page.getByRole('group', { name: 'EPIC5 script actions' })
   await bar.getByText('On air').waitFor()
   await page.locator('.network-name .badge').filter({ hasText: 'Live' }).waitFor()
   await button('Check studio').click()
@@ -70,7 +70,7 @@ export async function exerciseWebUI(page: Page, send: (line: string) => Promise<
     .getByRole('button', { name: 'bob', exact: true })
     .first()
     .click()
-  await button('EPIC · Studio member').click()
+  await button('EPIC5 · Studio member').click()
   assert.equal(await box.inputValue(), '/studio bob')
   await box.clear()
   await send('/webui clear')

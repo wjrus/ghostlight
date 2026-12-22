@@ -1,7 +1,7 @@
 import { ApiError, get, post } from './api.ts'
 import type { Address } from './chat.ts'
 
-// A failed request may already have reached EPIC. Check the receipt instead
+// A failed request may already have reached EPIC5. Check the receipt instead
 // of retrying a command. Acceptance does not confirm an IRC server response.
 export async function sendInput(
   address: Address,

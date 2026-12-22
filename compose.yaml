@@ -1,4 +1,4 @@
-name: epicweb
+name: ghostlight
 
 x-restricted: &restricted
   restart: unless-stopped
@@ -17,7 +17,7 @@ services:
   # or live interpreter sockets are available inside this sandbox.
   lab:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-lab:${EPIC_LAB_RELEASE:-${EPIC_RELEASE:-local}}
+    image: ${COMPOSE_PROJECT_NAME:-ghostlight}-lab:${GHOSTLIGHT_LAB_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
       target: engine
@@ -29,11 +29,11 @@ services:
       nofile: 1024
       core: 0
     volumes:
-      - lab:/run/epicweb
+      - lab:/run/ghostlight
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
     healthcheck:
-      test: ["CMD", "node", "-e", "require('node:net').connect('/run/epicweb/engine.sock').end()"]
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/ghostlight/engine.sock').end()"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -41,7 +41,7 @@ services:
 
   engine:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-engine:${EPIC_ENGINE_RELEASE:-${EPIC_RELEASE:-local}}
+    image: ${COMPOSE_PROJECT_NAME:-ghostlight}-engine:${GHOSTLIGHT_ENGINE_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
       target: engine
@@ -53,11 +53,11 @@ services:
       nofile: 1024
       core: 0
     volumes:
-      - control:/run/epicweb
+      - control:/run/ghostlight
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     healthcheck:
-      test: ["CMD", "node", "-e", "require('node:net').connect('/run/epicweb/engine.sock').end()"]
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/ghostlight/engine.sock').end()"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -65,7 +65,7 @@ services:
 
   irc:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-irc:${EPIC_IRC_RELEASE:-${EPIC_RELEASE:-local}}
+    image: ${COMPOSE_PROJECT_NAME:-ghostlight}-irc:${GHOSTLIGHT_IRC_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
       target: irc
@@ -75,7 +75,7 @@ services:
     mem_limit: 384m
     pids_limit: 48
     volumes:
-      - control:/run/epicweb:ro
+      - control:/run/ghostlight:ro
       - lab:/run/lab:ro
       - sessions:/run/sessions
       - data:/data
@@ -89,7 +89,7 @@ services:
 
   web:
     <<: *restricted
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-web:${EPIC_WEB_RELEASE:-${EPIC_RELEASE:-local}}
+    image: ${COMPOSE_PROJECT_NAME:-ghostlight}-web:${GHOSTLIGHT_WEB_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
       target: web
@@ -118,7 +118,7 @@ services:
   frontend:
     <<: *restricted
     profiles: [frontend]
-    image: ${COMPOSE_PROJECT_NAME:-epicweb}-frontend:${EPIC_FRONTEND_RELEASE:-${EPIC_RELEASE:-local}}
+    image: ${COMPOSE_PROJECT_NAME:-ghostlight}-frontend:${GHOSTLIGHT_FRONTEND_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
       target: frontend

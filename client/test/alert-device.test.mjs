@@ -76,7 +76,7 @@ test('the classic push worker honors the same schedule and snooze for messages, 
     },
     indexedDB: {
       open(name, version) {
-        assert.equal(name, 'epic-alerts')
+        assert.equal(name, 'ghostlight-alerts')
         assert.equal(version, 1)
         if (blocked) throw new Error('Storage unavailable')
         return request({

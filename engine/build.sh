@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build only the EPIC interpreter and stock scripts in a throwaway build stage.
+# Build only the EPIC5 interpreter and stock scripts in a throwaway build stage.
 set -eu
 
 if [ "$#" -ne 2 ]; then
@@ -8,7 +8,7 @@ if [ "$#" -ne 2 ]; then
 fi
 archive=$1
 prefix=$2
-# EPIC's generated makefiles interpolate the prefix into shell commands.
+# EPIC5's generated makefiles interpolate the prefix into shell commands.
 case "$prefix" in
     *[!a-zA-Z0-9_./-]*|/|*/../*|*/..) printf 'Unsupported install prefix\n' >&2; exit 2 ;;
     /*) ;;

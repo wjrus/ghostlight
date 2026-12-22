@@ -10,7 +10,7 @@ import { dialAddress, type Dial } from '../server/transport.ts'
 
 // Only the test process trusts this ephemeral, single-host certificate.
 function certificates() {
-  const dir = mkdtempSync('/tmp/epic-tls-')
+  const dir = mkdtempSync('/tmp/ghostlight-tls-')
   try {
     const privateFile = dir + '/key.pem'
     const publicFile = dir + '/cert.pem'
@@ -111,7 +111,7 @@ export async function syntheticIRC(trust = true) {
       }
       if (command === 'JOIN') {
         send(':' + nick + '!alice@example.org JOIN :' + target)
-        numeric('332', target + ' :EPIC Web integration test')
+        numeric('332', target + ' :Ghostlight integration test')
         numeric('353', '= ' + target + ' :@' + nick + ' +bob carol')
         numeric('366', target + ' :End of NAMES')
       }

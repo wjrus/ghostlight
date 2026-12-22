@@ -1,3 +1,4 @@
+import { legacyNamespace } from '../../compat.ts'
 import type { Chat } from '../../contract.ts'
 import { emptyDraft, type CaptionedImage, type Draft } from './composer.ts'
 import { maxAttachments, pictures, selectPicture } from './gallery.ts'
@@ -6,7 +7,8 @@ import { imageCopy, recoverImage } from './draftImages.ts'
 import { safeToRecall } from './lounge/helpers.ts'
 import { imageLifetimes } from './uploads.ts'
 
-const storageKey = 'epic-reload-drafts-v1'
+const storageKey = 'ghostlight-reload-drafts-v1'
+const previousKey = legacyNamespace + '-reload-drafts-v1'
 const maxText = 65536
 const maxSnapshot = 1024 * 1024
 const maxImages = 8
@@ -44,13 +46,15 @@ interface SnapshotItem {
 export function clearReloadDrafts() {
   try {
     sessionStorage.removeItem(storageKey)
+    sessionStorage.removeItem(previousKey)
   } catch {
     // Storage may be blocked.
   }
   try {
-    if (history.state?.[storageKey]) {
+    if (history.state?.[storageKey] || history.state?.[previousKey]) {
       const state = { ...history.state }
       delete state[storageKey]
+      delete state[previousKey]
       history.replaceState(state, '')
     }
   } catch {
@@ -204,7 +208,10 @@ export function restoreReloadDrafts(rooms: Map<string, Chat>, drafts: Map<string
   let images: unknown
   try {
     raw = sessionStorage.getItem(storageKey)
-    images = history.state?.[storageKey]
+    // Keep image blobs paired with the keys from the same tab snapshot.
+    const source = raw === null ? previousKey : storageKey
+    if (raw === null) raw = sessionStorage.getItem(source)
+    images = history.state?.[source]
   } catch {
     return
   } finally {

@@ -145,7 +145,7 @@ export function expandTemplate(
   return { text: value, start: cursor, end: cursor }
 }
 
-const key = 'epic.message-templates'
+const key = 'ghostlight.message-templates'
 export function readTemplates() {
   const stored = localStorage.getItem(key)
   if (!stored) return []

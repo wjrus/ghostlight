@@ -228,7 +228,7 @@ async function importFile(file?: File) {
       draft.value = { ...blank, name: file.name, content }
     }
   } catch (error) {
-    problem.value = error instanceof ApiError ? errorText(error) : 'Choose a UTF-8 EPIC script.'
+    problem.value = error instanceof ApiError ? errorText(error) : 'Choose a UTF-8 EPIC5 script.'
   } finally {
     busy.value = false
   }
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Modal title="EPIC scripts" size="large" @close="close" @keydown="keyboard">
+  <Modal title="EPIC5 scripts" size="large" @close="close" @keydown="keyboard">
     <div class="editor-grid">
       <aside class="library" aria-label="Script library">
         <div class="new-file row">
@@ -534,7 +534,8 @@ onBeforeUnmount(() => {
             connecting to every network
           </label>
           <p class="small">
-            Only load scripts you trust. They can run native EPIC commands and send messages as you.
+            Only load scripts you trust. They can run native EPIC5 commands and send messages as
+            you.
           </p>
           <p v-if="stale && !busy" class="alert" role="alert">
             This file changed elsewhere. Copy any edits, then open the saved script again.
@@ -543,7 +544,7 @@ onBeforeUnmount(() => {
           <p v-if="outcome" class="success" role="status">{{ outcome }}</p>
           <p v-if="sent && !dirty" class="small report" role="status">{{ sent }}</p>
           <p v-if="report && network" class="small report" role="status">
-            Last EPIC report on {{ network.name }} · {{ stamp(report.reportedAt) }} ·
+            Last EPIC5 report on {{ network.name }} · {{ stamp(report.reportedAt) }} ·
             {{
               currentReport ? 'Saved revision' : 'Earlier revision from ' + stamp(report.updatedAt)
             }}

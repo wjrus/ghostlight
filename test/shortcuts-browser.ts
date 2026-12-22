@@ -71,7 +71,7 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     const hint = button('Switch chats')
     assert.equal(await hint.getAttribute('aria-keyshortcuts'), 'Alt+Shift+W')
     assert.equal(await button('Themes').getAttribute('title'), 'Themes')
-    const saved = await page.evaluate(() => localStorage.getItem('epic-shortcuts'))
+    const saved = await page.evaluate(() => localStorage.getItem('ghostlight-shortcuts'))
     assert.ok(saved && !/draft text|Keep this draft|radio|coffee/i.test(saved))
     await page.reload()
     await box.waitFor()
@@ -117,7 +117,7 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     await button('Reset keyboard shortcuts').click()
     await reset.getByRole('button', { name: 'Reset shortcuts' }).click()
     assert.equal(await change.inputValue(), 'Mod+K')
-    assert.equal(await page.evaluate(() => localStorage.getItem('epic-shortcuts')), null)
+    assert.equal(await page.evaluate(() => localStorage.getItem('ghostlight-shortcuts')), null)
     await button('Close dialog').click()
     await box.press('Control+k')
     await picker.waitFor()
@@ -126,7 +126,7 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
     try {
       await other.goto(new URL('/build.txt', page.url()).href)
       await other.evaluate(() =>
-        localStorage.setItem('epic-shortcuts', JSON.stringify({ switch: 'Alt+Shift+J' })),
+        localStorage.setItem('ghostlight-shortcuts', JSON.stringify({ switch: 'Alt+Shift+J' })),
       )
       await page.locator('[aria-label="Switch chats"][aria-keyshortcuts="Alt+Shift+J"]').waitFor()
       await page.bringToFront()
@@ -134,13 +134,13 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
       await button('Reset keyboard shortcuts').click()
       await reset.waitFor()
       await other.evaluate(() =>
-        localStorage.setItem('epic-shortcuts', JSON.stringify({ switch: 'Alt+Shift+W' })),
+        localStorage.setItem('ghostlight-shortcuts', JSON.stringify({ switch: 'Alt+Shift+W' })),
       )
       await page.locator('[aria-label="Switch chats"][aria-keyshortcuts="Alt+Shift+W"]').waitFor()
       await reset.getByRole('button', { name: 'Reset shortcuts' }).click()
       assert.equal(await change.inputValue(), 'Alt+Shift+W', 'Protect changes from another tab')
       await button('Close dialog').click()
-      await other.evaluate(() => localStorage.removeItem('epic-shortcuts'))
+      await other.evaluate(() => localStorage.removeItem('ghostlight-shortcuts'))
       await page
         .locator('[aria-label="Switch chats"][aria-keyshortcuts="Control+K Meta+K"]')
         .waitFor()

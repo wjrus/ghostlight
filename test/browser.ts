@@ -40,8 +40,8 @@ import { exerciseUploads } from './uploads-browser.ts'
 
 async function exerciseRestart(page: Page, capture: (name: string) => Promise<void>) {
   const settings = page.getByRole('dialog', { name: 'Network settings' })
-  const restart = settings.getByRole('button', { name: 'Restart EPIC on this network' })
-  const warning = page.getByRole('dialog', { name: 'Restart EPIC?' })
+  const restart = settings.getByRole('button', { name: 'Restart EPIC5 on this network' })
+  const warning = page.getByRole('dialog', { name: 'Restart EPIC5?' })
   const path = '**/api/restart'
   const calls: { networkId: string; connectedAt: number }[] = []
   const viewport = page.viewportSize()!
@@ -82,7 +82,7 @@ async function exerciseRestart(page: Page, capture: (name: string) => Promise<vo
     await warning.waitFor({ state: 'detached' })
     assert.equal(calls.length, 0)
     await restart.click()
-    await warning.getByRole('button', { name: 'Restart EPIC', exact: true }).click()
+    await warning.getByRole('button', { name: 'Restart EPIC5', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
     assert.equal(calls.length, 1)
     assert.ok(calls[0].networkId && calls[0].connectedAt > 0)
@@ -197,7 +197,7 @@ async function exerciseSharedPreferences(page: Page, password: string) {
 }
 
 test(
-  'real browser, web service and EPIC interoperate with a local TLS network',
+  'real browser, web service and EPIC5 interoperate with a local TLS network',
   { timeout: 120_000 },
   async (t) => {
     const image = process.env.TEST_IMAGE
@@ -227,7 +227,7 @@ test(
         '--tmpfs',
         '/tmp:rw,nosuid,nodev,noexec,size=32m',
         '--mount',
-        `type=volume,src=${volume},dst=/run/epicweb,readonly`,
+        `type=volume,src=${volume},dst=/run/ghostlight,readonly`,
         '--mount',
         `type=volume,src=${lab},dst=/run/lab,readonly`,
         '--mount',
@@ -287,7 +287,7 @@ test(
       await page.screenshot({ path: 'test-results/' + name + '.png' })
     }
     await page.goto(origin + '/#setup=' + code)
-    await shown('Set up EPIC')
+    await shown('Set up Ghostlight')
     assert.equal(page.url(), origin + '/')
     await capture('setup')
     await label('New password').fill(password)
@@ -305,7 +305,7 @@ test(
     await label('Nickname').fill('Alice')
     await page.locator('[name=channels]').fill('#radio, #coffee')
     await button('Connect').click()
-    await shown('EPIC Web integration test')
+    await shown('Ghostlight integration test')
     await networkHeading('Radio Club').waitFor()
     await button('Edit Radio Club').click()
     assert.equal(await networkName.inputValue(), 'Radio Club')
@@ -324,11 +324,11 @@ test(
     await checkNickname('AliceFM')
     await send('/nick Alice', label('Compose as AliceFM'))
     await checkNickname('Alice')
-    await button('EPIC scripts').click()
+    await button('EPIC5 scripts').click()
     await button('Try an example').click()
     await page.getByLabel(/Autoload/).check()
     await button('Save & load').click()
-    const editor = label('EPIC script')
+    const editor = label('EPIC5 script')
     const original = await editor.inputValue()
     await page.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
     await page.locator('.mirror .command').filter({ hasText: 'alias' }).waitFor()

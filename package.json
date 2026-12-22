@@ -1,5 +1,5 @@
 {
-  "name": "epic-web",
+  "name": "ghostlight-irc",
   "version": "0.1.0-beta.3",
   "private": true,
   "license": "MIT",
@@ -11,8 +11,8 @@
     "start": "node server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "format": "prettier --write contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
-    "lint": "prettier --check contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
+    "format": "prettier --write compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
+    "lint": "prettier --check compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
   },
   "prettier": {
     "singleQuote": true,

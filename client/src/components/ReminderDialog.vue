@@ -25,7 +25,7 @@ const minutes = ref(60)
       >
       <p class="small">
         Reminders follow your history. Enable background notifications in Settings to get them while
-        EPIC is closed.
+        Ghostlight is closed.
       </p>
       <p v-if="problem" role="alert" class="alert">{{ problem }}</p>
       <div class="actions">

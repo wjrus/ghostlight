@@ -149,7 +149,7 @@ test('global search combines dates, literal terms, channels, links, mentions and
 })
 
 test('read-only worker and partial index preserve literal search across retention, deletion and restart', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'epic-search-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ghostlight-search-'))
   const file = join(dir, 'db.sqlite')
   const store = new Store(file, randomBytes(32), 400)
   const read = new DatabaseSync(file, { readOnly: true })

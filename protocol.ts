@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream'
 import type { ScriptFile } from './contract.ts'
 
-export const socketPath = '/run/epicweb/engine.sock'
+export const socketPath = '/run/ghostlight/engine.sock'
 
 // An operator may stage a compatible runner for just one network. Never
 // accept an arbitrary socket path or a name controlled by an IRC peer.
@@ -10,7 +10,7 @@ export function individualSocket(id: string, base = socketPath) {
   return base + '.' + id
 }
 
-// The IRC service initiates one Unix stream per EPIC process. No passwords
+// The IRC service initiates one Unix stream per EPIC5 process. No passwords
 // or login/session data are part of the runner protocol.
 export type ToRunner =
   | {
@@ -42,7 +42,7 @@ export function send(stream: Writable, event: ToRunner | FromRunner): void {
   write(stream, JSON.stringify(event) + '\n')
 }
 
-// Preserve the original bytes even on networks using a legacy EPIC /recode.
+// Preserve the original bytes even on networks using a legacy EPIC5 /recode.
 // Normalize line endings, and reject nested frames or unbounded partial lines.
 export function lines(
   stream: Readable,

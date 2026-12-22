@@ -10,8 +10,8 @@ import {
 } from 'vue'
 import { layoutOptions, savedLayouts, type LayoutOptions, type SavedLayout } from './layout.ts'
 
-const optionsKey = 'epic-layout'
-const savedKey = 'epic-layouts'
+const optionsKey = 'ghostlight-layout'
+const savedKey = 'ghostlight-layouts'
 const appearance: InjectionKey<LayoutOptions> = Symbol('workspace appearance')
 
 export function useAppearance() {

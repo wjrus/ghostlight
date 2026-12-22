@@ -108,11 +108,11 @@ export class Bridge {
     const worker = connect(path)
     this.#worker = worker
     const engineFailure = () => {
-      if (this.#worker === worker) this.#fail('The EPIC process stopped.')
+      if (this.#worker === worker) this.#fail('The EPIC5 process stopped.')
     }
     worker.on('error', (error: NodeJS.ErrnoException) => {
       // Fail over only before a runner has accepted the connection. Never
-      // replay EPIC startup scripts or commands against a second process.
+      // replay EPIC5 startup scripts or commands against a second process.
       if (
         fallback &&
         !this.#individual &&
@@ -165,7 +165,7 @@ export class Bridge {
     }, 100).unref()
   }
 
-  // A large LIST is normal server output. Bound the standard EPIC rows,
+  // A large LIST is normal server output. Bound the standard EPIC5 rows,
   // keeping room for chat and control messages. Only forgive one row per
   // preceding server line, so an alias cannot bypass loop protection.
   #truncateDirectory(event: EpicDisplay) {
@@ -207,7 +207,7 @@ export class Bridge {
     const display = frame.type === 'display' && isEpicDisplay(frame.event) ? frame.event : undefined
     if (display && this.#truncateDirectory(display)) return
     if (--this.#budget < 0)
-      return this.#fail('EPIC output limit exceeded. Check startup scripts.', true)
+      return this.#fail('EPIC5 output limit exceeded. Check startup scripts.', true)
     if (frame.type === 'runtime') {
       if (this.#metadata.receive(frame.event)) this.#publishRuntime()
       return
@@ -231,7 +231,7 @@ export class Bridge {
         if (idle > 180_000) this.#fail('The IRC server stopped responding.')
         else if (idle > 120_000 && this.#registered && this.#pingSent === undefined) {
           try {
-            this.#sendIRC('PING :epic-web')
+            this.#sendIRC('PING :ghostlight')
             this.#pingSent = performance.now()
           } catch {
             this.#fail('The IRC connection stalled.')
@@ -240,7 +240,7 @@ export class Bridge {
       }, 30_000)
       return
     }
-    check(this.#ready && frame.type === 'send', 'Invalid EPIC event.')
+    check(this.#ready && frame.type === 'send', 'Invalid EPIC5 event.')
     const bytes = wireBytes(frame.data, 16_384)
     const text = bytes.toString()
     if (!this.#registration.allowOutgoing(text)) return
@@ -254,7 +254,7 @@ export class Bridge {
     const text = bytes.toString()
     if (this.#pingSent !== undefined) {
       const irc = parseIrcLine(text)
-      if (irc?.command === 'PONG' && irc.params.at(-1) === 'epic-web') {
+      if (irc?.command === 'PONG' && irc.params.at(-1) === 'ghostlight') {
         const elapsed = performance.now() - this.#pingSent
         this.#pingSent = undefined
         // Other traffic may have kept the link alive past the heartbeat timeout.
@@ -295,8 +295,8 @@ export class Bridge {
       if (command.type === 'put') this.#metadata.put(command.script)
       if (command.type === 'delete' && this.#metadata.remove(command.name)) this.#publishRuntime()
     } catch {
-      this.#fail('EPIC is unavailable.')
-      check(library, 'EPIC is unavailable. Try again after reconnecting.', 503)
+      this.#fail('EPIC5 is unavailable.')
+      check(library, 'EPIC5 is unavailable. Try again after reconnecting.', 503)
     }
   }
 

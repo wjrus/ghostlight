@@ -5,7 +5,7 @@ export const ircPorts = [
 ]
 
 export function validNick(value: string): boolean {
-  // EPIC's check_nickname accepts the ASCII range 'A' through '}'.
+  // EPIC5's check_nickname accepts the ASCII range 'A' through '}'.
   return /^[A-}][A-}0-9-]{0,29}$/.test(value)
 }
 

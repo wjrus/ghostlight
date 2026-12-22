@@ -44,6 +44,8 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
   await page.getByLabel('Search this chat').fill('has joined channel')
   await button('Search').click()
   await button('Show in context').click()
+  // The search result already contains the line. Wait for the expanded join in context.
+  await hide.waitFor()
   await original.waitFor()
   assert.ok(await original.evaluate((node) => !!node.closest('[aria-current=location]')))
   await hide.click()

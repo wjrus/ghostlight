@@ -5,7 +5,7 @@ import type { Page, Request } from 'playwright-core'
 
 export async function exerciseUpdate(page: Page, capture: (name: string) => Promise<void>) {
   const url = new URL('/build.txt', page.url()).href
-  const current = await page.locator('meta[name="epic-build"]').getAttribute('content')
+  const current = await page.locator('meta[name="ghostlight-build"]').getAttribute('content')
   assert.ok(current && /^[a-f0-9]{64}$/.test(current))
   const build = await page.request.get(url)
   assert.equal(build.headers()['cache-control'], 'no-store')

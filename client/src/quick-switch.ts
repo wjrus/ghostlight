@@ -10,7 +10,7 @@ export const switchActions = [
   ['room', 'Chat options', 'pin group highlights notifications tools'],
   ['split', 'Split view', 'watch second chat'],
   ['settings', 'Settings', 'preferences account'],
-  ['scripts', 'EPIC scripts', 'aliases editor load revisions'],
+  ['scripts', 'EPIC5 scripts', 'aliases editor load revisions'],
   ['themes', 'Themes', 'appearance colors'],
   ['layouts', 'Workspace layouts', 'density spacing appearance panels timestamps'],
   ['focus', 'Toggle focus mode', 'hide sidebars distractions'],

@@ -19,7 +19,7 @@ export class SessionClient {
         socketPath: this.#socketPath,
         path,
         method: body ? 'POST' : 'GET',
-        headers: { 'X-Epic-Session': session, 'Content-Type': 'application/json' },
+        headers: { 'X-Ghostlight-Session': session, 'Content-Type': 'application/json' },
       })
       const timeout = setTimeout(() => current.destroy(), path === '/healthz' ? 3000 : 25000)
       current.once('response', (reply) => {

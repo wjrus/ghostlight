@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { databasePath } from './database.ts'
 import { Store } from './store.ts'
 import { startSessions } from './session-server.ts'
 
 process.umask(0o077)
-const dbFile = '/data/epic.sqlite'
+const dbFile = databasePath()
 const keyFile = '/keys/storage.key'
 if (!existsSync(keyFile)) {
   if (existsSync(dbFile))

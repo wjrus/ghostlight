@@ -1,5 +1,19 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { DatabaseSync, type SQLTagStore } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import { legacyNamespace } from '../compat.ts'
+
+// Both services must open the same file, including its WAL and shared memory.
+// Never move a live database or silently choose between two installations.
+export function databasePath(directory = '/data') {
+  const current = 'ghostlight.sqlite'
+  const previous = legacyNamespace + '.sqlite'
+  const files = readdirSync(directory)
+  if (!files.includes(previous)) return join(directory, current)
+  if (files.includes(current)) throw new Error('Found two databases. Check the data volume.')
+  return join(directory, previous)
+}
 
 export class Database {
   readonly db: DatabaseSync

@@ -22,7 +22,7 @@ async function until(condition: () => Promise<boolean> | boolean, what: string) 
 }
 
 test(
-  'HTTP → native EPIC → verified TLS, script hooks and durable offline scrollback',
+  'HTTP → native EPIC5 → verified TLS, script hooks and durable offline scrollback',
   { timeout: 35_000 },
   async (t) => {
     const irc = await syntheticIRC()
@@ -45,7 +45,7 @@ test(
     const script = {
       name: 'hello.epic',
       content:
-        'alias hello {echo Hello from $J on $T}\non ^public "carol *" {echo Replaced by EPIC}\n',
+        'alias hello {echo Hello from $J on $T}\non ^public "carol *" {echo Replaced by EPIC5}\n',
       autoload: true,
     }
     await call('script', script)
@@ -72,7 +72,7 @@ test(
     const seen = async (target: string, text: string) =>
       (await history(target)).some((m) => m.text === text)
     await until(async () => (await channel())?.members.length === 3, 'automatic JOIN and NAMES')
-    assert.equal((await channel())?.topic, 'EPIC Web integration test')
+    assert.equal((await channel())?.topic, 'Ghostlight integration test')
     const initial = await state()
     assert.deepEqual(initial.features, [
       { name: 'CHANTYPES', value: '#&' },
@@ -269,7 +269,7 @@ test(
     )
     cookie = (await app.http('login', { password: app.password })).cookie
     await until(() => seen('bob', 'Private note'), 'private message')
-    assert.ok(await seen('#fixture', 'Replaced by EPIC'))
+    assert.ok(await seen('#fixture', 'Replaced by EPIC5'))
     assert.ok(!(await seen('#fixture', 'suppressed text')))
     assert.equal((await channel())?.mentions, 1)
     await call('read', { networkId, target: '#fixture', through: (await channel())?.lastId })
@@ -335,7 +335,7 @@ test(
   },
 )
 
-test('muting service notices and private messages keeps native EPIC output readable', async (t) => {
+test('muting service notices and private messages keeps native EPIC5 output readable', async (t) => {
   const irc = await syntheticIRC()
   t.after(irc.stop)
   const app = await fixture({ dial: irc.dial })
@@ -379,7 +379,7 @@ test('muting service notices and private messages keeps native EPIC output reada
 })
 
 test(
-  'EPIC saves an accepted /nick without reconnecting and uses it on the next registration',
+  'Ghostlight saves an accepted /nick without reconnecting and uses it on the next registration',
   { timeout: 25_000 },
   async (t) => {
     const irc = await syntheticIRC()
@@ -487,7 +487,7 @@ async function certificateFixture(t: TestContext) {
 }
 
 test(
-  'one verified private certificate permits EPIC login and refuses a rotated peer before PASS, SASL or NICK',
+  'one verified private certificate permits EPIC5 login and refuses a rotated peer before PASS, SASL or NICK',
   { timeout: 30_000 },
   async (t) => {
     const { api, state, original, rotated, peer } = await certificateFixture(t)

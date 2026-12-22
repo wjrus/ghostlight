@@ -22,7 +22,7 @@ const output = (text, fields = {}) => ({
   ...fields,
 })
 
-test('channel changes produce one ordinary EPIC command and reject ambiguous targets and parameters', () => {
+test('channel changes produce one ordinary EPIC5 command and reject ambiguous targets and parameters', () => {
   const command = (change) => changeCommand('#radio', change, support())
   const topic = { kind: 'topic', text: '$N ; friends' }
   assert.equal(command(topic), '/topic #radio $N ; friends')
@@ -98,7 +98,7 @@ test('member status and channel flags must match their advertised mode group', (
     assert.throws(() => changeCommand('#radio', op, features))
 })
 
-test('directory accepts the EPIC display format and never treats participant text as a directory entry', () => {
+test('directory accepts the EPIC5 display format and never treats participant text as a directory entry', () => {
   assert.deepEqual(directoryEntry('*** #music\t25     Our station'), {
     name: '#music',
     users: 25,

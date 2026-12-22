@@ -1,14 +1,14 @@
 [Unit]
-Description=EPIC registration-time ident responder
-Requires=epic-ident.socket epic-ident-map.socket
-After=epic-ident.socket epic-ident-map.socket
+Description=Ghostlight registration-time ident responder
+Requires=ghostlight-ident.socket ghostlight-ident-map.socket
+After=ghostlight-ident.socket ghostlight-ident-map.socket
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/python3 -I -B -S /usr/local/lib/epic-ident/responder.py
-EnvironmentFile=/etc/epic-ident/address
-User=epic-ident
-Group=epic-ident
+ExecStart=/usr/bin/python3 -I -B -S /usr/local/lib/ghostlight-ident/responder.py
+EnvironmentFile=/etc/ghostlight-ident/address
+User=ghostlight-ident
+Group=ghostlight-ident
 Restart=on-failure
 RestartSec=2s
 UMask=0077

@@ -79,7 +79,7 @@ async function run() {
       const result = await exportBackup(password.value, phrase.value, history.value)
       const link = document.createElement('a')
       link.href = URL.createObjectURL(result)
-      link.download = 'epic-' + new Date().toISOString().slice(0, 10) + '.epic'
+      link.download = 'ghostlight-' + new Date().toISOString().slice(0, 10) + '.ghostlight'
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(link.href), 60000)
       success.value =
@@ -135,7 +135,7 @@ onMounted(refresh)
           </p>
           <label class="field"
             ><span>Encrypted backup</span>
-            <input type="file" accept=".epic" required :disabled="busy" @change="selectFile" />
+            <input type="file" required :disabled="busy" @change="selectFile" />
           </label>
         </template>
         <template v-else>

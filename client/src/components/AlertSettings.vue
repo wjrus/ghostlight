@@ -61,7 +61,8 @@ async function save(patch: Partial<AlertOptions>) {
         await (await navigator.serviceWorker.getRegistration('/'))?.update()
     }
   } catch {
-    problem.value = 'Saved locally. Close and reopen EPIC to refresh background notifications.'
+    problem.value =
+      'Saved locally. Close and reopen Ghostlight to refresh background notifications.'
   } finally {
     busy.value = false
   }
