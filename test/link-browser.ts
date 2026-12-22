@@ -168,12 +168,15 @@ async function exerciseChannelOverride(
   await page.getByTitle('#coffee', { exact: true }).click()
   const coffee = page.getByRole('log', { name: '#coffee' })
   await coffee.waitFor()
-  // Scroll past the entire player without racing a viewport resize.
-  for (let i = 0; i < 32; i++) receive(':bob!test@example.org PRIVMSG #coffee :Earlier line ' + i)
+  // These wrap on the phone, leaving enough history to scroll past the
+  // player without resizing the viewport or flooding the fixture with rows.
+  const earlier = 'A little channel history before the clip. '.repeat(6)
+  for (let i = 0; i < 6; i++) receive(':bob!test@example.org PRIVMSG #coffee :' + earlier + i)
   const links = [story, upload, picture]
   receive(':bob!test@example.org PRIVMSG #coffee :' + links.join(' '))
   const mixed = coffee.locator('.line .body').filter({ hasText: story })
   const thumbnail = mixed.getByAltText('Link thumbnail')
+  await mixed.scrollIntoViewIfNeeded()
   await thumbnail.waitFor()
   await checkImages(mixed)
   const after = requestCount()
@@ -205,6 +208,7 @@ async function exerciseChannelOverride(
   assert.match((await video.getAttribute('src')) ?? '', /^blob:/)
   await checkVideo(video, 180, 320)
   assert.deepEqual(requests, [url])
+  await video.scrollIntoViewIfNeeded()
   await capture('video-phone')
   await checkVideoScroll(coffee, video)
   assert.deepEqual(requests, [url, url])
