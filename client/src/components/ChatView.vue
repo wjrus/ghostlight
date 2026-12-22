@@ -252,14 +252,14 @@ function clearScreen() {
         <button
           v-if="channel && !chat.history?.sensitive"
           type="button"
-          class="quiet shortcut"
-          :class="{ customized: channelMode !== 'default' }"
+          class="icon"
+          :class="{ active: channelMode !== 'default' }"
           :aria-label="'Link previews for ' + chat.target"
           :title="'Link previews for ' + chat.target"
           aria-haspopup="dialog"
           @click="emit('previews')"
         >
-          <Link2 /><span>Previews</span>
+          <Link2 />
         </button>
         <button
           v-else-if="chat.kind === 'query' && !chat.history?.sensitive"

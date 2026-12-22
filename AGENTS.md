@@ -62,7 +62,7 @@ Follow [docs/operations.md](docs/operations.md) for the host layout, health chec
 
 ## Packaging a public release
 
-The manual [GHCR image workflow](docs/images.md) runs separately from publishing a source release or deploying a host. Use [the installation guides](docs/README.md) to keep source, image, cloud and Unraid paths consistent. Keep screenshots synthetic.
+Push the tested commit to `main` before pushing its new version tag. The tag starts the [GHCR image workflow](docs/images.md) automatically. Wait for it to succeed and verify anonymous pulls of all four images before publishing the GitHub release. Host deployment remains separate. Use [the installation guides](docs/README.md) to keep source, image, cloud and Unraid paths consistent. Keep screenshots synthetic.
 
 Before tagging, compare the public changes since the last tag with **Unreleased** and check for omissions. Move those entries into a dated section linked to the new GitHub release. Leave **Unreleased** at the top and update its comparison link to run from the new tag to `main`. Use the versioned section as the basis for the GitHub release notes.
 

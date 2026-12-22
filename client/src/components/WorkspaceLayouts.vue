@@ -16,7 +16,6 @@ import {
   type SavedLayout,
 } from '../layout.ts'
 import { useConfirm } from '../useConfirm.ts'
-import Modal from './Modal.vue'
 
 const props = defineProps<{
   networks: Network[]
@@ -159,108 +158,105 @@ async function remove(item: SavedLayout) {
 </script>
 
 <template>
-  <Modal title="Workspace layouts" @close="emit('close')">
-    <div class="stack">
-      <div v-if="temporary" class="alert" role="status">
-        Browser storage is unavailable. Changes last until you reload.
-      </div>
-      <label class="row"
-        ><span class="grow">Density</span>
-        <select class="control" v-model="options.density">
-          <option value="theme">Use theme</option>
-          <option value="compact">Compact</option>
-          <option value="comfortable">Comfortable</option>
-          <option value="spacious">Spacious</option>
-        </select>
-      </label>
-      <label class="row"
-        ><span class="grow">Timestamps</span>
-        <select class="control" v-model="options.clock">
-          <option value="theme">Use theme</option>
-          <option value="12h">12-hour</option>
-          <option value="24h">24-hour</option>
-          <option value="hidden">Hidden</option>
-        </select>
-      </label>
-      <label class="check"
-        ><input type="checkbox" v-model="options.group" />Group consecutive messages by
-        sender</label
-      >
-      <label class="check"
-        ><input type="checkbox" v-model="members" />Show members on wide screens</label
-      >
-      <label v-if="active" class="check"><input type="checkbox" v-model="focus" />Focus mode</label>
-      <p class="small">
-        Focus mode hides side panels until you exit. Drag a divider on desktop to resize a panel.
-      </p>
-      <details>
-        <summary>Panel widths</summary>
-        <p class="small">Leave a field blank for the default. Panels shrink to fit the screen.</p>
-        <label v-for="([min, max], pane) in paneRanges" :key="pane" class="row">
-          <span class="grow"
-            >{{ paneLabels[pane] }}
-            <small>({{ min }}–{{ max }} {{ pane === 'split' ? '%' : 'px' }})</small></span
-          >
-          <input
-            type="number"
-            class="control"
-            :min="min"
-            :max="max"
-            :value="options[pane]"
-            @change="resize(pane, $event)"
-          />
-        </label>
-        <p v-if="widthProblem" class="alert" role="alert">{{ widthProblem }}</p>
-      </details>
-      <div class="actions">
-        <button type="button" class="quiet" @click="reset">Reset appearance</button>
-        <span class="grow"></span
-        ><button type="button" class="button" @click="emit('close')">Done</button>
-      </div>
-      <h3 class="eyebrow">Saved on this browser</h3>
-      <p class="small">
-        Save which chats to show, panel widths and display choices. Choose a name you’re comfortable
-        keeping on this browser.
-      </p>
-      <form v-if="canSave" class="row" @submit.prevent="save">
-        <input
-          class="control grow"
-          required
-          v-model="name"
-          placeholder="Layout name"
-          aria-label="Layout name"
-          autocomplete="off"
-          maxlength="40"
-        />
-        <button class="button primary" :disabled="busy || !name.trim()">Save layout</button>
-      </form>
-      <p v-else class="small">Select a chat without sensitive mode to save a layout.</p>
-      <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
-      <div v-for="item in layouts" :key="item.name" class="row">
-        <button
-          type="button"
-          class="button saved grow"
-          :title="item.name"
-          :disabled="busy"
-          @click="restore(item)"
-        >
-          <Maximize2 v-if="item.focus" /><Columns2 v-else />
-          <span class="sr-only">Apply layout</span>
-          <span class="grow truncate">{{ item.name }}</span>
-          <span class="small">{{ item.focus ? 'Focus' : item.watching ? 'Split' : 'Single' }}</span>
-        </button>
-        <button
-          type="button"
-          class="icon"
-          :aria-label="'Delete layout ' + item.name"
-          :disabled="busy"
-          @click="remove(item)"
-        >
-          <Trash2 />
-        </button>
-      </div>
+  <div class="stack">
+    <div v-if="temporary" class="alert" role="status">
+      Browser storage is unavailable. Changes last until you reload.
     </div>
-  </Modal>
+    <label class="row"
+      ><span class="grow">Density</span>
+      <select class="control" v-model="options.density">
+        <option value="theme">Use theme</option>
+        <option value="compact">Compact</option>
+        <option value="comfortable">Comfortable</option>
+        <option value="spacious">Spacious</option>
+      </select>
+    </label>
+    <label class="row"
+      ><span class="grow">Timestamps</span>
+      <select class="control" v-model="options.clock">
+        <option value="theme">Use theme</option>
+        <option value="12h">12-hour</option>
+        <option value="24h">24-hour</option>
+        <option value="hidden">Hidden</option>
+      </select>
+    </label>
+    <label class="check"
+      ><input type="checkbox" v-model="options.group" />Group consecutive messages by sender</label
+    >
+    <label class="check"
+      ><input type="checkbox" v-model="members" />Show members on wide screens</label
+    >
+    <label v-if="active" class="check"><input type="checkbox" v-model="focus" />Focus mode</label>
+    <p class="small">
+      Focus mode hides side panels until you exit. Drag a divider on desktop to resize a panel.
+    </p>
+    <details>
+      <summary>Panel widths</summary>
+      <p class="small">Leave a field blank for the default. Panels shrink to fit the screen.</p>
+      <label v-for="([min, max], pane) in paneRanges" :key="pane" class="row">
+        <span class="grow"
+          >{{ paneLabels[pane] }}
+          <small>({{ min }}–{{ max }} {{ pane === 'split' ? '%' : 'px' }})</small></span
+        >
+        <input
+          type="number"
+          class="control"
+          :min="min"
+          :max="max"
+          :value="options[pane]"
+          @change="resize(pane, $event)"
+        />
+      </label>
+      <p v-if="widthProblem" class="alert" role="alert">{{ widthProblem }}</p>
+    </details>
+    <div class="actions">
+      <button type="button" class="quiet" @click="reset">Reset appearance</button>
+      <span class="grow"></span
+      ><button type="button" class="button" @click="emit('close')">Done</button>
+    </div>
+    <h3 class="eyebrow">Saved on this browser</h3>
+    <p class="small">
+      Save which chats to show, panel widths and display choices. Choose a name you’re comfortable
+      keeping on this browser.
+    </p>
+    <form v-if="canSave" class="row" @submit.prevent="save">
+      <input
+        class="control grow"
+        required
+        v-model="name"
+        placeholder="Layout name"
+        aria-label="Layout name"
+        autocomplete="off"
+        maxlength="40"
+      />
+      <button class="button primary" :disabled="busy || !name.trim()">Save layout</button>
+    </form>
+    <p v-else class="small">Select a chat without sensitive mode to save a layout.</p>
+    <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
+    <div v-for="item in layouts" :key="item.name" class="row">
+      <button
+        type="button"
+        class="button saved grow"
+        :title="item.name"
+        :disabled="busy"
+        @click="restore(item)"
+      >
+        <Maximize2 v-if="item.focus" /><Columns2 v-else />
+        <span class="sr-only">Apply layout</span>
+        <span class="grow truncate">{{ item.name }}</span>
+        <span class="small">{{ item.focus ? 'Focus' : item.watching ? 'Split' : 'Single' }}</span>
+      </button>
+      <button
+        type="button"
+        class="icon"
+        :aria-label="'Delete layout ' + item.name"
+        :disabled="busy"
+        @click="remove(item)"
+      >
+        <Trash2 />
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>

@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { ArrowLeft, X } from '@lucide/vue'
+import { onBeforeUnmount, ref, useId, watch, watchPostEffect } from 'vue'
 
-defineProps<{
+const props = defineProps<{
+  backTo?: string
+  suspended?: boolean
   preview?: boolean
   title: string
   size?: 'large' | 'medium' | 'small' | 'themes' | 'settings'
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; back: [] }>()
+const back = ref<HTMLButtonElement>()
 const dialog = ref<HTMLDialogElement>()
 const heading = useId()
 
-onMounted(() => dialog.value?.showModal())
+watchPostEffect(() => {
+  if (props.suspended) dialog.value?.close()
+  else dialog.value?.showModal()
+})
+watch(
+  () => props.backTo,
+  () => back.value?.focus(),
+  { flush: 'post' },
+)
 onBeforeUnmount(() => dialog.value?.close())
 
 function outside(event: MouseEvent) {
@@ -33,10 +44,21 @@ function outside(event: MouseEvent) {
     ref="dialog"
     :class="[size, { overview: preview }]"
     :aria-labelledby="heading"
-    @cancel.prevent="emit('close')"
+    @cancel.prevent="backTo ? emit('back') : emit('close')"
     @click="outside"
   >
     <div class="modal-heading row">
+      <button
+        v-if="backTo"
+        ref="back"
+        type="button"
+        class="quiet back"
+        :aria-label="'Back to ' + backTo"
+        :title="'Back to ' + backTo"
+        @click="emit('back')"
+      >
+        <ArrowLeft /><span>{{ backTo }}</span>
+      </button>
       <h2 :id="heading" class="grow truncate">{{ title }}</h2>
       <slot name="status" />
       <button type="button" class="icon" aria-label="Close dialog" @click="emit('close')">
@@ -97,6 +119,14 @@ dialog.settings {
   padding: 15px 16px 15px 24px;
   border-bottom: 1px solid var(--line);
 }
+.back {
+  flex: none;
+  min-height: 36px;
+}
+.back span {
+  border-inline-end: 1px solid var(--line);
+  padding-inline-end: 14px;
+}
 .modal-body {
   position: relative;
   min-height: 0;
@@ -106,6 +136,14 @@ dialog.settings {
   padding: 23px 24px 24px;
 }
 @media (max-width: 720px) {
+  .back span {
+    display: none;
+  }
+  .back {
+    min-width: 40px;
+    min-height: 44px;
+    justify-content: center;
+  }
   .modal-heading {
     padding: 11px 12px 11px 18px;
   }

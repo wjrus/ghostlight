@@ -59,15 +59,10 @@ import QuickSwitch from './QuickSwitch.vue'
 import ScriptTrial from './ScriptTrial.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import Drafts from './Drafts.vue'
-import PastesManager from './PastesManager.vue'
-import BackupDialog from './BackupDialog.vue'
-import AccountSecurity from './AccountSecurity.vue'
-import SystemHealth from './SystemHealth.vue'
-import Settings from './Settings.vue'
+import Settings, { type SettingsPage } from './Settings.vue'
 import Sidebar from './Sidebar.vue'
 import TargetDialog from './TargetDialog.vue'
 import UpdateNotice from './UpdateNotice.vue'
-import UploadedMedia from './UploadedMedia.vue'
 import WorkspaceLayouts from './WorkspaceLayouts.vue'
 import PaneResize from './PaneResize.vue'
 import { useLayout } from '../useLayout.ts'
@@ -79,27 +74,14 @@ import Wordmark from './Wordmark.vue'
 
 type Panel =
   | { type: 'admin'; id: string; target?: string; nick?: string }
-  | { type: 'backup'; restore?: boolean }
+  | { type: 'settings'; page?: SettingsPage; restore?: boolean }
   | { type: 'watches'; view?: WatchView }
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'privacy'; message?: Message }
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' | 'statistics' }
-  | {
-      type:
-        | 'scripts'
-        | 'settings'
-        | 'switch'
-        | 'themes'
-        | 'layouts'
-        | 'previews'
-        | 'uploads'
-        | 'health'
-        | 'security'
-        | 'pastes'
-        | 'drafts'
-    }
+  | { type: 'scripts' | 'switch' | 'themes' | 'previews' | 'drafts' }
 
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const panel = shallowRef<Panel>()
@@ -303,8 +285,9 @@ watch(
     void personal.refresh()
     watches.data.alerts = []
     watches.pending = undefined
+    const current = panel.value?.type === 'settings' ? panel.value.page : panel.value?.type
     if (
-      panel.value &&
+      current &&
       [
         'notes',
         'summary',
@@ -317,9 +300,9 @@ watch(
         'room',
         'privacy',
         'statistics',
-        'layouts',
         'drafts',
-      ].includes(panel.value.type)
+        'layouts',
+      ].includes(current)
     )
       close()
   },
@@ -359,6 +342,8 @@ function action(name: SwitchAction) {
     close()
     if (name === 'unread') view.value?.firstUnread()
     else view.value?.newest()
+  } else if (name === 'health' || name === 'uploads' || name === 'layouts' || name === 'pastes') {
+    show({ type: 'settings', page: name })
   } else show({ type: name })
 }
 function jump(message: Message, quote = false) {
@@ -545,6 +530,11 @@ function received(message: Message) {
 function show(value: Panel) {
   drawer.value = undefined
   panel.value = value
+}
+
+function settingsPage(page?: SettingsPage) {
+  preview.value = undefined
+  show({ type: 'settings', page })
 }
 
 function close() {
@@ -957,7 +947,11 @@ function mention(nick: string) {
               <h1 tabindex="-1">Connect to IRC</h1>
               <p class="note">Ghostlight stays connected when you close this tab.</p>
               <NetworkForm initial @saved="saved" />
-              <button class="quiet" type="button" @click="show({ type: 'backup', restore: true })">
+              <button
+                class="quiet"
+                type="button"
+                @click="show({ type: 'settings', page: 'backup', restore: true })"
+              >
                 Restore backup
               </button>
             </div>
@@ -1022,22 +1016,8 @@ function mention(nick: string) {
         @close="close"
       />
     </div>
-    <Teleport v-if="panel?.type === 'themes'" to="body">
-      <ThemeEditor
-        :library="library"
-        :dark="dark"
-        :safe="safe"
-        :monospace="preferences.monospace"
-        :loading="loading"
-        :problem="problem"
-        :save="save"
-        @preview="preview = $event"
-        @refresh="refresh"
-        @close="close"
-      />
-    </Teleport>
     <PrivateNotes
-      v-else-if="panel?.type === 'notes'"
+      v-if="panel?.type === 'notes'"
       :networks="networks"
       @close="close"
       @open="
@@ -1174,34 +1154,12 @@ function mention(nick: string) {
       @discard="discardDraft"
       @close="close"
     />
-    <PastesManager v-else-if="panel?.type === 'pastes'" @close="close" />
-    <BackupDialog v-else-if="panel?.type === 'backup'" :restore="panel.restore" @close="close" />
-    <AccountSecurity v-else-if="panel?.type === 'security'" @close="close" />
-    <SystemHealth
-      @manage="$event === 'backup' ? show({ type: 'backup' }) : show({ type: $event })"
-      v-else-if="panel?.type === 'health'"
-      :networks="networks"
-      :connected="connected"
-      @close="close"
-    />
-    <UploadedMedia v-else-if="panel?.type === 'uploads'" @close="close" />
-    <WorkspaceLayouts
-      v-else-if="panel?.type === 'layouts'"
-      v-model:focus="focusMode"
-      v-model:members="preferences.members"
-      :networks="networks"
-      :active="active"
-      :watching="watchAddress"
-      :layouts="layouts"
-      :options="options"
-      :temporary="temporary"
-      @replace="replace"
-      @restore="restoreLayout"
-      @close="close"
-    />
     <Settings
-      @layouts="show({ type: 'layouts' })"
       v-else-if="panel?.type === 'settings'"
+      :page="panel.page"
+      :restore="panel.restore"
+      :connected="connected"
+      @open="settingsPage"
       v-model:channel-mode="channelMode"
       :networks="networks"
       :network="network"
@@ -1213,16 +1171,26 @@ function mention(nick: string) {
       @discard="discard"
       :channel="chat?.kind === 'channel' ? chat.target : undefined"
       :theme-name="safe ? 'Safe colors' : library?.selected === 'system' ? 'System' : applied.name"
-      @themes="show({ type: 'themes' })"
-      @uploads="show({ type: 'uploads' })"
-      @health="show({ type: 'health' })"
-      @security="show({ type: 'security' })"
-      @backup="show({ type: 'backup' })"
-      @pastes="show({ type: 'pastes' })"
       :model-value="preferences"
       @close="close"
       @session="onSession"
-    />
+    >
+      <template #layouts>
+        <WorkspaceLayouts
+          v-model:focus="focusMode"
+          v-model:members="preferences.members"
+          :networks="networks"
+          :active="active"
+          :watching="watchAddress"
+          :layouts="layouts"
+          :options="options"
+          :temporary="temporary"
+          @replace="replace"
+          @restore="restoreLayout"
+          @close="close"
+        />
+      </template>
+    </Settings>
     <ScriptEditor
       v-else-if="panel?.type === 'scripts'"
       ref="scriptEditor"
@@ -1341,7 +1309,11 @@ function mention(nick: string) {
         </div>
       </MemberProfile>
     </Modal>
-    <Modal v-else-if="panel" title="Network unavailable" size="small" @close="close"
+    <Modal
+      v-else-if="panel && panel.type !== 'themes'"
+      title="Network unavailable"
+      size="small"
+      @close="close"
       ><p>This network has been removed.</p></Modal
     >
     <ReminderDialog
@@ -1377,6 +1349,25 @@ function mention(nick: string) {
         </div>
       </div>
     </Modal>
+    <Teleport
+      v-if="panel?.type === 'themes' || (panel?.type === 'settings' && panel.page === 'themes')"
+      to="body"
+    >
+      <ThemeEditor
+        :from-settings="panel.type === 'settings'"
+        :library="library"
+        :dark="dark"
+        :safe="safe"
+        :monospace="preferences.monospace"
+        :loading="loading"
+        :problem="problem"
+        :save="save"
+        @preview="preview = $event"
+        @refresh="refresh"
+        @back="settingsPage()"
+        @close="close"
+      />
+    </Teleport>
   </div>
 </template>
 

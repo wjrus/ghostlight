@@ -128,7 +128,12 @@ async function exerciseChannelOverride(
   requestCount: () => number,
 ) {
   async function choose(channel: string, name: string) {
-    await page.getByRole('button', { name: 'Link previews for ' + channel, exact: true }).click()
+    const label = 'Link previews for ' + channel
+    const trigger = page.getByRole('button', { name: label, exact: true })
+    assert.equal(await trigger.getAttribute('title'), label)
+    assert.equal(await trigger.innerText(), '')
+    assert.ok(await trigger.locator('svg').isVisible())
+    await trigger.click()
     const radio = page.getByRole('radio', { name, exact: true })
     assert.equal(await radio.isChecked(), false)
     await savePreference(page, () => radio.check())

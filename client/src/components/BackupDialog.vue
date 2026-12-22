@@ -3,7 +3,6 @@ import { Download, Upload } from '@lucide/vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { MAX_BACKUP_BYTES, type BackupTimes } from '../../../contract.ts'
 import { errorText, exportBackup, get, importBackup } from '../api.ts'
-import Modal from './Modal.vue'
 
 const props = defineProps<{ restore?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -16,6 +15,7 @@ const history = ref(false)
 const confirm = ref('')
 const file = shallowRef<File>()
 const busy = ref(false)
+defineExpose({ busy })
 const problem = ref('')
 const success = ref('')
 const done = ref(false)
@@ -97,136 +97,134 @@ onMounted(refresh)
 </script>
 
 <template>
-  <Modal title="Backup and restore" @close="!busy && emit('close')">
-    <div class="stack">
-      <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
-      <p v-if="success" class="success" role="status">{{ success }}</p>
-      <button v-if="done" class="button primary" type="button" @click="emit('close')">Done</button>
-      <template v-else-if="!status">
-        <button v-if="problem" type="button" class="button" @click="refresh">Retry</button>
-        <p v-else role="status" class="small">Checking backup status…</p>
-      </template>
-      <form v-else class="stack" autocomplete="off" @submit.prevent="run">
-        <div v-if="status.canRestore" class="row modes">
-          <button
-            type="button"
-            class="button grow"
-            :aria-pressed="!importing"
-            :disabled="busy"
-            @click="mode(false)"
-          >
-            Create backup
-          </button>
-          <button
-            type="button"
-            class="button grow"
-            :aria-pressed="importing"
-            :disabled="busy"
-            @click="mode(true)"
-          >
-            Restore
-          </button>
-        </div>
-        <template v-if="importing">
-          <p class="small">
-            Only restore your own trusted file into an empty installation. Review scripts before
-            using them. Automatic connections and script loading stay off. Re-enter IRC credentials
-            before connecting.
-          </p>
-          <label class="field"
-            ><span>Encrypted backup</span>
-            <input type="file" required :disabled="busy" @change="selectFile" />
-          </label>
-        </template>
-        <template v-else>
-          <div class="small">
-            <p v-if="status.exportedAt">Last created {{ date.format(status.exportedAt) }}</p>
-            <p>
-              Includes network profiles, current scripts, display settings, themes, notes, watches
-              and saved searches. Scripts and notes may contain secrets.
-            </p>
-            <p>
-              Excludes account access, IRC credentials, certificate exceptions, uploads and
-              browser-only data. Restore requires an empty installation.
-            </p>
-          </div>
-          <label class="check"
-            ><input type="checkbox" v-model="history" :disabled="busy" />Include message history and
-            saved messages</label
-          >
-          <p v-if="history" class="small">
-            Includes closed chats, links and message notes. Sensitive chats are excluded. The
-            encrypted file must fit under 8 MiB.
-          </p>
-        </template>
+  <div class="stack">
+    <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
+    <p v-if="success" class="success" role="status">{{ success }}</p>
+    <button v-if="done" class="button primary" type="button" @click="emit('close')">Done</button>
+    <template v-else-if="!status">
+      <button v-if="problem" type="button" class="button" @click="refresh">Retry</button>
+      <p v-else role="status" class="small">Checking backup status…</p>
+    </template>
+    <form v-else class="stack" autocomplete="off" @submit.prevent="run">
+      <div v-if="status.canRestore" class="row modes">
+        <button
+          type="button"
+          class="button grow"
+          :aria-pressed="!importing"
+          :disabled="busy"
+          @click="mode(false)"
+        >
+          Create backup
+        </button>
+        <button
+          type="button"
+          class="button grow"
+          :aria-pressed="importing"
+          :disabled="busy"
+          @click="mode(true)"
+        >
+          Restore
+        </button>
+      </div>
+      <template v-if="importing">
+        <p class="small">
+          Only restore your own trusted file into an empty installation. Review scripts before using
+          them. Automatic connections and script loading stay off. Re-enter IRC credentials before
+          connecting.
+        </p>
         <label class="field"
-          ><span>Current account password</span>
-          <input
-            type="password"
-            autocomplete="current-password"
-            maxlength="512"
-            v-model="password"
-            :disabled="busy"
-            required
-          />
+          ><span>Encrypted backup</span>
+          <input type="file" required :disabled="busy" @change="selectFile" />
         </label>
+      </template>
+      <template v-else>
+        <div class="small">
+          <p v-if="status.exportedAt">Last created {{ date.format(status.exportedAt) }}</p>
+          <p>
+            Includes network profiles, current scripts, display settings, themes, notes, watches and
+            saved searches. Scripts and notes may contain secrets.
+          </p>
+          <p>
+            Excludes account access, IRC credentials, certificate exceptions, uploads and
+            browser-only data. Restore requires an empty installation.
+          </p>
+        </div>
+        <label class="check"
+          ><input type="checkbox" v-model="history" :disabled="busy" />Include message history and
+          saved messages</label
+        >
+        <p v-if="history" class="small">
+          Includes closed chats, links and message notes. Sensitive chats are excluded. The
+          encrypted file must fit under 8 MiB.
+        </p>
+      </template>
+      <label class="field"
+        ><span>Current account password</span>
+        <input
+          type="password"
+          autocomplete="current-password"
+          maxlength="512"
+          v-model="password"
+          :disabled="busy"
+          required
+        />
+      </label>
+      <label class="field"
+        ><span>Backup passphrase</span>
+        <input
+          type="password"
+          autocomplete="new-password"
+          maxlength="512"
+          v-model="phrase"
+          :disabled="busy"
+          required
+        />
+      </label>
+      <label v-if="importing" class="field"
+        ><span>Type RESTORE to confirm</span>
+        <input required v-model="confirm" :disabled="busy" maxlength="7" spellcheck="false" />
+      </label>
+      <template v-else>
         <label class="field"
-          ><span>Backup passphrase</span>
+          ><span>Repeat backup passphrase</span>
           <input
             type="password"
             autocomplete="new-password"
             maxlength="512"
-            v-model="phrase"
+            v-model="repeated"
             :disabled="busy"
             required
           />
         </label>
-        <label v-if="importing" class="field"
-          ><span>Type RESTORE to confirm</span>
-          <input required v-model="confirm" :disabled="busy" maxlength="7" spellcheck="false" />
-        </label>
-        <template v-else>
-          <label class="field"
-            ><span>Repeat backup passphrase</span>
-            <input
-              type="password"
-              autocomplete="new-password"
-              maxlength="512"
-              v-model="repeated"
-              :disabled="busy"
-              required
-            />
-          </label>
-          <p class="small">
-            Choose a separate passphrase with at least 16 characters. If you lose it, the file
-            cannot be recovered.
-          </p>
-        </template>
-        <p class="small" role="status" v-if="issue && (importing ? file : repeated)">{{ issue }}</p>
-        <div class="actions">
-          <span role="status" v-if="busy" class="small grow">{{
-            importing ? 'Restoring…' : 'Creating backup…'
-          }}</span>
-          <button
-            v-if="importing"
-            type="submit"
-            class="button primary"
-            :disabled="!!issue || busy || !password || !phrase"
-          >
-            <Upload /> Restore backup
-          </button>
-          <button
-            v-else
-            type="submit"
-            class="button primary"
-            :disabled="!!issue || busy || !password"
-          >
-            <Download /> Download backup
-          </button>
-        </div>
-      </form>
-    </div>
-  </Modal>
+        <p class="small">
+          Choose a separate passphrase with at least 16 characters. If you lose it, the file cannot
+          be recovered.
+        </p>
+      </template>
+      <p class="small" role="status" v-if="issue && (importing ? file : repeated)">{{ issue }}</p>
+      <div class="actions">
+        <span role="status" v-if="busy" class="small grow">{{
+          importing ? 'Restoring…' : 'Creating backup…'
+        }}</span>
+        <button
+          v-if="importing"
+          type="submit"
+          class="button primary"
+          :disabled="!!issue || busy || !password || !phrase"
+        >
+          <Upload /> Restore backup
+        </button>
+        <button
+          v-else
+          type="submit"
+          class="button primary"
+          :disabled="!!issue || busy || !password"
+        >
+          <Download /> Download backup
+        </button>
+      </div>
+    </form>
+  </div>
 </template>
 <style scoped>
 .modes .button {

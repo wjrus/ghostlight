@@ -4,6 +4,12 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.7...main)
 
+### Changed
+
+- **[Settings](docs/using.md#try-it).** Manage uploads, pastes, backups, system health, layouts and account security in one window. The back arrow and Escape return to the previous page. You can switch sections without losing unfinished settings edits.
+- **[Channel previews](docs/using.md#choose-which-links-expand).** The chain-link button now sits alongside the other channel icons and highlights when a channel has its own preview setting.
+- **[Container images](docs/images.md).** Pushing a new release tag automatically publishes all four images to GHCR for Linux AMD64 and ARM64. Version and commit tags identify the same builds.
+
 ## [0.1.0-beta.7](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7) — 2026-12-22
 
 Beta 7 organizes Settings into seven sections and shows outgoing messages as soon as you send them. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.7/docker-compose.yml) · [Compare with Beta 6](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.6...v0.1.0-beta.7)

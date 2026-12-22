@@ -46,12 +46,14 @@ If a pull fails, keep the running stack and check the repository prefix, tag and
 
 ## Publish from a fork or the upstream repository
 
-The [Build container images workflow](../.github/workflows/images.yml) runs only on manual dispatch. It does not run on pushes, create a GitHub release or deploy a server.
+Pushing a new version tag starts the [Build container images workflow](../.github/workflows/images.yml) automatically, including for prereleases. Branch pushes and edits to existing tags do not publish images. The workflow does not create a GitHub release or deploy a server.
 
 1. Review the commit, run [the test suite](development.md#verify) and check the [redistribution notes](licenses.md#container-distribution). Ensure Actions is enabled and repository policy allows writing packages.
-2. In **Actions → Build container images → Run workflow** choose `main`. Leave **Publish** off to test the Compose configurations, native integration and Linux AMD64 and ARM64 builds. The [multi-platform build](https://docs.docker.com/build/ci/github-actions/multi-platform/) uses Buildx and QEMU.
-3. To publish, run the workflow on `main` with **Publish** checked. For a release, push the Git tag matching `v` plus the version in `package.json` first and check **Also tag**. The workflow checks that this tag resolves to the exact revision being built. It uses the job’s GitHub token. The run summary prints the tag after inspecting all four manifests. A failed run can leave a partial set of images. Only distribute the tag from a successful run.
+2. Push the tested commit to `main`, then push its tag using `v` followed by the version in both `package.json` files. The workflow checks the Compose configurations and native integration. Before signing in to GHCR, it checks that the tag matches the package versions and points to the exact build commit in the history of `main`.
+3. Wait for the [multi-platform build](https://docs.docker.com/build/ci/github-actions/multi-platform/) to finish. It publishes all four Linux AMD64 and ARM64 images under both the version and `sha-<full-commit-id>` tags. The run summary prints the version after inspecting the manifests. A failed run can leave a partial set of images. Rerun the failed workflow before distributing the tag.
 4. Check the visibility of each package. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) is separate from the repository’s visibility. Before announcing a public tag, test all four pulls without registry credentials and complete a fresh installation using that revision.
+
+For a manual build, choose **Actions → Build container images → Run workflow**. Leave **Publish** off for a build that only populates the builder cache. On `main`, check **Publish** to publish the commit SHA tag. Check **Also tag** to include the version tag when it already points at that same commit.
 
 For a local build check, run the following from the repository root on a [multi-platform builder](https://docs.docker.com/build/building/multi-platform/). It leaves the results in the builder cache.
 

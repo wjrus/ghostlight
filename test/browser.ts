@@ -452,7 +452,7 @@ test(
     await button('System health').click()
     const health = page.getByRole('dialog', { name: 'System health' })
     await health.getByText('IRC session service', { exact: true }).waitFor()
-    await health.getByText('Shared pastes', { exact: true }).waitFor()
+    await health.getByRole('heading', { name: 'Shared pastes' }).waitFor()
     await button('Clean up expired files').click()
     await health.getByText('Cleanup complete.').waitFor()
     await health.getByText('Stream diagnostics').click()

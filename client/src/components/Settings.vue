@@ -1,3 +1,16 @@
+<script lang="ts">
+const pages = {
+  themes: { title: 'Themes', section: 'appearance' },
+  layouts: { title: 'Workspace layouts', section: 'appearance' },
+  uploads: { title: 'Uploaded media', section: 'files' },
+  pastes: { title: 'Shared pastes', section: 'files' },
+  backup: { title: 'Backup and restore', section: 'files' },
+  health: { title: 'System health', section: 'files' },
+  security: { title: 'Account security', section: 'account' },
+} as const
+export type SettingsPage = keyof typeof pages
+</script>
+
 <script setup lang="ts">
 import ShortcutSettings from './ShortcutSettings.vue'
 import { swipeMode } from '../useMobile.ts'
@@ -17,17 +30,25 @@ import {
   PanelsTopLeft,
   Palette,
 } from '@lucide/vue'
-import { ref, useId } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
 import type { Preferences } from '../preferences.ts'
+import UploadedMedia from './UploadedMedia.vue'
+import PastesManager from './PastesManager.vue'
+import BackupDialog from './BackupDialog.vue'
+import AccountSecurity from './AccountSecurity.vue'
+import SystemHealth from './SystemHealth.vue'
 import Modal from './Modal.vue'
 import ChannelPreviews from './ChannelPreviews.vue'
 import MutedSenders from './MutedSenders.vue'
 import SettingsSections from './SettingsSections.vue'
 import SecretField from './SecretField.vue'
 
-defineProps<{
+const props = defineProps<{
+  page?: SettingsPage
+  restore?: boolean
+  connected: boolean
   themeName: string
   channel?: string
   networks: Network[]
@@ -41,17 +62,56 @@ const channelMode = defineModel<ChannelPreviewMode>('channelMode', { required: t
 const emit = defineEmits<{
   mute: [networkId: string, nick: string, muted: boolean]
   close: []
-  themes: []
-  layouts: []
-  uploads: []
-  pastes: []
-  health: []
-  security: []
-  backup: []
+  open: [page?: SettingsPage]
   session: [session: Session]
   retry: []
   discard: []
 }>()
+const backup = ref<InstanceType<typeof BackupDialog>>()
+const locked = computed(() => !!backup.value?.busy)
+const sections = ref<InstanceType<typeof SettingsSections>>()
+const manageButton = shallowRef<HTMLElement>()
+let opener: HTMLElement | undefined
+
+function open(page: SettingsPage, event: MouseEvent) {
+  opener = event.currentTarget as HTMLElement
+  emit('open', page)
+}
+
+function manage(page: 'uploads' | 'pastes' | 'backup', button: HTMLElement) {
+  manageButton.value = button
+  emit('open', page)
+}
+
+function leave() {
+  if (locked.value) return
+  manageButton.value = undefined
+  opener = undefined
+  emit('open')
+}
+
+function back() {
+  if (locked.value) return
+  emit('open', manageButton.value ? 'health' : undefined)
+}
+
+// Return to the exact control that opened the page, including after a theme preview.
+watch(
+  () => props.page,
+  async (page) => {
+    if (page === 'health' && manageButton.value) {
+      const button = manageButton.value
+      manageButton.value = undefined
+      await nextTick()
+      button.focus()
+    } else if (!page) {
+      await nextTick()
+      if (opener) opener.focus()
+      else sections.value?.focusSection()
+    }
+  },
+)
+
 const currentPassword = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -104,11 +164,50 @@ async function submit(logout: boolean) {
 </script>
 
 <template>
-  <Modal title="Settings" size="settings" @close="emit('close')">
+  <Modal
+    :title="page ? pages[page].title : 'Settings'"
+    :back-to="page ? (manageButton ? 'System health' : 'Settings') : undefined"
+    :suspended="page === 'themes'"
+    size="settings"
+    @back="back"
+    @close="!locked && emit('close')"
+  >
     <template #status>
       <span class="small" role="status">{{ saving ? 'Saving…' : '' }}</span>
     </template>
-    <SettingsSections>
+    <SettingsSections
+      ref="sections"
+      :initial="page ? pages[page].section : 'appearance'"
+      :detail="!!page"
+      :locked="locked"
+      @leave="leave"
+    >
+      <template #detail>
+        <div
+          v-if="page === 'health' || manageButton"
+          v-show="page === 'health'"
+          class="settings-content"
+        >
+          <SystemHealth
+            :active="page === 'health'"
+            :networks="networks"
+            :connected="connected"
+            @manage="manage"
+          />
+        </div>
+        <div v-if="page && page !== 'health'" :key="page" class="settings-content">
+          <UploadedMedia v-if="page === 'uploads'" />
+          <PastesManager v-else-if="page === 'pastes'" />
+          <AccountSecurity v-else-if="page === 'security'" />
+          <BackupDialog
+            v-else-if="page === 'backup'"
+            ref="backup"
+            :restore="restore"
+            @close="emit('close')"
+          />
+          <slot v-else-if="page === 'layouts'" name="layouts" />
+        </div>
+      </template>
       <template #problem>
         <div v-if="saveError" class="alert problem" role="alert">
           Settings not saved. {{ saveError }}
@@ -123,12 +222,12 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">Workspace</h3>
           <div class="destinations">
-            <button type="button" class="button" @click="emit('themes')">
+            <button type="button" class="button" @click="open('themes', $event)">
               <Palette /><span class="grow">Themes</span>
               <span class="small truncate">{{ themeName }}</span>
               <ChevronRight aria-hidden="true" />
             </button>
-            <button type="button" class="button" @click="emit('layouts')">
+            <button type="button" class="button" @click="open('layouts', $event)">
               <PanelsTopLeft /><span class="grow">Workspace layouts</span>
               <ChevronRight aria-hidden="true" />
             </button>
@@ -274,11 +373,11 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">Shared files</h3>
           <div class="destinations">
-            <button type="button" class="button" @click="emit('uploads')">
+            <button type="button" class="button" @click="open('uploads', $event)">
               <Images /><span class="grow">Uploaded media</span>
               <ChevronRight aria-hidden="true" />
             </button>
-            <button type="button" class="button" @click="emit('pastes')">
+            <button type="button" class="button" @click="open('pastes', $event)">
               <ClipboardList /><span class="grow">Shared pastes</span>
               <ChevronRight aria-hidden="true" />
             </button>
@@ -287,11 +386,11 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">System</h3>
           <div class="destinations">
-            <button type="button" class="button" @click="emit('backup')">
+            <button type="button" class="button" @click="open('backup', $event)">
               <Archive /><span class="grow">Backup and restore</span>
               <ChevronRight aria-hidden="true" />
             </button>
-            <button type="button" class="button" @click="emit('health')">
+            <button type="button" class="button" @click="open('health', $event)">
               <Activity /><span class="grow">System health</span>
               <ChevronRight aria-hidden="true" />
             </button>
@@ -303,7 +402,7 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">Sign-in &amp; devices</h3>
           <div class="destinations">
-            <button type="button" class="button" @click="emit('security')">
+            <button type="button" class="button" @click="open('security', $event)">
               <ShieldCheck /><span class="grow">Account security</span>
               <ChevronRight aria-hidden="true" />
             </button>
@@ -311,7 +410,7 @@ async function submit(logout: boolean) {
         </div>
         <details>
           <summary><KeyRound /> Change password</summary>
-          <form class="stack" @submit.prevent="submit(false)">
+          <form v-if="!page" class="stack" @submit.prevent="submit(false)">
             <SecretField
               v-model="currentPassword"
               label="Current password"
@@ -466,7 +565,7 @@ async function submit(logout: boolean) {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-:deep(details) {
+:deep(.settings-root details) {
   border-top: 1px solid var(--line);
   padding-top: 14px;
 }
@@ -474,7 +573,7 @@ async function submit(logout: boolean) {
   padding-top: 0;
   border: none;
 }
-:deep(summary) {
+:deep(.settings-root summary) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -482,23 +581,23 @@ async function submit(logout: boolean) {
   min-height: 32px;
   font-size: 15px;
 }
-:deep(summary)::-webkit-details-marker {
+:deep(.settings-root summary)::-webkit-details-marker {
   display: none;
 }
-:deep(summary)::after {
+:deep(.settings-root summary)::after {
   content: '+';
   margin-left: auto;
 }
-:deep(details[open] summary)::after {
+:deep(.settings-root details[open] summary)::after {
   content: '−';
 }
-:deep(details[open] summary) {
+:deep(.settings-root details[open] summary) {
   color: var(--mint);
   margin-bottom: 15px;
 }
 @media (pointer: coarse) {
   .option,
-  :deep(summary) {
+  :deep(.settings-root summary) {
     min-height: 44px;
   }
 }

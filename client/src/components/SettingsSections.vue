@@ -12,19 +12,38 @@ const sections = [
   { id: 'account', name: 'Account', icon: CircleUserRound },
 ] as const
 const prefix = useId()
-const selected = ref(0)
+const props = defineProps<{
+  initial: (typeof sections)[number]['id']
+  detail?: boolean
+  locked?: boolean
+}>()
+const emit = defineEmits<{ leave: [] }>()
+const selected = ref(sections.findIndex((section) => section.id === props.initial))
+
+const picker = ref<HTMLSelectElement>()
+function focusSection() {
+  if (picker.value?.offsetWidth) picker.value.focus()
+  else document.getElementById(prefix + '-tab-' + selected.value)?.focus()
+}
+defineExpose({ focusSection })
+
+function select(index: number) {
+  if (props.locked) return
+  if (props.detail) emit('leave')
+  selected.value = index
+}
 
 function move(event: KeyboardEvent) {
   const count = sections.length
   const current = selected.value
   if (event.altKey || event.ctrlKey || event.metaKey) return
-  if (event.key === 'ArrowDown') selected.value = (current + 1) % count
-  else if (event.key === 'ArrowUp') selected.value = (current + count - 1) % count
-  else if (event.key === 'Home') selected.value = 0
-  else if (event.key === 'End') selected.value = count - 1
+  if (event.key === 'ArrowDown') select((current + 1) % count)
+  else if (event.key === 'ArrowUp') select((current + count - 1) % count)
+  else if (event.key === 'Home') select(0)
+  else if (event.key === 'End') select(count - 1)
   else return
   event.preventDefault()
-  document.getElementById(prefix + '-tab-' + selected.value)?.focus()
+  focusSection()
 }
 </script>
 
@@ -46,14 +65,22 @@ function move(event: KeyboardEvent) {
         :aria-selected="selected === index"
         :aria-controls="prefix + '-' + section.id"
         :tabindex="selected === index ? 0 : -1"
-        @click="selected = index"
+        :disabled="locked"
+        @click="select(index)"
       >
         <component :is="section.icon" aria-hidden="true" />
         {{ section.name }}
       </button>
     </div>
     <div class="picker">
-      <select v-model="selected" class="control" aria-label="Settings section">
+      <select
+        ref="picker"
+        :value="selected"
+        :disabled="locked"
+        @change="select(($event.target as HTMLSelectElement).selectedIndex)"
+        class="control"
+        aria-label="Settings section"
+      >
         <option v-for="(section, index) in sections" :key="section.id" :value="index">
           {{ section.name }}
         </option>
@@ -69,11 +96,14 @@ function move(event: KeyboardEvent) {
         :id="prefix + '-' + section.id"
         role="tabpanel"
         :aria-label="section.name"
-        class="settings-content"
+        class="panel"
       >
-        <div class="stack">
-          <slot :name="section.id" :active="selected === index" />
+        <div v-show="!detail" class="settings-content settings-root">
+          <div class="stack">
+            <slot :name="section.id" :active="selected === index && !detail" />
+          </div>
         </div>
+        <slot v-if="detail && selected === index" name="detail" />
       </div>
     </div>
   </div>
@@ -125,7 +155,14 @@ function move(event: KeyboardEvent) {
   flex-direction: column;
   min-height: 0;
 }
-.settings-content {
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.settings-content,
+:slotted(.settings-content) {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
@@ -148,7 +185,8 @@ function move(event: KeyboardEvent) {
   .picker select {
     font-weight: 600;
   }
-  .settings-content {
+  .settings-content,
+  :slotted(.settings-content) {
     padding: 19px 18px max(20px, env(safe-area-inset-bottom));
   }
 }

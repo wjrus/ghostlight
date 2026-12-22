@@ -5,10 +5,8 @@ import { pasteName, type UploadInfo } from '../../../contract.ts'
 import { ApiError, errorText, get, post, pasteLink } from '../api.ts'
 import { imageSize } from '../uploads.ts'
 import { useConfirm } from '../useConfirm.ts'
-import Modal from './Modal.vue'
 
 const ask = useConfirm()
-const emit = defineEmits<{ close: [] }>()
 const pastes = shallowRef<UploadInfo[]>([])
 const filter = ref('')
 const page = ref(0)
@@ -97,92 +95,90 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('focus', load))
 </script>
 <template>
-  <Modal title="Shared pastes" @close="emit('close')">
-    <div class="stack pastes">
-      <p class="note">
-        Anyone with a link can read the paste. Expiring a link deletes the text from this server.
-        Messages and downloaded copies remain.
-      </p>
-      <div class="row">
-        <h3 class="grow">
-          {{
-            loading
-              ? 'Loading…'
-              : pastes.length + (pastes.length === 1 ? ' paste' : ' pastes') + ' · ' + total
-          }}
-        </h3>
-        <button
-          ref="refresh"
-          class="quiet"
-          type="button"
-          :disabled="loading || !!removing"
-          @click="load"
-        >
-          <RefreshCw /> Refresh
-        </button>
-      </div>
-      <input
-        v-if="pastes.length > 1 || filter"
-        v-model="filter"
-        class="control"
-        type="search"
-        aria-label="Find a paste by link"
-        placeholder="Find a paste by link"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        maxlength="512"
-      />
-      <p v-if="error" role="alert" class="alert">{{ error }}</p>
-      <p v-if="status" role="status" class="success">{{ status }}</p>
-      <ul v-if="visible.length" aria-label="Active pastes">
-        <li v-for="(item, index) in visible" :key="item.name" class="row">
-          <div :id="'paste-' + index" class="grow">
-            <a :href="link(item)" target="_blank" rel="noreferrer noopener" class="row"
-              ><FileText />{{ item.name.slice(0, 6) }}…{{ item.name.slice(-8) }}
-              <span class="small">{{ size(item.size) }}</span></a
-            >
-            <p class="small">Shared {{ date.format(item.uploadedAt) }}</p>
-            <p class="small">Expires {{ date.format(item.expiresAt) }}</p>
-          </div>
-          <div class="row buttons">
-            <button
-              type="button"
-              class="icon"
-              title="Copy link"
-              aria-label="Copy link"
-              :aria-describedby="'paste-' + index"
-              :disabled="!!removing"
-              @click="copy(item)"
-            >
-              <Copy />
-            </button>
-            <button
-              type="button"
-              class="quiet danger"
-              :aria-describedby="'paste-' + index"
-              :disabled="loading || !!removing"
-              @click="expire(item)"
-            >
-              {{ removing === item.name ? 'Expiring…' : 'Expire link' }}
-            </button>
-          </div>
-        </li>
-      </ul>
-      <p v-else-if="!loading && !error" class="note">
-        {{ pastes.length ? 'No pastes match that link.' : 'No active pastes.' }}
-      </p>
-      <div v-if="pages > 1" class="row pager">
-        <button type="button" class="quiet" :disabled="!page" @click="page--">
-          <ChevronLeft />Newer
-        </button>
-        <span class="small" role="status">{{ page + 1 }} of {{ pages }}</span>
-        <button type="button" class="quiet" :disabled="page + 1 >= pages" @click="page++">
-          Older<ChevronRight />
-        </button>
-      </div>
+  <div class="stack pastes">
+    <p class="note">
+      Anyone with a link can read the paste. Expiring a link deletes the text from this server.
+      Messages and downloaded copies remain.
+    </p>
+    <div class="row">
+      <h3 class="grow">
+        {{
+          loading
+            ? 'Loading…'
+            : pastes.length + (pastes.length === 1 ? ' paste' : ' pastes') + ' · ' + total
+        }}
+      </h3>
+      <button
+        ref="refresh"
+        class="quiet"
+        type="button"
+        :disabled="loading || !!removing"
+        @click="load"
+      >
+        <RefreshCw /> Refresh
+      </button>
     </div>
-  </Modal>
+    <input
+      v-if="pastes.length > 1 || filter"
+      v-model="filter"
+      class="control"
+      type="search"
+      aria-label="Find a paste by link"
+      placeholder="Find a paste by link"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      maxlength="512"
+    />
+    <p v-if="error" role="alert" class="alert">{{ error }}</p>
+    <p v-if="status" role="status" class="success">{{ status }}</p>
+    <ul v-if="visible.length" aria-label="Active pastes">
+      <li v-for="(item, index) in visible" :key="item.name" class="row">
+        <div :id="'paste-' + index" class="grow">
+          <a :href="link(item)" target="_blank" rel="noreferrer noopener" class="row"
+            ><FileText />{{ item.name.slice(0, 6) }}…{{ item.name.slice(-8) }}
+            <span class="small">{{ size(item.size) }}</span></a
+          >
+          <p class="small">Shared {{ date.format(item.uploadedAt) }}</p>
+          <p class="small">Expires {{ date.format(item.expiresAt) }}</p>
+        </div>
+        <div class="row buttons">
+          <button
+            type="button"
+            class="icon"
+            title="Copy link"
+            aria-label="Copy link"
+            :aria-describedby="'paste-' + index"
+            :disabled="!!removing"
+            @click="copy(item)"
+          >
+            <Copy />
+          </button>
+          <button
+            type="button"
+            class="quiet danger"
+            :aria-describedby="'paste-' + index"
+            :disabled="loading || !!removing"
+            @click="expire(item)"
+          >
+            {{ removing === item.name ? 'Expiring…' : 'Expire link' }}
+          </button>
+        </div>
+      </li>
+    </ul>
+    <p v-else-if="!loading && !error" class="note">
+      {{ pastes.length ? 'No pastes match that link.' : 'No active pastes.' }}
+    </p>
+    <div v-if="pages > 1" class="row pager">
+      <button type="button" class="quiet" :disabled="!page" @click="page--">
+        <ChevronLeft />Newer
+      </button>
+      <span class="small" role="status">{{ page + 1 }} of {{ pages }}</span>
+      <button type="button" class="quiet" :disabled="page + 1 >= pages" @click="page++">
+        Older<ChevronRight />
+      </button>
+    </div>
+  </div>
 </template>
 <style scoped>
 .pastes {

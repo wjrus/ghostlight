@@ -33,7 +33,28 @@ export async function exerciseBackup(
   const save = button('Download backup')
   assert.ok(await save.isDisabled())
   await field('Repeat backup passphrase').fill(phrase)
-  const [download] = await Promise.all([page.waitForEvent('download'), save.click()])
+  // A navigation attempt during the export must not unmount the form.
+  const resume = Promise.withResolvers<void>()
+  await page.route(
+    '**/api/backup',
+    async (route) => {
+      await resume.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await save.click()
+  const pending = page.waitForEvent('download')
+  try {
+    assert.ok(await dialog.getByRole('tab', { name: 'Appearance' }).isDisabled())
+    await button('Back to Settings').click()
+    await page.keyboard.press('Escape')
+    await button('Close dialog').click()
+    assert.ok(await dialog.isVisible())
+  } finally {
+    resume.resolve()
+  }
+  const download = await pending
   assert.match(download.suggestedFilename(), /^ghostlight-\d{4}-\d{2}-\d{2}\.ghostlight$/)
   const data = await buffer(await download.createReadStream())
   assert.equal(data.subarray(0, 11).toString(), 'GHOSTLIGHT1')

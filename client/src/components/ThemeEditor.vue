@@ -32,6 +32,7 @@ import ThemeOptions from './ThemeOptions.vue'
 import ThemePreview from './ThemePreview.vue'
 
 const props = defineProps<{
+  fromSettings?: boolean
   library?: ThemeLibrary
   dark: boolean
   safe: boolean
@@ -40,7 +41,7 @@ const props = defineProps<{
   problem: string
   save: (library: ThemeLibrary) => Promise<void>
 }>()
-const emit = defineEmits<{ close: []; preview: [theme: Theme]; refresh: [] }>()
+const emit = defineEmits<{ close: []; back: []; preview: [theme: Theme]; refresh: [] }>()
 const sections = ['Colors', 'Text', 'Layout', 'Nicknames', 'IRC']
 const section = ref('Colors')
 const draft = ref<ThemeLibrary>(parseLibrary(defaultLibrary))
@@ -215,16 +216,24 @@ function togglePreview() {
   void nextTick(() => (overview.value ? back.value : previewButton.value)?.focus())
 }
 
-function close() {
+function close(goBack = false) {
   if (busy.value) return
   if (overview.value) togglePreview()
   else if (deleting.value) deleting.value = false
+  else if (goBack) emit('back')
   else emit('close')
 }
 </script>
 
 <template>
-  <Modal title="Themes" size="themes" :preview="overview" @close="close">
+  <Modal
+    title="Themes"
+    size="themes"
+    :back-to="fromSettings ? 'Settings' : undefined"
+    :preview="overview"
+    @close="close"
+    @back="close(true)"
+  >
     <div v-if="!original" class="waiting">
       <div v-if="problem" role="alert" class="stack">
         <p>{{ problem }}</p>
@@ -453,7 +462,7 @@ function close() {
         <span class="grow small hint">{{
           dirty ? 'Unsaved changes' : custom ? 'Saved across devices' : 'Editing creates a copy'
         }}</span>
-        <button class="button" type="button" :disabled="busy" @click="close">Cancel</button>
+        <button class="button" type="button" :disabled="busy" @click="close()">Cancel</button>
         <button
           type="button"
           class="button primary"

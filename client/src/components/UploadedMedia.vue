@@ -6,10 +6,8 @@ import { ApiError, errorText, get, post } from '../api.ts'
 import { useConfirm } from '../useConfirm.ts'
 import { expiredUploads, expirePreview } from '../usePreview.ts'
 import { imageSize, validUploadUrl } from '../uploads.ts'
-import Modal from './Modal.vue'
 
 const ask = useConfirm()
-const emit = defineEmits<{ close: [] }>()
 const uploads = shallowRef<UploadInfo[]>([])
 const loading = ref(false)
 const removing = ref('')
@@ -87,88 +85,86 @@ onMounted(load)
 </script>
 
 <template>
-  <Modal title="Uploaded media" @close="emit('close')">
-    <div class="stack media">
-      <p class="note">
-        Anyone with a link can view the image for up to 30 days. Expire a link early to delete the
-        image from this server.
-      </p>
-      <div class="row">
-        <h3 class="eyebrow grow">
-          {{
-            loading
-              ? 'Loading…'
-              : active.length + (active.length === 1 ? ' active link' : ' active links')
-          }}
-        </h3>
-        <button
-          ref="refresh"
-          class="quiet"
-          type="button"
-          :disabled="loading || !!removing"
-          @click="load"
-        >
-          <RefreshCw /> Refresh
-        </button>
-      </div>
-      <input
-        v-if="active.length > 1 || filter"
-        v-model="filter"
-        type="search"
-        class="control"
-        aria-label="Find an upload by link"
-        placeholder="Paste a link to find an upload"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        maxlength="512"
-      />
-      <p v-if="error" role="alert" class="alert">{{ error }}</p>
-      <p v-if="status" role="status" class="success">{{ status }}</p>
-      <ul v-if="visible.length" aria-label="Uploaded images">
-        <li v-for="(item, index) in visible" :key="item.name" class="row">
-          <a
-            class="thumbnail"
-            :href="link(item)"
-            target="_blank"
-            rel="noreferrer"
-            :aria-label="'Open image uploaded ' + date.format(item.uploadedAt) + ' in a new tab'"
-          >
-            <img :src="link(item)" alt="" loading="lazy" decoding="async" />
-          </a>
-          <div :id="'upload-' + index" class="grow">
-            <div class="label">
-              {{ item.name.split('.').at(-1)?.toUpperCase() }} · {{ imageSize(item.size) }}
-            </div>
-            <p class="small">Uploaded {{ date.format(item.uploadedAt) }}</p>
-            <p class="small">Expires {{ date.format(item.expiresAt) }}</p>
-          </div>
-          <button
-            type="button"
-            class="quiet danger"
-            :aria-describedby="'upload-' + index"
-            :disabled="loading || !!removing"
-            @click="expire(item)"
-          >
-            {{ removing === item.name ? 'Expiring…' : 'Expire link' }}
-          </button>
-        </li>
-      </ul>
-      <p v-else-if="!loading && !error" class="empty note">
-        <Images />
-        {{ active.length ? 'No uploads match that link.' : 'No active uploads.' }}
-      </p>
-      <div v-if="pages > 1" class="row pager">
-        <button class="quiet" type="button" :disabled="page === 0" @click="page--">
-          <ChevronLeft /> Newer
-        </button>
-        <span class="small" role="status">{{ page + 1 }} of {{ pages }}</span>
-        <button class="quiet" type="button" :disabled="page >= pages - 1" @click="page++">
-          Older <ChevronRight />
-        </button>
-      </div>
+  <div class="stack media">
+    <p class="note">
+      Anyone with a link can view the image for up to 30 days. Expire a link early to delete the
+      image from this server.
+    </p>
+    <div class="row">
+      <h3 class="eyebrow grow">
+        {{
+          loading
+            ? 'Loading…'
+            : active.length + (active.length === 1 ? ' active link' : ' active links')
+        }}
+      </h3>
+      <button
+        ref="refresh"
+        class="quiet"
+        type="button"
+        :disabled="loading || !!removing"
+        @click="load"
+      >
+        <RefreshCw /> Refresh
+      </button>
     </div>
-  </Modal>
+    <input
+      v-if="active.length > 1 || filter"
+      v-model="filter"
+      type="search"
+      class="control"
+      aria-label="Find an upload by link"
+      placeholder="Paste a link to find an upload"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      maxlength="512"
+    />
+    <p v-if="error" role="alert" class="alert">{{ error }}</p>
+    <p v-if="status" role="status" class="success">{{ status }}</p>
+    <ul v-if="visible.length" aria-label="Uploaded images">
+      <li v-for="(item, index) in visible" :key="item.name" class="row">
+        <a
+          class="thumbnail"
+          :href="link(item)"
+          target="_blank"
+          rel="noreferrer"
+          :aria-label="'Open image uploaded ' + date.format(item.uploadedAt) + ' in a new tab'"
+        >
+          <img :src="link(item)" alt="" loading="lazy" decoding="async" />
+        </a>
+        <div :id="'upload-' + index" class="grow">
+          <div class="label">
+            {{ item.name.split('.').at(-1)?.toUpperCase() }} · {{ imageSize(item.size) }}
+          </div>
+          <p class="small">Uploaded {{ date.format(item.uploadedAt) }}</p>
+          <p class="small">Expires {{ date.format(item.expiresAt) }}</p>
+        </div>
+        <button
+          type="button"
+          class="quiet danger"
+          :aria-describedby="'upload-' + index"
+          :disabled="loading || !!removing"
+          @click="expire(item)"
+        >
+          {{ removing === item.name ? 'Expiring…' : 'Expire link' }}
+        </button>
+      </li>
+    </ul>
+    <p v-else-if="!loading && !error" class="empty note">
+      <Images />
+      {{ active.length ? 'No uploads match that link.' : 'No active uploads.' }}
+    </p>
+    <div v-if="pages > 1" class="row pager">
+      <button class="quiet" type="button" :disabled="page === 0" @click="page--">
+        <ChevronLeft /> Newer
+      </button>
+      <span class="small" role="status">{{ page + 1 }} of {{ pages }}</span>
+      <button class="quiet" type="button" :disabled="page >= pages - 1" @click="page++">
+        Older <ChevronRight />
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>

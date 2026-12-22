@@ -24,7 +24,7 @@ Ghostlight keeps a separate EPIC5 session on each IRC network. Close the tab or 
 
 To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
 
-**Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones.
+**Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones. Open a tool such as **Files & system → Uploaded media** and use the back arrow or Escape to return one level. You can also switch sections directly. The × closes Settings.
 
 ## Keyboard shortcuts
 
@@ -213,7 +213,7 @@ Open **Settings → Files & system → Uploaded media** to see your active uploa
 
 ## Choose which links expand
 
-Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings → Previews** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
+Open a channel and select the chain-link icon beside search to change link previews. You can also open **Settings → Previews** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
 
 | Preview setting | What happens |
 | --- | --- |

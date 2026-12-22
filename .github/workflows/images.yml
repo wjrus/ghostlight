@@ -1,5 +1,7 @@
 name: Build container images
 on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
     inputs:
       publish:
@@ -16,6 +18,7 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -27,38 +30,44 @@ jobs:
 
   images:
     needs: verify
-    if: ${{ !inputs.publish || github.ref == 'refs/heads/main' }}
+    if: github.event_name == 'push' || !inputs.publish || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Check release tag against the build revision
-        if: inputs.version_tag
-        env:
-          GH_TOKEN: ${{ github.token }}
+        if: github.event_name == 'push' || inputs.version_tag
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
           version="v$(node -p "require('./package.json').version")"
           [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$ ]]
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$version" --jq .sha)" = "$GITHUB_SHA"
+          test "$version" = "v$(node -p "require('./client/package.json').version")"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            test "$GITHUB_REF" = "refs/tags/$version"
+          fi
+          test "$(git rev-parse --verify "refs/tags/$version^{commit}")" = "$GITHUB_SHA"
           echo "VERSION_TAG=$version" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Authenticate to GHCR
-        if: inputs.publish
+        id: login
+        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build Linux images for x86-64 and ARM64
-        env:
-          PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -89,5 +98,5 @@ jobs:
             printf 'Published `GHOSTLIGHT_IMAGE_TAG=%s`\n' "${VERSION_TAG:-$tag}" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Sign out of GHCR
-        if: always() && inputs.publish
+        if: always() && steps.login.outcome == 'success'
         run: docker logout ghcr.io
