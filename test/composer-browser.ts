@@ -1,7 +1,74 @@
 /// <reference lib="dom" />
 
 import assert from 'node:assert/strict'
-import type { Page } from 'playwright-core'
+import type { Page, Route } from 'playwright-core'
+
+async function exercisePendingSend(tab: Page, url: string) {
+  tab.setDefaultTimeout(7500)
+  await tab.goto(url)
+  await tab.bringToFront()
+  await tab.getByTitle('#radio', { exact: true }).click()
+  const log = tab.getByRole('log', { name: '#radio' })
+  const box = tab.getByLabel('Compose as Alice', { exact: true })
+  const pending = log.locator('.pending-send')
+  const button = (name: string) => tab.getByRole('button', { name, exact: true })
+  const request = '**/api/input'
+  async function hold(text: string) {
+    const held = Promise.withResolvers<Route>()
+    await tab.route(request, (route) => held.resolve(route), { times: 1 })
+    await box.fill(text)
+    await Promise.all([tab.waitForRequest(request), box.press('Enter')])
+    await pending.filter({ hasText: text }).waitFor()
+    assert.equal(await box.inputValue(), '')
+    assert.equal(await log.getByText(text, { exact: true }).count(), 1)
+    return held.promise
+  }
+
+  // Reject the request before it reaches EPIC5, both with an empty
+  // composer and with a fresh draft typed while the request was pending.
+  const rejected = 'Message rejected by the fixture'
+  for (const draft of ['', 'Keep the next draft']) {
+    const route = await hold(rejected)
+    if (draft) await box.fill(draft)
+    await route.fulfill({ status: 409, json: { error: 'Fixture rejected this line.' } })
+    await tab.getByText('Fixture rejected this line.', { exact: true }).waitFor()
+    assert.equal(await log.getByText(rejected, { exact: true }).count(), 0)
+    assert.equal(await box.inputValue(), draft || rejected)
+    if (draft) {
+      await box.clear()
+      await button('Restore').click()
+      assert.equal(await box.inputValue(), rejected)
+    } else await button('Dismiss error').click()
+  }
+
+  // The temporary line should fill the first row after /clear. Let EPIC5
+  // echo it over SSE before the browser receives the HTTP response.
+  await box.fill('/clear')
+  await box.press('Enter')
+  const text = 'Confirmed by EPIC5'
+  const route = await hold(text)
+  const waiting = await pending.evaluate((node) => {
+    const row = node.getBoundingClientRect()
+    const view = node.closest('[role="log"]')!.getBoundingClientRect()
+    return {
+      opacity: Number(getComputedStyle(node).opacity),
+      offset: row.top - view.top,
+    }
+  })
+  assert.ok(waiting.opacity > 0 && waiting.opacity < 1)
+  assert.ok(Math.abs(waiting.offset) < 2)
+  assert.equal(await pending.locator('.message-action, .preview-list').count(), 0)
+  const response = await route.fetch()
+  assert.equal(response.status(), 200)
+  await log.locator('[data-message-id] .line.own').filter({ hasText: text }).waitFor()
+  await pending.waitFor({ state: 'detached' })
+  assert.equal(await log.getByText(text, { exact: true }).count(), 1)
+  await route.fulfill({ response })
+  await box.fill('Ready for the next message')
+  await tab.locator('.composer .send:enabled').waitFor()
+  assert.equal(await log.getByText(text, { exact: true }).count(), 1)
+  await box.clear()
+}
 
 export async function exerciseComposer(page: Page, capture: (name: string) => Promise<void>) {
   const box = page.getByLabel('Compose as Alice')
@@ -125,7 +192,8 @@ export async function exerciseComposer(page: Page, capture: (name: string) => Pr
     await menu.getByRole('option', { name: ':heart:', exact: true }).click()
     assert.equal(await box.inputValue(), 'hello ❤️')
     await box.press('Enter')
-    await log.getByText('hello ❤️', { exact: true }).waitFor()
+    await log.locator('[data-message-id]').getByText('hello ❤️', { exact: true }).waitFor()
+    await exercisePendingSend(other, page.url())
   } finally {
     await other.close()
     await session.send('Emulation.setFocusEmulationEnabled', { enabled: true })

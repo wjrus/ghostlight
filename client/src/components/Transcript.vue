@@ -10,6 +10,7 @@ import {
   Images,
   ChevronDown,
   ChevronRight,
+  Clock3,
   Hash,
   MessageCircle,
   MessagesSquare,
@@ -49,6 +50,7 @@ import { expiredPreview } from '../usePreview.ts'
 import { useSwipe } from '../useMobile.ts'
 import type { MobileFilter } from '../mobile.ts'
 import { useReading } from '../useReading.ts'
+import { pendingSends } from '../pendingSends.ts'
 import Formatted from './Formatted.vue'
 import ReplyRow from './ReplyRow.vue'
 import MessageAction from './MessageAction.vue'
@@ -86,6 +88,8 @@ const address = { networkId: props.networkId, target: props.chat.target }
 const saved = reading(chatKey(address))
 const origin = shallowRef<ReadingOrigin | undefined>(saved.origin)
 const messages = shallowRef<Message[]>(saved.cached?.messages ?? [])
+const { lines: pending, start, reconcile, clear: clearPending } = pendingSends(address.target)
+watch(messages, reconcile)
 const recent = shallowRef(saved.cached?.hasNewer ? [] : recentSpeakers(messages.value))
 const searchBox = ref<HTMLInputElement>()
 const searchText = ref('')
@@ -469,7 +473,15 @@ function newest() {
   } else restore()
 }
 
+function previewSend(text: string, request: Promise<void>) {
+  const through = Math.max(props.chat.lastId, messages.value.at(-1)?.id ?? 0, batch.at(-1)?.id ?? 0)
+  if (!start(text, through, request)) return
+  search.value = false
+  newest()
+}
+
 function clearScreen() {
+  clearPending()
   // Include queued events and unseen pages, but keep messages that arrive
   // after the command while a fresh live page is on its way.
   clearedThrough.value = Math.max(
@@ -606,13 +618,14 @@ onMounted(() => {
   } else void fetchPage('refresh', saved.position)
 })
 onBeforeUnmount(() => {
+  clearPending()
   if (viewer.value.startsWith('blob:')) URL.revokeObjectURL(viewer.value)
   save()
   request?.abort()
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
 })
-defineExpose({ append, newest, clearScreen, jump, firstUnread, live, recent, focusOn })
+defineExpose({ append, newest, previewSend, clearScreen, jump, firstUnread, live, recent, focusOn })
 </script>
 
 <template>
@@ -723,7 +736,12 @@ defineExpose({ append, newest, clearScreen, jump, firstUnread, live, recent, foc
         </button>
       </div>
       <div
-        v-if="!loading && !messages.length && !failed && (query || clearedThrough === undefined)"
+        v-if="
+          !loading &&
+          !messages.length &&
+          !failed &&
+          (query || (!pending.length && clearedThrough === undefined))
+        "
         class="no-messages"
       >
         <Search v-if="query" />
@@ -890,6 +908,26 @@ defineExpose({ append, newest, clearScreen, jump, firstUnread, live, recent, foc
             </button>
           </template>
         </div>
+        <template v-if="!query && !hasNewer">
+          <div v-for="line in pending" :key="'pending-' + line.key">
+            <div class="line own pending-send" :class="line.kind" title="Sending…">
+              <time aria-hidden="true">{{
+                timestamp(line.time, preferences.seconds, appearance.clock === '12h')
+              }}</time>
+              <span
+                aria-hidden="true"
+                class="author nick truncate"
+                :class="colorClass(ownNick ?? '')"
+                >{{ line.kind === 'action' ? '∗ ' : '' }}{{ ownNick }}</span
+              >
+              <div class="body" aria-hidden="true">
+                <span dir="auto">{{ line.text }}</span>
+              </div>
+              <span class="sr-only">Sending message…</span>
+              <Clock3 aria-hidden="true" />
+            </div>
+          </div>
+        </template>
       </div>
       <div
         v-if="clearedThrough !== undefined && !query && !hasNewer && !failed"
@@ -1012,6 +1050,25 @@ defineExpose({ append, newest, clearScreen, jump, firstUnread, live, recent, foc
   position: relative;
   padding-right: 36px;
   min-height: 24px;
+}
+.pending-send {
+  opacity: 0.8;
+}
+.pending-send .body {
+  white-space: pre-wrap;
+}
+.pending-send .lucide {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .pending-send {
+    opacity: 1;
+  }
 }
 .context .lucide,
 .unread-tools .lucide {

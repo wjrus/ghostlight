@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.6...main)
 
+### Changed
+
+- **[Sending messages](docs/using.md#compose-and-review).** Ordinary messages and `/me` actions appear immediately with a faded clock while Ghostlight waits for EPIC5’s local echo. Failed sends still return to your draft. Reload open tabs after updating the frontend. No IRC reconnect is needed.
+
 ## [0.1.0-beta.6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) — 2026-12-22
 
 Beta 6 brings terminal-style IRC replies, a local `/clear` command and more reliable media playback. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.6/docker-compose.yml) · [Compare with Beta 5](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.5...v0.1.0-beta.6)

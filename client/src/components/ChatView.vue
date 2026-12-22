@@ -166,6 +166,14 @@ function sent() {
   transcript.value?.newest()
 }
 
+function sendLine(text: string) {
+  // The composer has already handled confirmations, cancellation and any
+  // send delay. Keep its original promise for draft recovery on failure.
+  const request = props.send(text)
+  if (!props.draft.private) transcript.value?.previewSend(text, request)
+  return request
+}
+
 function clearScreen() {
   const current = transcript.value ?? privateTranscript.value
   current?.clearScreen()
@@ -423,7 +431,7 @@ function clearScreen() {
       :draft="draft"
       :nick="nick"
       :online="online && connected && (!chat.history?.sensitive || privateReady)"
-      :send="send"
+      :send="sendLine"
       @sent="sent"
       @clear-screen="clearScreen"
     />

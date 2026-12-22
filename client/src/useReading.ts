@@ -14,7 +14,9 @@ export function useClearSpace(timeline: Timeline, through: Ref<number | undefine
     const rows = gap?.previousElementSibling
     const id = through.value
     if (!gap || !viewport || !rows || id === undefined) return
-    const first = rows.children[timeline.value.findIndex((row) => row.message.id > id)]
+    const index = timeline.value.findIndex((row) => row.message.id > id)
+    // Local sends follow the timeline until EPIC5 supplies a message ID.
+    const first = rows.children[index < 0 ? timeline.value.length : index]
     const used = first ? gap.getBoundingClientRect().top - first.getBoundingClientRect().top : 0
     const bottom = parseFloat(getComputedStyle(viewport).paddingBottom)
     gap.style.height = Math.max(0, Math.ceil(viewport.clientHeight - bottom - used)) + 'px'
@@ -91,7 +93,7 @@ export function useReading(
     } else {
       const top = node.getBoundingClientRect().top
       const first = visible(top)
-      if (first)
+      if (first?.dataset.messageId)
         anchor = {
           id: Number(first.dataset.messageId),
           offset: first.getBoundingClientRect().top - top,
