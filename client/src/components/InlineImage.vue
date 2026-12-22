@@ -6,14 +6,16 @@ import { useImageSize, usePreview, usePreviewImage, type PreviewProps } from '..
 const props = defineProps<PreviewProps>()
 const emit = defineEmits<{ view: [src: string] }>()
 const { collapsed, active, toggle } = usePreview(props)
-const { source, failed, unavailable, fullSize } = usePreviewImage(props.preview, active)
+const { source, failed, unavailable, retry, fullSize } = usePreviewImage(props.preview, active)
 const { frame, measure } = useImageSize(props.previewId)
 const ready = ref(false)
 watch(source, () => {
   ready.value = false
 })
 function loaded(event: Event) {
-  measure(event.target as HTMLImageElement)
+  const image = event.target as HTMLImageElement
+  if (image.src !== source.value) return
+  measure(image)
   ready.value = true
 }
 </script>
@@ -31,11 +33,11 @@ function loaded(event: Event) {
       type="button"
       class="thumbnail"
       :style="frame"
-      :disabled="!ready"
-      :aria-hidden="!ready"
-      title="View full image"
-      aria-label="View full image"
-      @click="emit('view', fullSize())"
+      :disabled="!ready && !retry"
+      :aria-hidden="!ready && !retry"
+      :title="retry ? 'Retry image preview' : 'View full image'"
+      :aria-label="retry ? 'Retry image preview' : 'View full image'"
+      @click="retry ? (retry = false) : emit('view', fullSize())"
     >
       <img
         v-if="source"
@@ -46,7 +48,8 @@ function loaded(event: Event) {
         @load="loaded"
         @error="unavailable"
       />
-      <ImageIcon v-if="!ready" />
+      <span v-if="retry">Retry</span>
+      <ImageIcon v-else-if="!ready" />
       <ZoomIn v-else class="zoom" />
     </button>
     <button
@@ -97,6 +100,12 @@ function loaded(event: Event) {
   width: 100%;
   color: var(--muted);
   cursor: default;
+}
+.pending .thumbnail:enabled {
+  color: var(--blue);
+  font: 14px var(--ui-font);
+  cursor: pointer;
+  text-decoration: underline;
 }
 .pending:not(.measured) .thumbnail {
   height: min(145px, 24dvh);

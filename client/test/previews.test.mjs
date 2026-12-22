@@ -178,6 +178,38 @@ test('external previews post JSON only to the local proxy and accept raster resp
   assert.equal(mergedSignal.aborted, true)
 })
 
+test('a burst of previews shares four proxy slots and skips canceled cards still waiting', async (t) => {
+  const gate = Promise.withResolvers()
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path) => {
+    calls.push(path)
+    await gate.promise
+    return new Response(null, { status: 204 })
+  })
+  const signal = new AbortController().signal
+  const requests = [
+    previewImage(external, signal),
+    previewImage(cdn, signal, 'link-thumbnail'),
+    previewPage('https://news.example.org/', signal),
+    previewVideo(movie, signal),
+  ]
+  const canceled = new AbortController()
+  const skipped = previewImage(cdn, canceled.signal)
+  const last = previewPage('https://news.example.org/story', signal)
+  canceled.abort()
+  await assert.rejects(skipped, { name: 'AbortError' })
+  assert.deepEqual(calls, [
+    '/api/preview',
+    '/api/link-thumbnail',
+    '/api/link-preview',
+    '/api/preview',
+  ])
+  gate.resolve()
+  await Promise.all([...requests, last])
+  assert.equal(calls.length, 5)
+  assert.equal(calls.at(-1), '/api/link-preview')
+})
+
 test('ordinary cards and images share three slots and keep original ordinals across preferences', () => {
   const first = 'https://news.example.org/today'
   const second = 'https://news.example.org/tomorrow'

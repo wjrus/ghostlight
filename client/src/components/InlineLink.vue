@@ -4,13 +4,14 @@ import { computed, ref, shallowRef, useId, watch } from 'vue'
 import type { LinkCard } from '../../../previews.ts'
 import { previewPage } from '../api.ts'
 import { mediaSize, recordSize } from '../mediaSize.ts'
-import { usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
+import { retryablePreview, usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps & { thumbnails: boolean }>()
 const { active, collapsed, toggle, tile } = usePreview(props)
 const reserved = mediaSize(props.previewId)
 const card = shallowRef<LinkCard>()
 const failed = ref(false)
+const retry = ref(false)
 const hostId = useId()
 // Always display the destination in ASCII, never a site name from the page.
 const host = new URL(props.preview.url).host
@@ -19,7 +20,13 @@ const {
   source,
   unavailable,
   failed: unavailableThumbnail,
-} = usePreviewImage(props.preview, thumbnail)
+  retry: retryThumbnail,
+} = usePreviewImage(props.preview, thumbnail, async (signal) => {
+  const result = await previewPage(props.preview.url, signal)
+  if (signal.aborted || !result) return false
+  card.value = result
+  return result.thumbnail
+})
 
 watch(
   [tile, card, collapsed],
@@ -34,8 +41,8 @@ watch(
   { flush: 'post' },
 )
 
-watch(active, async (load, _, cleanup) => {
-  if (!load || failed.value || card.value) return
+watch([active, retry], async ([load, waiting], _, cleanup) => {
+  if (!load || waiting || failed.value || card.value) return
   const request = new AbortController()
   cleanup(() => request.abort())
   try {
@@ -43,8 +50,10 @@ watch(active, async (load, _, cleanup) => {
     if (request.signal.aborted) return
     if (result) card.value = result
     else failed.value = true
-  } catch {
-    if (!request.signal.aborted) failed.value = true
+  } catch (error) {
+    if (request.signal.aborted) return
+    if (retryablePreview(error)) retry.value = true
+    else failed.value = true
   }
 })
 </script>
@@ -100,7 +109,20 @@ watch(active, async (load, _, cleanup) => {
           />
         </span>
       </a>
-      <div v-else class="loading" aria-hidden="true"><span></span><span></span></div>
+      <div v-else-if="!retry" class="loading" aria-hidden="true"><span></span><span></span></div>
+      <button v-if="retry" type="button" class="quiet retry" @click="retry = false">
+        Retry link preview
+      </button>
+      <button
+        v-else-if="thumbnails && retryThumbnail"
+        type="button"
+        class="thumbnail retry"
+        aria-label="Retry thumbnail"
+        title="Retry thumbnail"
+        @click="retryThumbnail = false"
+      >
+        Retry
+      </button>
     </template>
   </article>
 </template>
@@ -151,9 +173,20 @@ watch(active, async (load, _, cleanup) => {
   color: var(--ink);
 }
 .link-content,
-.loading {
+.loading,
+.retry {
   grid-column: 1/-1;
+  grid-row: 2;
   margin-right: 6px;
+}
+.retry {
+  justify-self: start;
+  color: var(--blue);
+}
+.thumbnail.retry {
+  place-self: start end;
+  min-height: 24px;
+  text-decoration: underline;
 }
 .link-content {
   display: flex;

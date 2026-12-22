@@ -9,7 +9,7 @@ import { Store } from '../server/store.ts'
 import { Pastes } from '../server/pastes.ts'
 import { Uploads } from '../server/uploads.ts'
 import { syntheticIRC } from './irc-server.ts'
-import { clip, sunset } from './preview-sample.ts'
+import { clip, portrait, sunset } from './preview-sample.ts'
 
 const irc = await syntheticIRC()
 const store = new Store(':memory:', randomBytes(32))
@@ -43,7 +43,7 @@ const app = createWeb(store, {
       return { mime: 'video/webm', data, total }
     }
     if (url.href === 'https://pictures.example.org/clip.webm')
-      return { mime: 'video/webm', data: clip }
+      return { mime: 'video/webm', data: portrait }
     if (
       url.href !== 'https://pictures.example.org/sunset.png?variant=small' &&
       url.href !== 'https://news.example.org/cover'

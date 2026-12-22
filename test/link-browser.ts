@@ -7,6 +7,19 @@ const news = 'https://news.example.org'
 const story = news + '/stories/sunset'
 const picture = 'https://pictures.example.org/sunset.png?variant=small'
 
+async function checkVideo(locator: Locator, width: number, height: number) {
+  const decoded = await locator.evaluate(async (video: HTMLVideoElement) => {
+    if (!video.paused || video.autoplay || !video.controls) throw Error('Unexpected video controls')
+    video.muted = true
+    await video.play()
+    video.pause()
+    return [video.videoWidth, video.videoHeight]
+  })
+  assert.deepEqual(decoded, [width, height])
+  const box = await locator.boundingBox()
+  assert.ok(box && Math.abs(box.width - (box.height * width) / height) < 1)
+}
+
 export async function savePreference(page: Page, change: () => Promise<void>) {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -144,14 +157,7 @@ async function exerciseChannelOverride(
   await show.click()
   await video.waitFor()
   assert.match((await video.getAttribute('src')) ?? '', /^blob:/)
-  await video.evaluate(async (element: HTMLVideoElement) => {
-    if (!element.paused || element.autoplay || !element.controls)
-      throw Error('Unexpected video controls')
-    element.muted = true
-    await element.play()
-    element.pause()
-    if (element.videoWidth !== 320) throw Error('Video did not decode')
-  })
+  await checkVideo(video, 180, 320)
   assert.deepEqual(requests, [url])
   await capture('video-phone')
   await coffee.getByRole('button', { name: 'Hide video preview' }).click()
@@ -185,13 +191,7 @@ async function exerciseChannelOverride(
     (await stream.getAttribute('src')) ?? '',
     /^\/api\/preview\?video=[A-Za-z0-9_-]{32}$/,
   )
-  await stream.evaluate(async (player: HTMLVideoElement) => {
-    if (!player.paused || player.autoplay || !player.controls) throw Error('Unexpected playback')
-    player.muted = true
-    await player.play()
-    player.pause()
-    if (player.videoWidth !== 320) throw Error('Stream did not decode')
-  })
+  await checkVideo(stream, 320, 180)
   await capture('video-stream-phone')
   await row.getByRole('button', { name: 'Hide video preview' }).click()
   await stream.waitFor({ state: 'detached' })

@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronUp, RefreshCw, Video } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { previewVideo } from '../api.ts'
+import { mediaSize, recordSize } from '../mediaSize.ts'
 import { usePreview, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps>()
@@ -9,6 +10,18 @@ const { collapsed, active, toggle } = usePreview(props)
 const player = ref<HTMLVideoElement>()
 const source = ref('')
 const failed = ref(false)
+const reserved = mediaSize(props.previewId)
+const ratio = ref(reserved ? reserved.width / reserved.height : 16 / 9)
+
+// Keep the frame in place while an offscreen clip releases its source.
+function measure(event: Event) {
+  const video = player.value
+  if (!video || event.target !== video || !video.hasAttribute('src')) return
+  const { videoWidth: width, videoHeight: height } = video
+  if (!width || !height) return
+  ratio.value = width / height
+  recordSize(props.previewId, width, height)
+}
 
 function unavailable(event: Event) {
   // Discard delayed errors from a player we released on collapse or scroll.
@@ -42,7 +55,12 @@ watch([active, failed], async ([load, error], _, cleanup) => {
 </script>
 
 <template>
-  <figure ref="tile" class="inline-video" :class="{ collapsed, unavailable: failed && !collapsed }">
+  <figure
+    ref="tile"
+    class="inline-video"
+    :class="{ collapsed, unavailable: failed && !collapsed }"
+    :style="{ '--video-ratio': ratio }"
+  >
     <template v-if="failed && !collapsed">
       <span class="grow" role="status">Video unavailable</span>
       <button class="quiet" type="button" aria-label="Retry video preview" @click="failed = false">
@@ -58,6 +76,8 @@ watch([active, failed], async ([load, error], _, cleanup) => {
         controls
         playsinline
         preload="metadata"
+        @loadedmetadata="measure"
+        @resize="measure"
         @error="unavailable"
       ></video>
       <Video v-else aria-hidden="true" />
@@ -78,6 +98,7 @@ watch([active, failed], async ([load, error], _, cleanup) => {
 
 <style scoped>
 .inline-video {
+  --height-limit: clamp(220px, 50dvh, 480px);
   position: relative;
   min-width: 0;
   margin-block: 6px 4px;
@@ -85,11 +106,16 @@ watch([active, failed], async ([load, error], _, cleanup) => {
 .inline-video:not(.collapsed) {
   width: min(100%, 360px);
 }
+.inline-video:not(.collapsed, .unavailable) {
+  /* Leave room for native controls on unusually narrow clips. */
+  max-width: max(120px, calc(var(--height-limit) * var(--video-ratio)));
+}
 .player {
   display: grid;
   place-items: center;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--video-ratio);
   min-height: 110px;
+  max-height: var(--height-limit);
   background: var(--input);
   color: var(--muted);
   overflow: hidden;

@@ -9,6 +9,10 @@
 - **[WHOIS](docs/using.md#channel-directory-and-controls).** Standard `/whois nick` replies now appear in a collapsible terminal-style box with labeled fields and clickable channels. Member profiles use the same fields. Search keeps the original EPIC5 lines. Reload the browser after updating the frontend. No IRC reconnect is needed.
 - **[WHO, LIST and LINKS](docs/using.md#channel-directory-and-controls).** Standard replies use the same collapsible frame as WHOIS with aligned columns on desktop and stacked details on phones. Select a channel in LIST to open it or review joining it. Reload the browser after updating the frontend. No IRC reconnect is needed.
 
+### Fixed
+
+- **[Media previews](docs/using.md#supported-links-and-media).** Portrait videos keep their original proportions. Scrolling back to a link can restore an expired thumbnail. Temporary loading failures now offer a retry in place. Reload open tabs after updating the frontend. No IRC reconnect is needed.
+
 ## [0.1.0-beta.5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5) — 2026-12-22
 
 Beta 5 improves keyboard navigation and readability, protects sign-out and data recovery, and adds an optional Cloudflare Tunnel. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.5/docker-compose.yml) · [Compare with Beta 4](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.4...v0.1.0-beta.5)

@@ -4,6 +4,7 @@ import { MAX_UPLOAD_BYTES, previewLink } from '../contract.ts'
 import { MAX_VIDEO_BYTES, pageLink, videoLink } from '../previews.ts'
 import { Previews } from '../server/previews.ts'
 import { validPreviewImage } from '../server/raster.ts'
+import { HttpError } from '../server/validation.ts'
 import { fixture, origin } from './fixture.ts'
 import { sunset } from './preview-sample.ts'
 
@@ -247,6 +248,23 @@ test('duplicate fetches share a result, preserve query strings and expire failur
   assert.equal(calls, 4)
 })
 
+test('an interrupted preview can be retried without waiting for a negative cache entry', async (t) => {
+  let attempts = 0
+  const app = await fixture({
+    fetchPreview: async () => {
+      if (!attempts++) throw new HttpError(503, 'Upstream URL ' + external)
+      return image
+    },
+  })
+  t.after(app.stop)
+  const cookie = await app.login()
+  const get = () => app.http('preview', { url: external }, cookie)
+  const response = await get()
+  assert.equal(response.status, 503)
+  assert.deepEqual(response.json, { error: 'Preview temporarily unavailable.' })
+  assert.deepEqual((await get()).bytes, sunset)
+})
+
 test('a flood is bounded by concurrency, queue length and a rolling request limit', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   let calls = 0
@@ -260,10 +278,14 @@ test('a flood is bounded by concurrency, queue length and a rolling request limi
   const requests = Array.from({ length: 20 }, (_, i) => get(i))
   assert.equal(calls, 4)
   ready.resolve()
-  assert.equal((await Promise.all(requests)).filter(Boolean).length, 16)
+  await Promise.all(
+    requests.map((request, i) => (i < 16 ? request : assert.rejects(request, { status: 429 }))),
+  )
   assert.equal(calls, 16)
-  for (let i = 20; i < 70; i++) await get(i)
+  for (let i = 20; i < 52; i++) assert.equal(await get(i), image)
+  await assert.rejects(get(52), { status: 429 })
+  assert.equal(await get(0), image)
   assert.equal(calls, 48)
   t.mock.timers.tick(61_000)
-  assert.equal(await get(70), image)
+  assert.equal(await get(52), image)
 })

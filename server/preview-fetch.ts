@@ -230,6 +230,12 @@ async function retrieve<T>(
         }
         if (response.statusCode === 416 && range?.start && !range.suffixTotal)
           throw new HttpError(416, 'Range unavailable.')
+        if (
+          response.statusCode === 408 ||
+          response.statusCode === 429 ||
+          (response.statusCode ?? 0) >= 500
+        )
+          throw new HttpError(503, 'Preview temporarily unavailable.')
         if (!redirects.includes(response.statusCode ?? 0)) unavailable()
         if (hops >= 3 || !response.headers.location) unavailable()
         const next = new URL(response.headers.location, target)
@@ -245,9 +251,15 @@ async function retrieve<T>(
       }
     }
   } catch (error) {
-    if (error instanceof HttpError && error.status === 416) throw error
+    if (error instanceof HttpError && (error.status === 416 || error.status === 503)) throw error
     // DNS, TLS and HTTP failures can include private URLs and addresses.
     signal.throwIfAborted()
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT')
+    )
+      throw new HttpError(503, 'Preview temporarily unavailable.')
     unavailable()
   }
 }

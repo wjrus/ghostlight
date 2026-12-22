@@ -14,6 +14,7 @@ import { MAX_UPLOAD_BYTES } from '../contract.ts'
 import { MAX_STREAM_VIDEO_BYTES, MAX_VIDEO_BYTES, VIDEO_CHUNK_BYTES } from '../previews.ts'
 import { fetchPage, fetchPreview } from '../server/preview-fetch.ts'
 
+const interrupted = { status: 503, message: 'Preview temporarily unavailable.' }
 const unavailable = { status: 404, message: 'Preview unavailable.' }
 const address = '1.1.1.1'
 const origin = 'http://images.example.org'
@@ -265,12 +266,12 @@ for (const [fetch, mime, other, limit] of [
       'html',
       'compressed',
       'partial',
-      'truncated',
       'declared',
       'stream',
       'empty',
     ])
       await assert.rejects(fetch(origin + '/' + part), unavailable)
+    await assert.rejects(fetch(origin + '/truncated'), interrupted)
     const result = await fetch(origin + '/exact')
     assert.equal(result.data.length, limit)
     assert.equal(result.mime, mime)
@@ -443,6 +444,15 @@ test('aborting cancels outstanding DNS and never issues a request', async (t) =>
   assert.equal(cancel.mock.callCount(), 1)
 })
 
+test('temporary upstream failures allow a retry without revealing the remote response', async (t) => {
+  await loopback(t, (req, res) => {
+    res.writeHead(Number(req.url?.slice(1))).end('Upstream details')
+  })
+  for (const code of [408, 429, 500, 503])
+    await assert.rejects(preview(origin + '/' + code), interrupted)
+  await assert.rejects(preview(origin + '/404'), unavailable)
+})
+
 test('abort destroys a partially read response', { timeout: 3000 }, async (t) => {
   const controller = new AbortController()
   const closed = Promise.withResolvers<void>()
@@ -556,6 +566,7 @@ test('pages reject non-HTML, incomplete bodies, corrupt or unbounded compressed 
     }
     res.end(req.url === '/empty' ? '' : 'hello')
   })
-  for (const path of ['image', 'truncated', 'stacked', 'corrupt', 'long', 'empty'])
+  for (const path of ['image', 'stacked', 'corrupt', 'long', 'empty'])
     await assert.rejects(page(origin + '/' + path), unavailable)
+  await assert.rejects(page(origin + '/truncated'), interrupted)
 })

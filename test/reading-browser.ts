@@ -92,6 +92,8 @@ export async function exerciseReading(page: Page) {
   let historyRequests = 0
   let failReturn = false
   let media: ReturnType<typeof Promise.withResolvers<void>> | undefined
+  const failures = new Map<string, number[]>()
+  let pageLoads = 0
   await tab.route('**/api/**', async (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
@@ -103,12 +105,18 @@ export async function exerciseReading(page: Page) {
       if (pathname === '/api/history') historyRequests++
       return route.fulfill({ json: await reader.read(pathname, searchParams) })
     }
-    if (media && ['/api/link-preview', '/api/link-thumbnail', '/api/preview'].includes(pathname))
-      await media.promise
-    if (pathname === '/api/link-preview')
+    if (['/api/link-preview', '/api/link-thumbnail', '/api/preview'].includes(pathname)) {
+      if (media) await media.promise
+      const key = pathname === '/api/preview' ? request.postDataJSON().url : pathname
+      const status = failures.get(key)?.shift()
+      if (status) return route.fulfill({ status, json: { error: 'Preview interrupted.' } })
+    }
+    if (pathname === '/api/link-preview') {
+      pageLoads++
       return route.fulfill({
         json: { title: 'Synthetic article', description: '', thumbnail: true },
       })
+    }
     if (pathname === '/api/preview' || pathname === '/api/link-thumbnail')
       return route.fulfill({ contentType: 'image/png', body: Buffer.from(png, 'base64') })
     if (pathname === '/api/read') reads.push(request.postDataJSON().through)
@@ -348,7 +356,25 @@ export async function exerciseReading(page: Page) {
     )
     assert.equal(await viewer.evaluate((image: HTMLImageElement) => image.naturalWidth), 410)
     await button('Close dialog').click()
+    // The browser kept the title while the proxy evicted its page metadata.
+    // A busy proxy must leave retries available without dropping the frame.
+    const before = pageLoads
+    failures.set('/api/link-thumbnail', [409, 503])
+    failures.set('https://images.example.org/24.png', [429])
     await button('Jump to latest').click()
+    await button('Retry thumbnail').waitFor()
+    assert.equal(pageLoads, before + 1)
+    assert.ok(await card.getByText('Synthetic article').isVisible())
+    assert.ok(
+      Math.abs((await card.evaluate((node) => node.getBoundingClientRect().height)) - cardHeight) <
+        1,
+    )
+    await button('Retry image preview').waitFor()
+    assert.ok(
+      Math.abs((await last.evaluate((node) => node.getBoundingClientRect().height)) - height) < 1,
+    )
+    await button('Retry image preview').click()
+    await button('Retry thumbnail').click()
     await thumbnail.waitFor()
     await last.getByAltText('Shared image').waitFor()
     // Reload with the full image and page metadata deliberately stalled.
@@ -369,7 +395,9 @@ export async function exerciseReading(page: Page) {
       const log = document.querySelector('[role="log"]')!
       return log.scrollHeight - log.clientHeight - log.scrollTop < 1
     })
+    failures.set('/api/link-preview', [503])
     media.resolve()
+    await button('Retry link preview').click()
     await thumbnail.waitFor()
     await last.getByAltText('Shared image').waitFor()
     await tab.waitForFunction(() => {

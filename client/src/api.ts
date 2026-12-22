@@ -221,17 +221,47 @@ export async function uploadImage(image: Blob, hours = 720) {
   return result.url
 }
 
-function fetchPreview(
+// Leave room in the proxy queue for other tabs. Rapid scrolling can cancel a
+// waiting preview before it ever sends a request, including its URL.
+let activePreviews = 0
+const waitingPreviews = new Set<() => void>()
+
+async function fetchPreview(
   path: 'preview' | 'link-preview' | 'link-thumbnail',
   url: string,
   signal: AbortSignal,
 ) {
-  return fetchApi(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
-  })
+  const pending = AbortSignal.any([signal, AbortSignal.timeout(45000)])
+  pending.throwIfAborted()
+  if (activePreviews < 4) activePreviews++
+  else
+    await new Promise<void>((resolve, reject) => {
+      function start() {
+        pending.removeEventListener('abort', cancel)
+        resolve()
+      }
+      function cancel() {
+        waitingPreviews.delete(start)
+        reject(pending.reason)
+      }
+      waitingPreviews.add(start)
+      pending.addEventListener('abort', cancel, { once: true })
+    })
+  try {
+    pending.throwIfAborted()
+    return await fetchApi(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: pending,
+    })
+  } finally {
+    const next = waitingPreviews.values().next().value
+    if (next) {
+      waitingPreviews.delete(next)
+      next()
+    } else activePreviews--
+  }
 }
 
 export async function previewPage(url: string, signal: AbortSignal): Promise<LinkCard | undefined> {

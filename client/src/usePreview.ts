@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch, type Ref } from 'vue'
-import { previewImage } from './api.ts'
+import { ApiError, previewImage } from './api.ts'
 import { mediaSize, recordSize } from './mediaSize.ts'
 import { previewHistory, type Preview } from './previews.ts'
 
@@ -92,9 +92,23 @@ export function usePreview(props: PreviewProps) {
   return { collapsed, active, toggle, tile }
 }
 
-export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
+export function retryablePreview(error: unknown) {
+  return (
+    !(error instanceof ApiError) ||
+    error.status === 409 ||
+    error.status === 429 ||
+    error.status >= 500
+  )
+}
+
+export function usePreviewImage(
+  preview: Preview,
+  enabled: Ref<boolean>,
+  refreshCard?: (signal: AbortSignal) => Promise<boolean>,
+) {
   const source = ref('')
   const failed = ref(false)
+  const retry = ref(false)
   const unavailableImage = computed(() => failed.value || expiredPreview(preview.url))
   let original: Blob | undefined
 
@@ -109,14 +123,28 @@ export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
     original = undefined
   }
 
-  function unavailable() {
+  function unavailable(event?: Event) {
+    if (event && (!enabled.value || (event.target as HTMLImageElement).src !== source.value)) return
     failed.value = true
     release()
   }
 
-  watch(enabled, async (load, _, cleanup) => {
+  async function loadImage(signal: AbortSignal) {
+    if (!refreshCard) return previewImage(preview.url, signal)
+    try {
+      return await previewImage(preview.url, signal, 'link-thumbnail')
+    } catch (error) {
+      // A mounted card can outlive the proxy's page metadata. Refresh it
+      // once before asking for the newly advertised thumbnail.
+      if (!(error instanceof ApiError) || error.status !== 409 || signal.aborted) throw error
+      if (await refreshCard(signal)) return previewImage(preview.url, signal, 'link-thumbnail')
+      return undefined
+    }
+  }
+
+  watch([enabled, retry], async ([load, waiting], _, cleanup) => {
     if (!load) return release()
-    if (source.value || unavailableImage.value) return
+    if (waiting || source.value || unavailableImage.value) return
     if (preview.kind === 'upload') {
       source.value = preview.url
       return
@@ -124,18 +152,19 @@ export function usePreviewImage(preview: Preview, enabled: Ref<boolean>) {
     const request = new AbortController()
     cleanup(() => request.abort())
     try {
-      const route = preview.kind === 'page' ? 'link-thumbnail' : 'preview'
-      const blob = await previewImage(preview.url, request.signal, route)
+      const blob = await loadImage(request.signal)
       if (request.signal.aborted) return
       if (!blob) unavailable()
       else {
         original = blob
         source.value = URL.createObjectURL(blob)
       }
-    } catch {
-      if (!request.signal.aborted) unavailable()
+    } catch (error) {
+      if (request.signal.aborted) return
+      if (retryablePreview(error)) retry.value = true
+      else unavailable()
     }
   })
   onBeforeUnmount(release)
-  return { source, failed: unavailableImage, unavailable, fullSize }
+  return { source, failed: unavailableImage, unavailable, retry, fullSize }
 }

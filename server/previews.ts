@@ -12,6 +12,7 @@ import {
 import { fetchPage, fetchPreview } from './preview-fetch.ts'
 import { parsePage, type PagePreview } from './link-card.ts'
 import { validPreviewImage } from './raster.ts'
+import { HttpError } from './validation.ts'
 
 type Media = Awaited<ReturnType<typeof fetchPreview>>
 type Preview = Media | PagePreview
@@ -107,7 +108,9 @@ export class Previews {
     if (!url) return
     // Only fetch images advertised by a page we just parsed. This also
     // supports thumbnail URLs without file extensions.
-    const page = this.#cache.get('page:' + url.href)?.result
+    const entry = this.#cache.get('page:' + url.href)
+    if (!entry) throw new HttpError(409, 'Refresh the link preview first.')
+    const page = entry.result
     if (page && 'card' in page && page.image) return this.#image(page.image, active)
   }
 
@@ -128,7 +131,8 @@ export class Previews {
     const current = this.#pending.get(key)
     if (current) return current
     while (this.#starts.length && this.#starts[0] <= now - 60_000) this.#starts.shift()
-    if (this.#pending.size >= 16 || this.#starts.length >= 48) return
+    if (this.#pending.size >= 16 || this.#starts.length >= 48)
+      throw new HttpError(429, 'Too many previews. Try again in a minute.')
     this.#starts.push(now)
     const pending = this.#load(key, active, load).finally(() => this.#pending.delete(key))
     this.#pending.set(key, pending)
@@ -137,13 +141,21 @@ export class Previews {
 
   async #load(key: string, active: Active, load: Load) {
     const signal = AbortSignal.timeout(10_000)
+    const interrupted = () => new HttpError(503, 'Preview temporarily unavailable.')
     if (this.#active >= 4) await new Promise<void>((resolve) => this.#waiting.push(resolve))
     else this.#active++
     try {
-      if (signal.aborted) return
+      if (signal.aborted) throw interrupted()
       const allowed = active()
-      if (!(typeof allowed === 'boolean' ? allowed : await allowed) || signal.aborted) return
-      const result = await load(signal).catch(() => undefined)
+      if (!(typeof allowed === 'boolean' ? allowed : await allowed) || signal.aborted)
+        throw interrupted()
+      // Never cache a timeout or interrupted transfer as a miss, or expose
+      // upstream error details to the client.
+      const result = await load(signal).catch((error: unknown) => {
+        if (error instanceof HttpError && error.status === 503) throw interrupted()
+        return undefined
+      })
+      if (signal.aborted) throw interrupted()
       // Let the player retry failed video probes immediately, still subject to rate limits.
       if (result || !key.startsWith('video:')) this.#remember(key, result)
       return result

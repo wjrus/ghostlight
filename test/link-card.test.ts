@@ -127,7 +127,7 @@ test('page and image requests share limits, reuse metadata and only fetch advert
     },
   )
   const active = () => true
-  assert.equal(await previews.thumbnail(story, active), undefined)
+  await assert.rejects(previews.thumbnail(story, active), { status: 409 })
   assert.equal(await previews.page(origin, active), undefined)
   const cards = await Promise.all([story, story + '#part'].map((url) => previews.page(url, active)))
   assert.deepEqual(cards[0], { title: 'Report', description: '', thumbnail: true })
@@ -140,10 +140,13 @@ test('page and image requests share limits, reuse metadata and only fetch advert
   assert.equal(await previews.page(story + '/bad', active), undefined)
   assert.equal(await previews.page(story + '/bad', active), undefined)
   assert.equal(pages.length, 2)
-  for (let i = 0; i < 50; i++) await previews.get(story + '/' + i + '.jpg', active)
+  for (let i = 0; i < 45; i++) await previews.get(story + '/' + i + '.jpg', active)
+  await assert.rejects(previews.get(story + '/next.jpg', active), { status: 429 })
   assert.equal(images.length + pages.length, 48)
   t.mock.timers.tick(301_000)
-  assert.equal(await previews.thumbnail(story, active), undefined)
+  await assert.rejects(previews.thumbnail(story, active), { status: 409 })
+  assert.deepEqual(await previews.page(story, active), cards[0])
+  assert.equal(await previews.thumbnail(story, active), image)
 })
 
 test('standalone frontend has no IRC API and verifies sessions with the persistent service, even on cached previews', async (t) => {
@@ -188,7 +191,7 @@ test('standalone frontend has no IRC API and verifies sessions with the persiste
     (await http('link-preview', body, cookie, { 'Sec-Fetch-Site': 'cross-site' })).status,
     403,
   )
-  assert.equal((await http('link-thumbnail', body, cookie)).status, 204)
+  assert.equal((await http('link-thumbnail', body, cookie)).status, 409)
   assert.equal(pages, 0)
   const card = await http('link-preview', body, cookie)
   assert.equal(card.status, 200)
