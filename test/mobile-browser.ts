@@ -96,6 +96,10 @@ export async function exerciseMobile(
     )
   }
   try {
+    // The notification scenario leaves a previous document in the tab.
+    // Reserve edge swipes for the browser without letting native Back on
+    // Linux unload the fixture while we check the app's gesture handling.
+    await touch.send('Page.resetNavigationHistory')
     await checkPrefixes(14)
     await capture('member-prefixes')
     await page.setViewportSize({ width: 320, height: 640 })
@@ -234,7 +238,8 @@ export async function exerciseMobile(
     await radio.waitFor()
     await setMode('off')
   } finally {
-    await keyboard(false)
+    // Each keyboard simulation restores the viewport in the page. Avoid
+    // evaluating another script during cleanup that could mask a failure.
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
     await touch.detach()
     await page.setViewportSize(viewport)
