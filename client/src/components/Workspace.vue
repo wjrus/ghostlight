@@ -31,6 +31,7 @@ import PrivateNote from './PrivateNote.vue'
 import PrivateNotes from './PrivateNotes.vue'
 import AwaySummary from './AwaySummary.vue'
 import HistoryPrivacy from './HistoryPrivacy.vue'
+import ChannelStatistics from './ChannelStatistics.vue'
 import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
@@ -84,7 +85,7 @@ type Panel =
   | { type: 'target'; id: string; query: boolean; initial?: string }
   | { type: 'privacy'; message?: Message }
   | { type: 'member'; nick: string; id: string }
-  | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' }
+  | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' | 'statistics' }
   | {
       type:
         | 'scripts'
@@ -313,6 +314,7 @@ watch(
         'previews',
         'room',
         'privacy',
+        'statistics',
         'layouts',
         'drafts',
       ].includes(panel.value.type)
@@ -1057,6 +1059,21 @@ function mention(nick: string) {
       :message="panel.message"
       @close="close"
     />
+    <ChannelStatistics
+      v-else-if="
+        panel?.type === 'statistics' &&
+        active &&
+        network &&
+        chat?.kind === 'channel' &&
+        !chat.history?.sensitive
+      "
+      :key="chatKey(active)"
+      :address="active"
+      :network-name="network.name"
+      :enabled="!!chat.history?.permanent"
+      @privacy="show({ type: 'privacy' })"
+      @close="close"
+    />
     <RoomSettings
       v-else-if="panel?.type === 'room' && active && network"
       :address="active"
@@ -1066,6 +1083,7 @@ function mention(nick: string) {
       :can-split="canSplit && !chat?.history?.sensitive"
       :sensitive="chat?.history?.sensitive"
       :previews="chat?.kind === 'query'"
+      :channel="chat?.kind === 'channel'"
       :manage="
         !!(
           connected &&
@@ -1077,6 +1095,7 @@ function mention(nick: string) {
       "
       @manage="show({ type: 'admin', id: network.id, target: active.target })"
       @privacy="show({ type: 'privacy' })"
+      @statistics="show({ type: 'statistics' })"
       @previews="show({ type: 'previews' })"
       @save="saveRoom"
       @close="close"

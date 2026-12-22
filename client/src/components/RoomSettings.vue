@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { History, Link2, Shield } from '@lucide/vue'
+import { ChartColumn, History, Link2, Shield } from '@lucide/vue'
 import { ref } from 'vue'
 import type { RoomOptions, EpicRuntime } from '../../../contract.ts'
 import Modal from './Modal.vue'
@@ -14,6 +14,7 @@ const props = defineProps<{
   epic?: EpicRuntime
   canSplit: boolean
   manage?: boolean
+  channel?: boolean
   sensitive?: boolean
   previews?: boolean
 }>()
@@ -23,6 +24,7 @@ const emit = defineEmits<{
   insert: [value: string]
   split: []
   manage: []
+  statistics: []
   privacy: []
   previews: []
 }>()
@@ -93,6 +95,9 @@ function submit() {
       </button>
       <button type="button" class="button" @click="emit('privacy')">
         <History /> History &amp; privacy
+      </button>
+      <button v-if="channel && !sensitive" type="button" class="button" @click="emit('statistics')">
+        <ChartColumn /> Channel statistics
       </button>
       <PrivateNote
         v-if="!sensitive"

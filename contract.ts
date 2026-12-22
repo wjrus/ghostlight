@@ -193,11 +193,13 @@ export interface Member {
 }
 
 // Shorter chat and network retention limits apply in addition to the
-// normal network history cap. Zero adds no age limit.
+// normal network history cap. Zero adds no age limit. Permanent logging
+// exempts a channel from both automatic limits until explicitly disabled.
 export interface HistoryPolicy {
   days: number
   revision: number
   sensitive: boolean
+  permanent?: boolean
 }
 
 export interface Chat {
@@ -454,11 +456,13 @@ export interface Counts extends Pick<
 //   counts -> Counts, updated per-chat activity and read position.
 //   logout -> {} when session ends. Use onerror to check /api/session.
 // POST /api/privacy {networkId,target,revision,confirm:true,action:'save'|'erase',...}
-// revises both limits or deletes local messages, then refreshes all snapshots.
+//   Revises retention or deletes local messages, then refreshes all snapshots.
+//   Only channels can opt into permanent logging. Requires days=0 and sensitive=false.
 // POST /api/private-stream {networkId,target} returns a short-lived ticket.
 // GET /api/events?private=<ticket> consumes it to stream only sensitive messages.
 // There is no initial snapshot, cursor or replay.
 // GET /api/history?networkId=...&target=...[&before=ID][&q=...] -> History
+//   Use stats=7|30|90|all with timeZone for permanent channel logs.
 //   Newest 100 matches before ID (exclusive), ascending order. q searches text.
 //   around=ID centers a page, after=ID requests the next page.
 //   calendar=local midnight boundaries (Unix ms, comma-separated, max 31 days)
@@ -476,7 +480,19 @@ export interface ActivityDay {
   count: number
   firstId: number
 }
+export interface ChannelStats {
+  messages: number
+  participants: number
+  speakers: { nick: string; messages: number }[]
+  hours: number[]
+  activity: { date: string; messages: number }[]
+  interval: 'day' | 'month' | 'year'
+  firstAt?: number
+  lastAt?: number
+}
+
 export interface History {
+  stats?: ChannelStats
   activity?: ActivityDay[]
   hasNewer?: boolean
   firstUnread?: number

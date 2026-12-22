@@ -96,6 +96,12 @@ On HTTPS or localhost, choose **Add passkey** and confirm your password. Follow 
 
 Open **Chat options → History & privacy** to limit retention for a network or for one chat. The shorter age limit applies together with the existing row limit. Shortening a limit can immediately delete history. You can also remove a single line from **Message actions**, clear one side of a date or clear a conversation. This deletes local history and associated bookmarks, reminders and message notes. It has no effect on copies already delivered to others or saved in backups.
 
+To keep a channel’s log, select **Permanent logging and statistics** in **History & privacy**, then **Review changes → Apply changes**. This is off by default and applies across devices. It keeps the channel’s remaining searchable history and new lines received while EPIC is connected, even when your browser is closed. It cannot recover expired lines or traffic EPIC missed. Direct messages, server windows and sensitive chats are ineligible.
+
+Permanent logs bypass the network’s age and message limits and can grow indefinitely on disk. Manual deletion and removing the network still delete history. Turning logging off disables statistics and immediately reapplies the normal limits, which can delete older lines.
+
+Open **Chat options → Channel statistics** to see activity over time, messages by hour, the busiest hour, the top ten speakers and totals for messages and participants. Choose the last 7, 30 or 90 calendar days including today, or **All time**. Times use your device’s time zone. The report counts retained messages and actions, including your own. Participants are distinct nicknames, ignoring ASCII case. A nickname change can count as another participant. Refresh the report for new messages.
+
 **Sensitive chat** displays new lines only while the chat is open in a focused tab. Messages received while you are away cannot be recovered. EPIC Web skips saved history, draft recovery, automatic previews and alerts for that chat. Earlier history stays hidden while the setting is on unless you select the option to delete it. The IRC server, other users and scripts running inside EPIC can still see traffic. Use only trusted scripts.
 
 **Settings → Backup and restore** creates an encrypted file containing settings and optional retained history. Choose a separate passphrase and keep it somewhere safe. Only a newly set up, empty installation can restore a file. Re-enter network credentials and review scripts and network settings before enabling them. File uploads, paste files, browser sessions, passkeys and push subscriptions stay outside the archive. Keep a separate [operator backup](deploy/README.md) for disaster recovery.
@@ -301,7 +307,7 @@ Each interpreter uses a single headless EPIC window. Full-screen terminal script
 
 If history storage stalls, IRC can keep operating. A temporary queue per network holds up to 512 lines or 512 KiB of message fields. Retries preserve the original timestamps. A full buffer drops subsequent lines and reports a gap in the network console after recovery. The buffer cannot survive a process crash.
 
-The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
+The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network plus older lines in channels with permanent logging enabled. Age limits can shorten ordinary history. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
 
 ## Verify
 

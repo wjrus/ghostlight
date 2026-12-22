@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { History, Message } from '../contract.ts'
+import { channelStats } from './history-stats.ts'
 import { fold } from './irc.ts'
 import { check, integer, string, targetName } from './validation.ts'
 
@@ -211,6 +212,10 @@ export class HistoryQuery {
     const db = this.#db
     const global = path === '/api/search'
     check(global || path === '/api/history', 'Not found.', 404)
+    if (params.has('stats') || params.has('timeZone')) {
+      check(!global, 'Statistics require one channel.')
+      return { messages: [], hasMore: false, stats: channelStats(db, params) }
+    }
     const tables = db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list','history_policy')",

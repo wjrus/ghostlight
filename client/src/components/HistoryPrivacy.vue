@@ -8,6 +8,7 @@ const props = defineProps<{ network: Network; chat: Chat; message?: Message }>()
 const emit = defineEmits<{ close: [] }>()
 const networkDays = ref(props.network.history?.days ?? 0)
 const days = ref(props.chat.history?.days ?? 0)
+const permanent = ref(!!props.chat.history?.permanent)
 const sensitive = ref(!!props.chat.history?.sensitive)
 const eraseExisting = ref(false)
 const revision = props.network.history?.revision ?? 0
@@ -20,7 +21,8 @@ const problem = ref('')
 const changed = computed(
   () =>
     networkDays.value !== (props.network.history?.days ?? 0) ||
-    days.value !== (props.chat.history?.days ?? 0) ||
+    permanent.value !== !!props.chat.history?.permanent ||
+    (!permanent.value && days.value !== (props.chat.history?.days ?? 0)) ||
     sensitive.value !== !!props.chat.history?.sensitive ||
     (sensitive.value && eraseExisting.value),
 )
@@ -47,7 +49,8 @@ async function save() {
       action.value === 'save'
         ? {
             networkDays: networkDays.value,
-            days: days.value,
+            days: permanent.value ? 0 : days.value,
+            permanent: permanent.value,
             sensitive: sensitive.value,
             eraseExisting: sensitive.value && eraseExisting.value,
           }
@@ -91,7 +94,20 @@ async function save() {
             </option>
           </select>
         </label>
-        <label class="field"
+        <div v-if="chat.kind === 'channel'" class="logging">
+          <label class="check">
+            <input type="checkbox" v-model="permanent" :disabled="sensitive" />
+            Permanent logging and statistics
+          </label>
+          <p class="small">
+            <template v-if="sensitive">Turn off sensitive mode to enable logging.</template>
+            <template v-else>
+              Keep existing and future history for {{ target }} beyond the network’s time and
+              message limits. View activity in Chat options → Channel statistics.
+            </template>
+          </p>
+        </div>
+        <label v-if="!permanent" class="field"
           >Keep history in this chat
           <select class="control" v-model="days">
             <option :value="0">Use network setting</option>
@@ -104,8 +120,12 @@ async function save() {
           >
         </label>
         <template v-if="chat.kind !== 'server'">
-          <label class="check"><input type="checkbox" v-model="sensitive" />Sensitive chat</label>
-          <p class="small">
+          <label class="check"
+            ><input type="checkbox" v-model="sensitive" :disabled="permanent" />Sensitive
+            chat</label
+          >
+          <p v-if="permanent" class="small">Turn off permanent logging to use sensitive mode.</p>
+          <p v-else class="small">
             Receive messages only while viewing this chat. Disables history, alerts, watches,
             previews, uploads and draft recovery on your devices. IRC servers and other people can
             still log messages.
@@ -143,7 +163,17 @@ async function save() {
         <template v-if="action === 'save'">
           <p>
             Network retention · {{ networkDays ? networkDays + ' days' : 'Standard limit' }}<br />
-            Chat retention · {{ days ? days + ' days' : 'Use network setting' }}
+            Chat retention ·
+            {{ permanent ? 'Permanent' : days ? days + ' days' : 'Use network setting' }}
+          </p>
+          <p v-if="permanent">
+            Keep all available history for {{ target }} on this server, including messages received
+            while your browser is closed. This overrides automatic cleanup for this channel and can
+            increase disk use indefinitely. You can still delete messages manually.
+          </p>
+          <p v-else-if="chat.history?.permanent" class="alert">
+            Turning off permanent logging disables statistics and reapplies normal limits. Older
+            messages may be deleted immediately.
           </p>
           <p v-if="sensitive">
             Enable sensitive mode on all devices.
@@ -159,8 +189,7 @@ async function save() {
             cannot be recovered.
           </p>
           <p>
-            Shorter limits delete older messages immediately, including in other chats when changing
-            the network limit.
+            Shorter limits can delete older messages immediately in chats without permanent logging.
           </p>
         </template>
         <template v-else>
@@ -185,7 +214,13 @@ async function save() {
           <button
             type="button"
             class="button"
-            :class="action === 'erase' || (sensitive && eraseExisting) ? 'danger' : 'primary'"
+            :class="
+              action === 'erase' ||
+              (sensitive && eraseExisting) ||
+              (chat.history?.permanent && !permanent)
+                ? 'danger'
+                : 'primary'
+            "
             :disabled="busy"
             @click="save"
           >
@@ -197,6 +232,14 @@ async function save() {
   </Modal>
 </template>
 <style scoped>
+.logging {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
 hr {
   margin: 0;
   border: none;

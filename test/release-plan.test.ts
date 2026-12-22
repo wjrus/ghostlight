@@ -31,6 +31,7 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'server/health.ts',
     'server/history.ts',
     'server/history-query.ts',
+    'server/history-stats.ts',
     'server/history-worker.ts',
     'server/reading-list.ts',
     'server/watches.ts',

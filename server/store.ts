@@ -88,6 +88,8 @@ function info(row: Record<string, unknown>): ScriptInfo {
 // the same delivery-time decision for partial reads, pruning and scrollback.
 function messageQueries(db: DatabaseSync, hasMutes: boolean) {
   const muted = hasMutes ? 'messages.id IN (SELECT id FROM muted_messages)' : '0'
+  const rolling =
+    'key NOT IN (SELECT key FROM history_policy WHERE network=$network AND permanent=1)'
   const counts = (through: '$through' | 'read_through') => {
     const newer = `FROM messages WHERE messages.network=chats.network
       AND messages.key=chats.key AND messages.id>${through}`
@@ -98,8 +100,14 @@ function messageQueries(db: DatabaseSync, hasMutes: boolean) {
   return {
     read: db.prepare(`UPDATE chats SET read_through=min(last_id, $through), ${counts('$through')}
       WHERE network=$network AND key=$key AND read_through<$through AND read_through<last_id`),
+    // Seek straight to each ordinary chat's expired prefix. A network-wide
+    // scan would revisit every saved line in a permanent log on every trim.
+    prune: db.prepare(`DELETE FROM messages INDEXED BY chat_history WHERE network=$network
+      AND key IN (SELECT key FROM chats WHERE network=$network AND ${rolling}) AND id<=$cutoff`),
+    pruneHidden: db.prepare(`DELETE FROM chats WHERE network=$network
+      AND hidden=1 AND last_id<=$cutoff AND ${rolling}`),
     trim: db.prepare(`UPDATE chats SET ${counts('read_through')}
-      WHERE network=$network AND read_through<$cutoff AND (unread>0 OR mentions>0)`),
+      WHERE network=$network AND read_through<$cutoff AND (unread>0 OR mentions>0) AND ${rolling}`),
     recount: db.prepare(`UPDATE chats SET last_id=coalesce((SELECT max(id) FROM messages
       WHERE network=$network AND key=$key),0), ${counts('read_through')}
       WHERE network=$network AND key=$key`),
@@ -462,7 +470,8 @@ export class Store extends Database {
   append(input: NewMessage, time = Date.now()): { message: Message; changed: boolean } {
     // Check the original recipient before a hidden or overflowing chat
     // could be redirected to the server console. No SQLite write or count.
-    if (this.historyPolicy.get(input.networkId, input.target)?.sensitive) {
+    const policy = this.historyPolicy.get(input.networkId, input.target)
+    if (policy?.sensitive) {
       this.#liveId = Math.max(this.#liveId + 1, Date.now() * 1000)
       return {
         changed: false,
@@ -476,7 +485,9 @@ export class Store extends Database {
         },
       }
     }
-    const event = this.#boundedTarget(input)
+    // An explicitly logged channel must retain its own history even when
+    // reopening it would exceed the limit for unsolicited senders.
+    const event = policy?.permanent ? input : this.#boundedTarget(input)
     const { networkId, target, kind, nick, text, self } = event
     const key = fold(target)
     const incoming = !self && ['message', 'action', 'notice'].includes(kind)
@@ -520,7 +531,7 @@ export class Store extends Database {
       const pending = (this.#pendingTrim.get(networkId) ?? 0) + 1
       let changed = opened
       if (pending >= Math.min(500, this.#historyLimit)) {
-        changed = this.#trim(networkId) || changed
+        changed = this.trimHistory(networkId).changed || changed
         this.#pendingTrim.set(networkId, 0)
       } else this.#pendingTrim.set(networkId, pending)
       const message: Message = { ...event, target: String(row?.target), time, id, highlight }
@@ -529,15 +540,18 @@ export class Store extends Database {
     })
   }
 
-  #trim(network: string): boolean {
+  // Keep the most recent network window plus all earlier logged lines.
+  // Also called within the policy transaction when logging is turned off.
+  trimHistory(network: string) {
     const oldest = this.sql
       .get`SELECT id FROM messages WHERE network=${network} ORDER BY id DESC LIMIT 1 OFFSET ${this.#historyLimit}`
-    if (!oldest) return false
+    if (!oldest) return { removed: 0, changed: false }
     const cutoff = Number(oldest.id)
-    this.sql.run`DELETE FROM messages WHERE network=${network} AND id<=${cutoff}`
-    this.sql.run`DELETE FROM chats WHERE network=${network} AND hidden=1 AND last_id<=${cutoff}`
-    const result = this.#messages().trim.run({ network, cutoff })
-    return result.changes !== 0
+    const queries = this.#messages()
+    const removed = Number(queries.prune.run({ network, cutoff }).changes)
+    queries.pruneHidden.run({ network, cutoff })
+    const changed = removed > 0 && queries.trim.run({ network, cutoff }).changes !== 0
+    return { removed, changed }
   }
 
   history(networkId: string, target: string, before: number, query: string): History {

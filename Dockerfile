@@ -32,6 +32,8 @@ CMD ["node", "runner/main.ts"]
 # that owns the live IRC and EPIC connections.
 FROM ${NODE_IMAGE} AS irc
 WORKDIR /app
+# Large history indexes can spill to disk. The root filesystem is read-only.
+ENV SQLITE_TMPDIR=/data
 RUN install -d -o node -g node -m 0700 /data /keys /run/epicweb /run/lab /run/sessions
 COPY package.json irc-rules.ts protocol.ts themes.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/

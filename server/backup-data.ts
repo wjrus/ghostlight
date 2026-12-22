@@ -1,3 +1,4 @@
+import { validChannel } from '../irc-rules.ts'
 import type { Database } from './database.ts'
 import type { PersonalStore } from './personal.ts'
 import type { Watches } from './watches.ts'
@@ -11,12 +12,26 @@ export type Stores = { database: Database; personal: PersonalStore; watches: Wat
 const day = 86400000
 const maxMeta = 12 * 1024 * 1024
 const maxMessages = 12 * 100500
+const maxRowBytes = 256 * 1024
+const maxOpenChats = 512
 const ascii = (value: string) => fold(value, 'ascii')
 const keyOf = (network: string, target: string) => network + '/' + ascii(target)
 
 function rows(value: unknown, limit: number) {
   check(Array.isArray(value) && value.length <= limit, badFile)
   return value.map(object)
+}
+
+function withinChatLimit(chats: Record<string, unknown>[]) {
+  const open = new Map<string, number>()
+  for (const chat of chats) {
+    if (chat.hidden) continue
+    const network = string(chat.network, 'network', 64)
+    const count = (open.get(network) ?? 0) + 1
+    if (count > maxOpenChats) return false
+    open.set(network, count)
+  }
+  return true
 }
 
 export function backupStatus({ sql }: Database) {
@@ -41,17 +56,24 @@ export function canRestore({ sql }: Database) {
 
 function limits(policies: Record<string, unknown>[]) {
   const sensitive = new Set<string>()
+  const permanent = new Set<string>()
   const cutoff = new Map<string, number>()
   const now = Date.now()
   for (const row of policies) {
     const network = string(row.network, 'network', 64)
     const target = row.key === '' ? '' : targetName(row.key)
     const days = integer(row.days)
-    check([0, 1, 7, 30, 90, 365].includes(days) && integer(row.sensitive) <= 1, badFile)
+    check([0, 1, 7, 30, 90, 365].includes(days), badFile)
     const key = keyOf(network, target)
-    if (row.sensitive) {
+    if (flag(row.sensitive)) {
       check(target && target !== '*', badFile)
       sensitive.add(key)
+    }
+    // Older archives have no permanent flag. Only an explicit channel opt-in
+    // can override the network limit, both on export and on restore.
+    if (row.permanent !== undefined && flag(row.permanent)) {
+      check(validChannel(target) && !days && !row.sensitive, badFile)
+      permanent.add(key)
     }
     if (days) cutoff.set(key, now - days * day)
   }
@@ -59,10 +81,11 @@ function limits(policies: Record<string, unknown>[]) {
     const chat = network + '/' + key
     return (
       !sensitive.has(chat) &&
-      time >= Math.max(cutoff.get(network + '/') ?? 0, cutoff.get(chat) ?? 0)
+      (permanent.has(chat) ||
+        time >= Math.max(cutoff.get(network + '/') ?? 0, cutoff.get(chat) ?? 0))
     )
   }
-  return { sensitive, retain }
+  return { sensitive, permanent, retain }
 }
 
 // A bounded JSON header and one compact JSON row per line avoid building
@@ -83,7 +106,8 @@ export function collect(
       'Networks changed. Try again.',
       409,
     )
-    const policies = sql.all`SELECT network,key,days,sensitive FROM history_policy WHERE days>0 OR sensitive=1`
+    const policies = sql.all`SELECT network,key,days,sensitive,permanent FROM history_policy
+      WHERE days>0 OR sensitive=1 OR permanent=1 LIMIT 49153`
     const { sensitive, retain } = limits(policies)
     const allowed = (item: { networkId: string; target?: string }) =>
       !item.target || !sensitive.has(keyOf(item.networkId, item.target))
@@ -91,6 +115,14 @@ export function collect(
     const list = watches.list()
     const chats = sql.all`SELECT network,target,hidden FROM chats ORDER BY rowid LIMIT 49153`
     check(chats.length <= 49152 && policies.length <= 49152, tooLarge, 413)
+    check(
+      withinChatLimit(chats),
+      `Close chats until each network has at most ${maxOpenChats} open chats, then try again.`,
+      413,
+    )
+    const reading = history ? readingList(database) : undefined
+    // Alert counts are derived from unread history. Restored messages start read.
+    if (reading) delete reading.dismissedAlerts
     const header = {
       settings,
       policies,
@@ -102,7 +134,7 @@ export function collect(
         (rule) => !rule.networkId || allowed({ ...rule, networkId: rule.networkId }),
       ),
       searches: list.searches,
-      reading: history ? readingList(database) : undefined,
+      reading,
     }
     const meta = Buffer.from(JSON.stringify(header) + '\n')
     check(meta.length <= maxMeta, tooLarge, 413)
@@ -118,7 +150,12 @@ export function collect(
     for (const row of entries.iterate()) {
       if (!retain(String(row.network), String(row.key), Number(row.time))) continue
       const line = JSON.stringify(Object.values(row)) + '\n'
-      check(++count <= maxMessages && used + Buffer.byteLength(line) <= maxPlain, tooLarge, 413)
+      const bytes = Buffer.byteLength(line)
+      check(
+        ++count <= maxMessages && bytes - 1 <= maxRowBytes && used + bytes <= maxPlain,
+        tooLarge,
+        413,
+      )
       used += data.write(line, used)
     }
     return data.subarray(0, used)
@@ -188,7 +225,7 @@ function historyRows(
   let count = 0
   for (let at = 0; at < history.length;) {
     const end = history.indexOf(10, at)
-    check(end > at && end - at <= 256 * 1024 && ++count <= maxMessages, badFile)
+    check(end > at && end - at <= maxRowBytes && ++count <= maxMessages, badFile)
     const line = parse(history.subarray(at, end))
     check(Array.isArray(line) && line.length === 10, badFile)
     const id = integer(line[0], previous + 1)
@@ -259,25 +296,24 @@ export function restore(
     try {
       profiles(database, prepared)
       const policies = rows(header.policies, 49152)
-      const { sensitive, retain } = limits(policies)
+      const { sensitive, permanent, retain } = limits(policies)
       for (const rule of policies) {
         const network = string(rule.network, 'network', 64)
         const key = ascii(String(rule.key))
-        sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision) VALUES(${network},${key},${integer(rule.days)},${flag(rule.sensitive)},1)`
+        const keep = Number(permanent.has(network + '/' + key))
+        sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision,permanent)
+          VALUES(${network},${key},${integer(rule.days)},${flag(rule.sensitive)},1,${keep})`
       }
       const hidden: { network: string; key: string }[] = []
-      const open = new Map<string, number>()
-      for (const chat of rows(header.chats, 49152)) {
+      const chats = rows(header.chats, 49152)
+      check(withinChatLimit(chats), badFile)
+      for (const chat of chats) {
         const network = string(chat.network, 'network', 64)
         const target = targetName(chat.target)
         const key = ascii(target)
         if (flag(chat.hidden)) {
           check(key !== '*', badFile)
           hidden.push({ network, key })
-        } else {
-          const count = (open.get(network) ?? 0) + 1
-          check(count <= 512, badFile)
-          open.set(network, count)
         }
         sql.run`INSERT INTO chats(network,key,target) VALUES(${network},${key},${target})`
       }

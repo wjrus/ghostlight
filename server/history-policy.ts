@@ -1,4 +1,5 @@
 import type { HistoryPolicy } from '../contract.ts'
+import { validChannel } from '../irc-rules.ts'
 import { fold } from './irc.ts'
 import type { Store } from './store.ts'
 import { check, integer, targetName } from './validation.ts'
@@ -26,11 +27,21 @@ export class HistoryPolicies {
       revision INTEGER NOT NULL,
       PRIMARY KEY(network,key)
     ) STRICT`)
+    if (!store.sql.get`SELECT 1 FROM pragma_table_info('history_policy') WHERE name='permanent'`)
+      store.db.exec(`ALTER TABLE history_policy ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0
+        CHECK(permanent=0 OR (permanent=1 AND substr(key,1,1) IN ('#','&') AND days=0 AND sensitive=0))`)
     this.reload()
+  }
+
+  // Build this only on installations using channel logs. Date-range statistics
+  // can then seek past years of older lines. Restores can also introduce logs.
+  #indexLogs() {
+    this.#store.db.exec('CREATE INDEX IF NOT EXISTS chat_time ON messages(network,key,time)')
   }
 
   reload() {
     const rows = this.#store.sql.all`SELECT * FROM history_policy`
+    if (rows.some((row) => row.permanent)) this.#indexLogs()
     this.#current.clear()
     for (const row of rows) {
       const network = String(row.network)
@@ -38,6 +49,7 @@ export class HistoryPolicies {
       entries.set(String(row.key), {
         days: Number(row.days),
         sensitive: Boolean(row.sensitive),
+        ...(row.permanent && { permanent: true }),
         revision: Number(row.revision),
       })
       this.#current.set(network, entries)
@@ -48,10 +60,18 @@ export class HistoryPolicies {
     return this.#current.get(network)?.get(fold(target, 'ascii'))
   }
 
-  #save(network: string, key: string, days: number, sensitive: boolean, revision: number) {
-    this.#store.sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision)
-      VALUES(${network},${key},${days},${Number(sensitive)},${revision})
-      ON CONFLICT(network,key) DO UPDATE SET days=excluded.days,sensitive=excluded.sensitive,revision=excluded.revision`
+  #save(
+    network: string,
+    key: string,
+    days: number,
+    sensitive: boolean,
+    revision: number,
+    permanent = false,
+  ) {
+    this.#store.sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision,permanent)
+      VALUES(${network},${key},${days},${Number(sensitive)},${revision},${Number(permanent)})
+      ON CONFLICT(network,key) DO UPDATE SET days=excluded.days,sensitive=excluded.sensitive,
+        revision=excluded.revision,permanent=excluded.permanent`
   }
 
   // DELETE cascades to saved messages, alerts and attached notes. Rebuild
@@ -84,8 +104,10 @@ export class HistoryPolicies {
     let count = 0
     if (key) count = remove(key)
     else {
-      const cutoff = integer(value, 1)
-      for (const row of sql.all`SELECT DISTINCT key FROM messages WHERE network=${network} AND time<${cutoff}`)
+      // Only automatic network expiration uses the empty key. Select eligible
+      // chats first so the sweep never walks a permanent channel's history.
+      for (const row of sql.all`SELECT key FROM chats WHERE network=${network}
+        AND key NOT IN (SELECT key FROM history_policy WHERE network=${network} AND permanent=1)`)
         count += remove(String(row.key))
     }
     for (const target of affected) this.#store.recount(network, target)
@@ -117,6 +139,7 @@ export class HistoryPolicies {
     const key = fold(target, 'ascii')
     check(body.confirm === true, 'Confirm this history change.')
     const prior = this.get(network)
+    const wasPermanent = this.get(network, key)?.permanent
     const revision = integer(body.revision)
     check(
       revision === (prior?.revision ?? 0),
@@ -130,23 +153,31 @@ export class HistoryPolicies {
       if (body.action === 'save') {
         networkDays = limit(body.networkDays)
         const days = limit(body.days)
-        const { sensitive, eraseExisting } = body
+        const { sensitive, eraseExisting, permanent = false } = body
+        check(
+          !wasPermanent || body.permanent !== undefined,
+          'Reload EPIC Web to change permanent logging.',
+          409,
+        )
         check(
           typeof sensitive === 'boolean' &&
             typeof eraseExisting === 'boolean' &&
+            typeof permanent === 'boolean' &&
+            (!permanent || (validChannel(target) && !days && !sensitive)) &&
             (!sensitive || target !== '*') &&
             (!eraseExisting || sensitive),
           'Invalid privacy setting.',
         )
-        if (!days && !sensitive)
+        if (!days && !sensitive && !permanent)
           this.#store.sql.run`DELETE FROM history_policy WHERE network=${network} AND key=${key}`
         else {
-          this.#save(network, key, days, sensitive, revision + 1)
+          this.#save(network, key, days, sensitive, revision + 1, permanent)
           check(
             !this.#store.sql
               .get`SELECT 1 FROM history_policy WHERE network=${network} AND key!='' LIMIT 1 OFFSET 512`,
             'Customize at most 512 chats per network.',
           )
+          if (permanent && !wasPermanent) this.#indexLogs()
         }
         if (eraseExisting) count += this.#erase(network, key, 'all', undefined)
         if (sensitive) this.#suppress(network, key)
@@ -155,7 +186,15 @@ export class HistoryPolicies {
         count += this.#erase(network, key, body.scope, body.value)
       }
       this.#save(network, '', networkDays, false, revision + 1)
-      if (body.action === 'save') count += this.#enforce(network, Date.now())
+      if (body.action === 'save') {
+        count += this.#enforce(network, Date.now())
+        if (wasPermanent && !body.permanent) {
+          const { removed } = this.#store.trimHistory(network)
+          // The whole former log may have fallen outside the network window.
+          if (removed) this.#store.recount(network, key)
+          count += removed
+        }
+      }
       return count
     })
     this.reload()

@@ -8,10 +8,14 @@ import {
   type WatchList,
   type SystemHealth,
 } from '../contract.ts'
-import { contents } from '../server/backup-data.ts'
-import { decryptBackup, encryptBackup } from '../server/backup-file.ts'
+import { collect, contents, restore } from '../server/backup-data.ts'
+import { badFile, decryptBackup, encryptBackup, maxPlain, tooLarge } from '../server/backup-file.ts'
+import { PersonalStore } from '../server/personal.ts'
+import { portableSettings, prepareSettings } from '../server/portable.ts'
 import { changeReading, readingList } from '../server/reading-list.ts'
 import { SessionClient } from '../server/session-client.ts'
+import { Store } from '../server/store.ts'
+import { Watches } from '../server/watches.ts'
 import { fixture, network } from './fixture.ts'
 
 const binary = { 'Content-Type': 'application/octet-stream' }
@@ -100,10 +104,14 @@ test('two installations exchange only selected data, replacing keys and enforcin
   const id = store.append(chat).message.id
   store.append({ ...chat, nick: 'Noisy', text: 'muted line' })
   store.append({ ...chat, target: '#private', text: 'sensitive text' })
-  store.append({ ...chat, text: 'expired line' }, Date.now() - 2 * 86400000)
-  store.sql.run`INSERT INTO history_policy VALUES('first','#fixture',1,0,1)`
-  store.sql.run`INSERT INTO history_policy VALUES('first','#private',0,1,1)`
+  const old = Date.now() - 2 * 86400000
+  store.append({ ...chat, text: 'expired line' }, old)
+  const archive = { ...chat, target: '#Archive', text: 'permanent line' }
+  store.append(archive, old)
+  store.sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision,permanent)
+    VALUES('first','',1,0,1,0),('first','#private',0,1,1,0),('first','#archive',0,0,1,1)`
   changeReading(store, { id, bookmark: true })
+  changeReading(store, { id, handled: true })
   const note = { ...room, kind: 'message', messageId: id, version: '', text: 'synthetic note' }
   assert.equal((await http('personal', note, cookie)).status, 200)
   assert.equal(
@@ -145,8 +153,11 @@ test('two installations exchange only selected data, replacing keys and enforcin
   ])
     assert.ok(!plain.includes(secret))
   assert.ok(plain.includes(chat.text) && plain.includes(note.text))
+  assert.ok(plain.includes(archive.text) && !plain.includes('dismissedAlerts'))
   const partial = await decryptBackup(await download(false), passphrase)
-  assert.ok(!partial.includes(chat.text) && !partial.includes(note.text))
+  assert.ok(
+    !partial.includes(chat.text) && !partial.includes(note.text) && !partial.includes(archive.text),
+  )
   assert.ok(((await http('health', undefined, cookie)).json as SystemHealth).backup?.exportedAt)
   const upload = (bytes: Buffer, phrase = passphrase) =>
     target.http('restore', payload(target.password, phrase, bytes), dest, binary)
@@ -178,7 +189,10 @@ test('two installations exchange only selected data, replacing keys and enforcin
     ['retained line', 'muted line'],
   )
   assert.equal(messages[1]!.muted, true)
-  assert.deepEqual(readingList(target.store).bookmarks, [id])
+  assert.deepEqual(readingList(target.store), { bookmarks: [id], handled: [id], reminders: [] })
+  assert.equal(target.store.historyPolicy.get('first', '#ARCHIVE')?.permanent, true)
+  target.store.historyPolicy.expire()
+  assert.equal(target.store.history('first', '#archive', 999, '').messages[0]?.text, archive.text)
   const personal = (await target.http('personal', undefined, dest)).json as Personal
   assert.equal(personal.notes[0]?.text, note.text)
   const list = (await target.http('watches', undefined, dest)).json as WatchList
@@ -192,6 +206,115 @@ test('two installations exchange only selected data, replacing keys and enforcin
   assert.equal((await upload(file)).status, 409)
   assert.ok(
     ((await target.http('health', undefined, dest)).json as SystemHealth).backup?.restoredAt,
+  )
+})
+
+test('settings-only archives preserve explicit permanent channels and default older rules off', async (t) => {
+  const source = new Store(':memory:', randomBytes(32))
+  t.after(() => source.close())
+  const target = await fixture()
+  t.after(target.stop)
+  const stores = (database: Store) => ({
+    database,
+    personal: new PersonalStore(database, randomBytes(32)),
+    watches: new Watches(database, randomBytes(32)),
+  })
+  source.saveNetwork('first', network)
+  source.openChat('first', '&Archive')
+  source.sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision,permanent)
+    VALUES('first','&archive',0,0,1,1)`
+  const settings = portableSettings(source)
+  const data = contents(collect(stores(source), settings, false))
+  const rule = { network: 'first', key: '&archive', days: 0, sensitive: 0, permanent: 1 }
+  assert.deepEqual(data.header.policies, [rule])
+  const destination = stores(target.store)
+  const prepared = prepareSettings(target.store, settings)
+  function apply(policies: object[]) {
+    const header = { ...data.header, policies }
+    restore(destination, { header, history: data.history }, prepared, () => true)
+  }
+  for (const invalid of [
+    { key: '' },
+    { key: '*' },
+    { key: 'Bob' },
+    { days: 7 },
+    { sensitive: 1 },
+    { permanent: true },
+    { permanent: 2 },
+    { permanent: null },
+  ]) {
+    assert.throws(() => apply([{ ...rule, ...invalid }]), { message: badFile })
+    assert.equal(target.store.networks().length, 0)
+  }
+  apply([rule, { network: 'first', key: '#fixture', days: 7, sensitive: 0 }])
+  target.store.reloadPolicies()
+  assert.equal(target.store.historyPolicy.get('first', '&archive')?.permanent, true)
+  assert.equal(target.store.historyPolicy.get('first', '#fixture')?.days, 7)
+  assert.ok(!target.store.historyPolicy.get('first', '#fixture')?.permanent)
+})
+
+test('export and restore share the 512 open chat limit per network', async (t) => {
+  const source = await fixture()
+  t.after(source.stop)
+  const cookie = await source.login()
+  const { store, password } = source
+  store.saveNetwork('first', network)
+  store.saveNetwork('second', network)
+  // Each network already has a console and a channel.
+  for (let i = 0; i < 511; i++) store.openChat('first', 'Guest' + i)
+  const passphrase = randomBytes(24).toString('hex')
+  const download = () => source.http('backup', { password, passphrase, history: false }, cookie)
+  const rejected = await download()
+  assert.equal(rejected.status, 413)
+  assert.match(rejected.raw, /Close chats.*512/)
+  assert.equal(rejected.headers['content-disposition'], undefined)
+  assert.equal(store.chats('first').length, 513)
+
+  store.hideChat('first', 'Guest0')
+  const file = await download()
+  assert.equal(file.status, 200)
+  const target = await fixture()
+  t.after(target.stop)
+  const body = payload(target.password, passphrase, file.bytes)
+  assert.equal((await target.http('restore', body, await target.login(), binary)).status, 200)
+  assert.equal(target.store.chats('first').length, 512)
+  assert.equal(target.store.chats('second').length, 2)
+  assert.equal(target.store.isOpen('first', 'Guest0'), false)
+})
+
+test('oversized permanent history fails the export without truncating the log', async (t) => {
+  const app = await fixture()
+  t.after(app.stop)
+  const cookie = await app.login()
+  const { store, password } = app
+  store.saveNetwork('first', network)
+  store.sql.run`INSERT INTO history_policy(network,key,days,sensitive,revision,permanent)
+    VALUES('first','',1,0,1,0),('first','#fixture',0,0,1,1)`
+  const text = '\x02'.repeat(16384)
+  const lines = Math.ceil(maxPlain / Buffer.byteLength(JSON.stringify(text)))
+  const time = Date.now() - 2 * 86400000
+  for (let i = 0; i < lines; i++)
+    store.append(
+      {
+        networkId: 'first',
+        target: '#fixture',
+        kind: 'message',
+        nick: 'Bob',
+        text,
+        self: false,
+        highlight: false,
+      },
+      time,
+    )
+  const passphrase = randomBytes(24).toString('hex')
+  const reply = await app.http('backup', { password, passphrase, history: true }, cookie)
+  assert.equal(reply.status, 413)
+  assert.ok(reply.raw.includes(tooLarge))
+  assert.equal(reply.headers['content-disposition'], undefined)
+  assert.equal(store.sql.get`SELECT count(*) AS n FROM messages`?.n, lines)
+  assert.equal(
+    (await app.http('backup', { password, passphrase, history: false }, cookie)).status,
+    200,
   )
 })
 
