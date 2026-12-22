@@ -2,18 +2,18 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-[Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) predates the Ghostlight image names. For that version use the [Beta 3 image guide](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/images.md) or [standalone Compose download](install.md#self-host-the-beta). For the current revision, [build from source](install.md#run-locally) until the [image workflow](../.github/workflows/images.yml) publishes a matching tag.
+For [Ghostlight 0.1.0 Beta 4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.4) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images. [Beta 3](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/images.md) uses the old image names.
 
 ## Install from a published tag
 
 Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Choose a version from the release notes or use `sha-` followed by the full 40-character Git commit ID. There is no default `latest` tag.
 
 1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths.
-2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Replace `PUBLISHED_TAG` with the tag you chose. On Windows use `;` between file paths. For a fork set `GHOSTLIGHT_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
+2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. For a different release, change the tag and both Compose files together. On Windows use `;` between file paths. For a fork set `GHOSTLIGHT_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
 
    ```dotenv
    COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
-   GHOSTLIGHT_IMAGE_TAG=PUBLISHED_TAG
+   GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.4
    ```
 
 3. Confirm that every image points to the expected registry and revision. Pull all images before starting.

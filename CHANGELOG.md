@@ -2,11 +2,16 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.4...main)
+
+## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
+
+The first Ghostlight release keeps your existing networks, scripts and history. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.4/docker-compose.yml) · [Compare with Beta 3](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...v0.1.0-beta.4)
 
 ### Changed
 
-- **The client is now Ghostlight.** EPIC5 still powers every network. [Keep your existing Compose project and storage](docs/install.md#upgrading-an-existing-installation), update any prefixed settings to `GHOSTLIGHT_*` and allow for an IRC reconnect. [Managed deployments](docs/operations.md#upgrading-to-ghostlight) also need the existing release directory accessible at `/srv/ghostlight`. Reload each browser after upgrading. Older backups and themes still import.
+- **The client is now Ghostlight.** EPIC5 still powers every network. [Keep your existing Compose project and storage](docs/install.md#upgrading-an-existing-installation), update any prefixed settings to `GHOSTLIGHT_*` and allow for an IRC reconnect. [Managed deployments](docs/operations.md#upgrading-to-ghostlight) also need the existing release directory accessible at `/srv/ghostlight`. Reload each browser after upgrading. Older backups and themes still import. [`0c4f01d`](https://github.com/wjrus/ghostlight/commit/0c4f01ddcd447c3e3458ae265f70909ef70a9f42)
+- **Docker images and Unraid.** Use the new [GHCR image names](docs/images.md) with `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.4` and matching Compose files. On [Unraid](docs/unraid.md), keep the existing pool directories and set `GHOSTLIGHT_APPDATA` to their parent.
 
 ## [0.1.0-beta.3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) — 2026-12-22
 

@@ -11,7 +11,7 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 ## Keep the good parts of IRC
 
 - **Bring your scripts.** Edit EPIC5 scripts in the browser, try a draft in an isolated test channel and load it on a live network without reconnecting.
-- **Catch up over coffee.** See mentions, highlights and direct messages across networks. Mark one **Done** without losing your place in scrollback.
+- **Catch up over coffee.** See mentions, highlights and direct messages across networks. [Search](docs/using.md#search-history) for Bob’s photo with `from:bob in:#radio has:image`.
 - **Make each channel work for you.** Collapse joins and quits, mute a noisy bot, or show photos and video while leaving link cards off. Paste a screenshot straight into the composer.
 - **Choose what stays.** Search your history, bookmark a line, or keep a sensitive chat live only. Opt individual channels into permanent logs and explore busiest hours and top speakers.
 - **Settle in.** Customize colors, fonts and spacing, put two chats side by side, or swipe between channels on your phone.
@@ -19,6 +19,12 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 | [Script editor](docs/using.md#develop-epic5-scripts) | [Channel statistics](docs/using.md#permanent-channel-logs-and-statistics) |
 | --- | --- |
 | [![The EPIC5 editor with an on-air radio alias and autoload enabled](docs/scripts.png)](docs/scripts.png) | [![Thirty days of channel activity and the top speakers](docs/statistics.png)](docs/statistics.png) |
+
+## What happens when you close the tab?
+
+Ghostlight stays in your channels after you sign out. Keep your server running to collect scrollback while you’re away. To leave a network, use **Disconnect** or type `/quit`.
+
+Open [Catch up](docs/using.md#catch-up-and-find-a-message) on your phone and tap a mention to read the lines around it. Mark it **Done** to dismiss the alert across devices. You’ll still find the message under **All unread** on your desktop.
 
 ## Run your own
 
@@ -42,7 +48,13 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
-The [0.1.0 Beta 3 download](docs/install.md#self-host-the-beta) predates the Ghostlight name. For the version pictured here, build from source. If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
+Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
+
+## Try an alias in `#lab`
+
+1. On a connected network, open **EPIC5 scripts** and choose **Try an example**.
+2. Select **Test draft**, enter `/webhello` under **Optional test inputs** and choose **Run in lab**. A fresh EPIC5 interpreter prints its version in a [test channel](docs/using.md#explore-and-test-a-draft) with no external network access.
+3. Close the test dialog and choose **Save & load**. Type `/webhello` in chat. Only you see the greeting.
 
 ## Built on EPIC5
 
