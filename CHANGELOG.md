@@ -2,29 +2,39 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.4...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.5...main)
+
+## [0.1.0-beta.5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5) — 2026-12-22
+
+Beta 5 improves keyboard navigation and readability, protects sign-out and data recovery, and adds an optional Cloudflare Tunnel. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.5/docker-compose.yml) · [Compare with Beta 4](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.4...v0.1.0-beta.5)
+
+### Upgrading from Beta 4
+
+- [Back up the database and both keys](docs/install.md#back-up-and-restore), keep the existing Compose project and volumes, and [upgrade in place](docs/install.md#upgrading-an-existing-installation). Skip owner setup.
+- For [prebuilt images](docs/images.md), use `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.5` with the matching Compose files. Replacing the full stack can reconnect IRC. The managed deployment updates only web and frontend when service settings are unchanged.
+- Reload open tabs to use the new controls. The [accessibility review](docs/audit.md) lists the manual checks still needed for WCAG 2.2 AA.
 
 ### Added
 
-- **[GoldenEye theme](docs/using.md#make-a-theme).** Choose **Themes → Add GoldenEye** for an editable N64-inspired watch display with segmented gauges and a mountain dam backdrop. No IRC reconnect is needed.
-- **[Cloudflare Tunnel](docs/cloudflare.md).** Self-host Ghostlight on your own HTTPS hostname without opening inbound ports. The optional Compose override works with source builds, GHCR images and Unraid storage.
-- **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor, visit the [EPIC project](https://www.epicsol.org/) and find installation options for your own server.
+- **[GoldenEye theme](docs/using.md#make-a-theme).** Choose **Themes → Add GoldenEye** for an editable N64-inspired watch display with segmented gauges and a mountain dam backdrop. No IRC reconnect is needed. [`a1f817f`](https://github.com/wjrus/ghostlight/commit/a1f817f71e7f1fb865544c5f3bd5be53a7bdef7a)
+- **[Cloudflare Tunnel](docs/cloudflare.md).** Self-host Ghostlight on your own HTTPS hostname without opening inbound ports. The optional Compose override works with source builds, GHCR images and Unraid storage. [`9786498`](https://github.com/wjrus/ghostlight/commit/9786498889a68c155d701cb2de2a7ff972d4706d)
+- **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor, visit the [EPIC project](https://www.epicsol.org/) and find installation options for your own server. [`92eb735`](https://github.com/wjrus/ghostlight/commit/92eb7353e991c77661d6f9cd0c1031157e820dff) [`c4e78bf`](https://github.com/wjrus/ghostlight/commit/c4e78bf3c79170e5f715dff6975e3333b24f5695)
 
 ### Removed
 
-- **Beta 3 prebuilt images.** The `ghcr.io/wjrus/epicweb-*` packages have been retired. For Beta 3 installs or rollbacks, [build from source](docs/images.md). Running containers are unaffected.
+- **Beta 3 prebuilt images.** The `ghcr.io/wjrus/epicweb-*` packages have been retired. For Beta 3 installs or rollbacks, [build from source](docs/images.md). Running containers are unaffected. [`94bc6de`](https://github.com/wjrus/ghostlight/commit/94bc6de5fdacdc9c7d6b6be9ac7651561f0a0162)
 
 ### Fixed
 
-- **[Keyboard and touch controls](docs/using.md#arrange-your-workspace).** Skip directly to chat or the composer. Escape then Tab leaves completion. Set panel widths without dragging, tap two points to edit an image and use a list to explore chart values.
-- **[Readability](docs/audit.md).** Supplied themes keep IRC text readable against message backgrounds. The client, setup file and website handle narrow windows and increased text spacing better. Links, focus, security warnings and controls have clearer labels or visual cues.
-- **Downloads.** Canceling an image or paste request while the file opens no longer leaves an open file descriptor.
+- **[Keyboard and touch controls](docs/using.md#arrange-your-workspace).** Skip directly to chat or the composer. Escape then Tab leaves completion. Set panel widths without dragging, tap two points to edit an image and use a list to explore chart values. [`b098d74`](https://github.com/wjrus/ghostlight/commit/b098d74e1d905a8e9369b509aa58866331a74a4c)
+- **[Readability](docs/audit.md).** Supplied themes keep IRC text readable against message backgrounds. The client, setup file and website handle narrow windows and increased text spacing better. Links, focus, security warnings and controls have clearer labels or visual cues. [`b098d74`](https://github.com/wjrus/ghostlight/commit/b098d74e1d905a8e9369b509aa58866331a74a4c)
+- **Downloads.** Canceling an image or paste request while the file opens no longer leaves an open file descriptor. [`ad91735`](https://github.com/wjrus/ghostlight/commit/ad917358fa50e9a197f2c5f2ba226eedcf9dd947)
 
 ### Security
 
-- **Sign-out.** A failed access-log write no longer keeps the browser session active.
-- **[Restore](docs/operations.md#data-and-credentials).** Restore both matching keys, even on HTTP. If encrypted notes, watches or saved searches exist, the web service now stops on a missing notification key instead of creating a replacement.
-- **[Managed deployment](docs/operations.md#updates-without-interrupting-irc).** Start with a clean checkout. The release plan and activation script now come from the archived commit. These changes require no IRC reconnect on the split service layout.
+- **Sign-out.** A failed access-log write no longer keeps the browser session active. [`ad91735`](https://github.com/wjrus/ghostlight/commit/ad917358fa50e9a197f2c5f2ba226eedcf9dd947)
+- **[Restore](docs/operations.md#data-and-credentials).** Restore both matching keys, even on HTTP. If encrypted notes, watches or saved searches exist, the web service now stops on a missing notification key instead of creating a replacement. [`ad91735`](https://github.com/wjrus/ghostlight/commit/ad917358fa50e9a197f2c5f2ba226eedcf9dd947)
+- **[Managed deployment](docs/operations.md#updates-without-interrupting-irc).** Start with a clean checkout. The release plan and activation script now come from the archived commit. These changes require no IRC reconnect on the split service layout. [`ad91735`](https://github.com/wjrus/ghostlight/commit/ad917358fa50e9a197f2c5f2ba226eedcf9dd947)
 
 ## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
 

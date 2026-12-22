@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-For [Ghostlight 0.1.0 Beta 4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.4) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images.
+For [Ghostlight 0.1.0 Beta 5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.5) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images.
 
 **Beta 3 installs and rollbacks.** The `epicweb-*` images have been retired. Use the [standalone Compose file](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) to build [Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) from source. If you already have the Beta 3 source tree, remove `docs/compose.ghcr.yaml` from `COMPOSE_FILE`, [keep the same project and storage](install.md#upgrading-an-existing-installation) and run `docker compose up --build --detach --wait`. Replacing the IRC service or engine reconnects your networks.
 
@@ -15,7 +15,7 @@ Use this path to skip building on a small server. You need Docker Compose 2.24.4
 
    ```dotenv
    COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
-   GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.4
+   GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.5
    ```
 
 3. Confirm that every image points to the expected registry and revision. Pull all images before starting.
@@ -29,7 +29,7 @@ Use this path to skip building on a small server. You need Docker Compose 2.24.4
 
 4. On first installation only, create the owner in a private interactive terminal with `docker compose exec web node server/owner.ts --create`. Open [localhost:8787](http://localhost:8787) or [connect remotely](install.md#connect-over-ssh).
 
-The override removes all builds. It keeps the base stack’s private sockets, writable volumes, health checks and sandboxing. Add [Unraid](unraid.md) **after** the image override. If using a [private proxy](cloud.md) or [Cloudflare Tunnel](cloudflare.md), put that file last. The tunnel guide includes the extra files needed with Beta 4.
+The override removes all builds. It keeps the base stack’s private sockets, writable volumes, health checks and sandboxing. Add [Unraid](unraid.md) **after** the image override. If using a [private proxy](cloud.md) or [Cloudflare Tunnel](cloudflare.md), put that file last.
 
 | Service | Default GHCR repository |
 | --- | --- |
