@@ -85,6 +85,32 @@ test(
           kind: 'output',
           lookup: { type: 'whois', id: 'one' },
         })
+      const output = {
+        networkId: 'n',
+        nick: '',
+        self: false,
+        highlight: false,
+        kind: 'output' as const,
+      }
+      for (const text of [
+        '#fixture        Nova      H@  user@cloak.example.org (Nova Example)',
+        '#fixture        Sage      G+  away@studio.example.org (Sage)',
+        '*** irc.example.org #fixture End of /WHO list.',
+      ])
+        store.append({ ...output, target: '#fixture', text })
+      for (const text of [
+        '*** Channel Users Topic',
+        '*** #studio\t12     On the air',
+        '*** #radio\t4      ' + 'x'.repeat(130),
+        '*** End of /LIST ',
+      ])
+        store.append({ ...output, target: '*', text })
+      for (const text of [
+        '*** irc.example.org      irc.example.org      0 Example IRC',
+        '*** relay.example.org    irc.example.org      1 Relay',
+        '*** * End of LINKS ',
+      ])
+        store.append({ ...output, target: '*', text, lookup: { type: 'links', id: 'two' } })
     })
     // Standalone documents also need to work with a long origin or unbroken text.
     const standalone = await browser.newPage({ viewport: desktop })
@@ -145,6 +171,41 @@ test(
     assert.equal(await replies.locator('dt').count(), 0)
     await button('Show WHOIS output').press('Space')
     await button('@#radio').waitFor()
+    await button('Hide WHO output').click()
+    await button('Search messages').click()
+    await page.getByLabel('Search this chat').fill('away@studio')
+    await button('Search').click()
+    await button('Show in context').waitFor()
+    assert.equal(await log.locator('.reply-frame').count(), 0)
+    await button('Show in context').click()
+    const selected = log.locator('[aria-current=location] .reply-frame.who')
+    await selected.getByText('Sage', { exact: true }).first().waitFor()
+    await selected.getByRole('button', { name: 'Message actions' }).click()
+    await page
+      .getByRole('dialog')
+      .getByText(/G\+\s+away@studio/)
+      .waitFor()
+    await close()
+    await button('Return to reading').click()
+    await button('Hide WHO output').waitFor()
+    await page.locator('.network-name').click()
+    await button('Hide LIST output').waitFor()
+    await button('Hide LINKS output').waitFor()
+    const consoleLog = page.getByRole('log', { name: 'Test' })
+    assert.equal(await consoleLog.locator('time').count(), 2)
+    assert.equal(await consoleLog.getByRole('button', { name: 'Message actions' }).count(), 7)
+    assert.equal(await button('#studio').getAttribute('title'), 'Open #studio')
+    await checkBothWidths(page, 'Channel list and server links')
+    await button('Hide LIST output').press('Enter')
+    await button('Show LIST output').waitFor()
+    assert.equal(await consoleLog.locator('.list button[title="Open #studio"]').count(), 0)
+    await button('Show LIST output').press('Space')
+    await button('#studio').waitFor()
+    await page
+      .getByTitle(/#fixture/)
+      .first()
+      .click()
+    await button('Hide WHO output').waitFor()
 
     if (browser.browserType().name() === 'chromium') {
       // Forced colors are applied at paint time. Check the actual focus and

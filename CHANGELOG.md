@@ -7,6 +7,7 @@
 ### Changed
 
 - **[WHOIS](docs/using.md#channel-directory-and-controls).** Standard `/whois nick` replies now appear in a collapsible terminal-style box with labeled fields and clickable channels. Member profiles use the same fields. Search keeps the original EPIC5 lines. Reload the browser after updating the frontend. No IRC reconnect is needed.
+- **[WHO, LIST and LINKS](docs/using.md#channel-directory-and-controls).** Standard replies use the same collapsible frame as WHOIS with aligned columns on desktop and stacked details on phones. Select a channel in LIST to open it or review joining it. Reload the browser after updating the frontend. No IRC reconnect is needed.
 
 ## [0.1.0-beta.5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5) — 2026-12-22
 

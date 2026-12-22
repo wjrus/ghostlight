@@ -35,6 +35,8 @@ const commands = [
   ['/nick', 'nick', 'Change nickname'],
   ['/whois', 'nick', 'Look up a user'],
   ['/whowas', 'nick', 'Look up a previous nickname'],
+  ['/who', '*', 'List people in this channel'],
+  ['/list', '', 'List channels in the network console'],
   ['/links', '', 'List linked IRC servers'],
   ['/load', 'file.epic', 'Load a saved script'],
   ['/msg', 'nick message', 'Send a private message'],

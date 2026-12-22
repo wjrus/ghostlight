@@ -4,11 +4,14 @@ import { useId } from 'vue'
 import type { Message } from '../../../contract.ts'
 import { timestamp } from '../chat.ts'
 import { useAppearance } from '../useLayout.ts'
+import type { ReplyLine } from '../replies.ts'
+import ReplyTable from './ReplyTable.vue'
 import WhoisFields from './WhoisFields.vue'
 
 defineProps<{
   message: Message
-  nick: string
+  line: ReplyLine
+  caption?: string
   seconds: boolean
   open: boolean | undefined
   last?: 'complete' | 'partial'
@@ -19,10 +22,10 @@ const title = useId()
 </script>
 
 <template>
-  <div class="whois">
+  <div class="reply-frame" :class="line.type">
     <div v-if="open !== undefined" class="heading" :class="{ closed: !open }">
       <span :id="title"
-        ><strong>WHOIS</strong> <bdi>{{ nick }}</bdi></span
+        ><strong>{{ line.type.toUpperCase() }}</strong> <bdi>{{ caption }}</bdi></span
       >
       <time :datetime="new Date(message.time).toISOString()">{{
         timestamp(message.time, seconds, appearance.clock === '12h')
@@ -30,7 +33,7 @@ const title = useId()
       <button
         type="button"
         :aria-expanded="open"
-        :aria-label="open ? 'Hide WHOIS output' : 'Show WHOIS output'"
+        :aria-label="(open ? 'Hide ' : 'Show ') + line.type.toUpperCase() + ' output'"
         :aria-describedby="title"
         @click="emit('toggle', $event)"
       >
@@ -41,13 +44,19 @@ const title = useId()
       v-if="open !== false"
       class="reply"
       :class="{
-        'whois-end': last === 'complete',
-        'whois-partial': last === 'partial',
+        'reply-end': last === 'complete',
+        'reply-partial': last === 'partial',
         'with-actions': $slots.default,
       }"
     >
       <span v-if="last === 'complete'" class="sr-only">{{ message.text }}</span>
-      <WhoisFields v-else :nick="nick" :text="message.text" @channel="emit('channel', $event)" />
+      <WhoisFields
+        v-else-if="line.type === 'whois'"
+        :nick="line.nick"
+        :text="message.text"
+        @channel="emit('channel', $event)"
+      />
+      <ReplyTable v-else :line="line" :heading="open" @channel="emit('channel', $event)" />
       <slot />
     </div>
   </div>
@@ -55,13 +64,16 @@ const title = useId()
 
 <style scoped>
 /* Adjacent rows share a frame but keep their own scroll anchors and actions. */
-.whois {
+.reply-frame {
   --rule: 3px double color-mix(in srgb, var(--mint) 62%, var(--chat-bg));
   margin-inline: clamp(8px, 2cqi, 18px);
-  max-width: 76ch;
+  max-width: 108ch;
   font: max(13px, var(--font-size) - 1px) / 1.5 var(--mono);
   overflow-wrap: anywhere;
   color: var(--output);
+}
+.whois {
+  max-width: 76ch;
 }
 .heading {
   position: relative;
@@ -74,7 +86,7 @@ const title = useId()
   color: var(--mint);
 }
 .heading::before,
-.whois-end::before {
+.reply-end::before {
   content: '';
   position: absolute;
   inset: 50% 0 0;
@@ -98,6 +110,7 @@ const title = useId()
   font-weight: bold;
 }
 .heading strong {
+  flex: none;
   background: var(--mint);
   color: var(--mint-dark);
   padding-inline: 0.65ch;
@@ -131,21 +144,21 @@ const title = useId()
 .reply:hover {
   background: var(--hover);
 }
-.whois-partial {
+.reply-partial {
   border-bottom: var(--rule);
   margin-bottom: 6px;
   padding-bottom: 6px;
 }
-.whois-end {
+.reply-end {
   border: 0;
   padding: 0;
 }
-.whois-end::before {
+.reply-end::before {
   inset: 0 0 50%;
   border-top: 0;
   border-bottom: var(--rule);
 }
-.whois-end :slotted(.message-action) {
+.reply-end :slotted(.message-action) {
   right: 1.5ch;
   background: var(--chat-bg);
 }
@@ -158,7 +171,7 @@ const title = useId()
   .heading {
     min-height: 40px;
   }
-  .with-actions:not(.whois-end) {
+  .with-actions:not(.reply-end) {
     min-height: 32px;
   }
 }

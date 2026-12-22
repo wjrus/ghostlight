@@ -15,7 +15,7 @@ import { post } from '../api.ts'
 import { chatKey, timestamp } from '../chat.ts'
 import { colorClass } from '../lounge/helpers.ts'
 import Formatted from './Formatted.vue'
-import WhoisRow from './WhoisRow.vue'
+import ReplyRow from './ReplyRow.vue'
 import { timelineRows } from '../reading.ts'
 import { useAppearance } from '../useLayout.ts'
 import { groupedMessages } from '../layout.ts'
@@ -38,9 +38,8 @@ let stream: EventSource | undefined
 let retry: number | undefined
 let generation = 0
 
-function toggle(message: Message) {
-  const lookup = message.lookup
-  if (lookup && !collapsed.delete(lookup.id)) collapsed.add(lookup.id)
+function toggle(key?: string) {
+  if (key && !collapsed.delete(key)) collapsed.add(key)
 }
 
 function stop() {
@@ -128,15 +127,19 @@ onBeforeUnmount(() => {
     </p>
     <div ref="log" class="scroll" :class="{ seconds }" role="log" :aria-label="target" tabindex="0">
       <div class="messages">
-        <template v-for="{ message, whois, whoisLast, open } in timeline" :key="message.id">
-          <WhoisRow
-            v-if="whois"
+        <template
+          v-for="{ message, reply, title, last, groupKey, open } in timeline"
+          :key="message.id"
+        >
+          <ReplyRow
+            v-if="reply"
             :message="message"
-            :nick="whois"
+            :line="reply"
+            :caption="title"
             :seconds="seconds"
             :open="open"
-            :last="whoisLast"
-            @toggle="toggle(message)"
+            :last="last"
+            @toggle="toggle(groupKey)"
             @channel="emit('channel', $event)"
           />
           <div

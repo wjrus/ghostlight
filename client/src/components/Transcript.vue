@@ -50,7 +50,7 @@ import { useSwipe } from '../useMobile.ts'
 import type { MobileFilter } from '../mobile.ts'
 import { useReading } from '../useReading.ts'
 import Formatted from './Formatted.vue'
-import WhoisRow from './WhoisRow.vue'
+import ReplyRow from './ReplyRow.vue'
 import MessageAction from './MessageAction.vue'
 import Modal from './Modal.vue'
 import ActivityCalendar from './ActivityCalendar.vue'
@@ -271,11 +271,11 @@ function activityLabel(open?: boolean, command?: string, joined?: boolean) {
   return (open ? 'Hide ' : 'Show ') + (command ? command + ' output' : details)
 }
 
-async function toggleActivity(message: Message, event: MouseEvent) {
+async function toggleActivity(message: Message, event: MouseEvent, groupKey?: string) {
   const button = event.currentTarget as HTMLButtonElement
-  if (message.lookup) {
-    if (!collapsed.delete(message.lookup.id)) {
-      collapsed.add(message.lookup.id)
+  if (groupKey) {
+    if (!collapsed.delete(groupKey)) {
+      collapsed.add(groupKey)
       return
     }
   } else {
@@ -419,17 +419,18 @@ async function fetchPage(page: Page = 'refresh', location?: Position) {
             hasNewer.value && result.messages[0]
               ? { id: result.messages[0].id, offset: 0 }
               : undefined
-        } else if (target.lookup) collapsed.delete(target.lookup.id)
+        }
       }
     }
     loading.value = false
     await nextTick()
     if (pending.signal.aborted) return
     if (location && (page === 'jump' || !row(location.id))) {
-      // An activity summary may otherwise hide a selected join or mode.
+      // A collapsed activity or reply may hide the selected message.
       const id = location.id
       const item = timeline.value.findLast((item) => item.message.id <= id)
-      if (item?.summary && !item.command) expanded.add(item.message.id)
+      if (item?.groupKey) collapsed.delete(item.groupKey)
+      else if (item?.summary) expanded.add(item.message.id)
       await nextTick()
     }
     if (!pending.signal.aborted) {
@@ -715,7 +716,9 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
       </div>
       <div ref="rows" class="messages" @focusin="updateFocus" @focusout="updateFocus">
         <div
-          v-for="({ message, summary, open, command, joined, whois, whoisLast }, i) in timeline"
+          v-for="(
+            { message, summary, open, command, joined, reply, title, last, groupKey }, i
+          ) in timeline"
           :key="message.id"
           :data-message-id="message.id"
           :style="reservation(i, message)"
@@ -741,8 +744,10 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
             !!query,
             summary,
             open,
-            whois,
-            whoisLast,
+            reply?.type,
+            reply?.type === 'whois' && reply.nick,
+            last,
+            groupKey,
           ]"
         >
           <template v-if="rendered(i, message.id)">
@@ -755,14 +760,15 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
               {{ calendarDay(message.time) }}
             </div>
             <div v-if="message.id === divider && !query" class="date unread">New messages</div>
-            <WhoisRow
-              v-if="whois"
+            <ReplyRow
+              v-if="reply"
               :message="message"
-              :nick="whois"
+              :line="reply"
+              :caption="title"
               :seconds="preferences.seconds"
               :open="open"
-              :last="whoisLast"
-              @toggle="toggleActivity(message, $event)"
+              :last="last"
+              @toggle="toggleActivity(message, $event, groupKey)"
               @channel="emit('channel', $event)"
             >
               <MessageAction
@@ -770,7 +776,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
                 :reminder="reminders?.has(message.id)"
                 @click="selected = message"
               />
-            </WhoisRow>
+            </ReplyRow>
             <div
               v-else-if="summary"
               class="activity-group"
@@ -790,13 +796,13 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
                 :title="activityLabel(open, command, joined)"
                 :aria-expanded="open"
                 :aria-describedby="'activity-' + message.id"
-                @click="toggleActivity(message, $event)"
+                @click="toggleActivity(message, $event, groupKey)"
               >
                 <ChevronDown v-if="open" /><ChevronRight v-else />
               </button>
             </div>
             <div
-              v-if="!whois && (!summary || open)"
+              v-if="!reply && (!summary || open)"
               class="line"
               :class="[
                 message.kind,
@@ -961,7 +967,7 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
 .search-tools .lucide {
   width: 16px;
 }
-.destination :is(.line, .whois) {
+.destination :is(.line, .reply-frame) {
   outline: 2px solid var(--mint);
   outline-offset: -2px;
 }

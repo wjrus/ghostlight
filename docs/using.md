@@ -73,7 +73,14 @@ Select a nickname to see shared channels, recent messages and optional WHOIS out
 
 Use `/whois nick`, `/whowas nick` or `/links` to see grouped replies in the chat where you ran the command. Collapse the output when done. Only you see the results.
 
-Standard WHOIS replies for one nickname appear in a box that follows your theme. Select a channel name to open it or review joining it. Prefixes such as `@` and `+` show the user’s status in that channel. Search and **Message actions** still show the original EPIC5 lines. Custom script output and unrecognized replies keep their text.
+Standard replies appear in collapsible boxes that follow your theme.
+
+- `/whois nick` shows the user’s identity, channels, server and other details. Prefixes such as `@` and `+` show the user’s status in each channel.
+- `/who *` lists people in the current channel. **H** means here and **G** means away. The stock EPIC5 script shortens nicknames to nine characters, so use the member list for a full nickname.
+- `/list` shows channels, user counts and topics in the network console. Select the network name to see it.
+- `/links` shows servers, their uplinks, hop counts and descriptions.
+
+Select a channel name to open it or review joining it. Search and **Message actions** still show the original EPIC5 lines. Custom script output and unrecognized replies keep their text.
 
 When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
 

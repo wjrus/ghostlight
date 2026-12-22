@@ -79,14 +79,14 @@ test('WHOIS frames follow contiguous native output, keeping every message and it
     open.map((row) => row.message),
     lines,
   )
-  assert.ok(open.every((row) => row.whois === 'Nova'))
+  assert.ok(open.every((row) => row.reply.type === 'whois' && row.reply.nick === 'Nova'))
   assert.equal(open[0].summary, 'WHOIS · Nova')
-  assert.equal(open[1].whoisLast, undefined)
-  assert.equal(open.at(-1).whoisLast, 'complete')
-  assert.equal(rows(lines.slice(0, 2)).at(-1).whoisLast, 'partial')
+  assert.equal(open[1].last, undefined)
+  assert.equal(open.at(-1).last, 'complete')
+  assert.equal(rows(lines.slice(0, 2)).at(-1).last, 'partial')
   const closed = timelineRows(lines, -1, undefined, new Set(['one']))
   assert.equal(closed.length, 1)
-  assert.equal(closed[0].whois, 'Nova')
+  assert.equal(closed[0].reply.nick, 'Nova')
   assert.equal(closed[0].open, false)
   for (const messages of [
     lines.slice(1),
@@ -96,5 +96,5 @@ test('WHOIS frames follow contiguous native output, keeping every message and it
     [lines[0], { ...lines[1], lookup: undefined }, lines[2], lines[3]],
     [lines[0], { ...lines[1], text: '*** Other is user@example.org (Other)' }, lines[2], lines[3]],
   ])
-    assert.ok(rows(messages).every((row) => !row.whois))
+    assert.ok(rows(messages).every((row) => !row.reply))
 })
