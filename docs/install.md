@@ -71,9 +71,9 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 ## Self-host the beta
 
-[Ghostlight 0.1.0 Beta 6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
+[Ghostlight 0.1.0 Beta 7](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
 
-Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.6/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.6/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory. On a fresh installation, run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally).
+Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.7/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.7/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory. On a fresh installation, run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally).
 
 ### Create a private setup file
 

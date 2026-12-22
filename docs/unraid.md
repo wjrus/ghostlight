@@ -28,10 +28,10 @@ mountpoint -q "$pool" &&
 Continue only if that succeeded. Put a checkout or extracted source archive containing this guide in `$GHOSTLIGHT_APPDATA/source`. With Git installed, run the following.
 
 ```sh
-git clone --branch v0.1.0-beta.6 https://github.com/wjrus/ghostlight.git "$GHOSTLIGHT_APPDATA/source"
+git clone --branch v0.1.0-beta.7 https://github.com/wjrus/ghostlight.git "$GHOSTLIGHT_APPDATA/source"
 ```
 
-The command above checks out the [Beta 6 release](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6). For a new installation, choose either the local build or the [prebuilt images](#install-with-prebuilt-images).
+The command above checks out the [Beta 7 release](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7). For a new installation, choose either the local build or the [prebuilt images](#install-with-prebuilt-images).
 
 ### Build on Unraid
 
@@ -50,7 +50,7 @@ To skip compilation, start from the same fresh checkout and run these commands i
 
 ```sh
 cd "$GHOSTLIGHT_APPDATA/source" &&
-  (umask 077; set -C; printf 'GHOSTLIGHT_APPDATA=%s\nGHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.6\nCOMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml\n' "$GHOSTLIGHT_APPDATA" > .env) &&
+  (umask 077; set -C; printf 'GHOSTLIGHT_APPDATA=%s\nGHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.7\nCOMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml\n' "$GHOSTLIGHT_APPDATA" > .env) &&
   docker compose config --images &&
   docker compose pull &&
   docker compose up --no-build --detach --wait

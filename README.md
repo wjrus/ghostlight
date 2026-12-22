@@ -49,7 +49,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
-Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
+Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 7](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 
 ## Try an alias in `#lab`
 

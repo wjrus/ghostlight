@@ -2,12 +2,22 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.6...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.7...main)
+
+## [0.1.0-beta.7](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7) — 2026-12-22
+
+Beta 7 organizes Settings into seven sections and shows outgoing messages as soon as you send them. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.7/docker-compose.yml) · [Compare with Beta 6](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.6...v0.1.0-beta.7)
+
+### Upgrading from Beta 6
+
+- [Back up the database and both keys](docs/install.md#back-up-and-restore), keep the existing Compose project and volumes, and [upgrade in place](docs/install.md#upgrading-an-existing-installation). Skip owner setup.
+- For [prebuilt images](docs/images.md), set `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.7` with the matching Compose files. Replacing the full stack can reconnect IRC.
+- Managed deployments with unchanged service settings replace only the frontend and keep IRC connected. Reload open tabs to see the changes.
 
 ### Changed
 
-- **[Settings](docs/using.md#try-it).** Choose among seven sections in a desktop sidebar or a phone menu. Switching sections keeps unfinished edits, and labels show which choices sync across devices. Reload open tabs after updating the frontend. No IRC reconnect is needed.
-- **[Sending messages](docs/using.md#compose-and-review).** Ordinary messages and `/me` actions appear immediately with a faded clock while Ghostlight waits for EPIC5’s local echo. Failed sends still return to your draft. Reload open tabs after updating the frontend. No IRC reconnect is needed.
+- **[Settings](docs/using.md#try-it).** Choose a section in the desktop sidebar or the phone menu. Switching sections keeps unfinished edits, and labels show which choices sync across devices. [`35cd941`](https://github.com/wjrus/ghostlight/commit/35cd941bbf2dbd39b74c9397a3c6400c64295c7d)
+- **[Sending messages](docs/using.md#compose-and-review).** Ordinary messages and `/me` actions appear immediately with a clock and stay faded until EPIC5 echoes them. Failed sends still return to your draft. [`6b922ed`](https://github.com/wjrus/ghostlight/commit/6b922ed0bb6db9cc2a90ce39be68680d751c3130)
 
 ## [0.1.0-beta.6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) — 2026-12-22
 

@@ -10,7 +10,7 @@ Cloudflare terminates browser TLS and can read requests and responses, including
 
 Use an always-on Docker host with Compose 2.24.4 or newer and a domain on Cloudflare. Allow outbound access to Cloudflare on port 7844 as well as the [usual connections](install.md#what-you-need). Choose a **named, remotely managed tunnel**. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations) lack the server-sent events Ghostlight uses for live chat.
 
-For a fresh install, check out [Ghostlight Beta 6](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.6) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
+For a fresh install, check out [Ghostlight Beta 7](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.7) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
 
 If you already have an installation, [keep its Compose project and storage](install.md#upgrading-an-existing-installation), back it up and skip owner creation. Keep the same HTTPS hostname when possible. Changing it can require signing in again, registering passkeys and enabling push on each device.
 
@@ -48,7 +48,7 @@ Put these settings in `.env` beside `compose.yaml`. Replace the hostname and use
 ```dotenv
 ORIGIN=https://irc.example.org
 GHOSTLIGHT_TUNNEL_TOKEN_FILE=/home/alice/.ghostlight-tunnel/token
-GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.6
+GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.7
 COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.cloudflare.yaml
 ```
 
