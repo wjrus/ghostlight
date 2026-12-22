@@ -108,6 +108,18 @@ export async function exercisePrivacy(
     assert.ok(!stored.includes('Keep ephemeral draft') && !stored.includes('Sensitive fixture'))
     await draft.clear()
     assert.deepEqual(previews, [])
+    await page.getByText(/Live only/).waitFor()
+    await draft.fill('/clear')
+    await draft.press('Enter')
+    incoming('After clearing this screen')
+    const after = log.getByText('After clearing this screen')
+    await after.waitFor()
+    const offset = await after.evaluate((el) => {
+      const log = el.closest('[role="log"]')!
+      return el.getBoundingClientRect().top - log.getBoundingClientRect().top
+    })
+    assert.ok(Math.abs(offset) < 15)
+    assert.deepEqual(await history(), [])
     await open()
     await page.getByLabel('Sensitive chat', { exact: true }).uncheck()
     await button('Review changes').click()

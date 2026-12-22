@@ -4,7 +4,14 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } fr
 import type { Chat, EpicRuntime } from '../../../contract.ts'
 import { errorText } from '../api.ts'
 import { safeToRecall } from '../lounge/helpers.ts'
-import { bytesLeft, completions, suggestions, type Draft, type Suggestion } from '../composer.ts'
+import {
+  bytesLeft,
+  completions,
+  isClearCommand,
+  suggestions,
+  type Draft,
+  type Suggestion,
+} from '../composer.ts'
 import { useAttachments } from '../useAttachments.ts'
 import { pictures } from '../gallery.ts'
 import { acceptedImages, expectedImageUrl, imageMessage } from '../uploads.ts'
@@ -24,7 +31,7 @@ const props = defineProps<{
   nick: string
   send: (value: string) => Promise<void>
 }>()
-const emit = defineEmits<{ sent: [] }>()
+const emit = defineEmits<{ sent: []; clearScreen: [] }>()
 const entry = ref<HTMLTextAreaElement>()
 const tools = ref<InstanceType<typeof ComposeTools>>()
 const review = ref(false)
@@ -102,13 +109,14 @@ const needsReview = computed(
     !attached.value &&
     (props.draft.text.includes('\n') || (left.value < 0 && !props.draft.text.startsWith('/'))),
 )
+const clearCommand = computed(() => !attached.value && isClearCommand(props.draft.text))
 const canSend = computed(
   () =>
     !props.draft.busy &&
     !preparing.value &&
     !props.draft.editingImage &&
     !props.draft.unsent &&
-    props.online &&
+    (clearCommand.value || props.online) &&
     (attached.value ? attached.value.state === 'ready' : !!props.draft.text.trim()) &&
     (left.value >= 0 || needsReview.value),
 )
@@ -336,7 +344,15 @@ async function submit() {
   const draft = props.draft
   if (draft.image) return sendImages()
   const text = draft.text
-  if (!text.trim() || draft.busy || draft.unsent || !props.online) return
+  if (!text.trim() || draft.busy || draft.unsent) return
+  if (clearCommand.value) {
+    draft.text = draft.failure = ''
+    if (!props.chat.history?.sensitive) draft.private = false
+    refocus()
+    emit('clearScreen')
+    return
+  }
+  if (!props.online) return
   if (needsReview.value) {
     if (!allowTools.value) draft.failure = 'Enter one line at a time in this conversation.'
     else review.value = true
@@ -623,8 +639,12 @@ defineExpose({ focus, insertNick, insert })
         <button
           class="send"
           :disabled="!canSend"
-          :title="needsReview ? 'Review message' : 'Send (Enter)'"
-          :aria-label="count > 1 ? 'Send ' + count + ' images' : 'Send'"
+          :title="
+            clearCommand ? 'Clear screen (Enter)' : needsReview ? 'Review message' : 'Send (Enter)'
+          "
+          :aria-label="
+            clearCommand ? 'Clear screen' : count > 1 ? 'Send ' + count + ' images' : 'Send'
+          "
         >
           <span v-if="count > 1">{{ count }}</span><ArrowUp />
         </button>

@@ -145,7 +145,7 @@ export async function resolveLayout(networks: Network[], saved: SavedLayout) {
 
 // Repeat the name periodically in a long run. Never group across a divider,
 // day boundary, highlight, speaker change or non-chat event.
-export function groupedMessages(messages: Message[], divider?: number) {
+export function groupedMessages(messages: Message[], divider?: number, clearedThrough?: number) {
   const grouped = new Set<number>()
   let count = 1
   for (const [index, message] of messages.entries()) {
@@ -154,6 +154,11 @@ export function groupedMessages(messages: Message[], divider?: number) {
       count < 6 &&
       message.id !== divider &&
       previous &&
+      !(
+        clearedThrough !== undefined &&
+        previous.id <= clearedThrough &&
+        message.id > clearedThrough
+      ) &&
       message.nick &&
       message.kind === 'message' &&
       previous.kind === 'message' &&

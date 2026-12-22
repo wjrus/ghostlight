@@ -84,6 +84,7 @@ const leaving = ref(false)
 const problem = ref('')
 const busy = ref(false)
 const transcript = ref<InstanceType<typeof Transcript>>()
+const privateTranscript = ref<InstanceType<typeof SensitiveTranscript>>()
 const composer = ref<InstanceType<typeof Composer>>()
 const isServer = computed(() => props.chat.kind === 'server')
 const channel = computed(() => props.chat.kind === 'channel')
@@ -163,6 +164,11 @@ defineExpose({
 function sent() {
   search.value = false
   transcript.value?.newest()
+}
+
+function clearScreen() {
+  const current = transcript.value ?? privateTranscript.value
+  current?.clearScreen()
 }
 </script>
 
@@ -373,6 +379,7 @@ function sent() {
     </div>
     <SensitiveTranscript
       v-if="chat.history?.sensitive"
+      ref="privateTranscript"
       :network-id="network.id"
       :target="chat.target"
       :connected="connected"
@@ -418,6 +425,7 @@ function sent() {
       :online="online && connected && (!chat.history?.sensitive || privateReady)"
       :send="send"
       @sent="sent"
+      @clear-screen="clearScreen"
     />
     <Modal v-if="showTopic" :title="chat.target + ' topic'" @close="showTopic = false">
       <Formatted :text="chat.topic" @channel="showChannel" />

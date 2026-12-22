@@ -167,6 +167,8 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 
 ## Compose and review
 
+Type `/clear` and press **Enter** to start with a blank screen in the current chat. New messages fill the space from the top. Scroll up to see the earlier lines. This works offline and affects only this browser tab. It leaves saved history intact. Use `//clear` to run the EPIC5 command directly.
+
 Tab completes nicknames and commands. Recent participants appear first in nickname suggestions. To leave the message box without completing or to stop cycling through matches, press Escape then Tab or Shift+Tab. For emoji, type `:sm` in a message or image caption. Pick a suggestion with ↑/↓ and press Tab or Enter, or tap it. Escape keeps what you typed.
 
 In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**.

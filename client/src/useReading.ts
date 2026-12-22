@@ -2,14 +2,35 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, type Ref } f
 import { useTranscriptWindow } from './useTranscriptWindow.ts'
 import type { Position } from './reading.ts'
 
+type Timeline = Readonly<Ref<{ message: { id: number } }[]>>
+
+// Leave one screen below the old rows. Only the part not yet occupied by
+// new messages is blank. Keep this space outside the measured message list.
+export function useClearSpace(timeline: Timeline, through: Ref<number | undefined>) {
+  const space = useTemplateRef<HTMLElement>('clearSpace')
+  return function fitSpace() {
+    const gap = space.value
+    const viewport = gap?.parentElement
+    const rows = gap?.previousElementSibling
+    const id = through.value
+    if (!gap || !viewport || !rows || id === undefined) return
+    const first = rows.children[timeline.value.findIndex((row) => row.message.id > id)]
+    const used = first ? gap.getBoundingClientRect().top - first.getBoundingClientRect().top : 0
+    const bottom = parseFloat(getComputedStyle(viewport).paddingBottom)
+    gap.style.height = Math.max(0, Math.ceil(viewport.clientHeight - bottom - used)) + 'px'
+  }
+}
+
 // The viewport follows the live edge or holds an explicit row in place.
 // ResizeObserver runs for both delayed media and changes to the pane itself.
 export function useReading(
   checkRead: () => void,
   save: () => void,
-  timeline: Readonly<Ref<{ message: { id: number } }[]>>,
+  timeline: Timeline,
+  clearedThrough: Ref<number | undefined>,
   initial?: Position,
 ) {
+  const fitSpace = useClearSpace(timeline, clearedThrough)
   const viewport = ref<HTMLDivElement>()
   const rows = useTemplateRef<HTMLElement>('rows')
   // A notification can jump into this chat before its first history page
@@ -83,6 +104,7 @@ export function useReading(
   function restore(location?: Position) {
     const node = viewport.value
     if (!node) return
+    fitSpace()
     pivot.value = location?.id
     const target = location && row(location.id)
     if (target && location) {

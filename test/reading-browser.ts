@@ -90,6 +90,7 @@ export async function exerciseReading(page: Page) {
     Object.defineProperty(window, 'EventSource', { value: Events })
   }, state)
   let historyRequests = 0
+  let inputs = 0
   let failReturn = false
   let media: ReturnType<typeof Promise.withResolvers<void>> | undefined
   const failures = new Map<string, number[]>()
@@ -97,6 +98,7 @@ export async function exerciseReading(page: Page) {
   await tab.route('**/api/**', async (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
+    if (pathname === '/api/input') inputs++
     if (pathname === '/api/history' || pathname === '/api/search') {
       if (failReturn && searchParams.get('around') === '233') {
         failReturn = false
@@ -475,6 +477,60 @@ export async function exerciseReading(page: Page) {
     assert.ok((await rendered.count()) <= 120)
     await button('Jump to latest').click()
     await followLive(tail)
+
+    // /clear changes only this viewport. Old rows are still in the log
+    // and newly arriving messages fill the free space from the top.
+    const draft = tab.getByLabel('Compose as Alice')
+    const beforeClear = inputs
+    async function clear(id: number) {
+      await draft.fill('/clear')
+      await draft.press('Enter')
+      await tab.waitForFunction((id) => {
+        const row = document.querySelector('[data-message-id="' + id + '"]')
+        const log = row?.closest('[role="log"]')
+        return (
+          row && log && row.getBoundingClientRect().bottom <= log.getBoundingClientRect().top + 1
+        )
+      }, id)
+      assert.equal(await draft.inputValue(), '')
+      assert.equal(inputs, beforeClear)
+    }
+    await clear(tail)
+    const first = await incoming('First after clear')
+    await followLive(first)
+    const checkTop = () =>
+      tab.waitForFunction((id) => {
+        const row = document.querySelector('[data-message-id="' + id + '"]')
+        const log = row?.closest('[role="log"]')
+        return (
+          row &&
+          log &&
+          Math.abs(row.getBoundingClientRect().top - log.getBoundingClientRect().top) < 2
+        )
+      }, first)
+    await checkTop()
+    const second = await incoming('Second after clear')
+    await followLive(second)
+    await checkTop()
+    await chat('#pictures')
+    await chat('#reading')
+    await checkTop()
+    await tab.setViewportSize({ width: 390, height: 700 })
+    await checkTop()
+    await line(tail).scrollIntoViewIfNeeded()
+    await button('Jump to latest').click()
+    await checkTop()
+    await clear(second)
+    const full = await incoming('Long message '.repeat(200))
+    await followLive(full)
+    assert.ok(
+      await line(full).evaluate((row) => {
+        const log = row.closest('[role="log"]')!
+        return (
+          Math.abs(log.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom) < 20
+        )
+      }),
+    )
   } finally {
     media?.resolve()
     await tab.close()

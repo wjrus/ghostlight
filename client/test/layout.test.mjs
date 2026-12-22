@@ -100,6 +100,7 @@ test('message grouping preserves context across dates, senders, dividers, highli
   }))
   assert.deepEqual([...groupedMessages(rows)], [2, 3, 4, 5, 6, 8, 9])
   assert.deepEqual([...groupedMessages(rows.slice(0, 4), 3)], [2, 4])
+  assert.deepEqual([...groupedMessages(rows.slice(0, 5), 3, 3)], [2, 5])
   for (const different of [
     { nick: 'Bob' },
     { time: at + 300_000 },

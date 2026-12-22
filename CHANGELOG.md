@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.5...main)
 
+### Added
+
+- **[Clear screen](docs/using.md#compose-and-review).** Type `/clear` to move earlier messages above the screen and let new ones fill it from the top. Scroll up to see the earlier lines. The command works locally, even offline.
+
 ### Changed
 
 - **[WHOIS](docs/using.md#channel-directory-and-controls).** Standard `/whois nick` replies now appear in a collapsible terminal-style box with labeled fields and clickable channels. Member profiles use the same fields. Search keeps the original EPIC5 lines. Reload the browser after updating the frontend. No IRC reconnect is needed.

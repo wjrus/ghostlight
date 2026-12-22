@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commandChoices, completions, suggestions } from '../src/composer.ts'
+import { commandChoices, completions, isClearCommand, suggestions } from '../src/composer.ts'
 import { highlight } from '../src/epic-script.ts'
+
+test('only bare /clear clears the screen locally, including after completion', () => {
+  const epic = { aliases: ['clear'], commands: [{ name: 'clear', description: 'Custom alias' }] }
+  const [choice] = suggestions('/Cl', 3, false, epic)
+  assert.equal(choice.name, '/clear')
+  assert.match(choice.detail, /keep scrollback/)
+  assert.equal(isClearCommand(completions('/cl', 3, [], epic)[0].text), true)
+  assert.equal(isClearCommand('/ClEaR'), true)
+  assert.deepEqual(suggestions('/cl', 3, true, epic), [])
+  for (const text of ['//clear', '/clear -all', '/cleared', ' /clear', '/clear\n', '/clear\nline'])
+    assert.equal(isClearCommand(text), false)
+})
 
 test('live EPIC5 aliases augment command search and tab completion only for their interpreter', () => {
   const epic = {

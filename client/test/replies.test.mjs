@@ -108,6 +108,17 @@ test('LINKS requires a native lookup and keeps custom output in the original gro
   assert.ok(rows(messages(links, '#room')).every((row) => !row.reply))
 })
 
+test('a clear separates new replies from a collapsed table above the viewport', () => {
+  const input = messages(list, '*')
+  const group = timelineRows(input, -1, undefined, new Set(['LIST:1']), 2)
+  assert.deepEqual(
+    group.map((row) => row.message.id),
+    [1, 3, 4, 5],
+  )
+  assert.equal(group[1].open, true)
+  assert.equal(group[1].reply.channel.name, '#studio')
+})
+
 test('participant text, other buffers, scripts and unrelated output stay separate', () => {
   for (const input of [messages(who, '#room'), messages(list, '*')]) {
     for (const change of [

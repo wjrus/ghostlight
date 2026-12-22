@@ -19,6 +19,7 @@ import ReplyRow from './ReplyRow.vue'
 import { timelineRows } from '../reading.ts'
 import { useAppearance } from '../useLayout.ts'
 import { groupedMessages } from '../layout.ts'
+import { useClearSpace } from '../useReading.ts'
 
 const props = defineProps<{
   networkId: string
@@ -28,15 +29,40 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ ready: [value: boolean]; channel: [name: string] }>()
 const log = ref<HTMLElement>()
+const rows = ref<HTMLElement>()
+const clearedThrough = ref<number>()
 const entries = shallowRef<Message[]>([])
 const collapsed = reactive(new Set<string>())
-const timeline = computed(() => timelineRows(entries.value, -1, undefined, collapsed))
+const timeline = computed(() =>
+  timelineRows(entries.value, -1, undefined, collapsed, clearedThrough.value),
+)
+const fitSpace = useClearSpace(timeline, clearedThrough)
 const appearance = useAppearance()
-const grouped = computed(() => (appearance.group ? groupedMessages(entries.value) : undefined))
+const grouped = computed(() =>
+  appearance.group ? groupedMessages(entries.value, undefined, clearedThrough.value) : undefined,
+)
 const status = ref('')
 let stream: EventSource | undefined
 let retry: number | undefined
 let generation = 0
+let following = true
+
+function scroll() {
+  const node = log.value
+  if (node) following = node.scrollHeight - node.clientHeight - node.scrollTop < 36
+}
+
+function resize() {
+  fitSpace()
+  if (following && log.value) log.value.scrollTop = log.value.scrollHeight
+}
+
+function clearScreen() {
+  clearedThrough.value = entries.value.at(-1)?.id ?? 0
+  following = true
+  void nextTick(resize)
+}
+defineExpose({ clearScreen })
 
 function toggle(key?: string) {
   if (key && !collapsed.delete(key)) collapsed.add(key)
@@ -84,13 +110,8 @@ async function connect() {
     if (stream !== source || document.hidden || !document.hasFocus()) return
     const message: Message = JSON.parse(data)
     if (!message.ephemeral || chatKey(message) !== chatKey(props)) return
-    const node = log.value
-    const following = node && node.scrollHeight - node.clientHeight - node.scrollTop < 36
     entries.value = [...entries.value.slice(-199), message]
-    if (following)
-      void nextTick(() => {
-        node.scrollTop = node.scrollHeight
-      })
+    void nextTick(resize)
   }
   source.onerror = interrupted
   source.addEventListener('logout', () => {
@@ -102,7 +123,11 @@ async function connect() {
   })
 }
 watch(() => props.connected, connect)
+let observer: ResizeObserver | undefined
 onMounted(() => {
+  observer = new ResizeObserver(resize)
+  observer.observe(log.value!)
+  observer.observe(rows.value!)
   document.addEventListener('visibilitychange', connect)
   window.addEventListener('focus', connect)
   window.addEventListener('blur', connect)
@@ -111,6 +136,7 @@ onMounted(() => {
   connect()
 })
 onBeforeUnmount(() => {
+  observer?.disconnect()
   stop()
   document.removeEventListener('visibilitychange', connect)
   window.removeEventListener('focus', connect)
@@ -125,8 +151,16 @@ onBeforeUnmount(() => {
     <p class="privacy row" role="status">
       <ShieldCheck /><span><strong>Sensitive chat</strong> · {{ status }}</span>
     </p>
-    <div ref="log" class="scroll" :class="{ seconds }" role="log" :aria-label="target" tabindex="0">
-      <div class="messages">
+    <div
+      ref="log"
+      class="scroll"
+      :class="{ seconds }"
+      role="log"
+      :aria-label="target"
+      tabindex="0"
+      @scroll.passive="scroll"
+    >
+      <div ref="rows" class="messages">
         <template
           v-for="{ message, reply, title, last, groupKey, open } in timeline"
           :key="message.id"
@@ -165,7 +199,8 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </div>
-      <p v-if="!entries.length" class="muted">
+      <div v-if="clearedThrough !== undefined" ref="clearSpace" aria-hidden="true"></div>
+      <p v-else-if="!entries.length" class="muted">
         Only new messages appear here. Switching chats clears this view.
       </p>
     </div>
@@ -191,6 +226,7 @@ onBeforeUnmount(() => {
 .scroll {
   flex: 1;
   overflow: auto;
+  overflow-anchor: none;
   padding-block: 12px;
 }
 .muted {

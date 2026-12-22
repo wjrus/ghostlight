@@ -28,6 +28,11 @@ export function emptyDraft(): Draft {
   return { text: '', previous: [], busy: false, failure: '', unsent: '' }
 }
 
+// Tab completion adds a space. Keep arguments and //clear available to EPIC5.
+export function isClearCommand(text: string) {
+  return /^\/clear[ \t]*$/i.test(text)
+}
+
 const commands = [
   ['/join', '#channel', 'Join a channel'],
   ['/query', 'nick', 'Open a direct message'],
@@ -38,6 +43,7 @@ const commands = [
   ['/who', '*', 'List people in this channel'],
   ['/list', '', 'List channels in the network console'],
   ['/links', '', 'List linked IRC servers'],
+  ['/clear', '', 'Clear the screen and keep scrollback'],
   ['/load', 'file.epic', 'Load a saved script'],
   ['/msg', 'nick message', 'Send a private message'],
   ['/part', '#channel', 'Leave a channel'],
@@ -56,7 +62,7 @@ export function commandChoices(epic?: EpicRuntime) {
     )
     // EPIC5 resolves a live alias ahead of a built-in command of the same name.
     for (const alias of epic.aliases) {
-      if (alias === 'query') continue // Handled locally before input reaches EPIC5.
+      if (alias === 'query' || alias === 'clear') continue // Handled locally.
       const name = '/' + alias
       choices.set(name, { name, args: '', detail: descriptions.get(alias) ?? 'EPIC5 alias' })
     }

@@ -127,6 +127,7 @@ const through = ref(props.chat.readThrough)
 const boundary = ref(saved.cached?.firstUnread)
 // Keep the divider stationary even when this window advances the read marker.
 const divider = ref<number>()
+const clearedThrough = ref(saved.clearedThrough)
 const unreadIndex = computed(() =>
   !divider.value || query.value
     ? -1
@@ -134,7 +135,9 @@ const unreadIndex = computed(() =>
 )
 const appearance = useAppearance()
 const grouped = computed(() =>
-  appearance.group && !query.value ? groupedMessages(messages.value, divider.value) : undefined,
+  appearance.group && !query.value
+    ? groupedMessages(messages.value, divider.value, clearedThrough.value)
+    : undefined,
 )
 const timeline = computed<ReturnType<typeof timelineRows>>(() => {
   const group =
@@ -143,7 +146,13 @@ const timeline = computed<ReturnType<typeof timelineRows>>(() => {
     !search.value &&
     !query.value
   if (query.value || search.value) return messages.value.map((message) => ({ message }))
-  return timelineRows(messages.value, unreadIndex.value, group ? expanded : undefined, collapsed)
+  return timelineRows(
+    messages.value,
+    unreadIndex.value,
+    group ? expanded : undefined,
+    collapsed,
+    clearedThrough.value,
+  )
 })
 const {
   viewport,
@@ -159,7 +168,7 @@ const {
   onScroll,
   row,
   visible,
-} = useReading(checkRead, save, timeline, saved.position)
+} = useReading(checkRead, save, timeline, clearedThrough, saved.position)
 hasNewer.value = !!saved.cached?.hasNewer
 pauseRead.value = !!saved.origin && !!saved.position
 const unread = computed(() => {
@@ -254,6 +263,7 @@ function save() {
     position(),
     {
       messages: messages.value,
+      clearedThrough: clearedThrough.value,
       hasMore: hasMore.value,
       hasNewer: hasNewer.value,
       lastId: props.chat.lastId,
@@ -459,6 +469,22 @@ function newest() {
   } else restore()
 }
 
+function clearScreen() {
+  // Include queued events and unseen pages, but keep messages that arrive
+  // after the command while a fresh live page is on its way.
+  clearedThrough.value = Math.max(
+    props.chat.lastId,
+    messages.value.at(-1)?.id ?? 0,
+    batch.at(-1)?.id ?? 0,
+  )
+  jumpPending = false
+  search.value = false
+  newest()
+  void nextTick(() => {
+    if (!loading.value) restore()
+  })
+}
+
 function jump(id: number) {
   browse.value = undefined
   // Preserve the first origin across several jumps. Local search results
@@ -586,7 +612,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(readTimer)
   window.clearTimeout(batchTimer)
 })
-defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
+defineExpose({ append, newest, clearScreen, jump, firstUnread, live, recent, focusOn })
 </script>
 
 <template>
@@ -696,7 +722,10 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
           {{ loading ? 'Loading…' : query ? 'Earlier results' : 'Load earlier messages' }}
         </button>
       </div>
-      <div v-if="!loading && !messages.length && !failed" class="no-messages">
+      <div
+        v-if="!loading && !messages.length && !failed && (query || clearedThrough === undefined)"
+        class="no-messages"
+      >
         <Search v-if="query" />
         <Hash v-else-if="chat.kind === 'channel'" />
         <MessageCircle v-else-if="chat.kind === 'query'" />
@@ -862,6 +891,11 @@ defineExpose({ append, newest, jump, firstUnread, live, recent, focusOn })
           </template>
         </div>
       </div>
+      <div
+        v-if="clearedThrough !== undefined && !query && !hasNewer && !failed"
+        ref="clearSpace"
+        aria-hidden="true"
+      ></div>
       <div v-if="query && searchPages.length" class="loading more">
         <button type="button" class="quiet" :disabled="loading" @click="fetchPage('newer')">
           Newer results

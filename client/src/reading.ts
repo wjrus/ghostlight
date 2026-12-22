@@ -16,6 +16,7 @@ interface ReadingState {
 }
 
 interface Cached extends History {
+  clearedThrough?: number
   lastId: number
   through: number
   revision: number
@@ -71,6 +72,7 @@ export function reading(key: string) {
   const cached = prior && Date.now() - prior.fetched < 30_000 ? prior : undefined
   return {
     cached,
+    clearedThrough: prior?.clearedThrough,
     position,
     origin,
     save(location: Position | undefined, page: Cached, origin?: ReadingOrigin) {
@@ -128,7 +130,17 @@ export function timelineRows(
   unreadIndex: number,
   expanded: ReadonlySet<number> | undefined,
   collapsed: ReadonlySet<string>,
+  clearedThrough?: number,
 ): Row[] {
+  // Never fold the first new line into a group above the cleared screen.
+  if (clearedThrough !== undefined) {
+    const split = messages.findIndex((message) => message.id > clearedThrough)
+    if (split > 0)
+      return [
+        ...timelineRows(messages.slice(0, split), unreadIndex, expanded, collapsed),
+        ...timelineRows(messages.slice(split), unreadIndex - split, expanded, collapsed),
+      ]
+  }
   const rows = activityRows(messages, unreadIndex, expanded)
   const result: Row[] = []
   for (let i = 0; i < rows.length; i++) {
