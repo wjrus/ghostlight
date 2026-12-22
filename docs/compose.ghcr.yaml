@@ -1,0 +1,18 @@
+# Layer over compose.yaml. Pin the same published revision for every service.
+# lab and engine use the same image with separate sockets and sandboxes.
+services:
+  engine:
+    build: !reset null
+    image: &engine ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-engine:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+  lab:
+    build: !reset null
+    image: *engine
+  irc:
+    build: !reset null
+    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-irc:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+  web:
+    build: !reset null
+    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-web:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}
+  frontend:
+    build: !reset null
+    image: ghcr.io/${EPIC_IMAGE_PREFIX:-wjrus/epicweb}-frontend:${EPIC_IMAGE_TAG:?Select a published EPIC Web image tag}

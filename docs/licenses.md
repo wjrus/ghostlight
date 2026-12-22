@@ -8,7 +8,7 @@ Upstream code, fonts and other bundled materials keep their own licenses. Keep t
 
 ## EPIC5
 
-The engine builds [EPIC5 3.0.3](https://ftp.epicsol.org/pub/epic/EPIC5-PRODUCTION/epic5-3.0.3.tar.xz) from EPIC Software Labs and contributors. The [engine guide](../engine/README.md) describes the patch and links to the matching Git tag.
+The engine builds [EPIC5 3.0.3](https://ftp.epicsol.org/pub/epic/EPIC5-PRODUCTION/epic5-3.0.3.tar.xz) from EPIC Software Labs and contributors. The [engine guide](engine.md) describes the patch and links to the matching Git tag.
 
 Keep the [EPIC5 copyright and conditions](../licenses/epic5.txt) and [file-specific notices for the adapted sources](../licenses/epic5-adaptations.txt). Include the notices, conditions and disclaimer with binaries as well as source distributions. Using the authors’ names to endorse or promote a derived product requires prior written permission.
 

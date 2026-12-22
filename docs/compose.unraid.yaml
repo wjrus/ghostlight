@@ -1,0 +1,25 @@
+# Apply after compose.yaml and any image override. Compose merges volumes by
+# container path, leaving the three private socket volumes unchanged.
+services:
+  irc:
+    volumes:
+      - &data
+        type: bind
+        source: ${EPIC_APPDATA:?Set EPIC_APPDATA to the local pool directory}/data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EPIC_APPDATA:?Set EPIC_APPDATA to the local pool directory}/keys
+        target: /keys
+        bind:
+          create_host_path: false
+
+  web:
+    volumes:
+      - *data
+      - type: bind
+        source: ${EPIC_APPDATA:?Set EPIC_APPDATA to the local pool directory}/notifications
+        target: /run/notifications
+        bind:
+          create_host_path: false

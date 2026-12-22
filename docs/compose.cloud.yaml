@@ -1,0 +1,17 @@
+# Apply after ../compose.yaml with Docker Compose 2.24.4 or newer.
+# The platform terminates HTTPS and routes all paths to web:8080.
+services:
+  web:
+    environment:
+      ORIGIN: ${ORIGIN:?Set the public HTTPS origin without a trailing slash}
+    ports: !reset []
+    expose: ["8080"]
+    networks: [default, proxy]
+
+  frontend:
+    ports: !reset []
+
+networks:
+  proxy:
+    external: true
+    name: ${EPIC_PROXY_NETWORK:?Set the private network used by the platform proxy}

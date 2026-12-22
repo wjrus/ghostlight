@@ -1,0 +1,62 @@
+# Prebuilt images on GitHub Container Registry
+
+[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+
+**Availability** — Beta 2 builds from source. The repository includes a manual publishing workflow and a Compose override for GHCR. Until a publisher supplies a working image tag, use the [source installation](install.md#run-locally). No tag defaults to `latest`.
+
+## Install from a published tag
+
+Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Each tag has the form `sha-` followed by the full 40-character Git commit ID.
+
+1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths. A source checkout also works.
+2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. Replace the example tag. On Windows use `;` between file paths. For a fork set `EPIC_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
+
+   ```dotenv
+   COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
+   EPIC_IMAGE_TAG=sha-REPLACE_WITH_FULL_COMMIT_ID
+   ```
+
+3. Confirm that every image points to the expected registry and revision. Pull all images before starting.
+
+   ```sh
+   docker compose config --images
+   docker compose pull &&
+     docker compose up --no-build --detach --wait
+   docker compose ps
+   ```
+
+4. On first installation only, create the owner in a private interactive terminal with `docker compose exec web node server/owner.ts --create`. Open [localhost:8787](http://localhost:8787) or [connect remotely](install.md#connect-over-ssh).
+
+The override removes all builds. It keeps the base stack’s private sockets, writable volumes, health checks and sandboxing. Add [Unraid](unraid.md) or [private proxy](cloud.md) files **after** the image override. The proxy file goes last.
+
+| Service | Default GHCR repository |
+| --- | --- |
+| Live EPIC interpreter and isolated script lab | `ghcr.io/wjrus/epicweb-engine` |
+| IRC connections and storage | `ghcr.io/wjrus/epicweb-irc` |
+| Browser, authentication and API | `ghcr.io/wjrus/epicweb-web` |
+| Optional split frontend | `ghcr.io/wjrus/epicweb-frontend` |
+
+## Upgrade or roll back
+
+Keep the project name, Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention. Update both Compose files and `EPIC_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. A full stack replacement can reconnect all networks. Avoid automatic per-container updates that mix versions.
+
+If a pull fails, keep the running stack and check the repository prefix, tag and [package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Public images support anonymous pulls. For private packages use Docker’s credential store. Keep tokens out of `.env`. If an update fails after startup, restore the matching files and previous tag, check data compatibility and repeat step 3. Never delete volumes to resolve a pull error.
+
+## Publish from a fork or the upstream repository
+
+The [Build container images workflow](../.github/workflows/images.yml) runs only on manual dispatch. It does not run on pushes, create a GitHub release or deploy a server.
+
+1. Review the commit, run [the test suite](development.md#verify) and check the [redistribution notes](licenses.md#container-distribution). Ensure Actions is enabled and repository policy allows writing packages.
+2. In **Actions → Build container images → Run workflow** choose `main`. Leave **Publish** off to test the Compose configurations, native integration and Linux AMD64 and ARM64 builds. The [multi-platform build](https://docs.docker.com/build/ci/github-actions/multi-platform/) uses Buildx and QEMU.
+3. To publish, run the workflow on `main` with **Publish** checked. It uses the job’s GitHub token. The run summary prints the tag after inspecting all four manifests. A failed run can leave a partial set of images. Only distribute the tag from a successful run.
+4. Check the visibility of each package. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) is separate from the repository’s visibility. Before announcing a public tag, test all four pulls without registry credentials and complete a fresh installation using that revision.
+
+For a local build check, run the following from the repository root on a [multi-platform builder](https://docs.docker.com/build/building/multi-platform/). It leaves the results in the builder cache.
+
+```sh
+scripts/verify-compose
+for target in engine irc web frontend; do
+  docker buildx build --platform linux/amd64,linux/arm64 \
+    --target "$target" --output type=cacheonly . || break
+done
+```

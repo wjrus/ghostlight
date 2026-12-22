@@ -1,0 +1,51 @@
+# Architecture and development
+
+[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+
+Start with a [local instance](install.md#run-locally) or go directly to [verification](#verify). Use Node 24.12 or newer in the Node 24 line for tests. The browser and IRC fixtures use synthetic accounts. See the [contributor guide](../AGENTS.md) for the repository layout.
+
+## System health and recovery
+
+Open **Settings → System health** or search for **System health** in ⌘/Ctrl K. Check how long each network has been connected, whether the IRC service answers, local database space and upload cleanup. **Stream diagnostics** shows how often a connection resumed, how much replay data the web service holds and this tab’s recent rendering delay. Samples measure frame timing in the visible tab. They exclude time in transit from IRC.
+
+Tabs with the same session and client build can share a single connection using a SharedWorker. Browsers without this feature open a connection per tab. The server keeps a short replay window in memory. A dropped connection can resume for up to 30 seconds, within 512 events and 512 KiB per stream. If a gap is too large, the browser refreshes state and history. Replacing the web service clears replay data. Logging out retires the stream.
+
+The transcript keeps a moving window of full rows with placeholders for distant lines. A focused row or selection can stay mounted. Load older pages in a chat search without keeping every earlier result on screen at once.
+
+If a live interpreter needs recovery, open its network settings and choose **Restart EPIC on this network**. Confirm to reconnect only that network using its saved settings and autoload scripts. Temporary aliases disappear. Other connections and unsent drafts stay in place. Operators can [stage an individual engine](operations.md#stage-an-individual-engine) for this action.
+
+## How it works
+
+- The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. A read-only worker searches SQLite with a bounded, disposable in-memory trigram index. Server-sent events carry snapshots, incremental messages, roster edits and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
+- The `irc` service owns the IRC connections, talks to EPIC and records messages in SQLite even while `web` is down. It verifies IRC certificates by default and handles optional password and SASL negotiation. Both services run on Node 24.
+- `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
+- The `lab` service runs the same EPIC binary with a separate socket, temporary filesystem and process namespace. It has no access to the live engine socket or persistent data. If it is unavailable, draft tests fail closed.
+- [The EPIC adapter](engine.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
+- `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](../contract.ts) and [runner protocol](../protocol.ts).
+- Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab. A lost send response triggers a check against the interpreter bridge’s recent acceptances. This cannot prove delivery to other IRC users. The browser never automatically resends an uncertain line.
+- [Production deployments](operations.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating either `frontend` or `web` leaves IRC sockets and EPIC interpreters running.
+
+## Limits
+
+This is a private client for one owner with up to 12 networks. It supports public DNS hostnames on the [listed IRC ports](../irc-rules.ts), `#` and `&` channels, and EPIC-compatible ASCII nicknames up to 30 characters. Direct connections to private addresses are blocked. Plaintext IRC is opt-in and cannot use stored passwords. IRC keys or secrets typed into commands may be visible to scripts. Use the credential fields for account authentication.
+
+Each interpreter uses a single headless EPIC window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. Restarting the host, `irc` or `engine` interrupts IRC. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
+
+If history storage stalls, IRC can keep operating. A temporary queue per network holds up to 512 lines or 512 KiB of message fields. Retries preserve the original timestamps. A full buffer drops subsequent lines and reports a gap in the network console after recovery. The buffer cannot survive a process crash.
+
+The script library accepts up to 32 files, 128 KiB each and 1 MiB total. Files written by scripts and ad-hoc aliases are temporary. Save durable source in the editor. SQLite retains approximately the last 100,000 displayed lines per network plus older lines in channels with permanent logging enabled. Age limits can shorten ordinary history. New unsolicited senders overflow into the network console at 256 visible chats. Close a chat to hide it. Removing a network deletes its history.
+
+## Verify
+
+```sh
+npm ci --ignore-scripts
+npm --prefix client ci --ignore-scripts
+npm run check && npm run lint && npm test
+npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
+node --test test/security-browser.ts
+scripts/verify-compose
+scripts/verify-deploy
+scripts/verify-engine --browser
+```
+
+The tests need OpenSSL. The Compose checks need Docker Compose 2.24.4+ and jq. The last command also needs local Chrome and Docker. It builds the native binary, uses a temporary Compose project and exercises the real engine against a synthetic loopback TLS IRC server. It verifies that web replacement preserves the original IRC connection, a live alias, sign-in and messages received during the restart. It also checks setup, certificate review and rotation, scripts, chat, image uploads and previews, search, theme editing and synchronization, tab closure, mobile layout, password changes and logout in Chrome. Omit `--browser` to run just the native and service integration tests. No test joins a public IRC network.

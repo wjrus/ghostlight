@@ -1,6 +1,6 @@
 # EPIC Web contributor guide
 
-EPIC Web is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. Read [README.md](README.md) for the user-facing behavior and limits.
+EPIC Web is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. See [documentation](docs/README.md) for [behavior](docs/using.md), [installation](docs/install.md) and [limits](docs/development.md#limits).
 
 ## Start on another computer
 
@@ -13,17 +13,17 @@ npm ci --ignore-scripts
 npm --prefix client ci --ignore-scripts
 ```
 
-For an interactive instance use [Run locally](README.md#run-locally) with a local Docker context. The first build downloads and verifies EPIC5, then compiles it. The setup file contains a one-use code. Keep it private and delete it after setup. A fresh clone needs no production database, keys or credentials. The automated fixtures use their own temporary account and loopback IRC server.
+For an interactive instance use [Run locally](docs/install.md#run-locally) with a local Docker context. The first build downloads and verifies EPIC5, then compiles it. Create the owner in a private terminal or keep the one-use setup file private and delete it after setup. A fresh clone needs no production database, keys or credentials. The automated fixtures use their own temporary account and loopback IRC server.
 
 ## Where changes belong
 
 - `client/src/components/Workspace.vue` wires together Vue 3, the sidebar, chat and dialogs. `live.ts` handles server-sent events. `chats.ts` keeps drafts in memory with temporary same-tab reload recovery. Preserve selection by network ID and ASCII-folded target.
 - `contract.ts` describes the HTTP API. Shared IRC validation lives in `irc-rules.ts`. `server/app.ts` authenticates browser requests and uses `server/session-client.ts` to reach the private IRC service. `server/events.ts` forwards snapshots and deltas to signed-in browsers. `server/database.ts` opens SQLite for authentication and `server/store.ts` owns the schema and network data. Keep new storage backward-compatible. Use bound SQL and the existing encryption helpers for sensitive settings.
 - `client/src/preferences.ts` imports old browser choices. `POST /api/preferences` merges individual edits through `server/preferences.ts`. Server choices take precedence during import. Apply the initial snapshot before fetching previews. Network order only changes presentation. Never reconfigure a live IRC session to reorder it.
-- The `irc` service starts `server/session-server.ts` on a private Unix socket and owns the network sessions in `server/network.ts`. `server/bridge.ts` connects the transport to the isolated runner over a separate Unix socket. `protocol.ts` defines their messages. `runner/` supervises the processes. Review upstream changes in the [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/). The pinned archive and patch are described in [engine/README.md](engine/README.md).
+- The `irc` service starts `server/session-server.ts` on a private Unix socket and owns the network sessions in `server/network.ts`. `server/bridge.ts` connects the transport to the isolated runner over a separate Unix socket. `protocol.ts` defines their messages. `runner/` supervises the processes. Review upstream changes in the [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/). The pinned archive and patch are described in [docs/engine.md](docs/engine.md).
 - `themes.ts` validates the shared theme library. Preserve the `?theme=safe` recovery path. Keep external previews behind the authenticated, bounded proxy in `server/`. IRC certificate exceptions apply to one IRC network only.
 - Keep test drafts in the separate `lab` service. Its networkless runner has a dedicated control volume and never falls back to the live engine. Test both sockets in isolated Compose.
-- Keep custom aliases together in `epic/custom.epic`. [Live script loading](epic/README.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
+- Keep custom aliases together in `epic/custom.epic`. [Live script loading](docs/scripts.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
 - Preserve upstream notices for EPIC and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
 
 ## Keep the changelog current
@@ -40,17 +40,18 @@ Run the relevant focused tests first, then the applicable checks below from the 
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
 node --test test/security-browser.ts
+scripts/verify-compose
 scripts/verify-deploy
 scripts/verify-engine --browser
 ```
 
-`scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
+`scripts/verify-compose` checks the source, GHCR, proxy and Unraid configurations using Compose 2.24.4+ and jq. `scripts/verify-deploy` simulates release selection and rollback. `scripts/verify-engine` exercises native EPIC and the service in an isolated temporary Compose project. Adding `--browser` builds the client and runs Playwright against that stack. Check the desktop and phone captures under ignored `test-results/` for UI changes. For sync behavior use separately authenticated browser contexts. For IRC changes assert the actual lines sent and prove live aliases survive metadata updates.
 
 ## Releases and privacy
 
 A source push and an application deployment are separate actions. Deploy only with explicit authorization. Get the target SSH alias and HTTPS origin through the operator's private handoff. Keep them, setup links, sessions, real channels, private logs, images, database copies and keys out of Git. Never send test messages to production channels.
 
-Follow [deploy/README.md](deploy/README.md) for the host layout, health checks, backups and rollback. Deploy from a clean checkout of the tested public commit with the previous release commit available locally. Inspect `node scripts/release-plan.ts <deployed-sha> HEAD` before running `scripts/deploy <ssh-alias>`. The deploy script archives HEAD and also checks effective Compose changes on the host.
+Follow [docs/operations.md](docs/operations.md) for the host layout, health checks, backups and rollback. Deploy from a clean checkout of the tested public commit with the previous release commit available locally. Inspect `node scripts/release-plan.ts <deployed-sha> HEAD` before running `scripts/deploy <ssh-alias>`. The deploy script archives HEAD and also checks effective Compose changes on the host.
 
 - Production `frontend` serves assets and previews. Client-only releases should keep `web`, `irc`, `lab` and `engine` running. Documentation, tests and sample script changes alone require no container replacement.
 - `irc` owns the IRC sockets and engine connections. Replacing either `irc` or `engine` interrupts IRC, even if the other container stays up. Call this out before rollout and verify reconnection afterward. Track runtime inputs in `scripts/release-plan.ts` and its tests when changing build boundaries.
@@ -58,6 +59,8 @@ Follow [deploy/README.md](deploy/README.md) for the host layout, health checks, 
 
 ## Packaging a public release
 
+The manual [GHCR image workflow](docs/images.md) runs separately from publishing a source release or deploying a host. Use [the installation guides](docs/README.md) to keep source, image, cloud and Unraid paths consistent. Keep screenshots synthetic.
+
 Before tagging, compare the public changes since the last tag with **Unreleased** and check for omissions. Move those entries into a dated section linked to the new GitHub release. Leave **Unreleased** at the top and update its comparison link to run from the new tag to `main`. Use the versioned section as the basis for the GitHub release notes.
 
-When a release is requested, align both package versions and lockfiles, update the README download links, and test the public commit. Generate the standalone asset with `node scripts/release-compose.ts <full-public-sha> > docker-compose.yml` in a temporary output directory outside the source tree. It derives the container restrictions and volumes from the committed `compose.yaml` and pins the remote builds to the same public SHA. Smoke-test the download in an empty directory with a unique Compose project, a free loopback port and synthetic owner credentials. Check setup, restart and sign-in. Publish prereleases with the prerelease flag, attach the verified Compose file and checksum, then confirm the published tag resolves to the tested commit.
+When a release is requested, align both package versions and lockfiles, update the download links in README.md and docs/install.md, and test the public commit. Generate the standalone asset with `node scripts/release-compose.ts <full-public-sha> > docker-compose.yml` in a temporary output directory outside the source tree. It derives the container restrictions and volumes from the committed `compose.yaml` and pins the remote builds to the same public SHA. Smoke-test the download in an empty directory with a unique Compose project, a free loopback port and synthetic owner credentials. Check setup, restart and sign-in. Publish prereleases with the prerelease flag, attach the verified Compose file and checksum, then confirm the published tag resolves to the tested commit.

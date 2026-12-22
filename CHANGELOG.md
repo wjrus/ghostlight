@@ -1,21 +1,21 @@
 # EPIC Web changelog
 
-[All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](README.md#self-host-the-beta)
+[All releases](https://github.com/wjrus/epicweb/releases) · [Commit history](https://github.com/wjrus/epicweb/commits/main/) · [Self-hosting guide](docs/install.md)
 
 ## [Unreleased](https://github.com/wjrus/epicweb/compare/v0.1.0-beta.2...main)
 
 ### Added
 
 - **Permanent channel logs and statistics.** Opt in per channel under **Chat options → History & privacy**. **Channel statistics** shows activity over time, busiest hours, top speakers and message and participant totals. Logs can grow indefinitely. Turning logging off reapplies normal cleanup immediately. Installing this change updates `irc` and reconnects each network once. Changing the setting keeps IRC connected.
-
 - **Terminal setup.** Create the first owner with `docker compose exec web node server/owner.ts --create`. The prompts hide your password. Private setup files still work. Source installations now match the localhost address to `WEB_PORT` automatically.
-
+- **Hosting options.** Compose overrides support [managed HTTPS proxies](docs/cloud.md), [Unraid appdata](docs/unraid.md) and [prebuilt GHCR images](docs/images.md). Maintainers can build AMD64 and ARM64 images with a manual workflow. Publication is opt-in.
 - **License and credits.** Original EPIC Web work is now available under the [MIT License](LICENSE). See [third-party notices](docs/licenses.md) for the separate terms covering EPIC5, The Lounge and bundled dependencies.
 
 ### Changed
 
 - **Notification badges.** Only pending mentions, highlights and direct messages count in the sidebar, Catch up, page title and favicon. **Done** clears the alert across devices without moving your reading position. **Undo** restores it. Ordinary messages remain in **All unread**. The phone shortcut now visits chats with pending alerts. Highlighted script output stays visible without creating an alert for a message that cannot appear in Catch up.
 - **Member list.** Operator, voice and other mode prefixes are about a third larger. Nicknames keep their existing size.
+- **Documentation.** The [README](README.md) now includes a screenshot tour and quick start. The [documentation index](docs/README.md) brings together installation, everyday use, scripts, upgrades and recovery.
 
 ## [0.1.0-beta.2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) — 2026-12-21
 
@@ -23,7 +23,7 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 
 ### Upgrading from Beta 1
 
-- **Expect one IRC reconnect per network.** Keep the same Compose project and volumes. Back up `data` and `keys`, build the new images, stop the old `web` service, then start the stack. Skip owner setup. The new `irc` service keeps connections, live aliases and history running through later `web` or `frontend` restarts. [Manual upgrade steps](README.md#upgrading-an-existing-installation) · [Managed upgrades](deploy/README.md#updates-without-interrupting-irc) [`d06e8c2`][d06e8c2]
+- **Expect one IRC reconnect per network.** Keep the same Compose project and volumes. Back up `data` and `keys`, build the new images, stop the old `web` service, then start the stack. Skip owner setup. The new `irc` service keeps connections, live aliases and history running through later `web` or `frontend` restarts. [Manual upgrade steps](docs/install.md#upgrading-an-existing-installation) · [Managed upgrades](docs/operations.md#updates-without-interrupting-irc) [`d06e8c2`][d06e8c2]
 - **Back up the new `notifications` volume**, even on HTTP. It holds keys for private notes, saved searches, watches and push subscriptions. [`d6436af`][d6436af] [`35a883a`][35a883a]
 - **Finish drafts and refresh every browser** to enable update notices and draft recovery. Update all devices before using sensitive chats. Disable affected networks before rolling back to a version that could record those chats again. [`f7a75c4`][f7a75c4] [`27e0b64`][27e0b64] [`ebec8d4`][ebec8d4]
 
@@ -38,7 +38,7 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 #### Writing and sharing
 
 - **Composer.** Type `:sm` to choose an emoji in a message or caption. Tab completion favors recent speakers. Style text, save templates in this browser and review multiline messages before sending. An optional send delay gives you time to cancel a message or image. [`d1f81f1`][d1f81f1] [`5c47f1f`][5c47f1f]
-- **Drafts and updates.** Browse drafts in this tab. When a new client is available, reload at your convenience. A same-tab refresh restores eligible messages, captions and prepared images without sending them. The update button warns when recovery is unavailable. [Draft recovery limits](README.md#try-it) [`f7a75c4`][f7a75c4] [`27e0b64`][27e0b64] [`5c47f1f`][5c47f1f]
+- **Drafts and updates.** Browse drafts in this tab. When a new client is available, reload at your convenience. A same-tab refresh restores eligible messages, captions and prepared images without sending them. The update button warns when recovery is unavailable. [Draft recovery limits](docs/using.md#draft-recovery) [`f7a75c4`][f7a75c4] [`27e0b64`][27e0b64] [`5c47f1f`][5c47f1f]
 - **Images and pastes.** Reorder, caption, crop, annotate or redact up to four images before sending. Share longer text as a readable paste with a raw text link. Link cards list size and expiry without quoting the paste. Anyone with a link can access it until it expires. [`5c47f1f`][5c47f1f] [`0f391f6`][0f391f6]
 - **Link lifetimes.** Choose one hour, one day, seven days or 30 days. Expire links early in **Settings → Uploaded media** or **Shared pastes**. Expiration deletes the file and leaves the IRC message and any downloaded copies intact. [`18d649a`][18d649a] [`d6436af`][d6436af] [`5c47f1f`][5c47f1f]
 - **Preview controls.** Select **Previews** beside search in a channel or **Chat options → Link previews** in a direct message. Follow account defaults, expand automatically, choose **Media only**, wait for a click or turn previews off. Choices sync across devices. **Images only** becomes **Media only**. [`e980d0e`][e980d0e] [`ebec8d4`][ebec8d4]
@@ -55,11 +55,11 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 
 - **Script workbench.** Explore live aliases, variables, settings and hooks. Use syntax coloring and line numbers, jump to definitions and inspect load reports. Restore one of ten encrypted revisions into a draft or load a saved revision on selected networks. The console runs reviewed commands on a live interpreter. [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
 - **Test draft.** The new `lab` service runs a disposable, networkless EPIC process. Compare displayed output with the lines EPIC would send without touching live connections or saved scripts. [`c11b2e3`][c11b2e3]
-- **Script controls.** Use `/webui` for panels, badges, buttons, shortcuts, member actions and forms. Generated commands open in the composer for review. [Script guide](epic/README.md#add-commands-and-panels-to-chat-options) [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
-- **Colors.** Messages, script output and MOTDs display ANSI and EPIC foreground and background colors. [Import and load the updated custom script](epic/README.md) to send `/rainbow <text>` in channels or private chats. [`c54522b`][c54522b]
+- **Script controls.** Use `/webui` for panels, badges, buttons, shortcuts, member actions and forms. Generated commands open in the composer for review. [Script guide](docs/scripts.md#add-commands-and-panels-to-chat-options) [`d6436af`][d6436af] [`c11b2e3`][c11b2e3]
+- **Colors.** Messages, script output and MOTDs display ANSI and EPIC foreground and background colors. [Import and load the updated custom script](docs/scripts.md) to send `/rainbow <text>` in channels or private chats. [`c54522b`][c54522b]
 - **Channel tools.** Browse the channel directory and review topic, mode, access list and member changes before sending. Inspect shared channels, recent messages and WHOIS results. Choose preferred nicknames, automatic recovery and idle away per browser. Manual commands take priority. [`0f391f6`][0f391f6]
-- **System health.** Review the last 20 connection periods, advertised limits and latency from existing heartbeats. Check stream recovery, browser delay and storage cleanup. Restart one network’s interpreter or [stage a compatible engine](deploy/README.md#stage-an-individual-engine) for it without reconnecting other networks. [`7108bf6`][7108bf6] [`c11b2e3`][c11b2e3] [`0f391f6`][0f391f6]
-- **Optional ident.** A [separate Linux helper](deploy/ident/README.md) for the `epicweb` Compose project answers matching IPv4 registration queries with a `UNIX` username. The standalone download leaves it disabled. [Port aliases](deploy/ident/README.md#server-port-aliases) support explicit rules and `IDENT_PORT_ALIASES=auto` for unambiguous matches. Strict matching is the default. [Update the helper separately](deploy/ident/README.md#disable-upgrade-or-remove) for the next connection. [`c947541`][c947541] [`f8b68b5`][f8b68b5] [`29fd206`][29fd206] [`03f6bba`][03f6bba]
+- **System health.** Review the last 20 connection periods, advertised limits and latency from existing heartbeats. Check stream recovery, browser delay and storage cleanup. Restart one network’s interpreter or [stage a compatible engine](docs/operations.md#stage-an-individual-engine) for it without reconnecting other networks. [`7108bf6`][7108bf6] [`c11b2e3`][c11b2e3] [`0f391f6`][0f391f6]
+- **Optional ident.** A [separate Linux helper](docs/ident.md) for the `epicweb` Compose project answers matching IPv4 registration queries with a `UNIX` username. The standalone download leaves it disabled. [Port aliases](docs/ident.md#server-port-aliases) support explicit rules and `IDENT_PORT_ALIASES=auto` for unambiguous matches. Strict matching is the default. [Update the helper separately](docs/ident.md#disable-upgrade-or-remove) for the next connection. [`c947541`][c947541] [`f8b68b5`][f8b68b5] [`29fd206`][29fd206] [`03f6bba`][03f6bba]
 
 ### Changed
 
@@ -83,7 +83,7 @@ Beta 2 adds a cross-network inbox, a separate lab for testing EPIC scripts and m
 - **Account access.** Add passkeys on HTTPS or localhost, review and revoke devices, set an inactivity timeout and inspect recent security activity. Keep your password for recovery, account changes and backups. [`ebec8d4`][ebec8d4]
 - **Local history.** Set retention by network or chat. Shortening it can delete history immediately. Remove one message, clear a chat or choose which side of a date to delete. [`ebec8d4`][ebec8d4]
 - **Sensitive chats.** New messages appear only in a focused, open chat. EPIC Web skips saved history, draft recovery, automatic previews and alerts. Missed messages cannot be recovered. IRC servers, recipients and EPIC scripts can still see the traffic. [`ebec8d4`][ebec8d4]
-- **Portable backups.** Export encrypted settings and optional history with a separate passphrase. Restore into an empty installation. Networks start offline with script autoload disabled. Re-enter IRC credentials and review certificate settings because the export omits passwords and certificate exceptions. Passkeys, sessions, subscriptions, uploads and pastes stay outside the archive. [Backup and restore](README.md#control-sign-in-and-storage) [`ebec8d4`][ebec8d4]
+- **Portable backups.** Export encrypted settings and optional history with a separate passphrase. Restore into an empty installation. Networks start offline with script autoload disabled. Re-enter IRC credentials and review certificate settings because the export omits passwords and certificate exceptions. Passkeys, sessions, subscriptions, uploads and pastes stay outside the archive. [Backup and restore](docs/using.md#backup-and-restore) [`ebec8d4`][ebec8d4]
 
 ## [0.1.0-beta.1](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.1) — 2026-12-21
 
@@ -114,7 +114,7 @@ The first public beta brought persistent EPIC5 sessions, native scripting and a 
 ### December 21 · Packaging the beta
 
 - **Standalone installation.** The Compose file builds from the exact release commit. A container command creates the private setup page. No local Node.js installation or Git checkout is required. [`4b2b0de`][4b2b0de]
-- **Upstream source.** The [engine guide](engine/README.md) identifies the official EPIC5 repository and the `epic5-3.0.3` tag that matches the release archive. [`34139be`][34139be]
+- **Upstream source.** The [engine guide](docs/engine.md) identifies the official EPIC5 repository and the `epic5-3.0.3` tag that matches the release archive. [`34139be`][34139be]
 
 [805edf1]: https://github.com/wjrus/epicweb/commit/805edf153d931a74b83ed4e30046593134b91323
 [11a956e]: https://github.com/wjrus/epicweb/commit/11a956ee3583ad48aabe22b0fa13f4242380f4b1

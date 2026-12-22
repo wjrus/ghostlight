@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Render installation options without starting containers or reading local secrets.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+unset ORIGIN COMPOSE_PROFILES EPIC_IMAGE_TAG EPIC_APPDATA EPIC_PROXY_NETWORK EPIC_IMAGE_PREFIX
+export WEB_PORT=17887
+config() {
+  docker compose --env-file /dev/null -p epicweb-check -f compose.yaml "$@" config --format json
+}
+
+config | jq -e '
+  .services | keys == ["engine","irc","lab","web"] and
+  .web.environment.ORIGIN == "http://localhost:17887" and
+  .web.ports[0].published == "17887" and .web.ports[0].host_ip == "127.0.0.1"
+' >/dev/null
+
+for option in ghcr cloud unraid; do
+  if config -f "docs/compose.$option.yaml" >/dev/null 2>&1; then
+    echo "Missing $option settings must fail before startup." >&2
+    exit 1
+  fi
+done
+export EPIC_IMAGE_TAG=sha-test EPIC_APPDATA=/mnt/cache/appdata/epicweb
+export EPIC_PROXY_NETWORK=fixture-proxy ORIGIN=https://chat.example.org
+for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid cloud'; do
+  files=()
+  for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
+  config --profile frontend "${files[@]}" | jq -e --arg options "$combination" '
+    def enabled($name): $options | split(" ") | index($name) != null;
+    def mount($target): .volumes[] | select(.target == $target);
+    .services |
+    keys == ["engine","frontend","irc","lab","web"] and
+    all(.[]; .read_only and .cap_drop == ["ALL"] and .healthcheck) and
+    .engine.network_mode == "none" and .lab.network_mode == "none" and
+    .engine.volumes[0].source == "control" and .lab.volumes[0].source == "lab" and
+    (.irc | mount("/run/epicweb").read_only and mount("/run/lab").read_only) and
+    (.web | mount("/run/sessions").read_only) and
+    .web.environment.ORIGIN == env.ORIGIN and
+    (if enabled("ghcr") then
+       all(to_entries[]; .value.build == null and
+         .value.image == ("ghcr.io/wjrus/epicweb-" + (if .key=="lab" then "engine" else .key end) + ":sha-test"))
+     else all(.[]; .build) end) and
+    (if enabled("cloud") then
+       all(.[]; .ports == null) and
+       [to_entries[] | select(.value.networks | has("proxy")) | .key] == ["web"]
+     else .web.ports[0].host_ip == "127.0.0.1" end) and
+    (if enabled("unraid") then
+       (.irc | mount("/data").source == env.EPIC_APPDATA+"/data" and mount("/keys").source == env.EPIC_APPDATA+"/keys") and
+       (.web | mount("/data").source == env.EPIC_APPDATA+"/data" and mount("/run/notifications").source == env.EPIC_APPDATA+"/notifications") and
+       all(.[].volumes[]? | select(.type == "bind"); .bind.create_host_path == false)
+     else all(.[].volumes[]?; .type == "volume") end)
+  ' >/dev/null || { echo "Invalid Compose configuration for $combination" >&2; exit 1; }
+done
+echo 'Default, GHCR, proxy and Unraid Compose configurations passed.'

@@ -1,0 +1,127 @@
+# Install EPIC Web
+
+[Project overview](../README.md) · [Documentation](README.md) · [Troubleshooting](#troubleshooting)
+
+One installation serves one owner on any number of devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps.
+
+## What you need
+
+- A machine running [Docker with the Compose plugin](https://docs.docker.com/compose/install/). Check with `docker compose version`. Use a current Compose v2 or newer. The optional overrides require 2.24.4 or newer.
+- Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the four containers, whose memory limits total 1,472 MiB.
+- A browser and a private terminal. EPIC, Node and SQLite run in the containers.
+
+For an existing install, [upgrade in place](#upgrading-an-existing-installation). For a specific host, see [Unraid](unraid.md), [managed Compose](cloud.md) or [prebuilt images](images.md).
+
+## Run locally
+
+Run these commands on the machine that will stay on IRC. The same steps work on a VPS over SSH.
+
+```sh
+git clone https://github.com/wjrus/epicweb.git
+cd epicweb
+docker compose up --build --detach --wait
+docker compose exec web node server/owner.ts --create
+```
+
+Without Git, [download the source ZIP](https://github.com/wjrus/epicweb/archive/refs/heads/main.zip), extract it and run the last two commands from the folder containing `compose.yaml`. The first build downloads and verifies EPIC5, compiles it and builds the web app. When it finishes, `docker compose ps` should show four healthy services.
+
+The last command creates the owner once. Use a private interactive terminal and enter the same password of at least 12 characters twice. Keystrokes stay hidden. Keep the password in a password manager. This command cannot reset an existing account.
+
+- **On this computer**, open [localhost:8787](http://localhost:8787) and sign in.
+- **On another computer**, [forward the port through SSH](#connect-over-ssh) or [configure HTTPS](#use-https).
+
+If the browser was open before setup, reload it. You’re ready to [connect to IRC](using.md#try-it).
+
+## Connect over SSH
+
+Leave the server’s web port bound to loopback. On your laptop, replace the example SSH destination with your own login and run the following.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 user@server.example.org
+```
+
+An IP address works too. Leave the terminal open and visit [localhost:8787](http://localhost:8787). Press Ctrl+C to close the tunnel when you’re done. EPIC stays connected. Other people cannot open image or paste links pointing at your localhost. Use a reachable HTTPS address to share links or receive background push notifications.
+
+## Use HTTPS
+
+Use an existing reverse proxy or a provider-issued hostname. Set the exact public address in a file called `.env` beside `compose.yaml`. For example, with a certificate for `irc.example.org`, use the following line.
+
+```dotenv
+ORIGIN=https://irc.example.org
+```
+
+Leave off paths and trailing slashes. Start with `docker compose up --build --detach --wait` or, if the stack is already running, update just the web container with `docker compose up --detach --no-deps --wait web`.
+
+Route **all paths** to `http://127.0.0.1:8787` from a proxy on the same host. Terminate TLS there. Preserve the original Host header, replace X-Real-IP with the client address, disable caching and access logs for private URLs, and allow 8 MiB uploads. Stream `/api/events` without buffering. A minimal [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) site for a host with DNS and ports 80 and 443 available looks like this.
+
+```caddyfile
+irc.example.org {
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}
+```
+
+A proxy inside another container needs the [private proxy network](cloud.md) instead of the host’s loopback address. The [managed nginx example](operations.md) uses the optional split frontend and **two** ports. Keep the standard four-service installation on a single upstream.
+
+Sign in at your HTTPS address. Register passkeys and enable notifications at the address you plan to keep. Uploaded links and paste URLs use that origin.
+
+## Self-host the beta
+
+The [0.1.0 Beta 2](https://github.com/wjrus/epicweb/releases/tag/v0.1.0-beta.2) download builds a pinned commit. It predates terminal password creation, channel statistics and the new Compose overrides.
+
+Save [docker-compose.yml](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/epicweb/releases/download/v0.1.0-beta.2/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory.
+
+### Create a private setup file
+
+This works with Beta 2 and current source. On your own computer, from the Compose directory, run the following in a macOS or Linux shell.
+
+```sh
+private=$(mktemp -d) &&
+  (umask 077; docker compose exec -T web node server/owner.ts --setup-html > "$private/start.html") &&
+  printf 'Open %s/start.html in your browser\n' "$private"
+```
+
+For a VPS, run the command on **your computer** using SSH for the remote part. Substitute your login and remote Compose directory. Keep the redirection local. Use the [SSH tunnel](#connect-over-ssh) if the configured origin is localhost.
+
+```sh
+private=$(mktemp -d) &&
+  (umask 077; ssh user@server.example.org 'cd epicweb && docker compose exec -T web node server/owner.ts --setup-html' > "$private/start.html") &&
+  printf 'Open %s/start.html in your browser\n' "$private"
+```
+
+Open the file locally, choose a password and delete the file. The link contains a one-use secret. Issuing another link invalidates the previous one. A completed account disables both setup methods.
+
+## Upgrading an existing installation
+
+Preserve your project name, Compose files, `.env` and named volumes. Source uses project `epicweb` by default. The standalone beta downloads use `epicweb-selfhost`. If you change installation methods, keep the original project name with `COMPOSE_PROJECT_NAME` and verify the mounts before starting. An unexpected setup screen can indicate a different database. Never use `docker compose down -v` on an installation you want to keep.
+
+1. Read the [changelog](../CHANGELOG.md) for reconnects and migration notes. Back up the [database, uploads and keys](#back-up-and-restore). Finish any unsent messages.
+2. Update the same checkout with `git pull --ff-only`, or replace the versioned Compose download with the one for the release you chose. Keep the previous revision available.
+3. For a full upgrade from Beta 2 or newer run `docker compose up --build --detach --wait`. Replacing `irc` or `engine` interrupts IRC. **Use the following commands only when upgrading from Beta 1** to stop its old web process before the new IRC service starts. This reconnects each network once.
+
+   ```sh
+   docker compose build &&
+     docker compose stop web &&
+     docker compose up --no-build --detach --wait
+   ```
+
+4. Check `docker compose ps`, sign in with your existing password and check network connections in **Settings → System health**.
+
+For changes confined to the web app and browser in a four-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
+
+## Back up and restore
+
+**Settings → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. Permanent channel logs can grow beyond the portable export limit.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Port in use | Set `WEB_PORT=8877` in `.env` before startup. Use `http://localhost:8877` and the same port on both sides of any SSH tunnel. |
+| Unexpected host or origin | Visit the exact configured address. `127.0.0.1` and `localhost` are different hosts. After changing `ORIGIN`, recreate `web`. |
+| Asked for a code | On current source run the terminal owner command and reload, or use a [private setup file](#create-a-private-setup-file). |
+| Chat loads but stops updating | Check that the proxy streams events and the provider keeps the machine awake. |
+| Cannot connect to IRC | Check outbound access and [IRC certificate settings](using.md#irc-server-certificates). |
+| A service is unhealthy | Run `docker compose ps` and check `/healthz` for `{"ok":true}`. Look at recent service logs privately. Remove identifying information before sharing errors. |

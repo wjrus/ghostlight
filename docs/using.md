@@ -1,0 +1,366 @@
+# Using EPIC Web
+
+[EPIC Web](../README.md) · [Documentation](README.md) · [Installation](install.md)
+
+EPIC Web keeps a separate EPIC5 session on each IRC network. Close the tab or sign out and those sessions stay connected. When you sign in again, you can read the messages that arrived while you were away. To leave a network, use **Disconnect** in its settings or type `/quit`.
+
+## In this guide
+
+| I want to… | Go to |
+| --- | --- |
+| Start chatting | [First connection](#try-it) · [Keyboard shortcuts](#keyboard-shortcuts) · [Networks](#organize-a-network) · [Certificates](#irc-server-certificates) |
+| Find something I missed | [Catch up](#catch-up-and-find-a-message) · [Search](#search-history) · [Watches](#saved-searches-and-watches) · [Notes and reminders](#notes-bookmarks-and-reminders) |
+| Control notifications | [Alerts and quiet hours](#install-and-choose-alerts) · [Mute a sender](#mute-a-sender) |
+| Write and share | [Compose](#compose-and-review) · [Pastes](#share-a-text-paste) · [Draft recovery](#draft-recovery) · [Images](#share-an-image) · [Link previews](#choose-which-links-expand) |
+| Customize the client | [Layouts and mobile navigation](#arrange-your-workspace) · [Themes](#make-a-theme) · [EPIC scripts](#develop-epic-scripts) |
+| Manage my data | [Sign-in](#control-sign-in-and-storage) · [Retention](#history-limits-and-deletion) · [Permanent logs and statistics](#permanent-channel-logs-and-statistics) · [Sensitive chats](#sensitive-chats) · [Backups](#backup-and-restore) |
+
+## Try it
+
+1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
+2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. EPIC Web defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
+3. Add any **Autojoin channels** and connect. You can join a channel later with `/join #room` or [browse the directory](#channel-directory-and-controls).
+4. Open **EPIC scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC should print `Hello from EPIC5-3.0.3!` locally. Only you see it.
+
+To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC scripts](#develop-epic-scripts) for importing, testing and loading your own files.
+
+## Keyboard shortcuts
+
+| Action | Default keys or command |
+| --- | --- |
+| Join, leave, change nick | `/join #room`, `/part`, `/nick NewNick` |
+| Open a private conversation | Select a member or type `/query nick` |
+| Switch chats or find actions | ⌘/Ctrl K, then Alt U for unread chats, `>` for actions or `/` for commands and live aliases |
+| Follow sidebar order | Alt ↑/↓ between chats, Alt Shift ↑/↓ to the first unread line of the previous or next unread chat |
+| Catch up | Alt Shift U |
+| Search all chats | ⌘/Ctrl Shift F |
+| Complete a nick or command | Tab |
+| Insert an emoji | Type `:sm` or `:smile:`, use ↑/↓ to choose, then Tab, Enter or click to insert. Escape keeps the literal text. |
+| Add a line | Shift Enter. Press Enter to review multiple lines. |
+| Style a selection | ⌘/Ctrl B, I or U, or open **Formatting and templates** |
+| Recall earlier input | ↑/↓ on a single line |
+| Change the theme | Palette icon, **Settings → Themes** or Alt Shift T |
+| Search this chat | Magnifying glass in the chat header |
+| Attach an image | Paste, drag into the input bar or use the paperclip |
+| Save a script | ⌘/Ctrl S in the editor |
+| Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+
+In the chat switcher, combine parts of a network and chat name to narrow the list. Use ↑/↓ or Page Up and Page Down to browse, then Enter to choose. Selecting a command puts it in the input box for review.
+
+**Settings → Keyboard shortcuts** lets you reassign or disable workspace shortcuts. Editing, completion and the numbered EPIC commands have dedicated keys. The switcher shows current bindings. Use `>layouts` and `>focus` there to find the display controls.
+
+On desktop, returning to the tab puts the cursor back in the message box if the page or transcript had focus. You can still scroll the transcript with the keyboard and select text to copy. Typing with the transcript focused resumes your draft unless you have text selected.
+
+## Organize a network
+
+Drag a network heading or its dotted handle to move the whole group, including channels and direct messages. You can also tap the handle for **Up** and **Down** buttons or focus it and use the arrow keys. The order syncs across devices. Reloading a tab returns to the chat you were viewing there, as long as it's still open.
+
+Use the sliders beside a network heading to edit it, then select **Save changes**. Network names sync across browsers.
+
+| Change | Effect on IRC |
+| --- | --- |
+| Edit **Network name** or save unchanged settings | The session stays connected. |
+| Edit **Autojoin channels** while online | EPIC sends JOIN or PART for the changes and keeps the connection. |
+| Change the server, IRC identity, credentials or TLS settings | That network reconnects. |
+
+### Channel directory and controls
+
+Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
+
+Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. Read the proposed EPIC command before confirming it. Aliases and hooks can affect the result.
+
+Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.
+
+Use `/whois nick`, `/whowas nick` or `/links` to see grouped replies in the chat where you ran the command. Collapse the output when done. Only you see the results.
+
+When you join a channel, EPIC’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC’s standard announcements can keep those lines separate.
+
+### Nickname and away settings
+
+Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, EPIC Web saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
+
+In **Settings → This browser**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts.
+
+Automatic away depends on a running tab and confirmation from your own entry in a joined channel. Tabs share a local activity time. Activity reported from another signed-in device delays automatic away. Use one browser for automation. A manual `/nick` or `/away` suspends that feature in this browser. If a connection or device changes, check your actual status before resuming. Turning off automation leaves any existing away status in place.
+
+### Ident username
+
+On a compatible Linux host, an operator can [enable ident](ident.md). Set **Network settings → Identity, SASL & connection → Username** and select **Save changes**. Leaving it blank uses your nickname at save time, with unsupported characters replaced by underscores. Changing the username reconnects only that network. The helper answers matching IPv4 queries during registration. If servers report a different internal port, the operator can [enable automatic port matching](ident.md#server-port-aliases) once for all networks.
+
+## Catch up and find a message
+
+Open **Catch up** with Alt Shift U. Its inbox collects mentions, custom highlights and direct messages across networks. The counts in the sidebar, **Catch up**, the page title and the favicon all show pending alerts. **All unread** also includes ordinary channel messages and alerts you dismissed.
+
+| Action | Effect |
+| --- | --- |
+| Select a result | Read nearby lines while keeping your read position. |
+| **Done** | Dismiss one alert across devices. The message stays in **All unread**. Choose **Undo dismissal** to restore the alert. |
+| **Read to here** | Mark that conversation read through the selected line. |
+| Clear **Unread** in the inbox | Revisit earlier results. |
+| **Open chat** | Jump to the original message. **Return to reading** takes you back to your previous spot or resumes following live messages. |
+
+Use ↑/↓ to move through matches, including older pages. When new messages arrive in an unfiltered view, select the new message count to refresh when you’re ready. For text searches, use the refresh button.
+
+**Catch up → While you were away** groups unread counts by conversation and samples recent activity, links, direct messages and highlights. It checks the newest 100 unread lines and 100 unread highlights or direct messages. Possible replies begin with your current nickname. Open a line to see its context. The summary does not mark it read.
+
+### Search history
+
+Press ⌘/Ctrl Shift F to search across open chats. Use the filter form beside the search box or combine words and operators. For example, `from:bob in:#radio has:image` finds messages from Bob containing image links in `#radio`.
+
+| Filter | Matches |
+| --- | --- |
+| `from:bob` | Sender nickname |
+| `in:#radio` | Chat name |
+| `has:image` | An image link |
+| `has:mention` | A mention or highlight |
+| `after:2026-12-01 before:2027-01-01` | December 2026. Dates start at midnight UTC. The start date is inclusive and the end date is exclusive. |
+
+The magnifying glass in a chat header searches that conversation for literal text. **Go to date** shows activity by local day. **Links & media** browses retained links using the chat’s preview settings. To dim unrelated lines, select a nickname and choose **Focus conversation**.
+
+**First unread** can reach beyond the most recent 100 lines. The transcript follows new messages as previews load. Scroll up to read older messages and choose **Jump to latest** to follow live messages again.
+
+EPIC Web remembers the line and its position on screen in this tab across chat changes, reloads and reconnects. The tab keeps recent history in memory and saves position markers in session storage.
+
+### Saved searches and watches
+
+Use **Search → Save search** to give a query a name in the sidebar. Its live view collects matching lines across open chats.
+
+**Watches** can alert you when a nick speaks, a phrase appears, someone joins, a topic changes or you receive operator status. Choose a one-time or recurring watch and an optional end time. The server follows EPIC’s roster while at least one sign-in remains valid, even with no open tabs. A new nickname can look like an arrival. Roster and topic changes during disconnection can be missed. Message watches catch up from retained history.
+
+### Notes, bookmarks and reminders
+
+Add a private note from **Chat options**, a person’s nickname or **Message actions**. Review notes on any device under **Catch up → Private notes**. Notes stay off IRC. A nickname note follows that nickname on its network, even if a different person uses it. A message note expires with the message. The server’s `notifications` volume holds the encryption key, including on local HTTP installations.
+
+Open a line’s **Message actions** to quote an excerpt in your draft, bookmark the line or schedule a reminder. Review the quoted text before sending. **Saved** and **Reminders** in Catch up each hold up to 100 references across devices. These expire when the underlying history is removed. Dismiss or snooze due reminders at the top of chat.
+
+## Install and choose alerts
+
+Use your browser’s install or home screen command to open EPIC as a standalone app. The app still needs a connection to the server.
+
+Choose notifications separately on each device in **Settings**.
+
+- **Desktop alerts** work with open tabs. The tabs coordinate to avoid duplicates and suppress alerts while you’re following a conversation in a focused tab. Browsers without Web Locks can still show duplicates.
+- **Background notifications** work on supported HTTPS browsers using Apple, Google or Mozilla push services. Push takes precedence over desktop alerts. Its encrypted payload includes an activity type and message ID. Notifications omit names, channels and text. Open one to visit the message after signing in.
+
+Signing out, changing your password or letting a session expire ends that browser’s push subscription. Enable it again after signing back in.
+
+### Chat alerts and quiet hours
+
+In **Chat options**, choose alerts for that chat and up to 12 highlight phrases. Phrase matches ignore case and apply to new messages. You can snooze notifications for that chat across devices for an hour, until 9 tomorrow morning or until a local date and time. Unread counts continue.
+
+In **Settings → Sounds and quiet hours**, choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
+
+## Mute a sender
+
+Open a direct message and select **Mute** (the bell on phones), or click a nickname in chat and choose **Mute notifications**. To mute a service before it messages you, open **Settings → Muted senders**, select the network, enter the nickname and press **Mute**. You can unmute it there even after closing the conversation.
+
+New messages, mentions and notices from that nickname stay in chat and search without desktop alerts, highlights or unread badges. Existing history stays unchanged. Mutes follow the nickname regardless of capitalization, apply only to the selected network and sync across devices. Each browser still controls its own desktop notification permission.
+
+## Compose and review
+
+Tab completes nicknames and commands. Recent participants appear first in nickname suggestions. For emoji, type `:sm` in a message or image caption. Pick a suggestion with ↑/↓ and press Tab or Enter, or tap it. Escape keeps what you typed.
+
+In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**.
+
+The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
+
+Select text and open **Formatting and templates** to style it, choose a color or remove formatting. **Message templates** saves reusable text in this browser, including optional `{nick}`, `{chat}`, `{selection}` and `{cursor}` placeholders. Inserting a template changes your draft. Templates remain on the device after sign-out. Avoid private information on shared devices.
+
+**Settings → Send delay** gives you 3, 5 or 10 seconds to cancel before sending ordinary messages and images. It starts off disabled. Commands run immediately. During the countdown, press Escape or **Cancel send** to keep the draft. Switching away cancels a pending countdown. Use **Drafts** to review drafts in this tab, return to a chat or discard a draft after confirmation.
+
+### Share a text paste
+
+Choose **Create paste** in the message review. It uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Choose one hour, one day, seven days or 30 days. In **Settings → Shared pastes**, you can copy a link or expire it early. Expiring a link deletes the file from the server. Recipients keep copies they already downloaded.
+
+The shared page renders the paste as escaped text, with a **Raw text** link. Its link card lists line count, byte size and expiration. Anyone with the link, including a preview bot, can still read the entire paste. Legacy `.txt` links offer the page to clients that prefer HTML. Append `?raw=1` to the text link for the exact original bytes. To reshare a paste with a bot that skips text files, copy the new link from **Shared pastes**.
+
+### Draft recovery
+
+When a new web client is available, a notice appears above chat. Select **Reload** to apply it or dismiss the notice for that build. Reloading keeps IRC connected and returns to your current chat.
+
+A refresh in the same tab restores unsent messages, captions and prepared images for chats that are still open. Nothing is sent or uploaded automatically. Drafts stay in memory while you type. During navigation the tab briefly uses session storage for text and image keys and its history entry for encrypted images. EPIC Web clears the saved copy when it reads it, rejects copies older than five minutes and clears recovery data on sign-out.
+
+The update button warns if anything cannot be saved. This includes slash commands other than `/me`, recognized service conversations and credential commands, existing upload links, and images still being prepared. Recovery supports up to eight images and depends on available browser storage. Finish sensitive messages before refreshing. Closing the tab, signing out or a browser crash can lose drafts.
+
+## Share an image
+
+1. In a channel or private chat, paste a screenshot with ⌘V or Ctrl+V, drag an image into the message box or use the paperclip. You can attach up to four PNG, JPEG or WebP files.
+2. Select each image to edit its caption, change the order or set the link lifetime to **1 hour**, **1 day**, **7 days** or **30 days** (default).
+3. Review the images. Press **Enter** or **Send** to upload, or press **Escape** or select **Remove image** to cancel. The preview stays in your browser until you send.
+
+The local editor can crop, draw, add arrows and highlight. **Use opaque black pixels to redact sensitive details.** Highlighting leaves the text visible. Apply and review your edits before sending.
+
+Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before upload to omit the original filename and metadata. Animated images become still images.
+
+EPIC Web stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
+
+Open **Settings → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected EPIC Web tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
+
+## Choose which links expand
+
+Open a channel and select **Previews** (the chain-link icon beside search on phones). You can also open **Settings** with the channel selected. In a direct message, open **Chat options → Link previews**. The choice syncs across devices for that conversation on that network. Sensitive chats skip automatic previews.
+
+| Preview setting | What happens |
+| --- | --- |
+| Account defaults | Follow **Settings → Preview defaults**. |
+| Expand automatically | Show page cards and allowed media as you scroll. |
+| Media only | Skip page cards. Keep uploads, direct images and videos. Useful when a bot already posts titles. |
+| Click to expand | Wait until you open an individual preview before loading it. |
+| Off | Leave the original links clickable without loading previews. |
+
+Existing **Images only** choices become **Media only**. That option follows your default for starting media collapsed. The account’s image and video permissions apply in every mode.
+
+### Preview defaults
+
+- **Start previews collapsed** waits for you to open a card, image or video before loading it.
+- **Show link previews** controls page cards. An earlier opt-out from external images keeps page cards off until you enable them.
+- Turn off **Preview external images and videos** to hide external thumbnails and direct media while keeping local uploads and card text.
+- Turn off **Show image and video previews** to hide all media, including uploads.
+
+**Settings → Across devices** syncs preview choices, channel activity grouping and timestamp seconds. Opening EPIC Web in a browser with older settings imports its non-default choices where the server has no saved preference. Desktop notification permission, forced monospace and the member list stay local to the browser.
+
+### Supported links and media
+
+EPIC Web previews up to three distinct links per message. A web page can supply a title, description and thumbnail. A card always shows the linked hostname. Pages without usable metadata stay clickable. Direct PNG, JPEG, WebP and GIF links also work, including common `format` and `fm` query parameters.
+
+Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
+
+Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused. EPIC streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. If loading or playback fails, select **Retry** or use the original link. Pasting a file into the composer still supports images only.
+
+Previews load as you scroll. External sites see the EPIC server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser. Use the chevron to hide one preview in the current tab.
+
+## Arrange your workspace
+
+In **Chat options**, pin a chat to the top of the list or assign a sidebar group. On wide desktops, **Open split view** lets you watch another chat alongside the active one. Swap panes to type there. The watching pane leaves unread markers alone. Reloading the same tab restores both panes if both chats are still open.
+
+Open **Settings → Workspace layouts** for compact, comfortable or spacious rows, timestamp choices and consecutive sender grouping. Drag desktop dividers to resize the sidebars and split view. With a divider focused, use the arrow keys and Home or End. Enter or double-click restores the default. Use **Focus mode** to show the current chat on its own, then **Exit focus** to return.
+
+Save up to 16 named layouts in this browser. Each keeps the selected chat, optional second chat across networks, widths and display choices. Closed and sensitive chats cannot be restored from a layout. Layout names stay readable in browser storage. References to chats use a hash of the network ID and folded target.
+
+### Phone navigation
+
+On phones, tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts. Enable **Swipe between chats** in Settings to move through all chats or only unread chats, including ordinary channel activity. Swipe left for the next chat or right for the previous one. Start on message text away from interactive elements and screen edges. These gestures skip sensitive chats.
+
+## Make a theme
+
+Open **Themes** from the palette icon or **Settings**. Try **Phosphor** for green text and inline `<nick>` prefixes, **Amber** for a warm terminal, **Paper** for a light reading view or **System** to follow the device. The original dark theme is **Midnight**.
+
+1. Choose a starting point. Editing a preset makes a named copy. Use **Duplicate theme** to branch off an existing custom theme.
+2. Change colors using swatches or hex values. **Text** controls the fonts, size, line height and nickname weight. **Layout** offers columns, stacked messages or inline nicks, plus timestamps, row spacing, widths, alternating rows and corner radius. Adjust the nickname palette, your own nick and the first 16 IRC colors separately.
+3. Check the sample and contrast report. **Preview workspace** shows your real chats. **Cancel** discards the draft. **Save & apply** syncs the library and the selection to other signed-in devices. Browser-specific preferences like forced monospace still apply.
+
+Use **Export theme** to save a theme as a portable JSON file. **Import theme** makes a new editable copy. Files are limited to 16 KiB and the library holds up to 24 custom themes. The editor validates [the supported colors, fonts and layout ranges](../themes.ts) before applying them. Files cannot load scripts, external resources or arbitrary CSS.
+
+If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
+
+## Control sign-in and storage
+
+### Devices and passkeys
+
+**Settings → Account security** lists devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running.
+
+You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity. Signing out discards unsent drafts.
+
+On HTTPS or localhost, choose **Add passkey** and confirm your password. Follow your device’s prompt, then try **Sign in with a passkey**. Keep your password for recovery, security settings and backups. Changing the password ends existing sessions and keeps registered passkeys. Remove any passkey you no longer control.
+
+The recent security log records sign-ins and administrative actions with a coarse device label. It leaves out chat text, server names, credentials and addresses.
+
+### History limits and deletion
+
+Open **Chat options → History & privacy** to set retention for one chat or its network. Choose 1, 7, 30, 90 or 365 days. The shorter age limit applies alongside the usual limit of about 100,000 lines per network. **A shorter limit can delete older history immediately.**
+
+To remove a single message, use **Message actions → Delete local copy**. To clear a conversation or delete lines before or from a specific date, use **Delete local history** in **History & privacy**. Date boundaries use local midnight.
+
+Deleting local history removes associated bookmarks, reminders and message notes across your devices. Existing uploads, recipients’ copies and earlier backups survive deletion.
+
+### Permanent channel logs and statistics
+
+1. Open the channel and select **Chat options → History & privacy**.
+2. Check **Permanent logging and statistics**, then choose **Review changes → Apply changes**. The setting takes effect across devices and keeps IRC connected.
+3. Open **Chat options → Channel statistics**. Choose **7 days**, **30 days**, **90 days** or **All time**. Refresh the report to include newer messages.
+
+Permanent logging is off by default. Enabling it keeps the remaining searchable history and all new lines received while EPIC is connected, even with your browser closed. It cannot recover expired lines or traffic EPIC missed. Direct messages, server windows and sensitive chats are ineligible.
+
+**Permanent logs can grow indefinitely on disk.** They bypass the network’s age and message limits. Manual deletion and removing the network still delete history. Turning off permanent logging disables statistics and immediately reapplies normal limits, which can delete older lines.
+
+The report shows activity over time, messages by hour, the busiest hour, the ten most active speakers and totals for messages and participants. The day ranges include today and use your device’s time zone. Longer **All time** reports group activity by month or year.
+
+Statistics count retained messages and actions, including your own. Notices, events and script output are excluded. Participants are distinct nicknames, ignoring ASCII case. A nickname change can count as another participant.
+
+### Sensitive chats
+
+In **Chat options → History & privacy**, select **Sensitive chat**. Turn off permanent logging first if it is enabled. Sensitive mode applies across devices. **Only messages received while you’re viewing this chat in a focused tab are shown.** Messages that arrive while you’re away cannot be recovered.
+
+EPIC Web skips saved history, draft recovery, automatic previews, uploads, watches and alerts for that chat. Existing history stays hidden until you turn off the setting, unless you choose **Also erase existing chat history**. IRC servers, other people and scripts inside EPIC can still see traffic. Load only scripts you trust.
+
+### Backup and restore
+
+Open **Settings → Backup and restore** to download an encrypted file. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+
+The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. EPIC Web excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
+
+Restore only your own trusted backup into a newly set up, empty installation. Automatic connections and script loading stay off. Review scripts, network settings and certificates before reconnecting. You’ll need to re-enter your IRC credentials.
+
+The archive excludes IRC credentials, certificate exceptions, uploads, paste files, browser sessions, passkeys and push subscriptions. Keep a separate [operator backup](operations.md) for disaster recovery.
+
+**System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
+
+## Develop EPIC scripts
+
+Scripts can read IRC traffic, send commands as you and run programs inside the engine container. **Only load scripts you trust.**
+
+Open **EPIC scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. Try these definitions in a test network. `/webhello` prints a local message, `/wave` sends an action and the hook reports a connection locally.
+
+```irc
+alias webhello { echo Hello from $J! }
+alias wave { me waves at $* }
+on -connect "*" { echo Connected to $0 on $1 }
+```
+
+### Save, load and restore
+
+**Save** syncs the source. To run it on a connected network, choose **Save & load**, select **Load** for a saved revision or type `/load hello.epic` with your filename. Loading keeps the connection intact. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them.
+
+Enable **Autoload** and save to load the file before registration on future connections to every network. Scripts run in filename order. Check the selected network’s last load report and jump to the first reported line if necessary.
+
+**Revision history** keeps ten earlier encrypted copies per script. Restoring a revision opens a draft for review. Save and load it explicitly. Deleting a script also deletes its revision history.
+
+### Explore and test a draft
+
+In **EPIC scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings on a network. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands. **Networks** compares the saved file to the last reported load on each network. Choose which online networks should load that exact revision.
+
+**Test draft** runs the current editor text in a separate container with no external network access. EPIC starts with a synthetic conversation between Alice and Bob in `#lab`. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
+
+**Console** runs commands in the selected live interpreter. Review the destination and command carefully. A command or alias can send messages or change the connection. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
+
+### Custom aliases and colors
+
+See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. The [script guide](scripts.md) covers updating the aliases on each live network. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
+
+Chat, script output and server messages of the day can use ANSI and EPIC `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](scripts.md) and try `/rainbow Hello` in a joined channel or private chat.
+
+## IRC server certificates
+
+Leave **Use TLS** and **Verify server certificate** enabled when possible. A server can fail to resolve your hostname and still let you sign in. A certificate verification failure happens earlier, before EPIC sends a nickname or any saved credentials.
+
+### Trust a specific certificate
+
+For a private network with an intentionally self-signed certificate, ask the operator for the **SHA-256 fingerprint of the client-facing certificate** through a trusted channel. This differs from a user certificate fingerprint for services and from a server-link public key fingerprint.
+
+1. Open **Review settings** after a failed connection, or use the sliders beside the network name. Choose **Inspect certificate**. Inspection makes a separate TLS handshake with no IRC login.
+2. Check the hostname, port, certificate name and expiration. Compare the full fingerprint with the operator's copy. If the name differs, confirm that the operator intends this certificate for this exact endpoint. Stop if anything is uncertain.
+3. Once verified, check the confirmation box, choose **Trust this certificate**, enable **Connect now and after restarts** and save. An inspection expires after ten minutes if you have not saved it.
+
+This trusts one exact certificate in place of the usual issuer and name checks for that network. Expired, future and replacement certificates are rejected. Verify a replacement separately before updating the saved fingerprint. If the server switches to a publicly trusted certificate for its hostname, choose **Use standard verification** and save. Do not use plaintext as a certificate workaround.
+
+### Connect without verification
+
+**Unverified TLS** encrypts the connection without confirming the server’s identity. An impostor could read messages and passwords. Avoid sending secrets in this mode. You must explicitly clear or re-enter any saved IRC passwords when switching to it.
+
+For a network with an expired or otherwise invalid certificate, leave **Use TLS** on and uncheck **Verify server certificate** in network settings. Choose **Connect now and after restarts**, then save. This network will accept any certificate, including replacements, without a fingerprint prompt. Changing the host or port resets verification in the form.
+
+Select the **Unverified TLS** warning in chat to return to settings and turn verification back on.
+
+---
+
+[Back to the guide](#in-this-guide) · [Documentation](README.md) · [Server operations](operations.md) · [Development](development.md)
