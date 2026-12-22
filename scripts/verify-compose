@@ -27,10 +27,27 @@ for option in ghcr cloud unraid cloudflare; do
 done
 export GHOSTLIGHT_IMAGE_TAG=sha-test GHOSTLIGHT_APPDATA=/mnt/cache/appdata/ghostlight
 export GHOSTLIGHT_PROXY_NETWORK=fixture-proxy ORIGIN=https://chat.example.org
+
+# Compose 2.38 omits false and Compose 5.8 omits true. Calibrate against both
+# explicit values and fail if the installed renderer cannot distinguish them.
+bind_fixture() {
+  docker compose --env-file /dev/null -p ghostlight-check -f - config --format json <<'YAML'
+services:
+  check:
+    image: scratch
+    volumes:
+      - {type: bind, source: /fixture, target: /existing, bind: {create_host_path: false}}
+      - {type: bind, source: /fixture, target: /create, bind: {create_host_path: true}}
+YAML
+}
+existing=$(bind_fixture | jq -ce '
+  .services.check.volumes | map({key: .target, value: .bind}) | from_entries |
+  select(."/existing" != ."/create") | ."/existing" | select(type == "object")
+')
 for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid cloud'; do
   files=()
   for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
-  config --profile frontend "${files[@]}" | jq -e --arg options "$combination" '
+  config --profile frontend "${files[@]}" | jq -e --arg options "$combination" --argjson existing "$existing" '
     def enabled($name): $options | split(" ") | index($name) != null;
     def mount($target): .volumes[] | select(.target == $target);
     .services |
@@ -52,7 +69,7 @@ for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid clo
     (if enabled("unraid") then
        (.irc | mount("/data").source == env.GHOSTLIGHT_APPDATA+"/data" and mount("/keys").source == env.GHOSTLIGHT_APPDATA+"/keys") and
        (.web | mount("/data").source == env.GHOSTLIGHT_APPDATA+"/data" and mount("/run/notifications").source == env.GHOSTLIGHT_APPDATA+"/notifications") and
-       all(.[].volumes[]? | select(.type == "bind"); .bind.create_host_path == false)
+       all(.[].volumes[]? | select(.type == "bind"); .bind == $existing)
      else all(.[].volumes[]?; .type == "volume") end)
   ' >/dev/null || { echo "Invalid Compose configuration for $combination" >&2; exit 1; }
 done
@@ -69,7 +86,7 @@ fi
 for combination in cloudflare 'ghcr cloudflare' 'unraid cloudflare' 'ghcr unraid cloudflare'; do
   files=()
   for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
-  config "${files[@]}" | jq -e --arg options "$combination" '
+  config "${files[@]}" | jq -e --arg options "$combination" --argjson existing "$existing" '
     .networks.origin.internal and .networks.tunnel.internal and
     .secrets.tunnel_token.file == env.GHOSTLIGHT_TUNNEL_TOKEN_FILE and
     (.services |
@@ -81,7 +98,7 @@ for combination in cloudflare 'ghcr cloudflare' 'unraid cloudflare' 'ghcr unraid
       (.irc.networks | keys == ["default"]) and
       (.gateway.networks | keys == ["origin","tunnel"]) and
       (.cloudflared.networks | keys == ["egress","tunnel"]) and
-      .gateway.volumes[0].read_only and .gateway.volumes[0].bind.create_host_path == false and
+      (.gateway.volumes[0] | .type == "bind" and .read_only and .bind == $existing) and
       all(.gateway, .cloudflared; .logging.driver == "none" and .user == "65532:65532") and
       [.[] | .secrets[]?.source] == ["tunnel_token"] and
       .cloudflared.secrets[0].source == "tunnel_token" and
