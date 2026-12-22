@@ -8,11 +8,13 @@
     "node": ">=24.12.0"
   },
   "scripts": {
+    "site:build": "node scripts/build-site.ts",
+    "site:preview": "npm run site:build && client/node_modules/.bin/vite preview site --host 127.0.0.1",
     "start": "node server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "format": "prettier --write compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'",
-    "lint": "prettier --check compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts'"
+    "format": "prettier --write compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'",
+    "lint": "prettier --check compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'"
   },
   "prettier": {
     "singleQuote": true,

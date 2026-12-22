@@ -17,6 +17,7 @@ For an interactive instance use [Run locally](docs/install.md#run-locally) with 
 
 ## Where changes belong
 
+- The [marketing site](site/README.md) is a separate static build. Run `npm run site:build` and `node --test test/site-browser.ts` after changing it or the shared screenshots. Publish only the generated `site/dist/` on the marketing origin.
 - `client/src/components/Workspace.vue` wires together Vue 3, the sidebar, chat and dialogs. `live.ts` handles server-sent events. `chats.ts` keeps drafts in memory with temporary same-tab reload recovery. Preserve selection by network ID and ASCII-folded target.
 - `contract.ts` describes the HTTP API. Shared IRC validation lives in `irc-rules.ts`. `server/app.ts` authenticates browser requests and uses `server/session-client.ts` to reach the private IRC service. `server/events.ts` forwards snapshots and deltas to signed-in browsers. `server/database.ts` opens SQLite for authentication and `server/store.ts` owns the schema and network data. Keep new storage backward-compatible. Use bound SQL and the existing encryption helpers for sensitive settings.
 - `client/src/preferences.ts` imports old browser choices. `POST /api/preferences` merges individual edits through `server/preferences.ts`. Server choices take precedence during import. Apply the initial snapshot before fetching previews. Network order only changes presentation. Never reconfigure a live IRC session to reorder it.

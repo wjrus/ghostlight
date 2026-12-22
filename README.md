@@ -4,7 +4,7 @@
 
 Ghostlight is a self-hosted IRC client for one person, across all your devices. A real [EPIC5](https://git.epicsol.org/epic5.git/) interpreter stays connected to each network on your server. Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
 
-**[Get started](docs/install.md)** · [Try your first alias](docs/using.md#try-it) · [Documentation](docs/README.md) · [What’s new](CHANGELOG.md)
+[Website](https://ghostlight.chat/) · **[Get started](docs/install.md)** · [Try your first alias](docs/using.md#try-it) · [Documentation](docs/README.md) · [What’s new](CHANGELOG.md)
 
 ![Ghostlight on desktop with an inline sunset photo, a highlighted mention, a channel list and a live roster](docs/chat.png)
 

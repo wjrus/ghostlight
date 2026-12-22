@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ghostlight — Self-hosted IRC powered by EPIC5</title>
+    <meta
+      name="description"
+      content="Close the tab. Stay on IRC. Ghostlight keeps your IRC sessions and EPIC5 scripts running on your own server. Catch up from any browser."
+    />
+    <meta name="theme-color" content="#0e0f17" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://ghostlight.chat/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ghostlight.chat/" />
+    <meta property="og:title" content="Ghostlight — Close the tab. Stay on IRC." />
+    <meta
+      property="og:description"
+      content="A self-hosted IRC client powered by EPIC5. Keep your place in the conversation, from desktop to phone."
+    />
+    <meta property="og:image" content="https://ghostlight.chat/stage.webp" />
+    <meta property="og:image:alt" content="A single golden bulb lights an empty theater stage." />
+    <link rel="icon" href="ghostlight.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="ghostlight-192.png" />
+    <link rel="preload" as="font" type="font/woff2" href="plex-sans.woff2" crossorigin />
+    <link rel="preload" as="image" href="stage.webp" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to content</a>
+    <div class="opening" id="top">
+      <header class="wrap">
+        <a class="brand" href="#top"
+          ><img src="ghostlight.svg" width="44" height="44" alt="" />Ghostlight</a
+        >
+        <nav aria-label="Main">
+          <a href="#tour">Tour</a>
+          <a href="#features">Features</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
+          <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+              <path
+                d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.54v-2.08c-3.05.67-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.7.08-.68.08-.68 1.1.08 1.68 1.15 1.68 1.15.98 1.7 2.57 1.2 3.2.92.1-.72.39-1.2.7-1.48-2.44-.28-5-1.23-5-5.49 0-1.2.43-2.2 1.13-2.98-.1-.28-.49-1.41.11-2.94 0 0 .92-.3 3.03 1.14 1.75-.5 3.74-.5 5.5 0 2.1-1.44 3.02-1.14 3.02-1.14.6 1.53.22 2.66.11 2.94.71.78 1.14 1.78 1.14 2.98 0 4.27-2.58 5.2-5.03 5.48.4.35.75 1.02.75 2.06v3.04c0 .3.2.65.76.54A11.1 11.1 0 0 0 23 12.1C23 6 18.08 1 12 1Z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </nav>
+      </header>
+    </div>
+    <main id="main">
+      <section class="hero" aria-labelledby="headline">
+        <div class="stage" aria-hidden="true"></div>
+        <div class="wrap">
+          <p class="eyebrow">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+              <path
+                d="M7.75 7.75a6 6 0 0 0 0 8.5m8.5-8.5a6 6 0 0 1 0 8.5M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+              /></svg
+            >Self-hosted IRC client
+          </p>
+          <h1 id="headline">Close the tab.<br /><em>Stay on IRC.</em></h1>
+          <p class="intro">
+            Ghostlight runs EPIC5 on your server, keeping you in your channels. Pick up the
+            conversation from your phone or desktop.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#install"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7" /></svg>Get
+              started</a
+            >
+            <a class="button" href="#tour">Take a tour</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="tour wrap" aria-label="Ghostlight product tour" id="tour">
+        <div class="window">
+          <div class="toolbar">
+            <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="switcher" aria-label="Explore Ghostlight">
+              <a href="chat.png" id="tab-chat" aria-controls="chat">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />
+                </svg>
+                Chat
+              </a>
+              <a href="scripts.png" id="tab-scripts" aria-controls="scripts">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 7 2 12l5 5m10-10 5 5-5 5M14 4l-4 16" />
+                </svg>
+                Scripts
+              </a>
+              <a href="statistics.png" id="tab-stats" aria-controls="stats">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 20V10m8 10V4m8 16v-7" stroke-width="3" />
+                </svg>
+                Statistics
+              </a>
+            </div>
+            <button
+              class="expand"
+              type="button"
+              hidden
+              aria-label="Enlarge screenshot"
+              title="Enlarge screenshot"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" />
+              </svg>
+            </button>
+          </div>
+          <figure id="chat">
+            <a href="chat.png"
+              ><img
+                src="chat.png"
+                width="1300"
+                height="784"
+                alt="Ghostlight desktop chat in #radio, with an inline sunset photo, an amber draft marker and a highlighted mention."
+            /></a>
+            <figcaption>
+              Jump between networks, see who’s in the channel and preview photos right in chat.
+            </figcaption>
+          </figure>
+          <figure id="scripts" hidden>
+            <a href="scripts.png"
+              ><img
+                src="scripts.png"
+                loading="lazy"
+                width="1300"
+                height="784"
+                alt="The EPIC5 script editor with an on-air radio alias ready to test."
+            /></a>
+            <figcaption>
+              Test an alias in an isolated EPIC5 session, then load it live without leaving the
+              channel.
+            </figcaption>
+          </figure>
+          <figure id="stats" hidden>
+            <a href="statistics.png"
+              ><img
+                src="statistics.png"
+                loading="lazy"
+                width="1300"
+                height="824"
+                alt="Thirty days of channel activity with busiest hours and a list of top speakers."
+            /></a>
+            <figcaption>
+              Turn on permanent logging for a channel to see who’s talking and when it gets busy.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <dialog aria-label="Screenshot viewer">
+        <form method="dialog">
+          <button type="submit" autofocus>
+            Close
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
+          </button>
+        </form>
+        <div class="detail" tabindex="0" role="region" aria-label="Full-size screenshot"></div>
+      </dialog>
+
+      <section class="features wrap" id="features" aria-labelledby="features-heading">
+        <div class="phones">
+          <a href="mobile.png"
+            ><img
+              src="mobile.png"
+              width="390"
+              height="844"
+              loading="lazy"
+              alt="A draft reply in the same #radio conversation on a phone."
+          /></a>
+          <a href="inbox.png"
+            ><img
+              src="inbox.png"
+              width="390"
+              height="844"
+              loading="lazy"
+              alt="Catch up on a phone with a direct message and a channel mention."
+          /></a>
+        </div>
+        <div>
+          <p class="eyebrow">Across your devices</p>
+          <h2 id="features-heading">One session.<br />Any screen.</h2>
+          <dl>
+            <dt>Stay in your channels</dt>
+            <dd>
+              Each network has its own EPIC5 interpreter. As long as your server stays online, your
+              aliases, hooks and ignore rules keep working.
+            </dd>
+            <dt>Catch up on the way home</dt>
+            <dd>
+              Read mentions and direct messages in one inbox. Mark an alert done on your phone
+              without losing your place on your desktop.
+            </dd>
+            <dt>Choose what you keep</dt>
+            <dd>
+              Search your scrollback, bookmark a good line or set a chat to live only. You decide
+              how much history stays on your server.
+            </dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="install" id="install" aria-labelledby="install-heading">
+        <div class="wrap">
+          <div>
+            <p class="eyebrow">Self-hosting</p>
+            <h2 id="install-heading">Run Ghostlight.</h2>
+            <p>
+              Ghostlight is open source and built for one person. Start with Git and Docker Compose
+              on your computer, an always-on home server or a VPS.
+            </p>
+            <a
+              class="button primary"
+              href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md"
+              >Installation guide</a
+            >
+          </div>
+          <div>
+            <div class="terminal">
+              <div class="terminal-bar">
+                <span>Build from source</span>
+                <button type="button" class="copy" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="12" height="13" rx="2" />
+                    <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9c0 1.1.9 2 2 2" /></svg
+                  ><span aria-live="polite">Copy</span>
+                </button>
+              </div>
+              <pre
+                tabindex="0"
+                aria-label="Commands for a fresh installation"
+              ><code>git clone https://github.com/wjrus/ghostlight.git
+cd ghostlight
+docker compose up --build --detach --wait
+docker compose exec web node server/owner.ts --create</code></pre>
+            </div>
+            <p>
+              Choose your password in the terminal, then open
+              <a href="http://localhost:8787/">localhost:8787</a> on the same computer.
+            </p>
+            <ul aria-label="Other installation options">
+              <li><a href="https://github.com/wjrus/ghostlight/releases">Releases</a></li>
+              <li>
+                <a href="https://github.com/wjrus/ghostlight/blob/main/docs/images.md"
+                  >GHCR images</a
+                >
+              </li>
+              <li>
+                <a href="https://github.com/wjrus/ghostlight/blob/main/docs/unraid.md">Unraid</a>
+              </li>
+              <li>
+                <a href="https://github.com/wjrus/ghostlight/blob/main/docs/cloud.md"
+                  >Cloud hosting</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div>
+        <a class="brand" href="#top"
+          ><img loading="lazy" src="ghostlight.svg" width="34" height="34" alt="" />Ghostlight</a
+        >
+        <p>A ghost light is the lamp left burning on an empty stage.</p>
+      </div>
+      <nav aria-label="More resources">
+        <a href="https://git.epicsol.org/epic5.git/">EPIC5</a>
+        <a href="https://github.com/wjrus/ghostlight/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/wjrus/ghostlight/blob/main/docs/licenses.md">Licenses</a>
+        <a href="https://github.com/wjrus/ghostlight">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

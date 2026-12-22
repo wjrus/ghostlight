@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.4...main)
 
+### Added
+
+- **[Ghostlight website](https://ghostlight.chat/).** Tour the client, explore the EPIC5 editor and find installation options for your own server.
+
 ## [0.1.0-beta.4](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.4) — 2026-12-22
 
 The first Ghostlight release keeps your existing networks, scripts and history. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.4/docker-compose.yml) · [Compare with Beta 3](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.3...v0.1.0-beta.4)
