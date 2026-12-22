@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { ApiError, previewImage } from './api.ts'
-import { mediaSize, recordSize } from './mediaSize.ts'
+import { mediaSize, recordMiss, recordSize } from './mediaSize.ts'
 import { previewHistory, type Preview } from './previews.ts'
 
 const history = previewHistory(() => sessionStorage)
@@ -47,7 +47,7 @@ export interface PreviewProps {
   startCollapsed: boolean
 }
 
-export function usePreview(props: PreviewProps) {
+export function usePreview(props: PreviewProps, player?: Ref<HTMLVideoElement | undefined>) {
   const tile = useTemplateRef<HTMLElement>('tile')
   const collapsed = ref(props.startCollapsed || history.has(props.previewId))
   const visible = ref(false)
@@ -68,18 +68,27 @@ export function usePreview(props: PreviewProps) {
       (entries) => {
         const near = entries.at(-1)?.isIntersecting ?? false
         window.clearTimeout(release)
-        // Avoid immediately refetching a preview when scrolling back a line.
-        if (near || video) visible.value = near
-        else if (visible.value)
-          release = window.setTimeout(() => {
-            visible.value = false
-          }, 1500)
+        // Pause a departing clip immediately but let a brief scroll or
+        // resize keep its player and playback position. Cancel queued
+        // video loads without waiting for a player to mount.
+        const clip = player?.value
+        if (near || (video && !clip)) visible.value = near
+        else if (visible.value) {
+          clip?.pause()
+          release = window.setTimeout(
+            () => {
+              visible.value = false
+            },
+            video ? 750 : 1500,
+          )
+        }
       },
       { root: node.closest('[role="log"]'), rootMargin: video ? '80px 0px' : '400px 0px' },
     )
     observer.observe(node)
     cleanup(() => {
       observer.disconnect()
+      observer.takeRecords()
       window.clearTimeout(release)
     })
   })
@@ -102,7 +111,7 @@ export function retryablePreview(error: unknown) {
 }
 
 export function usePreviewImage(
-  preview: Preview,
+  { preview, previewId }: PreviewProps,
   enabled: Ref<boolean>,
   refreshCard?: (signal: AbortSignal) => Promise<boolean>,
 ) {
@@ -125,7 +134,9 @@ export function usePreviewImage(
 
   function unavailable(event?: Event) {
     if (event && (!enabled.value || (event.target as HTMLImageElement).src !== source.value)) return
-    failed.value = true
+    // Even a validated image container can fail in the browser's decoder.
+    if (event && preview.kind !== 'upload') retry.value = true
+    else failed.value = true
     release()
   }
 
@@ -154,8 +165,10 @@ export function usePreviewImage(
     try {
       const blob = await loadImage(request.signal)
       if (request.signal.aborted) return
-      if (!blob) unavailable()
-      else {
+      if (!blob) {
+        if (preview.kind === 'external') recordMiss(previewId)
+        unavailable()
+      } else {
         original = blob
         source.value = URL.createObjectURL(blob)
       }

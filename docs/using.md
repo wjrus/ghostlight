@@ -236,7 +236,7 @@ Ghostlight previews up to three distinct links per message. A web page can suppl
 
 Your uploads and direct image links from other people appear beneath the original messages, including in scrollback. Select a thumbnail to open the larger viewer. Press **Escape** to close it, or use the chevron on a thumbnail to collapse just that image.
 
-Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused and the player fits the clip’s proportions when the browser reads its dimensions. Ghostlight streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. Pasting a file into the composer still supports images only.
+Direct MP4, M4V, MOV, WebM and OGV links can play inline with browser controls. Videos start paused and the player fits the clip’s proportions when the browser reads its dimensions. Scrolling away pauses playback. A quick scroll back keeps your place. A longer absence releases the player to save memory. Ghostlight streams files up to 128 MiB when the host supports byte ranges. Hosts that only send whole files have a 16 MiB limit. Pasting a file into the composer still supports images only.
 
 Previews load as you scroll. If a preview temporarily fails, select **Retry** to load it again. Use the chevron to hide one preview in the current tab. External sites see the Ghostlight server’s IP address when it fetches a preview. Opening the original link visits the site directly in your browser.
 

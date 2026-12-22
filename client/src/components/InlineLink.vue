@@ -3,14 +3,14 @@ import { ChevronDown, ChevronUp, ExternalLink, Link2 } from '@lucide/vue'
 import { computed, ref, shallowRef, useId, watch } from 'vue'
 import type { LinkCard } from '../../../previews.ts'
 import { previewPage } from '../api.ts'
-import { mediaSize, recordSize } from '../mediaSize.ts'
+import { mediaSize, recentMiss, recordMiss, recordSize } from '../mediaSize.ts'
 import { retryablePreview, usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps & { thumbnails: boolean }>()
 const { active, collapsed, toggle, tile } = usePreview(props)
 const reserved = mediaSize(props.previewId)
 const card = shallowRef<LinkCard>()
-const failed = ref(false)
+const failed = ref(!collapsed.value && recentMiss(props.previewId))
 const retry = ref(false)
 const hostId = useId()
 // Always display the destination in ASCII, never a site name from the page.
@@ -21,7 +21,7 @@ const {
   unavailable,
   failed: unavailableThumbnail,
   retry: retryThumbnail,
-} = usePreviewImage(props.preview, thumbnail, async (signal) => {
+} = usePreviewImage(props, thumbnail, async (signal) => {
   const result = await previewPage(props.preview.url, signal)
   if (signal.aborted || !result) return false
   card.value = result
@@ -49,7 +49,10 @@ watch([active, retry], async ([load, waiting], _, cleanup) => {
     const result = await previewPage(props.preview.url, request.signal)
     if (request.signal.aborted) return
     if (result) card.value = result
-    else failed.value = true
+    else {
+      recordMiss(props.previewId)
+      failed.value = true
+    }
   } catch (error) {
     if (request.signal.aborted) return
     if (retryablePreview(error)) retry.value = true
@@ -64,7 +67,7 @@ watch([active, retry], async ([load, waiting], _, cleanup) => {
     ref="tile"
     class="link-card"
     :class="{ collapsed }"
-    :style="!card && !collapsed && reserved ? { height: reserved.height + 'px' } : undefined"
+    :style="!card && !collapsed && reserved ? { minHeight: reserved.height + 'px' } : undefined"
     :aria-labelledby="hostId"
   >
     <div class="host-row">
@@ -109,7 +112,9 @@ watch([active, retry], async ([load, waiting], _, cleanup) => {
           />
         </span>
       </a>
-      <div v-else-if="!retry" class="loading" aria-hidden="true"><span></span><span></span></div>
+      <div v-else-if="!retry" class="loading" :class="{ measured: reserved }" aria-hidden="true">
+        <span></span><span></span>
+      </div>
       <button v-if="retry" type="button" class="quiet retry" @click="retry = false">
         Retry link preview
       </button>
@@ -233,6 +238,10 @@ watch([active, retry], async ([load, waiting], _, cleanup) => {
   display: grid;
   gap: 9px;
   padding-block: 6px;
+}
+.loading.measured {
+  gap: 3px;
+  padding-block: 0;
 }
 .loading span {
   width: 60%;

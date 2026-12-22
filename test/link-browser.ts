@@ -20,6 +20,42 @@ async function checkVideo(locator: Locator, width: number, height: number) {
   assert.ok(box && Math.abs(box.width - (box.height * width) / height) < 1)
 }
 
+async function checkVideoScroll(log: Locator, video: Locator) {
+  // A quick scroll pauses the clip without throwing away the player or seek.
+  const prior = await video.elementHandle()
+  const retained = await video.evaluate(async (element: HTMLVideoElement) => {
+    const viewport = element.closest('[role="log"]')!
+    element.currentTime = 0.25
+    await element.play()
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(Error('Offscreen clip kept playing')), 2500)
+      element.addEventListener(
+        'pause',
+        () => {
+          window.clearTimeout(timer)
+          resolve()
+        },
+        { once: true },
+      )
+      viewport.scrollTop = 0
+    })
+    viewport.scrollTop = viewport.scrollHeight
+    return element.isConnected && element.paused && !element.ended && element.currentTime >= 0.2
+  })
+  assert.ok(retained)
+  await video.scrollIntoViewIfNeeded()
+  // A sustained departure releases the source. A delayed event from the old
+  // player must have no effect on its replacement.
+  await log.evaluate((node) => (node.scrollTop = 0))
+  await video.waitFor({ state: 'detached' })
+  assert.equal(await prior.getAttribute('src'), null)
+  await log.evaluate((node) => (node.scrollTop = node.scrollHeight))
+  await video.waitFor()
+  await prior.dispatchEvent('error')
+  await checkVideo(video, 180, 320)
+  await prior.dispose()
+}
+
 export async function savePreference(page: Page, change: () => Promise<void>) {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -124,6 +160,8 @@ async function exerciseChannelOverride(
   await page.getByTitle('#coffee', { exact: true }).click()
   const coffee = page.getByRole('log', { name: '#coffee' })
   await coffee.waitFor()
+  // Leave enough history to scroll the entire player out of view.
+  for (let i = 0; i < 12; i++) receive(':bob!test@example.org PRIVMSG #coffee :Earlier line ' + i)
   const links = [story, upload, picture]
   receive(':bob!test@example.org PRIVMSG #coffee :' + links.join(' '))
   const mixed = coffee.locator('.line .body').filter({ hasText: story })
@@ -160,6 +198,10 @@ async function exerciseChannelOverride(
   await checkVideo(video, 180, 320)
   assert.deepEqual(requests, [url])
   await capture('video-phone')
+  await page.setViewportSize({ width: 390, height: 480 })
+  await checkVideoScroll(coffee, video)
+  assert.deepEqual(requests, [url, url])
+  await page.setViewportSize({ width: 390, height: 844 })
   await coffee.getByRole('button', { name: 'Hide video preview' }).click()
   await show.waitFor()
   await show.click()
@@ -171,7 +213,7 @@ async function exerciseChannelOverride(
   await coffee.getByRole('link', { name: url }).waitFor()
   assert.equal(await coffee.locator('.preview-list').count(), 0)
   assert.equal(requestCount(), after)
-  assert.deepEqual(requests, [url, url])
+  assert.deepEqual(requests, [url, url, url])
   page.off('request', track)
   await choose('#coffee', 'Media only')
   await video.waitFor()
@@ -184,6 +226,7 @@ async function exerciseChannelOverride(
   await retry.waitFor()
   assert.equal(await row.getByRole('link').getAttribute('href'), large)
   await capture('video-retry-phone')
+  const reserved = await row.locator('.player').boundingBox()
   await retry.click()
   const stream = row.getByLabel('Shared video')
   await stream.waitFor()
@@ -192,6 +235,8 @@ async function exerciseChannelOverride(
     /^\/api\/preview\?video=[A-Za-z0-9_-]{32}$/,
   )
   await checkVideo(stream, 320, 180)
+  const loaded = await stream.boundingBox()
+  assert.ok(reserved && loaded && Math.abs(reserved.height - loaded.height) < 1)
   await capture('video-stream-phone')
   await row.getByRole('button', { name: 'Hide video preview' }).click()
   await stream.waitFor({ state: 'detached' })

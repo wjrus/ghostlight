@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, Image as ImageIcon, ZoomIn } from '@lucide/vue'
 import { ref, watch } from 'vue'
+import { recentMiss } from '../mediaSize.ts'
 import { useImageSize, usePreview, usePreviewImage, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps>()
 const emit = defineEmits<{ view: [src: string] }>()
 const { collapsed, active, toggle } = usePreview(props)
-const { source, failed, unavailable, retry, fullSize } = usePreviewImage(props.preview, active)
+const missing = !collapsed.value && recentMiss(props.previewId)
+const { source, failed, unavailable, retry, fullSize } = usePreviewImage(props, active)
 const { frame, measure } = useImageSize(props.previewId)
 const ready = ref(false)
 watch(source, () => {
@@ -22,7 +24,7 @@ function loaded(event: Event) {
 
 <template>
   <figure
-    v-if="!failed"
+    v-if="!failed && !missing"
     ref="tile"
     class="inline-image"
     :style="!collapsed && frame ? { width: frame.width } : undefined"
@@ -32,7 +34,7 @@ function loaded(event: Event) {
       v-show="!collapsed"
       type="button"
       class="thumbnail"
-      :style="frame"
+      :style="{ aspectRatio: frame?.aspectRatio }"
       :disabled="!ready && !retry"
       :aria-hidden="!ready && !retry"
       :title="retry ? 'Retry image preview' : 'View full image'"
@@ -70,7 +72,7 @@ function loaded(event: Event) {
 .inline-image {
   position: relative;
   max-width: min(100%, 340px);
-  min-width: 0;
+  min-width: min(100%, 62px);
   margin-block: 6px 4px;
   border-radius: var(--round);
 }
@@ -78,8 +80,8 @@ function loaded(event: Event) {
   position: relative;
   display: grid;
   min-height: 46px;
-  min-width: 62px;
-  max-width: 100%;
+  width: 100%;
+  max-height: min(226px, 34dvh);
   place-items: center;
   cursor: zoom-in;
   border-radius: inherit;
@@ -97,7 +99,6 @@ function loaded(event: Event) {
   width: min(270px, 100%);
 }
 .pending .thumbnail {
-  width: 100%;
   color: var(--muted);
   cursor: default;
 }

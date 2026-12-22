@@ -15,7 +15,7 @@
 
 ### Fixed
 
-- **[Media previews](docs/using.md#supported-links-and-media).** Portrait videos keep their original proportions. Scrolling back to a link can restore an expired thumbnail. Temporary loading failures now offer a retry in place. Reload open tabs after updating the frontend. No IRC reconnect is needed.
+- **[Media previews](docs/using.md#supported-links-and-media).** Portrait videos keep their original proportions and brief scrolls preserve playback position. Tall images fit their frames. Returning to a chat restores expired thumbnails and reduces flicker from unavailable links. Temporary loading failures offer a retry in place. Reload open tabs after updating the frontend. No IRC reconnect is needed.
 
 ## [0.1.0-beta.5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5) — 2026-12-22
 

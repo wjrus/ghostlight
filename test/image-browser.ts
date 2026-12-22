@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
 import assert from 'node:assert/strict'
-import type { Locator, Page, Request } from 'playwright-core'
+import type { Locator, Page, Request, Route } from 'playwright-core'
 
 async function decoded(image: Locator) {
   await image.waitFor()
@@ -9,6 +9,43 @@ async function decoded(image: Locator) {
     await el.decode()
     return el.currentSrc
   })
+}
+
+async function checkImageRetry(page: Page, row: Locator) {
+  const endpoint = new URL('/api/preview', page.url()).href
+  const url = await row.locator('.formatted a').getAttribute('href')
+  const button = (name: string) => row.getByRole('button', { name })
+  const tall = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 30
+    canvas.height = 384
+    return canvas.toDataURL().split(',')[1]
+  })
+  let attempts = 0
+  const respond = (route: Route) => {
+    if (route.request().postDataJSON().url !== url) return route.fallback()
+    return route.fulfill({
+      contentType: 'image/png',
+      body: ++attempts === 1 ? Buffer.from('invalid') : Buffer.from(tall, 'base64'),
+    })
+  }
+  await page.route(endpoint, respond)
+  try {
+    await button('Hide image preview').click()
+    await button('Show image preview').click()
+    await button('Retry image preview').click()
+    await decoded(row.getByAltText('Shared image'))
+    await button('View full image').waitFor()
+    assert.equal(attempts, 2)
+    const frame = await row.locator('.inline-image').evaluate((node) => ({
+      height: node.clientHeight,
+      overflow: node.scrollWidth - node.clientWidth,
+    }))
+    assert.ok(frame.height <= 226)
+    assert.equal(frame.overflow, 0)
+  } finally {
+    await page.unroute(endpoint, respond)
+  }
 }
 
 async function incomingImage(
@@ -173,6 +210,7 @@ export async function exerciseImages(
       await blocked.locator('.inline-image').waitFor({ state: 'detached' })
       assert.equal(await blocked.locator('.body img, .body button').count(), 0)
       await capture('inline-images')
+      await checkImageRetry(page, remote)
 
       const external = page.getByRole('checkbox', { name: 'Preview external images and videos' })
       await button('Settings').click()

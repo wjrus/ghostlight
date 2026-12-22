@@ -6,8 +6,8 @@ import { mediaSize, recordSize } from '../mediaSize.ts'
 import { usePreview, type PreviewProps } from '../usePreview.ts'
 
 const props = defineProps<PreviewProps>()
-const { collapsed, active, toggle } = usePreview(props)
 const player = ref<HTMLVideoElement>()
+const { collapsed, active, toggle } = usePreview(props, player)
 const source = ref('')
 const failed = ref(false)
 const reserved = mediaSize(props.previewId)
@@ -58,18 +58,23 @@ watch([active, failed], async ([load, error], _, cleanup) => {
   <figure
     ref="tile"
     class="inline-video"
-    :class="{ collapsed, unavailable: failed && !collapsed }"
+    :class="{ collapsed }"
     :style="{ '--video-ratio': ratio }"
   >
-    <template v-if="failed && !collapsed">
-      <span class="grow" role="status">Video unavailable</span>
-      <button class="quiet" type="button" aria-label="Retry video preview" @click="failed = false">
-        <RefreshCw aria-hidden="true" /> Retry
-      </button>
-    </template>
-    <div v-else-if="!collapsed" class="player">
+    <div v-if="!collapsed" class="player">
+      <div v-if="failed" class="unavailable">
+        <span role="status">Video unavailable</span>
+        <button
+          class="quiet"
+          type="button"
+          aria-label="Retry video preview"
+          @click="failed = false"
+        >
+          <RefreshCw aria-hidden="true" /> Retry
+        </button>
+      </div>
       <video
-        v-if="source"
+        v-else-if="source"
         ref="player"
         :src="source"
         aria-label="Shared video"
@@ -105,8 +110,6 @@ watch([active, failed], async ([load, error], _, cleanup) => {
 }
 .inline-video:not(.collapsed) {
   width: min(100%, 360px);
-}
-.inline-video:not(.collapsed, .unavailable) {
   /* Leave room for native controls on unusually narrow clips. */
   max-width: max(120px, calc(var(--height-limit) * var(--video-ratio)));
 }
@@ -144,19 +147,14 @@ video {
   height: 29px;
 }
 .unavailable {
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: center;
+  text-align: center;
   gap: 6px;
-  padding: 5px 5px 5px 12px;
-  border-radius: var(--round);
-  background: var(--input);
+  padding-inline: 6px;
   color: var(--subtle);
   font: 14px/1.4 var(--ui-font);
   overflow-wrap: anywhere;
-}
-.unavailable .toggle {
-  position: static;
-  flex: none;
 }
 .collapsed .toggle {
   position: static;
