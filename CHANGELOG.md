@@ -2,20 +2,30 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.5...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.6...main)
+
+## [0.1.0-beta.6](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.6) — 2026-12-22
+
+Beta 6 brings terminal-style IRC replies, a local `/clear` command and more reliable media playback. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.6/docker-compose.yml) · [Compare with Beta 5](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.5...v0.1.0-beta.6)
+
+### Upgrading from Beta 5
+
+- [Back up the database and both keys](docs/install.md#back-up-and-restore), keep the existing Compose project and volumes, and [upgrade in place](docs/install.md#upgrading-an-existing-installation). Skip owner setup.
+- For [prebuilt images](docs/images.md), use `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.6` with the matching Compose files. Replacing the full stack can reconnect IRC.
+- Managed deployments with unchanged service settings update only the frontend and keep IRC connected. Reload open tabs to use the new features.
 
 ### Added
 
-- **[Clear screen](docs/using.md#compose-and-review).** Type `/clear` to move earlier messages above the screen and let new ones fill it from the top. Scroll up to see the earlier lines. The command works locally, even offline.
+- **[Clear screen](docs/using.md#compose-and-review).** Type `/clear` to move earlier messages above the screen and let new ones fill it from the top. Scroll up to see the earlier lines. The command works locally, even offline. [`011867d`](https://github.com/wjrus/ghostlight/commit/011867d629f8a34dc1a5c209b63bfa221a811aad)
 
 ### Changed
 
-- **[WHOIS](docs/using.md#channel-directory-and-controls).** Standard `/whois nick` replies now appear in a collapsible terminal-style box with labeled fields and clickable channels. Member profiles use the same fields. Search keeps the original EPIC5 lines. Reload the browser after updating the frontend. No IRC reconnect is needed.
-- **[WHO, LIST and LINKS](docs/using.md#channel-directory-and-controls).** Standard replies use the same collapsible frame as WHOIS with aligned columns on desktop and stacked details on phones. Select a channel in LIST to open it or review joining it. Reload the browser after updating the frontend. No IRC reconnect is needed.
+- **[WHOIS](docs/using.md#channel-directory-and-controls).** Standard `/whois nick` replies now appear in a collapsible terminal-style box with labeled fields and clickable channels. Member profiles use the same fields. Search keeps the original EPIC5 lines. [`b85bdb2`](https://github.com/wjrus/ghostlight/commit/b85bdb201c331eec0198c9bd9769c287bb5dc344)
+- **[WHO, LIST and LINKS](docs/using.md#channel-directory-and-controls).** Standard replies use the same collapsible frame as WHOIS with aligned columns on desktop and stacked details on phones. Select a channel in LIST to open it or review joining it. [`4a4a3c5`](https://github.com/wjrus/ghostlight/commit/4a4a3c56efd642f862bf57589a630fc07d6be9a1)
 
 ### Fixed
 
-- **[Media previews](docs/using.md#supported-links-and-media).** Portrait videos keep their original proportions and brief scrolls preserve playback position. Tall images fit their frames. Returning to a chat restores expired thumbnails and reduces flicker from unavailable links. Temporary loading failures offer a retry in place. Reload open tabs after updating the frontend. No IRC reconnect is needed.
+- **[Media previews](docs/using.md#supported-links-and-media).** Portrait videos keep their original proportions and brief scrolls preserve playback position. Tall images fit their frames. Returning to a chat restores expired thumbnails and reduces flicker from unavailable links. Temporary loading failures offer a retry in place. [`a398bc4`](https://github.com/wjrus/ghostlight/commit/a398bc4223d6b2e3d9dfab20fbd167cde397d087) [`c3f9f5c`](https://github.com/wjrus/ghostlight/commit/c3f9f5cf5ffc2d225b6d8246f0b77f21758a2c7a)
 
 ## [0.1.0-beta.5](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.5) — 2026-12-22
 
