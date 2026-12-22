@@ -2,13 +2,23 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.7...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.8...main)
+
+## [0.1.0-beta.8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) — 2026-12-22
+
+Beta 8 keeps Settings tools in one window, makes the channel preview button icon-only and publishes container images automatically with each release tag. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.8/docker-compose.yml) · [Compare with Beta 7](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.7...v0.1.0-beta.8)
+
+### Upgrading from Beta 7
+
+- [Back up the database and both keys](docs/install.md#back-up-and-restore), keep the existing Compose project and volumes, and [upgrade in place](docs/install.md#upgrading-an-existing-installation). Skip owner setup.
+- For [prebuilt images](docs/images.md), set `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.8` with the matching Compose files. Replacing the full stack can reconnect IRC.
+- Managed deployments with unchanged service settings replace only the frontend and keep IRC connected. Reload open tabs to see the changes.
 
 ### Changed
 
-- **[Settings](docs/using.md#try-it).** Manage uploads, pastes, backups, system health, layouts and account security in one window. The back arrow and Escape return to the previous page. You can switch sections without losing unfinished settings edits.
-- **[Channel previews](docs/using.md#choose-which-links-expand).** The chain-link button now sits alongside the other channel icons and highlights when a channel has its own preview setting.
-- **[Container images](docs/images.md).** Pushing a new release tag automatically publishes all four images to GHCR for Linux AMD64 and ARM64. Version and commit tags identify the same builds.
+- **[Settings](docs/using.md#try-it).** Manage uploads, pastes, backups, system health, layouts and account security in one window. The back arrow and Escape return to the previous page. You can switch sections without losing unfinished settings edits. [`0e6c4e4`](https://github.com/wjrus/ghostlight/commit/0e6c4e4ebba15dd61e3e32ae3a5cf0d2173eb1a6)
+- **[Channel previews](docs/using.md#choose-which-links-expand).** The chain-link button now sits alongside the other channel icons and highlights when a channel has its own preview setting. [`0e6c4e4`](https://github.com/wjrus/ghostlight/commit/0e6c4e4ebba15dd61e3e32ae3a5cf0d2173eb1a6)
+- **[Container images](docs/images.md).** Pushing a new release tag automatically publishes all four images to GHCR for Linux AMD64 and ARM64. Version and commit tags identify the same builds. [`0e6c4e4`](https://github.com/wjrus/ghostlight/commit/0e6c4e4ebba15dd61e3e32ae3a5cf0d2173eb1a6)
 
 ## [0.1.0-beta.7](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.7) — 2026-12-22
 
