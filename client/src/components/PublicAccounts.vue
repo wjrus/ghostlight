@@ -231,6 +231,7 @@ onBeforeUnmount(() => {
             >
               <span class="status" :class="person.status" aria-hidden="true"></span>
               {{ status[person.status] }}
+              <template v-if="person.direct"> · IRC client</template>
               <template v-if="person.account">
                 · {{ person.signedIn ? 'Signed in' : 'Signed out' }}</template
               >

@@ -66,7 +66,15 @@ export async function hosting(
   )
   const origin = publicOrigin(new URL(url).origin)
   check(url === new URL('/chat', origin).href, 'Invalid public chat address.', 503)
-  return { enabled, signup, clients, url, daemon }
+  return {
+    enabled,
+    signup,
+    clients,
+    url,
+    daemon,
+    ...(data.friends === true && { friends: true }),
+    ...(data.direct === true && { direct: true }),
+  }
 }
 
 function target(value: unknown) {
@@ -100,7 +108,7 @@ export async function moderate(socket: string, change?: ModerationChange): Promi
   check(Array.isArray(people) && Array.isArray(bans), 'Invalid public roster.', 503)
   return {
     people: people.map((entry) => {
-      const { id, account, nick, status, signedIn, connectedAt, banned } = object(entry)
+      const { id, account, nick, status, signedIn, connectedAt, banned, direct } = object(entry)
       check(
         (status === 'offline' || status === 'connecting' || status === 'online') &&
           typeof signedIn === 'boolean' &&
@@ -111,6 +119,7 @@ export async function moderate(socket: string, change?: ModerationChange): Promi
       )
       return {
         id: target(id),
+        ...(direct === true && account === undefined && { direct: true }),
         account: account === undefined ? undefined : name(account),
         nick: nick === undefined ? undefined : name(nick),
         status,

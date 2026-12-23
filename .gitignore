@@ -17,5 +17,6 @@ test-results/
 *.env
 *.key
 *.pem
+links.conf
 *setup.html
 start.html

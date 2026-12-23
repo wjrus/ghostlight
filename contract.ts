@@ -23,6 +23,7 @@ export interface Session {
     localOnly: boolean
     ownerLogin?: boolean
     website?: boolean
+    friends?: boolean
     enabled: boolean
     signup: boolean
     account?: string
@@ -37,6 +38,7 @@ export interface Session {
 // ModerationChange and password. IDs cannot be used as session tokens.
 export interface PublicPerson {
   id: string
+  direct?: boolean
   account?: string
   nick?: string
   status: 'online' | 'connecting' | 'offline'
@@ -69,6 +71,8 @@ export type IrcDaemon = (typeof ircDaemons)[number]
 
 export interface Hosting {
   enabled: boolean
+  direct?: boolean
+  friends?: boolean
   signup: boolean
   daemon: IrcDaemon
   url: string

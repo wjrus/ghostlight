@@ -3,6 +3,7 @@ import type { Moderation, PublicPerson } from '../contract.ts'
 import { check } from '../server/validation.ts'
 import type { Accounts } from './accounts.ts'
 import type { Client } from './client.ts'
+import type { DirectGuest } from './direct.ts'
 
 // Only public workspaces live in these collections. The owner's private
 // connector and sessions never become moderation targets.
@@ -12,6 +13,7 @@ export function moderation(
   clients: Set<Client>,
   sessions: Map<string, Client>,
   stop: (client: Client, pause: boolean) => Promise<void> | undefined,
+  guests: Set<DirectGuest>,
 ) {
   const offline = new Map<string, string>()
   const addressKey = (ip: string) =>
@@ -37,6 +39,19 @@ export function moderation(
       if (client.account) online.set(client.account, client)
       else people.push(live(client))
     }
+    for (const guest of guests) {
+      const nick = guest.nick ?? guest.pending
+      if (nick)
+        people.push({
+          id: guest.id,
+          nick,
+          direct: true,
+          status: guest.connectedAt ? 'online' : 'connecting',
+          signedIn: false,
+          connectedAt: guest.connectedAt,
+          banned: false,
+        })
+    }
     for (const { name, banned } of accounts.members()) {
       const client = online.get(name)
       if (client) people.push(live(client))
@@ -59,7 +74,8 @@ export function moderation(
     // Resolve the exact instance shown to the owner. An IRC nickname can
     // change or be reused, and browser credentials must never be returned.
     const client = [...clients].find((peer) => peer.moderationId === id)
-    if (!client) {
+    const guest = [...guests].find((peer) => peer.id === id)
+    if (!client && !guest) {
       const account = [...offline].find(([, ref]) => ref === id)?.[0]
       check(action === 'ban' && account, 'This user has changed. Refresh the list.', 409)
       accounts.banAccount(account)
@@ -67,19 +83,25 @@ export function moderation(
       return
     }
 
-    let affected = [client]
-    if (action === 'kick') {
-      if (client.account) accounts.pause(client.account)
-    } else if (client.account) {
-      accounts.banAccount(client.account)
-    } else {
-      affected = [...clients].filter((peer) => peer.address === client.address)
-      accounts.banAddress(
-        addressKey(client.address),
-        client.stage.snapshot().currentNick,
-        affected.flatMap((peer) => (peer.account ? [peer.account] : [])),
-      )
+    if (client && (action === 'kick' || client.account)) {
+      if (client.account) {
+        if (action === 'kick') accounts.pause(client.account)
+        else accounts.banAccount(client.account)
+      }
+      await stop(client, true)
+      return
     }
+    if (guest && action === 'kick') return guest.close()
+    const address = client?.address ?? guest?.address
+    const nick = client?.stage.snapshot().currentNick ?? guest?.nick ?? guest?.pending
+    check(address && nick, 'This user has changed. Refresh the list.', 409)
+    const affected = [...clients].filter((peer) => peer.address === address)
+    accounts.banAddress(
+      addressKey(address),
+      nick,
+      affected.flatMap((peer) => (peer.account ? [peer.account] : [])),
+    )
+    for (const peer of guests) if (peer.address === address) peer.close()
     await Promise.all(affected.map(async (peer) => stop(peer, true)))
   }
 

@@ -180,8 +180,13 @@ const example = computed(() => examples.value[selected.value]!)
               <div class="terms" id="terms">
                 <ShieldCheck aria-hidden="true" />
                 <p>
-                  This channel is public. Joining shares your IP address with the IRC server. Guest
-                  sessions end 30 seconds after the last tab closes.
+                  This channel is public.
+                  <template v-if="hosted.friends">
+                    Joining shares your IP address with this server and other servers on the linked
+                    IRC network.
+                  </template>
+                  <template v-else>Joining shares your IP address with the IRC server.</template>
+                  Guest sessions end 30 seconds after the last tab closes.
                   <a v-if="hosted.website" href="/#questions">Learn more</a>
                 </p>
               </div>

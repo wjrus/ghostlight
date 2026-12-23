@@ -48,6 +48,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | Where do you want to run it? | Start here |
 | --- | --- |
 | My own public IRC community | [Optional server and guest access](demo/README.md) |
+| A network with friends or native IRC clients | [Server links and TLS guests](demo/friends.md) |
 | My computer or a VPS | [Install with Docker Compose](docs/install.md) |
 | A managed server with a built-in HTTPS address | [Cloud and PaaS guide](docs/cloud.md) |
 | A domain on Cloudflare and no open inbound ports | [Cloudflare Tunnel](docs/cloudflare.md) |

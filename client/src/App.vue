@@ -100,6 +100,7 @@ function expired() {
       signup: stage.signup,
       ownerLogin: stage.ownerLogin,
       website: stage.website,
+      friends: stage.friends,
     },
   })
 }

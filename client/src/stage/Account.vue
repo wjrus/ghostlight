@@ -113,6 +113,10 @@ async function submit(passkey = false) {
       Signups are paused. You can still sign in or chat as a guest.
     </p>
     <form v-else class="stack" @submit.prevent="submit()">
+      <p v-if="hosted.friends" class="note">
+        This IRC network includes other servers. Their operators can see your IP address and
+        moderate shared channels. Your Ghostlight account stays on this site.
+      </p>
       <p v-if="signup" class="note">
         Your account name becomes your IRC nickname. You can change your nickname later with
         <code>/nick</code>. Ghostlight saves your settings, channels and recent messages, including

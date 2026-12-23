@@ -6,6 +6,7 @@
 
 ### Added
 
+- **[Friends and direct IRC](demo/friends.md).** Link trusted UnrealIRCd servers into one network or accept regular IRC clients as TLS guests on any supported daemon. Both options are off by default. Rebuild the public stack and update the owner installation for the new controls. This reconnects IRC and ends guest sessions. Keep the account and key volumes, and back up the private link directory separately.
 - **[Community sign-in](demo/README.md#one-domain-for-everyone).** Owners and members can sign in on one domain. Use the shared proxy configuration and enable `OWNER_SIGN_IN=1` on the managed gateway. An optional `COMMUNITY_ORIGIN` keeps an existing owner address and its passkeys working. New passkeys on dual-domain installations show the site name alongside the device.
 - **[Public accounts](demo/README.md#manage-public-access).** Owners can see active guests and saved accounts, disconnect clients, ban accounts or guest addresses and lift bans. The owner’s Local IRC profile receives operator privileges on all three managed daemons. Update the private and public services together. This ends guest sessions and reconnects IRC. Preserve the existing account, key and hosting volumes.
 - **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a local IRC server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving ends the session immediately.

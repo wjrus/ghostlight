@@ -1,0 +1,21 @@
+# Apply after compose.yaml and, for managed hosting, managed.yaml.
+# The daemon can dial its hub. Only the hub overlay publishes a link port.
+services:
+  unrealircd:
+    environment:
+      GHOSTLIGHT_FRIENDS: "1"
+    networks:
+      friends: {}
+    volumes:
+      - type: bind
+        source: ${GHOSTLIGHT_FRIENDS_DIR:?Set the path to the generated friends directory}
+        target: /run/friends
+        read_only: true
+        bind:
+          create_host_path: false
+  gateway:
+    environment:
+      GHOSTLIGHT_FRIENDS: "1"
+
+networks:
+  friends: {}

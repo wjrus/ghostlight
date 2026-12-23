@@ -45,6 +45,8 @@ for GHOSTLIGHT_IRCD in "${daemons[@]}"; do
 done
 
 if (( $# == 0 )); then
+  scripts/verify-friends "$COMPOSE_PROJECT_NAME-unrealircd" "$COMPOSE_PROJECT_NAME-gateway"
+
   # Use the real managed overlay with a new, disposable owner socket volume.
   printf '\nVerifying managed IRC server changes\n'
   ownerVolume=$(docker volume create)

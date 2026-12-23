@@ -251,6 +251,28 @@ test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', asy
   assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
 })
 
+test('Linked hosting shows operator trust, guest access and locks the IRC daemon', async (t) => {
+  const { page, dialog, publicOrigin } = await managed(t)
+  await page.route('**/api/hosting', (route) =>
+    route.fulfill({
+      json: {
+        enabled: false,
+        signup: false,
+        clients: 0,
+        url: publicOrigin + '/chat',
+        friends: true,
+        direct: true,
+        daemon: 'unrealircd',
+      },
+    }),
+  )
+  await openSettingsSection(page, 'Server hosting')
+  await dialog.getByText(/Direct TLS access is configured/).waitFor()
+  await dialog.getByText(/operators can see user IP addresses/).waitFor()
+  assert.ok(await dialog.getByRole('combobox', { name: 'IRC daemon' }).isDisabled())
+  await checkAccessibility(page, 'Linked server controls')
+})
+
 test('Local IRC is the default profile and saved profiles keep their IDs and secrets', async (t) => {
   const { page, button, dialog, store } = await managed(t)
   const initial = page.locator('.setup-form')

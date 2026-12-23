@@ -17,6 +17,7 @@ import type { Dial } from '../server/transport.ts'
 import { deviceName } from '../server/access.ts'
 import { ircDaemons, type IrcDaemon, type Session } from '../contract.ts'
 import { signalDaemon, waitForDaemon } from './daemon.ts'
+import { directServer, type DirectGuest } from './direct.ts'
 import { check, HttpError } from '../server/validation.ts'
 
 const host = 'irc.stage.test'
@@ -107,6 +108,8 @@ interface Options {
   signal?: string
   runtime?: string
   daemon?: IrcDaemon
+  direct?: string
+  friends?: boolean
 }
 
 function storageKey(path: string, keyPath: string) {
@@ -138,10 +141,23 @@ export function createStage(
     return JSON.parse(open(key, 'stage:' + name.toLowerCase(), Buffer.from(raw, 'base64')))
   }
   const clients = new Set<Client>()
-  function inUse(name: string, except?: Client) {
-    return [...clients].some(
+  const guests = new Set<DirectGuest>()
+  const seats = () => clients.size + guests.size
+  function nativeNick(name: string, except?: DirectGuest | Client) {
+    const key = name.toLowerCase()
+    return [...guests].some(
       (peer) =>
-        peer !== except && peer.stage.snapshot().currentNick.toLowerCase() === name.toLowerCase(),
+        peer !== except &&
+        (peer.nick?.toLowerCase() === key || peer.pending?.toLowerCase() === key),
+    )
+  }
+  function inUse(name: string, except?: Client | DirectGuest) {
+    return (
+      nativeNick(name, except) ||
+      [...clients].some(
+        (peer) =>
+          peer !== except && peer.stage.snapshot().currentNick.toLowerCase() === name.toLowerCase(),
+      )
     )
   }
   const sessions = new Map<string, Client>()
@@ -159,6 +175,10 @@ export function createStage(
     daemon: options.daemon ?? 'unrealircd',
   }
   if (!control && options.daemon) settings.daemon = options.daemon
+  if (options.friends && settings.daemon !== 'unrealircd') {
+    accounts.close()
+    throw new Error('Choose UnrealIRCd before enabling server links.')
+  }
   async function select(daemon?: IrcDaemon) {
     if (control && signal) signalDaemon(signal, daemon)
     if (options.runtime) await waitForDaemon(options.runtime, daemon)
@@ -173,6 +193,7 @@ export function createStage(
       localOnly: true,
       ownerLogin: (control && options.ownerLogin) || undefined,
       website: website || undefined,
+      friends: options.friends || undefined,
       networkId: 'stage',
       identity: client?.identity,
       account: client?.account,
@@ -211,7 +232,7 @@ export function createStage(
     }
     return stopped
   }
-  const panel = moderation(accounts, key, clients, sessions, stop)
+  const panel = moderation(accounts, key, clients, sessions, stop, guests)
   function assign(
     client: Client,
     res: ServerResponse,
@@ -248,7 +269,7 @@ export function createStage(
     guestNick?: string,
     validate?: () => void,
   ) {
-    check(clients.size + starting < capacity, 'The stage is full. Try again shortly.', 429)
+    check(seats() + starting < capacity, 'The stage is full. Try again shortly.', 429)
     if (account) {
       check(!startingAccounts.has(account), 'This account is already connecting.', 409)
       startingAccounts.add(account)
@@ -265,7 +286,7 @@ export function createStage(
         account,
         state: profile,
         guestNick,
-        allowNick: (name, owner) => accounts.allowNick(name, owner),
+        allowNick: (name, owner) => accounts.allowNick(name, owner) && !nativeNick(name),
         nickInUse: inUse,
         database,
         origin,
@@ -337,6 +358,29 @@ export function createStage(
     'personal',
     'reading',
   ])
+  // Load the optional public certificate before starting the daemon or
+  // resuming any saved accounts. A bad mount must never open a plaintext port.
+  let direct: ReturnType<typeof directServer> | undefined
+  if (options.direct) {
+    try {
+      direct = directServer(options.direct, {
+        guests,
+        admit(peer) {
+          const ip = address(peer)
+          check(settings.enabled && !shuttingDown && !changing, 'The server is closed.')
+          check(!panel.blocked(ip), 'Access denied.')
+          check(seats() + starting < capacity, 'The stage is full.')
+          starts.push(checkStartRate())
+          return ip
+        },
+        dial: (ip) => (options.stageDial ?? stageDial)(ip, true),
+        available: (name, peer) => accounts.allowNick(name) && !inUse(name, peer),
+      })
+    } catch {
+      accounts.close()
+      throw new Error('Check the direct IRC certificate and private key.')
+    }
+  }
   const ready = select(settings.enabled ? settings.daemon : undefined).then(resume)
   const site = createSite(
     { origin, publicDir },
@@ -383,7 +427,7 @@ export function createStage(
         const available = () => {
           active()
           check(settings.enabled && settings.signup, 'Signups are paused.', 403)
-          check(clients.size + starting < capacity, 'The stage is full. Try again shortly.', 429)
+          check(seats() + starting < capacity, 'The stage is full. Try again shortly.', 429)
         }
         available()
         checkStartRate()
@@ -549,6 +593,11 @@ export function createStage(
           const { enabled, signup, daemon: requested = settings.daemon } = await bodyOf(req, 1024)
           const daemon = ircDaemons.find((id) => id === requested)
           check(daemon, 'Invalid server selection.')
+          check(
+            !options.friends || daemon === 'unrealircd',
+            'Server links require UnrealIRCd.',
+            409,
+          )
           check(daemon === settings.daemon || !settings.enabled, 'Stop the server first.', 409)
           check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid settings.')
           check(!changing && !shuttingDown, 'Busy.', 409)
@@ -565,6 +614,7 @@ export function createStage(
             Object.assign(settings, { enabled, signup, daemon })
             if (changed && !enabled) {
               disconnectOwner?.()
+              for (const guest of guests) guest.close()
               await Promise.all([...clients].map((client) => stop(client)))
               await select()
             } else if (changed) {
@@ -574,7 +624,13 @@ export function createStage(
             changing = false
           }
         } else check(req.method === 'GET', 'Unsupported request.', 405)
-        json(res, { ...settings, clients: clients.size, url: new URL('/chat', origin).href })
+        json(res, {
+          ...settings,
+          friends: options.friends || undefined,
+          direct: !!direct || undefined,
+          clients: seats(),
+          url: new URL('/chat', origin).href,
+        })
       } catch (error) {
         json(
           res,
@@ -590,16 +646,22 @@ export function createStage(
       () => settings.enabled && !shuttingDown,
       (ip) => (options.stageDial ?? stageDial)(address(ip), secure),
       options.runtime ? () => readFileSync(options.runtime + '/oper', 'utf8').trim() : undefined,
+      options.friends && options.runtime
+        ? () => readFileSync(options.runtime + '/server-name', 'utf8').trim()
+        : undefined,
     )
     admin.listen(control + '/hosting.sock')
   }
   return {
     server: site.server,
+    direct,
     ready,
     close: async () => {
       shuttingDown = true
       clearInterval(flush)
       disconnectOwner?.()
+      direct?.close()
+      for (const guest of guests) guest.close()
       if (admin) admin.close()
       const closing = site.close()
       await Promise.allSettled([ready, ...pending])
@@ -625,10 +687,13 @@ if (import.meta.main) {
       runtime: '/run/stage',
       daemon,
       ownerLogin: process.env.OWNER_SIGN_IN === '1',
+      direct: process.env.DIRECT_TLS_DIR,
+      friends: process.env.GHOSTLIGHT_FRIENDS === '1',
       control: process.env.HOSTING === '1' ? '/run/hosting' : undefined,
     },
   )
   await stage.ready
+  stage.direct?.listen(6697, '0.0.0.0')
   stage.server.listen(8080, '0.0.0.0')
   process.once('SIGTERM', () => void stage.close())
   process.once('SIGINT', () => void stage.close())

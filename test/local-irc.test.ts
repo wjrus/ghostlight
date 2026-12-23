@@ -136,6 +136,51 @@ test('private OPER is sent once, outside partial messages, and a rejected creden
   assert.ok(received.endsWith(':spoof\r\n') && !received.includes(password))
 })
 
+test('a linked server retains the private TLS destination and accepts OPER only from the local IRC name', async (t) => {
+  const { server, path, dial } = await fixture(t)
+  const password = randomBytes(32).toString('hex')
+  let attempts = 0
+  const irc = unixServer((socket) => {
+    socket.write(':other.example.org 001 Test :remote\r\n')
+    socket.write(':home.example.org 001 Test :welcome\r\n')
+    lines(
+      socket,
+      16384,
+      (line) => {
+        attempts++
+        assert.ok(line.toString() === 'OPER owner ' + password)
+        socket.write(':other.example.org 381 Test :remote\r\n')
+        socket.write(':home.example.org 381 Test :operator\r\n')
+      },
+      () => assert.fail('Malformed command'),
+    )
+  })
+  await once(irc.listen(path + '.irc'), 'listening')
+  const stop = serveLocal(
+    server,
+    () => true,
+    () => async (destination) => {
+      assert.deepEqual(destination, stage)
+      return connect(path + '.irc')
+    },
+    () => password,
+    () => 'home.example.org',
+  )
+  t.after(() => {
+    stop()
+    irc.close()
+  })
+  const owner = await dial(stage, AbortSignal.timeout(5000))
+  let received = ''
+  owner.on('data', (chunk) => {
+    received += chunk
+  })
+  await t.waitFor(() => assert.match(received, /:home\.example\.org 381/))
+  assert.equal(attempts, 1)
+  assert.ok(!received.includes(password))
+  owner.destroy()
+})
+
 test('both sides reject other destinations, untrusted TLS settings and invalid addresses', async (t) => {
   const { server, path, dial } = await fixture(t)
   let calls = 0

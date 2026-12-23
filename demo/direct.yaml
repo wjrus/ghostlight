@@ -1,0 +1,18 @@
+# Optional TLS entrance for native IRC guests. Apply after any managed overlay.
+# Only the gateway publishes a port. Do not mount an entire certificate store.
+services:
+  gateway:
+    environment:
+      DIRECT_TLS_DIR: /run/direct-tls
+    ports:
+      - target: 6697
+        published: "${GHOSTLIGHT_IRC_PORT:-6697}"
+        host_ip: ${GHOSTLIGHT_IRC_BIND:?Specify the bind address for native IRC}
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: ${GHOSTLIGHT_IRC_TLS_DIR:?Specify a directory with fullchain.pem and privkey.pem}
+        target: /run/direct-tls
+        read_only: true
+        bind:
+          create_host_path: false

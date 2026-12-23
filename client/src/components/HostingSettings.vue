@@ -96,16 +96,25 @@ onMounted(() => update(false))
           :id="picker"
           v-model="daemon"
           :aria-describedby="picker + '-help'"
-          :disabled="busy || current.enabled"
+          :disabled="busy || current.enabled || current.friends"
         >
           <option v-for="id in ircDaemons" :key="id" :value="id">{{ names[id] }}</option>
         </select>
         <small :id="picker + '-help'">{{
-          current.enabled
-            ? 'To switch daemons, turn off local IRC and save changes first.'
-            : 'Choose the server software to use when you enable local IRC.'
+          current.friends
+            ? 'Linked servers use UnrealIRCd. Remove the friends configuration before switching.'
+            : current.enabled
+              ? 'To switch daemons, turn off local IRC and save changes first.'
+              : 'Choose the server software to use when you enable local IRC.'
         }}</small>
       </div>
+      <p v-if="current.friends" class="small">
+        Server linking is configured. Use /links on Local IRC to see connected servers. Their
+        operators can see user IP addresses and moderate shared channels.
+      </p>
+      <p v-if="current.direct" class="small">
+        Direct TLS access is configured. IRC clients join as guests while local IRC is enabled.
+      </p>
       <div>
         <label class="check">
           <input type="checkbox" v-model="enabled" :disabled="busy" />

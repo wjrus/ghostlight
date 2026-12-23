@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Run with the daemon and gateway images built by scripts/verify-stage.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+if (( $# != 2 )); then
+  echo 'Usage: scripts/verify-friends DAEMON_IMAGE GATEWAY_IMAGE' >&2
+  exit 2
+fi
+umask 077
+export FRIENDS_DAEMON_IMAGE=$1 FRIENDS_GATEWAY_IMAGE=$2 GHOSTLIGHT_IRCD=unrealircd
+export GHOSTLIGHT_HUB_BIND=127.0.0.1 GHOSTLIGHT_IRC_BIND=127.0.0.1
+export GHOSTLIGHT_IRC_PORT=0 GHOSTLIGHT_HUB_PORT=6900
+project="ghostlight-friends-check-$(openssl rand -hex 8)"
+fixture=$(mktemp -d /tmp/ghostlight-friends.XXXXXXXX)
+network=''
+
+compose() {
+  local role=$1
+  shift
+  local files=(-f demo/compose.yaml -f demo/friends.yaml)
+  if [[ "$role" == hub ]]; then files+=(-f demo/hub.yaml); fi
+  # Both daemons share the private test bridge, so drop the hub's host
+  # mapping and the unused HTTP mapping before publishing native TLS only.
+  files+=(-f "$fixture/$role.yaml" -f demo/direct.yaml)
+  GHOSTLIGHT_FRIENDS_DIR="$fixture/$role" GHOSTLIGHT_IRC_TLS_DIR="$fixture/$role-tls" \
+    docker compose --env-file /dev/null -p "$project-$role" "${files[@]}" "$@"
+}
+
+cleanup() {
+  local status=$?
+  for role in leaf hub; do
+    if [[ -f "$fixture/$role.yaml" ]]; then
+      compose "$role" down --volumes || status=1
+    fi
+  done
+  if [[ -n "$network" ]]; then docker network rm "$network" >/dev/null || status=1; fi
+  node -e 'require("node:fs").rmSync(process.argv[1], {recursive:true})' "$fixture"
+  exit "$status"
+}
+trap cleanup EXIT
+
+friends() {
+  local role=$1
+  shift
+  GHOSTLIGHT_FRIENDS_DIR="$fixture/$role" node scripts/friends.ts "$@" >/dev/null
+}
+friends hub init hub hub.example.test 1AA
+friends leaf init leaf leaf.example.test 2BB
+friends hub approve leaf.example.test "$fixture/leaf/request.json" "$fixture/invite.json"
+friends leaf join hub.example.test "$fixture/invite.json"
+
+# The link uses Docker DNS on a disposable internal network. Each daemon
+# trusts only its own WEBIRC gateway on a second, private subnet.
+network=$(docker network create --internal "$project")
+octet=$((RANDOM % 240))
+for role in hub leaf; do
+  octet=$((octet + 1))
+  subnet="10.241.$octet"
+  sed "s/172\.30\.66\./$subnet./g" demo/unrealircd.conf > "$fixture/$role.conf"
+  mkdir "$fixture/$role-tls"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+    -subj "/CN=$role.example.test" -addext "subjectAltName=DNS:$role.example.test" \
+    -keyout "$fixture/$role-tls/privkey.pem" -out "$fixture/$role-tls/fullchain.pem"
+  # Only the synthetic mount contents need to be readable by container UID
+  # 1000. The enclosing mktemp directory stays private to the test runner.
+  chmod 755 "$fixture/$role" "$fixture/$role-tls"
+  chmod 644 "$fixture/$role.conf" "$fixture/$role"/{server-name,links.conf,key.pem,cert.pem} "$fixture/$role-tls"/*.pem
+  cat > "$fixture/$role.yaml" <<YAML
+services:
+  unrealircd:
+    image: \${FRIENDS_DAEMON_IMAGE}
+    ports: !reset []
+    networks:
+      friends:
+        aliases: [$role.example.test]
+    volumes:
+      - "$fixture/$role.conf:/opt/unrealircd/conf/unrealircd.conf:ro"
+  gateway:
+    image: \${FRIENDS_GATEWAY_IMAGE}
+    depends_on: !override
+      unrealircd:
+        condition: service_healthy
+    ports: !reset []
+    networks:
+      irc:
+        ipv4_address: $subnet.10
+networks:
+  friends:
+    external: true
+    name: $project
+  irc:
+    ipam:
+      config: !override
+        - subnet: $subnet.0/28
+YAML
+  # Native guests need no EPIC process. No other services or builds are used.
+  compose "$role" up --no-build --pull never --detach --wait --wait-timeout 60 gateway
+  compose "$role" port gateway 6697 > "$fixture/$role.port"
+done
+FRIENDS_FIXTURE="$fixture" node --test test/friends-integration.ts

@@ -1,0 +1,8 @@
+# Apply after friends.yaml on the hub only. The WEBIRC listener stays private.
+services:
+  unrealircd:
+    ports:
+      - target: 6900
+        published: "${GHOSTLIGHT_HUB_PORT:-6900}"
+        host_ip: "${GHOSTLIGHT_HUB_BIND:?Set the hub interface address}"
+        protocol: tcp

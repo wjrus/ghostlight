@@ -69,6 +69,7 @@ export function serveLocal(
   enabled: () => boolean,
   dial: (ip: string) => Dial,
   operPassword?: () => string,
+  serverName: () => string = () => stage.host,
 ) {
   const active = new Set<() => void>()
   server.on('connect', async (request, owner, head) => {
@@ -108,6 +109,10 @@ export function serveLocal(
       owner.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (head.length) owner.unshift(head)
       const irc = remote
+      // A linked server has a unique IRC name. Its private TLS endpoint and
+      // the CONNECT destination remain the fixed, local gateway address.
+      const expected = serverName()
+      if (!/^[a-z0-9.-]{1,63}$/.test(expected)) return close()
       const crlf = Buffer.from('\r\n')
       // Never splice a credential into a partially received chat message.
       lines(owner, 16_384, (line) => write(irc, Buffer.concat([line, crlf])), close)
@@ -118,7 +123,7 @@ export function serveLocal(
         16_384,
         (line) => {
           const reply = parseIrcLine(line.toString())
-          const fromServer = reply?.prefix === stage.host
+          const fromServer = reply?.prefix === expected
           if (operPassword && !password && fromServer && reply.command === '001') {
             password = operPassword()
             if (!/^[a-f0-9]{64}$/.test(password)) throw new Error('Invalid operator credential')

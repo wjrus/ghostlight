@@ -11,6 +11,10 @@ local IRC server. Choose [UnrealIRCd](https://www.unrealircd.org/),
 Each visitor gets an isolated EPIC5 process. Your private Ghostlight keeps its own accounts,
 scripts, history and access to other IRC networks.
 
+For regular IRC clients, enable [direct TLS guests](friends.md#direct-tls-guests).
+To share a real IRC network with other owners, see [Link servers with friends](friends.md#link-servers-with-friends).
+Both features are optional and independent.
+
 ## Start a server from your settings
 
 Use a source checkout and a local Docker daemon with a version of Compose
@@ -224,7 +228,7 @@ background, and up to 256 saved accounts. The gateway admits up to
 
 ## Addresses, TLS and proxy setup
 
-Only the public gateway publishes a port, bound to loopback. The IRC server
+By default only the public gateway publishes a port, bound to loopback. The IRC server
 has no published ports and uses an internal Docker network. Its default
 subnet is `172.30.66.0/28`. If it conflicts with another network, change
 the subnet and gateway address in `compose.yaml` and the corresponding
@@ -239,8 +243,9 @@ WEBIRC before registration and disables the built-in service bots while
 reserving their names. It also queues the initial member list before a
 concurrent join can overtake it. Ghostlight manages accounts across all
 three daemons.
-The server generates a new password, cloaking keys
-and 30-day certificate at startup. It renews the certificate a week before
+The server generates a new password and 30-day internal certificate at startup.
+Linked servers use persistent network cloaking keys. Other servers generate
+new cloaking keys on each start. The server renews its certificate a week before
 expiry and reloads TLS in place. The gateway can read the public certificate
 and password through a read-only temporary volume. The private key stays
 with the IRC daemon.
