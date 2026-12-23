@@ -145,9 +145,10 @@ export function expandTemplate(
   return { text: value, start: cursor, end: cursor }
 }
 
-const key = 'ghostlight.message-templates'
-export function readTemplates() {
-  const stored = localStorage.getItem(key)
+const templateKey = (identity?: string) =>
+  'ghostlight.message-templates' + (identity ? ':' + identity : '')
+export function readTemplates(identity?: string) {
+  const stored = localStorage.getItem(templateKey(identity))
   if (!stored) return []
   if (stored.length > 65536) throw Error('Template storage exceeds its limit.')
   const data: unknown = JSON.parse(stored)
@@ -161,10 +162,11 @@ export function readTemplates() {
   return templates
 }
 
-export function saveTemplates(before: Template[], next: Template[]) {
+export function saveTemplates(before: Template[], next: Template[], identity?: string) {
   if (next.length > templateLimit || next.some(templateIssue)) return 'Check the template details.'
   try {
-    if (JSON.stringify(before) !== JSON.stringify(readTemplates()))
+    const key = templateKey(identity)
+    if (JSON.stringify(before) !== JSON.stringify(readTemplates(identity)))
       return 'Templates changed in another tab. Reopen this window to see them.'
     if (!next.length) localStorage.removeItem(key)
     else localStorage.setItem(key, JSON.stringify(next))

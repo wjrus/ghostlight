@@ -1,18 +1,40 @@
 # Ghostlight website
 
-[ghostlight.chat](https://ghostlight.chat/) is a standalone static site. It shares the app’s artwork and fonts and uses [screenshots with sample conversations](../docs/README.md). It has no application server, owner account, analytics or external asset requests.
+The landing page at [ghostlight.chat](https://ghostlight.chat/) shares an origin
+with the public Ghostlight client. **Join as a guest** opens `/chat`.
+**Sign in** opens `/chat?signin=1`. Visitors can sign up from chat and use the
+local IRC network. **Start a server** leads to the self-hosting instructions
+and the [optional UnrealIRCd setup](../demo/README.md).
 
-From the repository root, install the [locked dependencies](../AGENTS.md#start-on-another-computer) and run the preview.
+The page uses static HTML, CSS, JavaScript, local fonts and
+[screenshots with sample conversations](../docs/README.md). Loading it makes
+no external requests and starts no IRC session.
+
+## Preview and test
+
+From the repository root, install the [locked dependencies](../AGENTS.md#start-on-another-computer)
+and preview the landing page on its own.
 
 ```sh
 npm run site:preview
 ```
 
-Rebuild after editing the HTML, CSS or JavaScript in this directory. The [build script](../scripts/build-site.ts) copies the selected assets and their licenses. To check the site in Chrome, including keyboard navigation, narrow screens, clipboard fallback and use without JavaScript, run the following.
+This static preview only serves the landing assets. To exercise guest chat
+and sign-in, run the [public client and server together](../demo/README.md).
+
+After editing the page or shared screenshots, rebuild and run the Chrome
+checks for navigation, keyboard access, narrow screens, clipboard fallback
+and use without JavaScript.
 
 ```sh
 npm run site:build
 node --test test/site-browser.ts
 ```
 
-Serve the contents of a fresh `site/dist/` at the root of a dedicated HTTPS origin. Leave directory listing disabled. The page needs only local images, scripts, styles and fonts. Keep the IRC client on its own origin. The application deployment script does not publish the website.
+## Serving the page
+
+The [build script](../scripts/build-site.ts) writes the landing page, assets
+and licenses to `site/dist/`. The combined build serves the landing page at
+`/` and the chat client at `/chat`. When using a reverse proxy, forward
+both routes, their assets and the API to the same server. Keep the query
+string on `/chat` so direct sign-in links work.

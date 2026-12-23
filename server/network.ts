@@ -9,12 +9,14 @@ import type {
   State,
 } from '../contract.ts'
 import { validChannel, validNick } from '../irc-rules.ts'
+import { isIP } from 'node:net'
+import { localDial } from './local-irc.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, plainText, type EpicDisplay } from './irc.ts'
 import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
-import { check, inputText, string } from './validation.ts'
+import { check, inputText, stageCommand, stageRoom, string } from './validation.ts'
 
 export interface Updates {
   changed: () => void
@@ -74,6 +76,10 @@ export class NetworkSession {
   // A second channel-list edit can arrive before the server confirms the
   // first one. Match short-lived automatic changes against the latest list.
   readonly #channelChanges = new Map<string, { joined: boolean; expires: number }>()
+  readonly #stageJoining = new Map<string, number>()
+  readonly #sent: number[] = []
+  readonly #changes: number[] = []
+  readonly #starts: number[] = []
   #attempts = 0
   #connectedAt = 0
   #lastDisconnectAt = 0
@@ -100,7 +106,8 @@ export class NetworkSession {
   }
 
   snapshot(): Network {
-    const { serverPassword, saslPassword, pinnedCertificate, ...settings } = this.#config
+    const { serverPassword, saslPassword, pinnedCertificate, webircAddress, ...settings } =
+      this.#config
     const chats = this.#store.chats(this.id).map((chat) => {
       const channel = this.#irc.channels.get(this.#irc.fold(chat.target))
       return {
@@ -243,9 +250,27 @@ export class NetworkSession {
     this.#updates.changed()
   }
 
-  connect(enabled: boolean) {
+  // Keep Stage limits across reconnects. Automatic retries already back off.
+  #limit(times: number[], count: number, window: number) {
+    if (!this.#options.guestId) return
+    const now = Date.now()
+    while (times.length && now - times[0] >= window) times.shift()
+    check(times.length < count, 'Please slow down.', 429)
+    times.push(now)
+  }
+
+  connect(enabled: boolean, browserAddress?: unknown) {
     if (enabled && (this.#status === 'online' || this.#status === 'connecting')) return
-    this.#save({ ...this.#config, autoConnect: enabled })
+    if (this.#options.guestId && !enabled && !this.#config.autoConnect) return
+    if (enabled) this.#limit(this.#starts, 8, 60_000)
+    if (this.id === 'stage' && !this.#options.guestId && enabled) {
+      check(
+        this.#options.hostingSocket && typeof browserAddress === 'string' && isIP(browserAddress),
+        'Enable local server hosting first.',
+        409,
+      )
+      this.#save({ ...this.#config, webircAddress: browserAddress, autoConnect: true })
+    } else this.#save({ ...this.#config, autoConnect: enabled })
     this.stop()
     this.start()
   }
@@ -257,6 +282,7 @@ export class NetworkSession {
       409,
     )
     check(!this.#history.paused, 'Wait for history storage to recover.', 503)
+    this.#limit(this.#starts, 8, 60_000)
     // Do not toggle autoconnect. A shutdown mid-restart must not leave the
     // selected network permanently offline. Other bridges are independent.
     this.stop()
@@ -270,7 +296,7 @@ export class NetworkSession {
     const bridge = new Bridge(
       this.#config,
       {
-        scripts: () => this.#store.allScripts(),
+        scripts: () => (this.#options.guestId ? [] : this.#store.allScripts()),
         incoming: (line) => this.#incoming(line),
         outgoing: (line) => {
           const change = this.#irc.sent(line)
@@ -291,7 +317,17 @@ export class NetworkSession {
         },
         closed: (error, permanent) => this.#closed(error, permanent),
       },
-      this.#options,
+      this.id === 'stage' && !this.#options.guestId
+        ? {
+            ...this.#options,
+            dial:
+              this.#options.hostingSocket && this.#config.webircAddress
+                ? localDial(this.#options.hostingSocket, this.#config.webircAddress)
+                : async () => {
+                    throw new Error('Local hosting unavailable')
+                  },
+          }
+        : this.#options,
       this.id,
     )
     this.#bridge = bridge
@@ -319,10 +355,16 @@ export class NetworkSession {
     }
     if (change.confirmedNick && change.confirmedNick !== this.#config.nick)
       this.#observed({ ...this.#config, nick: change.confirmedNick })
+    if (this.#stageJoining.size) {
+      const reply = parseIrcLine(line)
+      if (reply && /^(403|405|471|473|474|475|476|477|489)$/.test(reply.command))
+        this.#stageJoining.delete(this.#irc.fold(reply.params[1] ?? ''))
+    }
     if (change.joined || change.parted || change.kicked) {
       const target = change.joined ?? change.parted ?? change.kicked
       if (target) {
         const key = this.#irc.fold(target)
+        this.#stageJoining.delete(key)
         const pending = this.#channelChanges.get(key)
         this.#channelChanges.delete(key)
         const joined = Boolean(change.joined)
@@ -393,6 +435,16 @@ export class NetworkSession {
     const index = channels.findIndex(
       (channel) => this.#irc.fold(channel) === this.#irc.fold(target),
     )
+    // A delayed JOIN may arrive after another channel took its reservation.
+    if (
+      this.#options.guestId &&
+      joined &&
+      index === -1 &&
+      (!stageRoom(target) || channels.length >= 8)
+    ) {
+      this.#applyChannel(target, false)
+      return
+    }
     if (joined && index === -1 && channels.length < 30) channels.push(target)
     else if (!joined && index !== -1) channels.splice(index, 1)
     else {
@@ -405,6 +457,19 @@ export class NetworkSession {
   #display(event: EpicDisplay) {
     const message = this.#irc.display(event)
     if (!message) return
+    if (
+      this.#options.guestId &&
+      message.target !== '*' &&
+      !this.#store.historyPolicy.get(this.id, message.target)?.sensitive &&
+      !this.#store.isOpen(this.id, message.target)
+    ) {
+      // An unsolicited DM or a numeric about a channel we never joined must
+      // not open an unbounded number of conversations.
+      if (!validNick(message.target) || !this.#queryAvailable()) {
+        message.text = '[' + message.target + '] ' + message.text
+        message.target = '*'
+      }
+    }
     for (const password of [this.#config.saslPassword, this.#config.serverPassword]) {
       if (!password) continue
       // Colors can split a credential across several styled fragments.
@@ -442,6 +507,7 @@ export class NetworkSession {
     this.#epic = undefined
     this.#irc.reset(this.#config.nick)
     this.#channelChanges.clear()
+    this.#stageJoining.clear()
     if (this.#connectedAt) {
       this.#lastDisconnectAt = Date.now()
       this.#connections[0].disconnectedAt = this.#lastDisconnectAt
@@ -467,6 +533,15 @@ export class NetworkSession {
   #online(): Bridge {
     check(this.#bridge && this.#status === 'online', 'Connect this network first.', 409)
     return this.#bridge
+  }
+
+  // Only the registration path can bind a public account name. Never
+  // interpret a public client's nick or command arguments as EPIC source.
+  claimNick(name: string) {
+    check(this.#options.guestId && validNick(name), 'Invalid nickname.')
+    this.#online().claimNick(name)
+    this.#save({ ...this.#config, nick: name })
+    this.#updates.changed()
   }
 
   // Confirmation means queued to this EPIC5 interpreter, not delivery by
@@ -503,24 +578,53 @@ export class NetworkSession {
         'The connection changed. Review this action again.',
         409,
       )
-    if (validChannel(target) && (!text.startsWith('/') || /^\/me(?:\s|$)/i.test(text))) {
+    const command = this.#options.guestId ? stageCommand(target, text) : undefined
+    if (
+      !command &&
+      validChannel(target) &&
+      (!text.startsWith('/') || /^\/me(?:\s|$)/i.test(text))
+    ) {
       check(this.#joined(target), 'Join this channel before sending a message.', 409)
     }
-    this.#online().command({ type: 'input', target, text })
+    if (command && command.action !== 'input') {
+      if (command.action === 'query') this.query(command.target)
+      else this.channel(command.action, command.target)
+    } else {
+      const bridge = this.#online()
+      if (command) {
+        check(this.#store.isOpen(this.id, target), 'Choose an open conversation.')
+        const { chat } = command
+        if (chat && stageRoom(chat))
+          check(this.#joined(chat), 'Join this channel before sending a message.', 409)
+        this.#limit(this.#sent, 5, 5000)
+        if (chat && validNick(chat) && !this.#store.isOpen(this.id, chat)) this.query(chat)
+      }
+      bridge.command({ type: 'input', target, text })
+    }
     if (id) {
       if (this.#accepted.size >= 1024) this.#accepted.delete(this.#accepted.keys().next().value!)
       this.#accepted.set(id, { digest, expires: Date.now() + 5 * 60_000 })
     }
   }
 
+  #queryAvailable() {
+    return this.#store.chats(this.id).filter((chat) => chat.kind === 'query').length < 16
+  }
+
   query(target: string) {
     check(validNick(target), 'Enter a valid nickname.')
+    if (this.#options.guestId && !this.#store.isOpen(this.id, target))
+      check(this.#queryAvailable(), 'Close another conversation first.')
+    this.#limit(this.#changes, 12, 10_000)
     this.#store.openChat(this.id, target)
     this.#updates.changed()
   }
 
   channel(action: 'join' | 'part', target: string) {
-    check(validChannel(target), 'Enter a valid IRC channel.')
+    check(
+      this.#options.guestId ? stageRoom(target) : validChannel(target),
+      'Enter a valid IRC channel.',
+    )
     const bridge = this.#online()
     const joined = this.#joined(target)
     check(
@@ -528,11 +632,24 @@ export class NetworkSession {
       joined ? 'Already joined.' : 'You are not in this channel.',
       409,
     )
+    this.#limit(this.#changes, 12, 10_000)
+    if (this.#options.guestId && action === 'join') {
+      const key = this.#irc.fold(target)
+      const now = Date.now()
+      for (const [name, expires] of this.#stageJoining)
+        if (expires <= now) this.#stageJoining.delete(name)
+      check(!this.#stageJoining.has(key), 'Already joining this channel.', 409)
+      const rooms = new Set(this.#config.channels.map((name) => this.#irc.fold(name)))
+      for (const name of this.#stageJoining.keys()) rooms.add(name)
+      check(rooms.has(key) || rooms.size < 8, 'Leave a room before joining another.')
+      this.#stageJoining.set(key, now + 15_000)
+    }
     bridge.channel(action === 'join' ? 'JOIN' : 'PART', target)
   }
 
   close(target: string) {
     check(!this.#joined(target), 'Leave the channel before closing it.', 409)
+    this.#limit(this.#changes, 12, 10_000)
     if (validChannel(target)) {
       const channels = this.#config.channels.filter(
         (channel) => this.#irc.fold(channel) !== this.#irc.fold(target),
@@ -606,7 +723,35 @@ export class Networks {
     return network
   }
 
+  local(body: Record<string, unknown>): Network {
+    check(
+      this.#options.hostingSocket && !this.#options.guestId,
+      'Local hosting is unavailable.',
+      403,
+    )
+    check(!this.#sessions.has('stage'), 'The local profile is already saved.', 409)
+    check(this.#sessions.size < 12, 'You can configure up to 12 networks.')
+    const { nick, channels, autoConnect, webircAddress } = body
+    check(typeof webircAddress === 'string' && isIP(webircAddress), 'Invalid address.')
+    const config = this.certificates.settings({
+      name: 'Local IRC',
+      host: 'irc.stage.test',
+      port: 6697,
+      tls: true,
+      nick,
+      username: 'owner',
+      realname: 'Ghostlight',
+      saslUsername: '',
+      channels,
+      autoConnect,
+    })
+    config.webircAddress = webircAddress
+    this.#store.saveNetwork('stage', config)
+    return this.#add('stage', config).snapshot()
+  }
+
   save(body: Record<string, unknown>): Network {
+    check(body.id !== 'stage', 'The local server address is fixed.', 403)
     if (body.id !== undefined) {
       const session = this.get(body.id)
       session.configure(body, this.certificates)

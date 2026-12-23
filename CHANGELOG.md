@@ -7,9 +7,12 @@
 ### Added
 
 - **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a private UnrealIRCd server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving or changing addresses ends the session.
-- **[Persistent Stage accounts](demo/README.md#save-your-client).** Guests can join channels, send direct messages and sign up from chat. Saved accounts keep IRC running after sign-out, restore rooms and recent messages after a restart and can add up to three public TLS networks. Use **Disconnect & sign out** to pause. Rebuild Stage to upgrade. Keep its new `accounts` and `keys` volumes together. The gateway now needs outbound access for added networks.
+- **[Server hosting](demo/README.md).** On managed installations, open **Settings → Files & system → Start a server** to run the local UnrealIRCd and control signups. The website opens the regular Ghostlight workspace with settings, themes, search and commands including `/whois`. Signing up keeps the live session. Saved clients stay online after sign-out and restore rooms and recent messages after restarts. Choose **Disconnect & sign out** to pause.
+- **[Network profiles](docs/using.md#try-it).** Add network lists existing connections as saved profiles. Hosting owners get a default Local IRC profile for `#stage` alongside their other networks.
 
 ### Changed
+
+- **Public IRC access.** Guests and saved public accounts can use only the local server. Old external profiles stay offline. Rebuild the public services and preserve both `accounts` and `keys` volumes. Enabling managed hosting on the owner installation replaces `web` and `irc` and reconnects IRC.
 
 - **[Shared EPIC5 interpreter](docs/engine.md).** One process now handles the owner's networks. Select a network for commands when loading a script. Aliases, hooks and settings apply across networks. Review [autoload scripts](docs/scripts.md) for commands that should run on each connection. Replacing `irc` and `engine` on upgrade will reconnect all networks. A process failure affects every connection it hosts.
 

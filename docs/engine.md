@@ -115,16 +115,18 @@ The adapter also publishes bounded names for registered hooks, variables and set
 
 [Ghostlight Stage](../demo/README.md) starts a separate runner with
 `--guests`. Its control socket requires a random client ID assigned by
-the gateway. The runner groups connections by that ID, refuses scripts
-and accepts only messages and actions directed to a channel or nickname.
-The adapter calls the native send functions without interpreting guest
-text as EPIC5 commands. The owner’s runner rejects Stage client IDs.
+the gateway. The runner groups connections by that ID and refuses scripts.
+The adapter dispatches a bounded set of IRC commands including WHOIS,
+WHOWAS and LIST directly, without evaluating visitors’ input as EPIC5
+scripts. The owner’s runner rejects Stage client IDs.
 
 Signup keeps the same interpreter and changes the live nickname using
 a validated `NICK` command. A saved client runs independently of its
 browser session. The gateway owns authentication, client address
-verification, the private Stage WEBIRC connection and the public TLS
-connections a signed-in user can add.
+verification and TLS to the local UnrealIRCd. Public clients can only
+use that network. The owner’s fixed Local IRC profile uses a private
+Unix socket to reach the same WEBIRC gateway. Other owner profiles
+continue to use the public-address dialer.
 
 ## Limits and trust
 

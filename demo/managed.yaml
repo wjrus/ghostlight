@@ -1,0 +1,38 @@
+# Apply after demo/compose.yaml. Only this overlay gives the public gateway
+# a shared control volume with the owner's private Ghostlight installation.
+services:
+  unrealircd:
+    restart: unless-stopped
+    environment:
+      HOSTING: "1"
+    volumes:
+      - signal:/run/signal:ro
+
+  engine:
+    restart: unless-stopped
+
+  gateway:
+    restart: unless-stopped
+    environment:
+      HOSTING: "1"
+      ORIGIN: ${ORIGIN:-http://127.0.0.1:${STAGE_PORT:-8788}}
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-}
+    ports: !override
+      - target: 8080
+        published: "${STAGE_PORT:-8788}"
+        host_ip: 127.0.0.1
+    volumes:
+      - hosting:/run/hosting
+      - signal:/run/signal
+
+volumes:
+  hosting:
+    external: true
+    name: ${HOSTING_VOLUME:?Specify the owner hosting volume}
+  # UnrealIRCd must see the enable marker without access to hosting.sock.
+  signal:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m"

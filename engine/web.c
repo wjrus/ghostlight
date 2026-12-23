@@ -10,6 +10,7 @@
 #include "output.h"
 #include "server.h"
 #include "web.h"
+#include "who.h"
 #include "window.h"
 #include <errno.h>
 
@@ -296,6 +297,157 @@ void web_received(int server)
     cJSON_Delete(row);
 }
 
+/* Stage users share the client's IRC features, never its scripting language.
+ * Match validNick() and roomName() even for destinations inside /MSG. EPIC
+ * also accepts files, processes and command lists in place of a nickname. */
+static int stage_nick(const char *name)
+{
+    if (*name < 'A' || *name > '}' || strlen(name) > 30)
+        return 0;
+    for (const char *p = name + 1; *p; p++)
+        if (!(*p >= 'A' && *p <= '}') && !(*p >= '0' && *p <= '9') && *p != '-')
+            return 0;
+    return 1;
+}
+
+#define ROOM_CHARS "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"
+static int stage_room(const char *name)
+{
+    return *name == '#' && name[1] && strlen(name) <= 50 &&
+           !name[1 + strspn(name + 1, ROOM_CHARS)];
+}
+
+static int stage_chat(const char *target)
+{
+    return stage_nick(target) || (stage_room(target) && im_on_channel(target, from_server));
+}
+
+/* Split only on literal spaces. No quoting, expansion or command chaining. */
+static char *stage_word(char **args)
+{
+    char *word = *args;
+    *args += strcspn(word, " ");
+    if (**args) {
+        *(*args)++ = '\0';
+        *args += strspn(*args, " ");
+    }
+    return word;
+}
+
+static int stage_mode(char *target, char *args)
+{
+    if (*args && *args != '+' && *args != '-')
+        target = stage_word(&args);
+    if (!*args && (stage_room(target) || stage_nick(target))) {
+        send_to_server("MODE %s", target);
+        return 1;
+    }
+    if (!stage_room(target) || !im_on_channel(target, from_server))
+        return 0;
+    char *mode = stage_word(&args);
+    if (strlen(mode) != 2 || !strchr("+-", mode[0]))
+        return 0;
+    if (strchr("imnpst", mode[1])) {
+        if (*args)
+            return 0;
+    } else if (strchr("ov", mode[1])) {
+        if (!stage_nick(args))
+            return 0;
+    } else if (strchr("beIq", mode[1])) {
+        /* Some IRC networks use +q for channel owners. Accept only
+         * explicit host masks for quiets, never a bare nickname. */
+        if ((!*args && *mode != '+') || (*args && strchr(":+-", *args)) ||
+            (*args && mode[1] == 'q' && !strpbrk(args, "!@")) ||
+            strlen(args) > 256 || args[strspn(args, ROOM_CHARS "*?!@:/[]\\^{}|~`")])
+            return 0;
+    } else
+        return 0;
+    send_to_server("MODE %s %s%s%s", target, mode, *args ? " " : "", args);
+    return 1;
+}
+
+static int stage_input(char *target, char *body)
+{
+    if (*body != '/') {
+        if (!stage_chat(target))
+            return 0;
+        send_text(from_server, target, body, NULL, 1, 0);
+        return 1;
+    }
+
+    char *args = body + (body[1] == '/' ? 2 : 1);
+    char *verb = stage_word(&args);
+    for (char *p = verb; *p; p++) {
+        if (*p >= 'a' && *p <= 'z')
+            *p -= 'a' - 'A';
+        if (*p < 'A' || *p > 'Z')
+            return 0;
+    }
+    if (!strcmp(verb, "MSG") || !strcmp(verb, "NOTICE") ||
+        !strcmp(verb, "SAY") || !strcmp(verb, "ME")) {
+        if (!strcmp(verb, "MSG") || !strcmp(verb, "NOTICE"))
+            target = stage_word(&args);
+        if (!stage_chat(target) || !*args)
+            return 0;
+        if (!strcmp(verb, "ME"))
+            web_action(args);
+        else
+            send_text(from_server, target, args, !strcmp(verb, "NOTICE") ? "NOTICE" : NULL, 1, 0);
+    } else if (!strcmp(verb, "ECHO"))
+        put_it("%s", args);
+    else if (!strcmp(verb, "AWAY"))
+        set_server_away_message(from_server, args);
+    else if ((!strcmp(verb, "WHOIS") || !strcmp(verb, "WHOWAS")) && stage_nick(args))
+        send_to_server("%s %s", verb, args);
+    else if (!strcmp(verb, "WHO")) {
+        char *name = !*args || !strcmp(args, "*") ? target : args;
+        if (!stage_room(name) && !stage_nick(name))
+            return 0;
+        whobase(from_server, name, NULL, NULL);
+    } else if (!strcmp(verb, "LIST") && strlen(args) <= 64 &&
+               !args[strspn(args, ROOM_CHARS "#*?")])
+        send_to_server("LIST%s%s", *args ? " " : "", args);
+    else if (!strcmp(verb, "NAMES") && stage_room(*args ? args : target))
+        send_to_server("NAMES %s", *args ? args : target);
+    else if (!strcmp(verb, "MODE"))
+        return stage_mode(target, args);
+    else if (!strcmp(verb, "TOPIC")) {
+        int clear = !strncmp(args, "-#", 2);
+        if (clear)
+            args++;
+        if (*args == '#')
+            target = stage_word(&args);
+        if (!stage_room(target) || (clear && *args))
+            return 0;
+        if (!clear && !*args)
+            send_to_server("TOPIC %s", target);
+        else if (im_on_channel(target, from_server))
+            send_to_server_with_payload(args, "TOPIC %s", target);
+        else
+            return 0;
+    } else if (!strcmp(verb, "INVITE")) {
+        char *nick = stage_word(&args);
+        if (*args)
+            target = args;
+        if (!stage_nick(nick) || !stage_room(target) || !im_on_channel(target, from_server))
+            return 0;
+        send_to_server("INVITE %s %s", nick, target);
+    } else if (!strcmp(verb, "KICK")) {
+        if (*args == '#')
+            target = stage_word(&args);
+        char *nick = stage_word(&args);
+        if (!stage_nick(nick) || !stage_room(target) || !im_on_channel(target, from_server))
+            return 0;
+        send_to_server("KICK %s %s%s%s", target, nick, *args ? " :" : "", args);
+    } else if (!*args && (!strcmp(verb, "LINKS") || !strcmp(verb, "TIME") ||
+                          !strcmp(verb, "LUSERS") || !strcmp(verb, "MOTD") ||
+                          !strcmp(verb, "VERSION")))
+        send_to_server("%s", verb);
+    else
+        return 0;
+    return 1;
+}
+
 static void run_input(char *line, size_t length)
 {
     char *body;
@@ -310,6 +462,13 @@ static void run_input(char *line, size_t length)
     *body++ = '\0';
     if (!valid_target(line) || !*body)
         return;
+    if (guest) {
+        if ((strcmp(line, "*") && !stage_nick(line) && !stage_room(line)) || strlen(body) > 400)
+            return;
+        for (unsigned char *p = (unsigned char *)body; *p; p++)
+            if (*p < ' ' || *p == 127)
+                return;
+    }
 
     channel = strchr("#&+!", *line) != NULL;
     server = *line == '*';
@@ -333,14 +492,9 @@ static void run_input(char *line, size_t length)
 
     const char *previous_target = input_target;
     input_target = line;
-    /* The public stage accepts data only. Never pass guest text through
-     * the command parser, even for the one supported action. */
     if (guest) {
-        int available = !server && (!channel || joined);
-        if (available && !strncmp(body, "/me ", 4))
-            web_action(body + 4);
-        else if (available && *body != '/')
-            send_text(from_server, line, body, NULL, 1, 0);
+        if (!stage_input(line, body))
+            say("Unsupported Stage command or invalid arguments");
     } else if (do_hook(INPUT_LIST, "%s", body)) {
         if (*body == '/')
             parse_statement(body, 1, NULL);

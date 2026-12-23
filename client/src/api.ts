@@ -25,7 +25,15 @@ import type {
   UploadInfo,
 } from '../../contract.ts'
 
+export interface Hosting {
+  enabled: boolean
+  signup: boolean
+  url: string
+  clients: number
+}
+
 type Get = {
+  hosting: Hosting
   session: Session
   security: SecurityInfo
   health: SystemHealth
@@ -45,7 +53,11 @@ type Get = {
   pastes: { pastes: UploadInfo[] }
 }
 
-type Post = Record<'setup' | 'login' | 'logout' | 'password' | 'activity' | 'passkey', Session> & {
+type Post = Record<
+  'setup' | 'guest' | 'signup' | 'login' | 'logout' | 'password' | 'activity' | 'passkey',
+  Session
+> & {
+  hosting: Hosting
   privacy: { removed: number }
   'private-stream': { ticket: string }
   security: SecurityInfo
@@ -58,6 +70,7 @@ type Post = Record<'setup' | 'login' | 'logout' | 'password' | 'activity' | 'pas
   push: { enabled: boolean }
   preferences: AccountPreferences
   network: Network
+  local: Network
   rename: Network
   certificate: CertificateInfo
   themes: ThemeLibrary
@@ -97,10 +110,16 @@ export function errorText(error: unknown): string {
 }
 
 let checkingSession: Promise<Session | undefined> | undefined
+let identity: string | undefined
+
+export function setRequestIdentity(value?: string) {
+  identity = value
+}
 
 async function sessionExpired(path: string): Promise<boolean> {
-  if (['session', 'login', 'setup', 'password'].includes(path)) return false
-  if (!['activity', 'preview', 'link-preview', 'link-thumbnail'].includes(path)) return true
+  if (['session', 'login', 'setup', 'password', 'hosting'].includes(path)) return false
+  if (!identity && !['activity', 'preview', 'link-preview', 'link-thumbnail'].includes(path))
+    return true
   // A preview may have left with the old cookie before a password change.
   // Never reuse its response. Only a fresh session check can sign this tab out.
   checkingSession ??= get('session')
@@ -108,18 +127,29 @@ async function sessionExpired(path: string): Promise<boolean> {
     .finally(() => {
       checkingSession = undefined
     })
-  return (await checkingSession)?.authenticated === false
+  const session = await checkingSession
+  return !!session && (!session.authenticated || session.stage?.identity !== identity)
 }
 
 async function fetchApi(path: string, options: RequestInit): Promise<Response> {
+  const workspace = identity
   const response = await fetch('/api/' + path, {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
     ...options,
+    headers: workspace
+      ? { ...options.headers, 'X-Ghostlight-Identity': workspace }
+      : options.headers,
   })
+  if (workspace !== identity) throw new ApiError(401, 'This session has ended.')
   if (!response.ok) {
-    if (response.status === 401 && (await sessionExpired(path)) && !options.signal?.aborted) {
+    if (
+      response.status === 401 &&
+      (await sessionExpired(path)) &&
+      workspace === identity &&
+      !options.signal?.aborted
+    ) {
       window.dispatchEvent(new Event('ghostlight:expired'))
     }
     const details: unknown = await response.json().catch(() => null)

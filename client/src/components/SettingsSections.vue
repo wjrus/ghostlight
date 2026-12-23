@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Bell, CircleUserRound, Folder, Keyboard, Link2, MessageSquare, Palette } from '@lucide/vue'
 import { ref, useId } from 'vue'
+import { useStage } from '../useStage.ts'
 
-const sections = [
+const allSections = [
   { id: 'appearance', name: 'Appearance', icon: Palette },
   { id: 'chat', name: 'Chat & presence', icon: MessageSquare },
   { id: 'previews', name: 'Previews', icon: Link2 },
@@ -11,9 +12,12 @@ const sections = [
   { id: 'files', name: 'Files & system', icon: Folder },
   { id: 'account', name: 'Account', icon: CircleUserRound },
 ] as const
+const sections = useStage().value
+  ? allSections.filter(({ id }) => id !== 'previews' && id !== 'files')
+  : allSections
 const prefix = useId()
 const props = defineProps<{
-  initial: (typeof sections)[number]['id']
+  initial: (typeof allSections)[number]['id']
   detail?: boolean
   locked?: boolean
 }>()

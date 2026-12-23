@@ -10,7 +10,11 @@ import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 import { launchBrowser } from './accessibility.ts'
 
-export async function browserFixture(t: TestContext, seed?: (store: Store) => void) {
+export async function browserFixture(
+  t: TestContext,
+  seed?: (store: Store) => void,
+  hostingSocket?: string,
+) {
   const directory = mkdtempSync('/tmp/ghostlight-security-')
   const store = new Store(':memory:', randomBytes(32))
   seed?.(store)
@@ -18,7 +22,7 @@ export async function browserFixture(t: TestContext, seed?: (store: Store) => vo
   const setup = randomBytes(32).toString('base64url')
   const password = randomBytes(18).toString('hex')
   store.sql.run`UPDATE owner SET setup_hash=${createHash('sha256').update(setup).digest('hex')}`
-  const sessions = await startSessions(store, socket)
+  const sessions = await startSessions(store, socket, { hostingSocket })
   const reserve = createServer()
   reserve.listen(0, '127.0.0.1')
   await once(reserve, 'listening')
@@ -30,6 +34,7 @@ export async function browserFixture(t: TestContext, seed?: (store: Store) => vo
   }
   const app = createWeb(store, {
     origin,
+    hostingSocket,
     sessionSocket: socket,
     publicDir: 'client/dist',
     fetchPage: offline,

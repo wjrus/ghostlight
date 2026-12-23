@@ -13,6 +13,7 @@ import {
   type Suggestion,
 } from '../composer.ts'
 import { useAttachments } from '../useAttachments.ts'
+import { useStage } from '../useStage.ts'
 import { pictures } from '../gallery.ts'
 import { acceptedImages, expectedImageUrl, imageMessage } from '../uploads.ts'
 import { containsSecret } from '../message-plan.ts'
@@ -32,6 +33,7 @@ const props = defineProps<{
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{ sent: []; clearScreen: [] }>()
+const hosted = useStage()
 const entry = ref<HTMLTextAreaElement>()
 const tools = ref<InstanceType<typeof ComposeTools>>()
 const review = ref(false)
@@ -123,7 +125,7 @@ const canSend = computed(
 const options = computed(() =>
   hidden.value || !editing.value
     ? []
-    : suggestions(props.draft.text, caret.value, !!attached.value, props.epic),
+    : suggestions(props.draft.text, caret.value, !!attached.value, props.epic, !!hosted.value),
 )
 const currentOption = computed(() => options.value[selected.value])
 watch(
@@ -216,6 +218,7 @@ function candidates() {
     props.chat.members,
     props.epic,
     props.recent,
+    !!hosted.value,
   )
 }
 
@@ -322,13 +325,13 @@ function paste(event: ClipboardEvent) {
     return
   }
   event.preventDefault()
-  void attach(files)
+  if (!hosted.value) void attach(files)
 }
 
 function drag(event: DragEvent) {
   if (!event.dataTransfer?.types.includes('Files')) return
   event.preventDefault()
-  dragging.value = canAttach.value
+  dragging.value = !hosted.value && canAttach.value
   event.dataTransfer.dropEffect = dragging.value ? 'copy' : 'none'
 }
 
@@ -337,7 +340,7 @@ function drop(event: DragEvent) {
   const files = event.dataTransfer?.files
   if (!files?.length) return
   event.preventDefault()
-  void attach(files)
+  if (!hosted.value) void attach(files)
 }
 
 async function submit() {
@@ -613,6 +616,7 @@ defineExpose({ focus, insertNick, insert })
         >
         <button
           v-if="
+            !hosted &&
             !chat.history?.sensitive &&
             !draft.private &&
             chat.kind !== 'server' &&
@@ -628,6 +632,7 @@ defineExpose({ focus, insertNick, insert })
           <Paperclip />
         </button>
         <input
+          v-if="!hosted"
           ref="picker"
           hidden
           type="file"
@@ -655,7 +660,7 @@ defineExpose({ focus, insertNick, insert })
     v-if="review"
     :value="draft.text"
     :target="chat.target"
-    :allow-paste="allowTools"
+    :allow-paste="!hosted && allowTools"
     @close="closeReview()"
     @send="sendLines"
     @insert="closeReview"

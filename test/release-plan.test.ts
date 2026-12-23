@@ -6,6 +6,7 @@ import { affected } from '../scripts/release-plan.ts'
 test('browser, API and preview releases leave both IRC processes alone', () => {
   for (const path of [
     'client/src/components/Transcript.vue',
+    'client/src/stage/Stage.vue',
     'client/src/themePresets.ts',
     'client/src/preferences.ts',
     'client/public/ghostlight.svg',
@@ -21,6 +22,7 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     assert.deepEqual(affected(path), ['frontend'], path)
   for (const path of [
     'server/app.ts',
+    'server/hosting.ts',
     'server/auth.ts',
     'server/access.ts',
     'server/passkeys.ts',
@@ -55,9 +57,6 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
   ])
     assert.deepEqual(affected(path), ['web', 'frontend'], path)
   for (const path of [
-    'client/src/stage/Stage.vue',
-    'client/stage.html',
-    'client/vite.stage.ts',
     'demo/gateway.ts',
     'engine/README.md',
     'engine/verify.mjs',
@@ -85,6 +84,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'server/trial.ts',
     'server/session-server.ts',
     'server/session-events.ts',
+    'server/local-irc.ts',
     'server/network.ts',
     'server/bridge.ts',
     'server/ident-window.ts',

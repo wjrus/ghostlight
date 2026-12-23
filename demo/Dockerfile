@@ -15,7 +15,8 @@ RUN HOME=/opt ./configure --enable-dynamic-linking --enable-ssl --with-system-ar
 FROM ${DEBIAN}
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openssl libpcre2-8-0 libargon2-1 libsodium23 libc-ares2 libjansson4 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 0700 -o 1000 -g 1000 /run/signal
 WORKDIR /opt/unrealircd
 COPY --from=build --chown=1000:1000 /opt/unrealircd/ ./
 COPY unrealircd.conf conf/

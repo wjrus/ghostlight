@@ -68,6 +68,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
       events.changed()
       return library
     }
+    if (path === '/api/local') return networks.local(body)
     if (path === '/api/network') return networks.save(body)
     if (path === '/api/script') {
       const saved = store.saveScript(scriptInput(body))
@@ -115,7 +116,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
         session.read(targetName(body.target), integer(body.through))
         break
       case '/api/connect':
-        session.connect(true)
+        session.connect(true, body.webircAddress)
         break
       case '/api/restart':
         session.restart(body.connectedAt)
@@ -243,5 +244,5 @@ export async function startSessions(store: Store, socketPath: string, options: B
     networks.stop()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
-  return { stop }
+  return { stop, networks }
 }

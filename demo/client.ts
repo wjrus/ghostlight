@@ -1,261 +1,168 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
+import { createWeb } from '../server/app.ts'
+import { startSessions } from '../server/session-server.ts'
+import { Store } from '../server/store.ts'
 import type { Dial } from '../server/transport.ts'
-import { check, HttpError, serverAddress, string } from '../server/validation.ts'
-import type { StageLine, StageState } from './contract.ts'
-import { Network, nickname, type Profile } from './network.ts'
+import { check } from '../server/validation.ts'
+import type { StageLine } from './contract.ts'
 
+// The first release stored compact, encrypted transcripts and network profiles.
+// Retain any old external data without ever starting a second connection.
 export interface Snapshot {
   ip?: string
-  networks: Profile[]
-  messages: StageLine[]
+  key?: string
+  identity?: string
+  networks?: { id: string; rooms: string[]; queries: string[] }[]
+  messages?: StageLine[]
 }
 
 interface Options {
   ip: string
-  stageDial: Dial
-  dial?: Dial
+  origin: string
+  stageDial: (ip: string) => Dial
   account?: string
-  snapshot?: Snapshot
-  remove: () => void
-  save: (name: string, snapshot: Snapshot, active: boolean) => void
+  state?: Snapshot
+  database?: Buffer
+  expire: () => void
 }
 
-const grace = 30000
-
-// A client owns one interpreter even when its browser has gone away. Temporary
-// guests are the only clients whose lifetime is tied to an event stream.
-export class Client {
-  account?: string
-  ip: string
-  readonly stage: Network
-  readonly #networks = new Map<string, Network>()
-  readonly #options: Options
-  readonly #guestId = randomBytes(16).toString('hex')
-  readonly #streams = new Set<ServerResponse>()
-  #messages: StageLine[]
-  #id: number
-  #closed = false
-  #expiry?: NodeJS.Timeout
-  #flush?: NodeJS.Timeout
-  #dirty = false
-  #sent: number[] = []
-  #changes: number[] = []
-  #attempts: number[] = []
-
-  constructor(options: Options) {
-    this.#options = options
-    this.account = options.account
-    this.ip = options.ip
-    this.#messages = options.snapshot?.messages ?? []
-    this.#id = this.#messages.at(-1)?.id ?? 0
-    const builtIn: Profile = {
-      id: 'stage',
-      host: 'irc.stage.test',
-      port: 6697,
-      nick: this.account ?? 'Ghost' + randomBytes(4).toString('hex'),
-      rooms: options.snapshot?.networks[0].rooms ?? ['#stage'],
-      queries: options.snapshot?.networks[0].queries ?? [],
-      autoConnect: true,
-    }
-    this.stage = this.#add(builtIn)
-    for (const profile of options.snapshot?.networks.slice(1) ?? []) this.#add(profile)
-    this.#schedule()
-  }
-
-  #add(profile: Profile) {
-    const network = new Network(
-      profile,
-      {
-        guestId: this.#guestId,
-        changed: (save) => this.#changed(save),
-        end: () => this.close(),
-        persistent: () => !!this.account,
-        message: (line) => {
-          this.#messages.push({ ...line, id: ++this.#id, at: Date.now() })
-          if (this.#messages.length > 100) this.#messages.shift()
-          this.#changed(true)
+// Each live workspace has its own bounded SQLite database on private tmpfs.
+// It never touches the owner's files. Only encrypted account snapshots are
+// durable. Closing a guest removes the database without exporting it.
+export async function startClient(options: Options) {
+  const directory = mkdtempSync('/tmp/ghostlight-web-')
+  const path = directory + '/client.sqlite'
+  const secret = options.state?.key ?? randomBytes(32).toString('hex')
+  const identity = options.state?.identity ?? randomBytes(16).toString('hex')
+  const key = Buffer.from(secret, 'hex')
+  const legacy = options.state?.networks?.find((n) => n.id === 'stage')
+  let account = options.account
+  let ip = options.ip
+  let timer: NodeJS.Timeout | undefined
+  const streams = new Set<ServerResponse>()
+  let closed = false
+  if (options.database) writeFileSync(path, options.database, { flag: 'wx', mode: 0o600 })
+  const store = new Store(path, key, 1000)
+  // One writer, on the main thread. Completed writes go directly to the
+  // database file, so snapshot() never races a writer or misses WAL pages.
+  store.db.exec('PRAGMA journal_mode=MEMORY; PRAGMA max_page_count=1024; DELETE FROM sessions;')
+  const previous = store.networks()
+  check(
+    previous.length <= 1 && previous.every(({ id }) => id === 'stage'),
+    'Invalid public workspace.',
+  )
+  store.saveNetwork('stage', {
+    name: 'Ghostlight',
+    host: 'irc.stage.test',
+    port: 6697,
+    tls: true,
+    nick: account ?? 'Ghost' + randomBytes(4).toString('hex'),
+    username: 'guest',
+    realname: 'Ghostlight',
+    saslUsername: '',
+    channels: previous[0]?.config.channels ?? legacy?.rooms ?? ['#stage'],
+    autoConnect: previous[0]?.config.autoConnect ?? true,
+  })
+  if (!options.database) {
+    for (const target of legacy?.queries ?? []) store.openChat('stage', target)
+    for (const line of options.state?.messages ?? []) {
+      if (line.networkId !== 'stage') continue
+      store.append(
+        {
+          networkId: 'stage',
+          target: line.target,
+          nick: line.nick,
+          text: line.text,
+          self: line.self,
+          kind: line.system ? 'event' : line.action ? 'action' : 'message',
+          highlight: false,
         },
-        rename: (from, to) => {
-          for (const line of this.#messages) {
-            if (line.networkId === profile.id && line.target === from) line.target = to
-          }
-        },
-      },
-      profile.id === 'stage' ? this.#options.stageDial : this.#options.dial,
-    )
-    this.#networks.set(profile.id, network)
-    if (profile.autoConnect) network.connect()
-    return network
-  }
-
-  snapshot(active = true): Snapshot {
-    return {
-      ip: active ? this.ip : undefined,
-      networks: [...this.#networks.values()].map((network) => network.profile),
-      messages: this.#messages,
+        line.at,
+      )
     }
   }
-
-  move(ip: string, stageDial: Dial) {
-    this.ip = ip
-    this.stage.reconnectStage(stageDial)
-    this.#save()
-    this.#changed(false)
+  const socket = directory + '/session.sock'
+  const sessions = await startSessions(store, socket, {
+    guestId: randomBytes(16).toString('hex'),
+    engineSocket: process.env.STAGE_ENGINE_SOCKET,
+    dial: (destination, signal) => options.stageDial(ip)(destination, signal),
+  })
+  const web = createWeb(store, { origin: options.origin, sessionSocket: socket, personalKey: key })
+  const stage = sessions.networks.get('stage')
+  function schedule() {
+    clearTimeout(timer)
+    if (!account && !closed && !streams.size) timer = setTimeout(options.expire, 30000).unref()
   }
-
-  promote(name: string) {
-    this.account = name
-    clearTimeout(this.#expiry)
-    this.stage.claim(name)
-    this.#changed(true)
+  schedule()
+  let saved = -1
+  function changes() {
+    return Number(store.sql.get`SELECT total_changes() AS count`?.count)
   }
-
-  #schedule() {
-    clearTimeout(this.#expiry)
-    if (!this.#closed && !this.account && !this.#streams.size)
-      this.#expiry = setTimeout(() => this.close(), grace).unref()
-  }
-
-  #save(active = true) {
-    if (!this.account) return
-    this.#options.save(this.account, this.snapshot(active), active)
-    this.#dirty = false
-  }
-
-  #changed(save: boolean) {
-    if (this.#closed) return
-    this.#dirty ||= save && !!this.account
-    if (this.#flush) return
-    // Bound disk writes and SSE updates during bursts of IRC traffic.
-    this.#flush = setTimeout(() => {
-      this.#flush = undefined
-      try {
-        if (this.#dirty) this.#save()
-      } catch {
-        console.error('Could not persist a Stage account.')
-        this.close(false, false)
-        return
+  return {
+    web,
+    store,
+    identity,
+    stage,
+    get account() {
+      return account
+    },
+    get ip() {
+      return ip
+    },
+    get dirty() {
+      return changes() !== saved
+    },
+    saved() {
+      saved = changes()
+    },
+    snapshot(active: boolean): Snapshot {
+      return {
+        key: secret,
+        identity,
+        ip: active ? ip : undefined,
+        networks: options.state?.networks?.filter((item) => item.id !== 'stage'),
+        messages: options.state?.messages?.filter((item) => item.networkId !== 'stage'),
       }
-      this.#publish()
-    }, 50).unref()
-  }
-
-  #write(response: ServerResponse, frame: string) {
-    if (response.writableLength > 512 * 1024) response.destroy()
-    else response.write(frame)
-  }
-  #publish() {
-    if (!this.#streams.size) return
-    const state: StageState = {
-      account: this.account,
-      nick: this.stage.nick,
-      online: this.stage.online,
-      members: this.stage.members,
-      networks: [...this.#networks.values()].map((link) => link.state()),
-      messages: this.#messages,
-    }
-    const frame = 'event: state\ndata: ' + JSON.stringify(state) + '\n\n'
-    for (const response of this.#streams) this.#write(response, frame)
-  }
-
-  subscribe(response: ServerResponse) {
-    check(this.#streams.size < 5, 'Too many tabs for this session.', 429)
-    response.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
-    this.#streams.add(response)
-    this.#schedule()
-    const heartbeat = setInterval(() => this.#write(response, ': ping\n\n'), 10000).unref()
-    response.once('close', () => {
-      clearInterval(heartbeat)
-      this.#streams.delete(response)
-      this.#schedule()
-    })
-    this.#publish()
-  }
-  detach() {
-    for (const stream of this.#streams) stream.end()
-    this.#streams.clear()
-  }
-
-  #limit(times: number[], n: number, window: number) {
-    const now = Date.now()
-    while (times.length && now - times[0] >= window) times.shift()
-    check(times.length < n, 'Please slow down.', 429)
-    times.push(now)
-  }
-
-  #get(value: unknown) {
-    const network = this.#networks.get(string(value, 'network', 36))
-    check(network, 'Unknown network.', 404)
-    return network
-  }
-
-  command(path: string, body: Record<string, unknown>) {
-    if (path === '/api/input') {
-      const network = this.#get(body.networkId ?? 'stage')
-      this.#limit(this.#sent, 5, 5000)
-      network.input(body.target ?? '#stage', body.text)
-      return { ok: true }
-    }
-    if (path === '/api/network') {
-      check(this.account, 'Sign up to add another network.', 403)
-      const { action } = body
-      if (action === 'add') {
-        const { host, port } = serverAddress(body)
-        const nick = nickname(body.nick)
-        check(
-          host !== 'irc.stage.test' && !host.endsWith('.localhost') && !host.endsWith('.local'),
-          'Choose a public IRC host.',
-        )
-        check(this.#networks.size < 4, 'Add up to three IRC networks.', 409)
-        check(
-          ![...this.#networks.values()].some(
-            ({ profile }) => profile.host === host && profile.port === port,
-          ),
-          'This network is already saved.',
-          409,
-        )
-        this.#limit(this.#attempts, 8, 60000)
-        const id = randomUUID()
-        this.#add({ id, host, port, nick, rooms: [], queries: [], autoConnect: true })
-        this.#changed(true)
-        return { id }
-      }
-      const network = this.#get(body.networkId)
-      check(!network.builtIn, 'The Stage network is managed by Ghostlight.')
-      if (action === 'connect') {
-        this.#limit(this.#attempts, 8, 60000)
-        network.connect()
-      } else {
-        check(action === 'remove' || action === 'disconnect', 'Choose a network action.')
-        network.disconnect()
-        network.profile.autoConnect = false
-        if (action === 'remove') {
-          this.#networks.delete(network.profile.id)
-          this.#messages = this.#messages.filter((line) => line.networkId !== network.profile.id)
-        }
-      }
-    } else if (path === '/api/channel' || path === '/api/query') {
-      const network = this.#get(body.networkId)
-      this.#limit(this.#changes, 12, 10000)
-      if (path === '/api/channel') network.channel(body.action, body.target)
-      else network.query(body.action, body.target)
-    } else throw new HttpError(404, 'Not found.')
-    this.#changed(true)
-    return { ok: true }
-  }
-
-  close(pause = false, save = true) {
-    if (this.#closed) return
-    this.#closed = true
-    clearTimeout(this.#flush)
-    clearTimeout(this.#expiry)
-    try {
-      if (save) this.#save(!pause)
-    } finally {
-      this.#options.remove()
-      this.detach()
-      for (const network of this.#networks.values()) network.disconnect()
-    }
+    },
+    database() {
+      return readFileSync(path)
+    },
+    promote(name: string) {
+      account = name
+      schedule()
+      stage.claimNick(name)
+    },
+    move(address: string) {
+      if (address === ip) return
+      ip = address
+      stage.stop()
+      stage.start()
+    },
+    watch(response: ServerResponse) {
+      check(streams.size < 5, 'Too many open windows.', 429)
+      streams.add(response)
+      schedule()
+      response.once('close', () => {
+        streams.delete(response)
+        schedule()
+      })
+    },
+    detach() {
+      store.sql.run`DELETE FROM sessions`
+      web.expire()
+      for (const stream of streams) stream.end()
+    },
+    async stop() {
+      closed = true
+      clearTimeout(timer)
+      await web.stop()
+      await sessions.stop()
+      store.close()
+      rmSync(directory, { recursive: true, force: true })
+    },
   }
 }
+
+export type Client = Awaited<ReturnType<typeof startClient>>

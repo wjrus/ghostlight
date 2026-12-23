@@ -22,12 +22,23 @@ export const switchActions = [
 
 export type SwitchAction = (typeof switchActions)[number][0]
 
-export function canRunAction(action: SwitchAction, active: boolean, canSplit: boolean) {
+export function availableAction(action: string, hosted: boolean) {
+  return !hosted || !['scripts', 'health', 'pastes', 'uploads'].includes(action)
+}
+
+export function canRunAction(
+  action: SwitchAction,
+  active: boolean,
+  canSplit: boolean,
+  hosted = false,
+) {
+  if (!availableAction(action, hosted)) return false
   if (action === 'split') return canSplit
   return active || !['room', 'latest', 'unread', 'focus'].includes(action)
 }
 
 export interface SwitchOptions {
+  hosted?: boolean
   networks: Network[]
   alerts: ReadonlyMap<string, number>
   epic?: EpicRuntime
@@ -97,7 +108,7 @@ export function switchChoices(options: SwitchOptions) {
   if (split) return { choices, unread }
   const tools: Choice[] = []
   for (const [action, display, keywords] of switchActions) {
-    if (!canRunAction(action, !!active, options.canSplit)) continue
+    if (!canRunAction(action, !!active, options.canSplit, options.hosted)) continue
     tools.push({
       kind: 'action',
       action,
@@ -111,7 +122,7 @@ export function switchChoices(options: SwitchOptions) {
   choices.splice(6, 0, ...tools)
   if (active) {
     const declared = new Set(epic?.commands.map(({ name }) => '/' + name))
-    const commands = commandChoices(epic)
+    const commands = commandChoices(epic, options.hosted)
     // Promote aliases with a description from /webui above the stock list.
     commands.sort((a, b) => Number(declared.has(b.name)) - Number(declared.has(a.name)))
     for (const { name, detail } of commands) {

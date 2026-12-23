@@ -6,12 +6,69 @@ import { mkdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Page } from 'playwright-core'
+import type { Session, State } from '../contract.ts'
 import { checkAccessibility, launchBrowser } from './accessibility.ts'
+import { savePreference } from './link-browser.ts'
+import { openSettingsSection } from './settings.ts'
 
 const url = 'http://127.0.0.1:' + (process.env.STAGE_TEST_PORT ?? '8788')
 const isolated =
   !!process.env.STAGE_TEST_PORT &&
   /^ghostlight-stage-check-[a-f0-9]{16}$/.test(process.env.COMPOSE_PROJECT_NAME ?? '')
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const join = (page: Page) => button(page, 'Join #stage')
+const input = (page: Page) => page.getByRole('textbox', { name: /^Compose as / })
+const log = (page: Page, name: string) => page.getByRole('log', { name, exact: true })
+const member = (page: Page, name: string) =>
+  page.getByRole('complementary', { name: 'Channel members' }).getByText(name, { exact: true })
+
+async function nick(page: Page) {
+  await log(page, '#stage').waitFor()
+  const label = await input(page).getAttribute('aria-label')
+  const match = /^Compose as (Ghost[0-9a-f]{8})$/.exec(label ?? '')
+  assert.ok(match, 'Expected a temporary guest nickname')
+  return match[1]
+}
+
+async function send(page: Page, text: string) {
+  await input(page).fill(text)
+  await input(page).press('Enter')
+}
+
+async function localOnly(page: Page) {
+  assert.equal(await button(page, 'Add network').count(), 0)
+  assert.equal(await button(page, 'Network settings').count(), 0)
+  assert.equal(await button(page, 'EPIC5 scripts').count(), 0)
+  const session: Session = await (await page.request.get(url + '/api/session')).json()
+  assert.ok(session.authenticated && session.stage?.localOnly && session.stage.identity)
+  const headers = { Origin: url, 'X-Ghostlight-Identity': session.stage.identity }
+  const external = await page.request.post(url + '/api/network', {
+    headers,
+    data: {
+      name: 'Outside',
+      host: 'irc.example.org',
+      port: 6697,
+      tls: true,
+      nick: 'Rehearsal',
+      username: 'test',
+      realname: 'Rehearsal',
+      channels: [],
+      autoConnect: false,
+      saslUsername: '',
+    },
+  })
+  assert.equal(external.status(), 403)
+  const rejected = await page.request.post(url + '/api/input', {
+    headers,
+    data: {
+      networkId: session.stage.networkId,
+      target: '#stage',
+      text: '/alias hello {echo ignored}',
+    },
+  })
+  assert.equal(rejected.status(), 400)
+}
 
 // Run against the otherwise empty local demo stack only. Count names without
 // collecting argv, credentials or any user's IRC traffic.
@@ -47,14 +104,6 @@ test(
       page.setDefaultTimeout(8000)
       page.on('pageerror', () => failures.push('uncaught browser error'))
     }
-    const join = (page: Page) => page.getByRole('button', { name: 'Join #stage' })
-    const input = (page: Page) => page.getByRole('textbox', { name: 'Message #stage' })
-    const nick = async (page: Page) => {
-      await page.getByText('Live', { exact: true }).waitFor()
-      const name = await page.locator('.welcome .self').innerText()
-      assert.match(name, /^Ghost[0-9a-f]{8}$/)
-      return name
-    }
     await t.waitFor(() => assert.equal(interpreters(), 0, 'Use an empty local stage'), {
       timeout: 36000,
       interval: 1000,
@@ -62,6 +111,8 @@ test(
     mkdirSync('test-results', { recursive: true })
     for (const page of pages) {
       await page.goto(url)
+      await page.getByRole('link', { name: 'Join as a guest' }).click()
+      await page.waitForURL(url + '/chat')
       await join(page).waitFor()
       await checkAccessibility(page, 'Guest entry')
       await page.screenshot({
@@ -75,11 +126,8 @@ test(
       second = await nick(phone)
     assert.notEqual(first, second)
     assert.equal(interpreters(), 2)
-    await desktop.getByRole('list', { name: 'Members' }).getByText(second).waitFor()
-    async function send(page: Page, text: string) {
-      await input(page).fill(text)
-      await input(page).press('Enter')
-    }
+    await member(desktop, second).waitFor()
+    await localOnly(desktop)
     await send(desktop, 'Hello from the balcony!')
     await phone.getByText('Hello from the balcony!', { exact: true }).waitFor()
     await send(phone, '/me waves from the wings')
@@ -99,19 +147,18 @@ test(
         true,
       )
     }
+    await send(desktop, '/whois ' + second)
+    const replies = log(desktop, '#stage').locator('.whois')
+    await replies.locator('.heading').getByText(second, { exact: true }).waitFor()
+    await replies.locator('.reply-end').waitFor({ state: 'attached' })
     await desktop.reload()
     assert.equal(await nick(desktop), first)
     await desktop.getByText('waves from the wings', { exact: true }).waitFor()
     const extra = await desktop.context().newPage()
-    await extra.goto(url)
+    await extra.goto(url + '/chat')
     assert.equal(await nick(extra), first)
     assert.equal(interpreters(), 2)
-    const rejected = await desktop.request.post(url + '/api/input', {
-      headers: { Origin: url },
-      data: { text: '/alias hello {echo ignored}' },
-    })
-    assert.equal(rejected.status(), 400)
-    await desktop.getByRole('button', { name: 'Leave' }).click()
+    await button(desktop, 'Leave').click()
     await join(extra).waitFor()
     await join(desktop).waitFor()
     await t.waitFor(() => assert.equal(interpreters(), 1), {
@@ -120,7 +167,8 @@ test(
     })
     const request = phone.context().request
     await phone.goto('about:blank')
-    const active = async () => (await (await request.get(url + '/api/session')).json()).active
+    const active = async () =>
+      (await (await request.get(url + '/api/session')).json()).authenticated
     assert.equal(await active(), true)
     await t.waitFor(async () => assert.equal(await active(), false), {
       timeout: 36000,
@@ -136,33 +184,46 @@ test(
   { timeout: 30000 },
   async (t) => {
     assert.equal(interpreters(), 0, 'Use an empty local stage')
-    const cookies: string[] = []
-    const api = (path: string, cookie = '') =>
+    type Guest = { cookie: string; identity: string }
+    const guests: Guest[] = []
+    const post = (path: string, guest?: Guest) =>
       fetch(url + '/api/' + path, {
-        method: path === 'events' ? 'GET' : 'POST',
-        headers: { Origin: url, Cookie: cookie, 'Content-Type': 'application/json' },
-        body: path === 'events' ? undefined : '{}',
+        method: 'POST',
+        headers: {
+          Origin: url,
+          'Content-Type': 'application/json',
+          ...(guest && { Cookie: guest.cookie, 'X-Ghostlight-Identity': guest.identity }),
+        },
+        body: '{}',
         signal: AbortSignal.timeout(15000),
       })
     t.after(async () => {
-      await Promise.all(cookies.map((cookie) => api('leave', cookie)))
-      await t.waitFor(() => assert.equal(interpreters(), 0), { timeout: 4000, interval: 300 })
+      await Promise.all(guests.map((guest) => post('logout', guest)))
+      await t.waitFor(() => assert.equal(interpreters(), 0), { timeout: 8000, interval: 300 })
     })
-    async function join() {
-      const res = await api('join')
-      const key = res.headers.get('set-cookie')?.split(';')[0]
-      if (key) cookies.push(key)
+    async function enter() {
+      const res = await post('guest')
+      if (res.ok) {
+        const cookie = res.headers.get('set-cookie')?.split(';')[0]
+        const session: Session = await res.json()
+        assert.ok(cookie && session.stage?.identity)
+        guests.push({ cookie, identity: session.stage.identity })
+      }
       return res.status
     }
-    const statuses = await Promise.all(Array.from({ length: 16 }, join))
+    const statuses = await Promise.all(Array.from({ length: 16 }, enter))
     assert.ok(
       statuses.every((status) => status === 200),
       'Use a fresh stage with no recent joins',
     )
-    assert.equal(new Set(cookies).size, 16)
-    assert.equal(await join(), 429)
-    async function seeRoom(cookie: string) {
-      const res = await api('events', cookie)
+    assert.equal(new Set(guests.map((guest) => guest.cookie)).size, 16)
+    assert.equal(new Set(guests.map((guest) => guest.identity)).size, 16)
+    assert.equal(await enter(), 429)
+    async function seeRoom({ cookie, identity }: Guest) {
+      const res = await fetch(url + '/api/events?identity=' + encodeURIComponent(identity), {
+        headers: { Origin: url, Cookie: cookie },
+        signal: AbortSignal.timeout(15000),
+      })
       assert.equal(res.status, 200)
       const reader = res.body!.getReader()
       const decoder = new TextDecoder()
@@ -175,15 +236,18 @@ test(
           pending = lines.pop()!
           for (const line of lines) {
             if (!line.startsWith('data: ')) continue
-            const state = JSON.parse(line.slice(6))
-            if (state.online && state.members.length === 16) return state.nick
+            const state: Partial<State> = JSON.parse(line.slice(6))
+            const network = state.networks?.[0]
+            if (network?.status !== 'online') continue
+            const room = network.chats.find((chat) => chat.target === '#stage')
+            if (room?.members.length === 16) return network.currentNick
           }
         }
       } finally {
         await reader.cancel()
       }
     }
-    const nicks = await Promise.all(cookies.map(seeRoom))
+    const nicks = await Promise.all(guests.map(seeRoom))
     assert.equal(new Set(nicks).size, 16)
     assert.equal(interpreters(), 16)
   },
@@ -198,26 +262,21 @@ test(
     t.after(() => browser.close())
     const alice = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const bob = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-    const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-    const input = (page: Page, name: string) =>
-      page.getByRole('textbox', { name: 'Message ' + name, exact: true })
     const nickname = 'Rehearsal' + randomBytes(3).toString('hex')
     const password = randomBytes(18).toString('hex')
-    const send = async (page: Page, chat: string, message: string) => {
-      await input(page, chat).fill(message)
-      await input(page, chat).press('Enter')
-    }
     for (const page of [alice, bob]) {
       page.setDefaultTimeout(8000)
-      await page.goto(url)
-      await button(page, 'Join #stage').click()
-      await page.getByText('Live', { exact: true }).waitFor()
+      await page.goto(url + '/chat')
+      await join(page).click()
+      await nick(page)
     }
-    const other = await bob.locator('.welcome .self').innerText()
-    await send(alice, '#stage', '/join #backstage')
-    await send(alice, '#backstage', 'Remember this room')
-    await alice.getByText('Remember this room', { exact: true }).waitFor()
-    await input(alice, '#backstage').fill('Unsent draft')
+    const other = await nick(bob)
+    await send(alice, '/join #backstage')
+    const backstage = log(alice, '#backstage')
+    await backstage.waitFor()
+    await send(alice, 'Remember this room')
+    await backstage.getByText('Remember this room', { exact: true }).waitFor()
+    await input(alice).fill('Unsent draft')
     await button(alice, 'Sign up').click()
     const dialog = alice.getByRole('dialog')
     await dialog.waitFor()
@@ -228,36 +287,59 @@ test(
       await field.fill(password)
     await dialog.getByRole('checkbox').check()
     await button(alice, 'Create account').click()
-    await button(alice, 'Add network').waitFor()
-    await alice.locator('.welcome .self').getByText(nickname, { exact: true }).waitFor()
-    assert.equal(await input(alice, '#backstage').inputValue(), 'Unsent draft')
+    await button(alice, 'Sign out options').waitFor()
+    await alice.getByLabel('Compose as ' + nickname, { exact: true }).waitFor()
+    await backstage.waitFor()
+    assert.equal(await input(alice).inputValue(), 'Unsent draft')
+    await localOnly(alice)
     assert.equal(interpreters(), 2)
     await alice.screenshot({ path: 'test-results/stage-account.png' })
-    await button(alice, 'Add network').click()
-    await dialog.getByText('Server hostname').waitFor()
-    await checkAccessibility(alice, 'Add a network')
+    await openSettingsSection(alice, 'Appearance')
+    await checkAccessibility(alice, 'Stage settings')
+    const seconds = dialog.getByRole('checkbox', { name: 'Show seconds in timestamps' })
+    await savePreference(alice, () => seconds.check())
     await alice.keyboard.press('Escape')
+    await button(alice, 'Themes').click()
+    await button(alice, 'Daylight').click()
+    await button(alice, 'Save & apply').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await alice.locator('.workspace[data-theme="daylight"]').waitFor()
+    await backstage.and(alice.locator('.seconds')).waitFor()
     await button(alice, 'Sign out options').click()
     await dialog.getByRole('button', { name: 'Sign out', exact: true }).click()
-    await button(alice, 'Join #stage').waitFor()
+    await join(alice).waitFor()
     assert.equal(interpreters(), 2)
     // The account must keep its presence and accept messages after the
     // 30-second expiry that applies to anonymous guests.
     await delay(31000)
     assert.equal(interpreters(), 2)
-    await bob.getByRole('list', { name: 'Members' }).getByText(nickname).waitFor()
-    await send(bob, '#stage', '/msg ' + nickname + ' Kept while signed out')
-    await bob.getByText('Kept while signed out', { exact: true }).waitFor()
-    await button(alice, 'Sign in').click()
-    await dialog.locator('[autocomplete=username]').fill(nickname)
-    await dialog.locator('input[type=password]').fill(password)
-    await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await alice.getByRole('navigation').getByTitle(other, { exact: true }).click()
-    await alice.getByText('Kept while signed out', { exact: true }).waitFor()
-    await button(alice, '#backstage').click()
-    await alice.getByText('Remember this room', { exact: true }).waitFor()
-    await button(alice, 'Sign out options').click()
-    await button(alice, 'Disconnect & sign out').click()
+    await member(bob, nickname).waitFor()
+    await send(bob, '/msg ' + nickname + ' Kept while signed out')
+    await bob.getByRole('navigation').getByTitle(nickname, { exact: true }).click()
+    await log(bob, nickname).getByText('Kept while signed out', { exact: true }).waitFor()
+    // A clean profile proves the account has the theme and display settings.
+    const returning = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    returning.setDefaultTimeout(8000)
+    await returning.goto(url)
+    await returning.getByRole('link', { name: 'Sign in' }).click()
+    await returning.waitForURL(url + '/chat?signin=1')
+    const signin = returning.getByRole('dialog', { name: 'Sign in' })
+    await signin.locator('[autocomplete=username]').fill(nickname)
+    await signin.locator('input[type=password]').fill(password)
+    await signin.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await returning.waitForURL(url + '/chat')
+    await returning.locator('.workspace[data-theme="daylight"]').waitFor()
+    const chats = returning.getByRole('navigation')
+    await chats.getByTitle(other, { exact: true }).click()
+    await log(returning, other).getByText('Kept while signed out', { exact: true }).waitFor()
+    await chats.getByTitle('#backstage', { exact: true }).click()
+    const restored = log(returning, '#backstage')
+    await restored.and(returning.locator('.seconds')).waitFor()
+    await restored.getByText('Remember this room', { exact: true }).waitFor()
+    assert.equal(await input(returning).inputValue(), '')
+    await localOnly(returning)
+    await button(returning, 'Sign out options').click()
+    await button(returning, 'Disconnect & sign out').click()
     await button(bob, 'Leave').click()
     await t.waitFor(() => assert.equal(interpreters(), 0), { timeout: 5000, interval: 300 })
   },

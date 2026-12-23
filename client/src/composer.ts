@@ -53,10 +53,13 @@ const commands = [
   ['/alias', 'name { ... }', 'Define an alias'],
 ] as const
 
-export function commandChoices(epic?: EpicRuntime) {
+export function commandChoices(epic?: EpicRuntime, hosted = false) {
   const choices = new Map<string, { name: string; args: string; detail: string }>()
-  for (const [name, args, detail] of commands) choices.set(name, { name, args, detail })
-  if (epic) {
+  for (const [name, args, detail] of commands) {
+    if (hosted && ['/alias', '/load', '/nick'].includes(name)) continue
+    choices.set(name, { name, args, detail })
+  }
+  if (epic && !hosted) {
     const descriptions = new Map(
       epic.commands.map((command) => [command.name, command.description]),
     )
@@ -102,10 +105,11 @@ export function suggestions(
   cursor: number | undefined,
   caption: boolean,
   epic?: EpicRuntime,
+  hosted = false,
 ): Suggestion[] {
   if (!caption && /^\/[a-z0-9_.-]*$/i.test(text)) {
     const prefix = text.toLowerCase()
-    return commandChoices(epic)
+    return commandChoices(epic, hosted)
       .filter(({ name }) => name.startsWith(prefix))
       .sort((a, b) => Number(b.name === prefix) - Number(a.name === prefix))
       .slice(0, 6)
@@ -136,6 +140,7 @@ export function completions(
   members: Member[],
   epic?: EpicRuntime,
   recent: string[] = [],
+  hosted = false,
 ) {
   const before = text.slice(0, cursor)
   const prefix = before.match(/\S+$/)?.[0] ?? ''
@@ -145,7 +150,7 @@ export function completions(
   const token = fold(prefix.slice(nickPrefix.length))
   const command = start === 0 && token.startsWith('/')
   const names = command
-    ? commandChoices(epic).map(({ name }) => name)
+    ? commandChoices(epic, hosted).map(({ name }) => name)
     : members.map((member) => member.nick)
   const end = text.slice(cursor)
   const suffix = start === 0 && !command && !nickPrefix ? ':' : ''

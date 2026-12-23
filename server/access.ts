@@ -56,6 +56,7 @@ type AccessEvent =
 
 const actions = new Map<string, AccessEvent>([
   ['/api/network', 'Network saved'],
+  ['/api/local', 'Network saved'],
   ['/api/rename', 'Network saved'],
   ['/api/remove', 'Network removed'],
   ['/api/restart', 'Network restarted'],

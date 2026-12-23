@@ -23,9 +23,6 @@ import {
 
 const token: InjectionKey<ReturnType<typeof usePresence>> = Symbol('presence')
 export const usePresenceControls = () => inject(token)!
-const prefix = 'ghostlight-presence-v1:'
-const activityKey = prefix + 'active'
-const stateKey = (id: string) => prefix + 'state:' + id
 const server = (network: Network) => [network.host, network.port, network.tls].join(':')
 const actions = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'beforeinput']
 const manual = 'ghostlight-manual-presence'
@@ -38,26 +35,29 @@ export function manualPresence(id: string, text: string) {
     window.dispatchEvent(new CustomEvent(manual, { detail: { id, kind: command.toLowerCase() } }))
 }
 
-function read(network: Network) {
-  const raw = localStorage.getItem(stateKey(network.id))
-  const item = JSON.parse(raw ?? 'null')
-  const valid = !!item && item.server === server(network) && !issue(item)
-  const choices: Choices = valid
-    ? { nicks: item.nicks, recover: item.recover, minutes: item.minutes }
-    : defaults
-  const status = storedProgress(network, valid ? item.status : null)
-  const stale = valid && item.status?.connection > Number(network.connectedAt ?? 0)
-  return { raw, choices, status, stale }
-}
 function encode(network: Network, value: Choices, status: Progress) {
   return JSON.stringify({ ...value, server: server(network), status })
 }
-function lastActive() {
-  const stamp = Number(localStorage.getItem(activityKey))
-  return Number.isSafeInteger(stamp) && stamp > 0 && stamp <= Date.now() ? stamp : 0
-}
+export function usePresence(networks: Ref<Network[]>, connected: Ref<boolean>, identity?: string) {
+  const prefix = 'ghostlight-presence-v1:' + (identity ? identity + ':' : '')
+  const activityKey = prefix + 'active'
+  const stateKey = (id: string) => prefix + 'state:' + id
+  function read(network: Network) {
+    const raw = localStorage.getItem(stateKey(network.id))
+    const item = JSON.parse(raw ?? 'null')
+    const valid = !!item && item.server === server(network) && !issue(item)
+    const choices: Choices = valid
+      ? { nicks: item.nicks, recover: item.recover, minutes: item.minutes }
+      : defaults
+    const status = storedProgress(network, valid ? item.status : null)
+    const stale = valid && item.status?.connection > Number(network.connectedAt ?? 0)
+    return { raw, choices, status, stale }
+  }
+  function lastActive() {
+    const stamp = Number(localStorage.getItem(activityKey))
+    return Number.isSafeInteger(stamp) && stamp > 0 && stamp <= Date.now() ? stamp : 0
+  }
 
-export function usePresence(networks: Ref<Network[]>, connected: Ref<boolean>) {
   const options = ref<Record<string, Choices>>({})
   const status = ref<Record<string, Progress>>({})
   const storageError = ref('')

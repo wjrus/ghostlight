@@ -1,131 +1,169 @@
-# Ghostlight Stage
+# Host a Ghostlight community
 
-Use the Ghostlight IRC workspace as a guest, then save your session if
-you want to stay connected. Stage runs its own [UnrealIRCd](https://www.unrealircd.org/)
-6.2.8 server, web gateway and networkless EPIC5 runner in a separate
-`ghostlight-stage` Compose project. It shares no accounts, keys, volumes
-or sockets with your personal Ghostlight installation.
+Visitors open the landing page and choose **Join as a guest** to try the
+Ghostlight workspace in `#stage`. They can sign up from chat, save their
+settings and stay connected while away. Guests and members use only your
+built-in [UnrealIRCd](https://www.unrealircd.org/) server. Each visitor gets
+an isolated EPIC5 process. Your private Ghostlight keeps its own accounts,
+scripts, history and access to other IRC networks.
 
-## Try it locally
+## Start a server from your settings
 
-Use a local Docker context and Compose v2. From the repository root, run
+Use a source checkout and a local Docker daemon with a version of Compose
+that supports [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value).
+The public service runs as a separate `ghostlight-stage` Compose project.
+The owner switch controls the IRC daemon and public access. You only need
+to install the containers once.
 
-```sh
-docker compose -f demo/compose.yaml up --build --detach --wait
-```
+1. Set `HOSTING=1` in the private installation’s `.env`. Follow the
+   [installation instructions](../README.md#run-your-own) for a new owner
+   account. For an existing source installation on this version, apply the
+   setting with `docker compose up --build --detach --wait --no-deps irc web`.
+   This restarts your private IRC service and reconnects its networks.
+   Choose a suitable time and keep the existing project name and volumes.
+2. From the repository root, start the public services. The default private
+   project is named `ghostlight`. If yours is different, substitute its
+   actual hosting volume for `ghostlight_hosting`.
 
-Open [Ghostlight Stage](http://127.0.0.1:8788/) and choose **Join #stage**.
-Try a second guest in a private window. Use **Join channel** to open another
-room, click a nickname to send a direct message or try `/me waves from the
-wings`. Use **Catch up** for unread conversations and ⌘/Ctrl K to switch
-chats. Search filters the current transcript. Unsent drafts stay in this tab.
+   ```sh
+   HOSTING_VOLUME=ghostlight_hosting STAGE_PORT=8788 \
+   ORIGIN=http://127.0.0.1:8788 TRUSTED_PROXY= \
+   docker compose --env-file /dev/null -p ghostlight-stage \
+     -f demo/compose.yaml -f demo/managed.yaml up --build --detach --wait
+   ```
 
-Stage supports `/join #room`, `/part`, `/query nick`, `/msg nick hello` and
-`/me waves`. The client translates these shortcuts into specific actions.
-Stage has no script editor, arbitrary command prompt or uploads.
+3. In your private Ghostlight, open **Settings → Files & system → Start a
+   server**. Check **Enable local UnrealIRCd**. To let guests create
+   persistent accounts, also check **Allow public signups**. Enter your
+   owner password and choose **Save changes**. Open the public link to try it.
+4. To join the same room from your private workspace, choose **Add network**
+   and select the **Local IRC · #stage** profile. Choose a nickname and
+   connect. Your other networks and EPIC5 scripts stay in your private
+   workspace. You can save the profile while public IRC is off.
 
-## Save your client
+On a fresh managed installation, both switches start off. Pausing signups
+keeps guests and existing members online. Turning off the server disconnects
+everyone on the public instance and ends guest sessions. Saved accounts
+remain available. The public gateway stays up so you can enable IRC again.
+The private client keeps running.
 
-- **Guests** get a temporary nickname on the built-in IRC server. Up to
-  five tabs share a session. Closing the last tab starts a 30-second grace
-  period. Return from the same IP address within that period to resume.
-  **Leave** or a change of address ends the guest session immediately.
-  Guest history lives in memory. Other participants may keep copies of
-  what you send, including in their saved accounts.
-- **Sign up** in chat to choose a permanent Stage nickname and a password
-  of at least 12 characters. Your nickname is public. The current rooms,
-  open conversations and last 100 messages across all networks, including
-  DMs, carry over. The account keeps the guest’s live EPIC5 process.
-  There is no email or password recovery. Save your password securely.
-- **Close the tab or sign out** to leave the client running. It continues
-  receiving messages and reconnects after service restarts. Choose **Sign in**
-  on the entry screen to resume. One browser session per account can be
-  active at a time. A new login replaces the old session. Browser access
-  expires after seven days or a gateway restart.
-- **Disconnect & sign out** stops all the account’s IRC connections and
-  clears its last IP address from the saved profile. Your account, rooms
-  and messages remain available the next time you sign in.
+Use **both Compose files** for every managed update or restart. The project
+uses the same persistent volumes as the standalone demo below. Starting it
+with just the base file removes owner control and runs UnrealIRCd
+unconditionally. To stop the managed containers, repeat step 2 with
+`down` in place of `up --build --detach --wait`. Keep the volumes.
 
-The **+** beside **Networks** lets a signed-in user add up to three
-public IRC servers. Enter a DNS hostname, [supported port](../irc-rules.ts)
-and nickname. The gateway requires verified TLS and a public destination
-address. These connections use the gateway’s network address. They never
-receive Stage’s WEBIRC credentials, your Stage password or the forwarded
-visitor address. Only servers accepting passwordless registration are
-supported. Disconnecting a network retains its settings. Removing one
-deletes its saved conversations and messages.
+The private `web` and `irc` services mount the `hosting` volume read-only.
+The web service sends settings through a Unix socket. The IRC service uses
+a private HTTP CONNECT request on that socket for the built-in network
+only. The public gateway handles TLS and WEBIRC for this connection.
+Other networks continue using the private client’s own connection path.
+A separate in-memory volume passes an on/off marker to the IRC supervisor.
+UnrealIRCd has no access to the owner socket. No service needs access to
+the Docker socket.
 
-## Storage and limits
+## Try it locally without an owner installation
 
-The `accounts` volume contains Stage’s SQLite database, including account
-names and salted scrypt password hashes. The `keys` volume contains the
-key for the encrypted client records. These include network settings,
-room names, recent chat and the last verified address used for WEBIRC.
-Protect and back up both volumes together while the gateway is stopped.
-Losing either one can make saved clients unrecoverable.
-
-The gateway allows 16 simultaneous clients, including accounts running
-in the background, and up to 256 saved accounts. Each client has one
-EPIC5 interpreter across its networks. The gateway accepts up to 24
-new guest sessions per minute. Each client can send five messages per
-five seconds, up to 400 UTF-8 bytes each. Each network supports eight
-rooms, 16 open direct chats and a roster of up to 500 memberships.
-The built-in network always includes `#stage`.
-
-To stop the demo while keeping accounts and keys, run
+For a standalone demo with guest access and signup enabled, run the
+following from the repository root.
 
 ```sh
-docker compose -f demo/compose.yaml down
+docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml up --build --detach --wait
 ```
 
-## Client addresses and trust
+Open [Ghostlight](http://127.0.0.1:8788/), choose **Join as a guest**,
+review the privacy notice and select **Join #stage**. Try a second guest
+in a private window. Type `/join #backstage`, `/whois nickname` or
+`/me waves from the wings`. Click a member to start a direct message.
+Explore **Settings** and **Themes**. Public clients can use supported IRC
+commands. Adding networks, uploading files and running scripts are disabled.
 
-Only the web gateway publishes a port, bound to loopback. By default it uses
-the TCP peer address and ignores forwarding headers. A Docker port forward
-may present a common NAT address for multiple visitors. An IP address alone
-never identifies a guest.
+To stop the standalone demo while keeping accounts and keys, run
 
-The gateway uses WEBIRC only for `irc.stage.test:6697`. It verifies the IRC
-server's TLS certificate and sends [WEBIRC](https://ircv3.net/specs/extensions/webirc)
-before forwarding any registration lines. UnrealIRCd requires the gateway's
-exact private address and its password. The server creates a fresh password,
-certificate and cloaking keys on startup. Only the password and public
-certificate reach the gateway through a read-only mount backed by tmpfs.
-The private key stays with UnrealIRCd. The certificate lasts 30 days.
-Restarting the server ends guest sessions. Saved accounts reconnect using
-the last verified browser address. A change of address invalidates the
-browser session. After password verification from the new address, only
-the built-in network reconnects to update WEBIRC.
+```sh
+docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml down
+```
 
-For an HTTPS test behind a reverse proxy, give the stage its own origin.
-Override the gateway's `ORIGIN` with that exact HTTPS origin and
-`TRUSTED_PROXY` with the proxy's single directly connected IP.
-Restrict gateway access to that proxy. Preserve the original Host, disable
-buffering for event streams and **overwrite** `X-Real-IP` with the verified
-visitor address on every request. Reject plaintext traffic at the proxy.
-Only use this setup where the proxy's source address is unique to it.
-Never trust a shared NAT address or a client-provided header.
+## Sessions and privacy
+
+- **Guests** get a temporary nickname. Tabs in one browser profile share a session.
+  Closing the last tab starts a 30-second grace period. Return from the
+  same IP address within that period to resume. **Leave** or a change of
+  address ends the guest session immediately. Guest history is temporary.
+  Other participants may keep copies of what you send.
+- **Sign up** in chat to choose a public nickname and a password of at
+  least 12 characters. Your live session, rooms and recent conversations,
+  including DMs, carry over. Rolling history keeps the latest 1,000 messages
+  across chats and trims older entries in batches. There is no email or
+  password recovery. Save your password securely.
+- **Close the tab or sign out** to leave your saved account online. It
+  continues receiving messages and reconnects after restarts. Choose
+  **Sign in** on the landing page to return. A new login replaces the
+  previous browser session. Browser access expires after seven days or
+  a gateway restart.
+- **Disconnect & sign out** stops your connection and removes the last
+  address from the saved connection profile. Your rooms and messages
+  remain available when you sign in again.
+
+## Storage and upgrades
+
+The public `accounts` volume contains a SQLite database with account
+names, salted scrypt password hashes, hosting switches and encrypted
+workspaces. The `keys` volume contains the key for those workspaces,
+including chat history and the last verified IP address for active
+accounts. Stop the gateway and back up both volumes together before
+upgrading. Losing either volume can make saved accounts unrecoverable.
+
+Keep the same public project name and volumes when upgrading an older
+Stage installation. Existing Stage rooms and transcripts migrate into
+the full workspace when each account resumes. Old external network
+profiles and transcripts remain encrypted in storage. They are unavailable
+in the public workspace and never reconnect.
+
+There are 16 simultaneous seats, including accounts running in the
+background, and up to 256 saved accounts. The gateway admits up to
+24 new guest sessions per minute.
+
+## Addresses, TLS and proxy setup
+
+Only the public gateway publishes a port, bound to loopback. The IRC server
+has no published ports and uses an internal Docker network. Its default
+subnet is `172.30.66.0/28`. If it conflicts with another network, change
+the subnet and gateway address in `compose.yaml` and the corresponding
+proxy mask in `unrealircd.conf` together.
+
+The gateway verifies TLS for `irc.stage.test:6697` and forwards the
+visitor’s address via [WEBIRC](https://ircv3.net/specs/extensions/webirc)
+before registration. UnrealIRCd 6.2.8 requires the gateway’s exact private
+address and password. The server generates a new password, cloaking keys
+and 30-day certificate at startup. It renews the certificate a week before
+expiry and reloads TLS in place. The gateway can read the public certificate
+and password through a read-only temporary volume. The private key stays
+with UnrealIRCd.
+
+By default the gateway ignores forwarding headers and uses the TCP peer
+address. Docker port forwarding can report the same NAT address for many
+visitors. A changed address invalidates browser access. After a member
+signs in again, the client reconnects with the new address.
+
+For HTTPS, give the public landing page and `/chat` their own shared
+origin, separate from your private Ghostlight. In step 2, set `ORIGIN`
+to that exact HTTPS origin and `TRUSTED_PROXY` to the directly connected
+proxy’s single IP address. Restrict access to that proxy. Preserve the
+original Host, disable buffering for event streams and **overwrite**
+`X-Real-IP` with the verified visitor address. Reject plaintext traffic at
+the proxy. Never trust a shared NAT address or a client-provided header.
 The gateway rejects missing, malformed or chained addresses in proxy mode
-and ignores `X-Forwarded-For`. HTTPS mode marks the browser connection
-secure in WEBIRC.
-
-Treat this as a local demonstration. Opening it to visitors grants them
-the ability to create persistent outbound IRC connections. Review egress
-rules, capacity, proxy logs, abuse controls and moderation before hosting it.
+and ignores `X-Forwarded-For`. On your private HTTPS origin, also ensure
+the owner’s reverse proxy overwrites `X-Real-IP` with the browser’s
+verified address. Ghostlight passes that address to WEBIRC when you
+connect the **Local IRC** profile. Review capacity, proxy logging,
+moderation and abuse controls before inviting visitors.
 
 ## Verify
 
 With Node 24.12+, the repository’s locked npm packages, Docker and Google
-Chrome installed, run the following from the repository root.
-
-```sh
-scripts/verify-stage
-scripts/verify-engine
-```
-
-The first script builds an isolated Stage project on a temporary loopback
-port. It checks TLS, WEBIRC, IPv4 and IPv6 WHOIS, guest expiry, room
-capacity, signup, background DMs and both sign-out actions. It removes
-only the test project and its temporary volumes. The second runs EPIC5
-against synthetic IRC servers to verify account isolation, multiple
-networks, IP changes and restoration after a gateway restart.
+Chrome installed, run `scripts/verify-stage` from the repository root.
+It creates a temporary project on a random loopback port, checks TLS,
+WEBIRC, guest expiry, room capacity, signup, settings, theme persistence,
+local-network restrictions and background DMs, then removes the fixture.

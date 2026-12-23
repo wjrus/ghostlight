@@ -98,18 +98,24 @@ export function networkEdit(original: NetworkInput, input: NetworkInput) {
   return 'rename'
 }
 
-export function networkIssue(input: NetworkInput, previous?: Network): string | undefined {
-  if (!validHost(input.host)) return 'Enter an IRC server hostname such as irc.example.org.'
-  if (!ircPorts.includes(input.port)) return 'Choose a supported IRC port.'
-  if (!input.tls && input.tlsFingerprint) return 'Use TLS or remove the trusted certificate.'
-  if (input.skipCertificateVerification && (!input.tls || input.tlsFingerprint))
-    return 'Unverified TLS requires TLS and no trusted certificate.'
+export function profileIssue(input: Pick<NetworkInput, 'nick' | 'channels'>): string | undefined {
   if (!validNick(input.nick))
     return 'Choose a nickname of up to 30 characters, starting with a letter or IRC symbol.'
   if (input.channels.length > 30 || !input.channels.every(validChannel))
     return 'Enter up to 30 valid channel names, separated by commas or spaces.'
   if (new Set(input.channels.map((value) => value.toLowerCase())).size !== input.channels.length)
     return 'Remove duplicate channels.'
+  return undefined
+}
+
+export function networkIssue(input: NetworkInput, previous?: Network): string | undefined {
+  if (!validHost(input.host)) return 'Enter an IRC server hostname such as irc.example.org.'
+  if (!ircPorts.includes(input.port)) return 'Choose a supported IRC port.'
+  if (!input.tls && input.tlsFingerprint) return 'Use TLS or remove the trusted certificate.'
+  if (input.skipCertificateVerification && (!input.tls || input.tlsFingerprint))
+    return 'Unverified TLS requires TLS and no trusted certificate.'
+  const issue = profileIssue(input)
+  if (issue) return issue
   if (input.serverPassword && /\s/.test(input.serverPassword))
     return 'Server passwords cannot contain spaces.'
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(input.username))

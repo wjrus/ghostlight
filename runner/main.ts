@@ -12,6 +12,7 @@ import {
   object,
   scriptInput,
   scriptName,
+  stageLine,
   string,
   targetName,
 } from '../server/validation.ts'
@@ -351,16 +352,9 @@ class Relay {
   }
 
   #handle(engine: Engine, frame: Event) {
+    // Never accept script management or load frames for a public client.
     if (engine.guest)
-      check(
-        frame.type === 'receive' ||
-          (frame.type === 'input' &&
-            typeof frame.target === 'string' &&
-            (validNick(frame.target) || /^#[a-zA-Z0-9_.-]{1,49}$/.test(frame.target)) &&
-            typeof frame.text === 'string' &&
-            (!frame.text.startsWith('/') || frame.text.startsWith('/me '))),
-        'Invalid guest command',
-      )
+      check(frame.type === 'receive' || frame.type === 'input', 'Invalid guest command')
     if (frame.type === 'put') return engine.put(scriptInput(object(frame.script)))
     if (frame.type === 'delete') return engine.remove(scriptName(frame.name))
     check(this.#client, 'EPIC5 unavailable')
@@ -371,6 +365,8 @@ class Relay {
       this.#input('*\t/load ' + engine.scripts + '/' + scriptName(frame.name))
     } else if (frame.type === 'input') {
       const target = targetName(frame.target)
+      // Only the fixed command dispatcher in web.c handles Stage input.
+      if (engine.guest) stageLine(target, frame.text)
       this.#input(target + '\t' + inputText(target, frame.text))
     } else this.fail()
   }

@@ -41,12 +41,20 @@ test('static site works on phones and desktops with and without scripting', asyn
     browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   t.after(() => browser.close())
   const errors: string[] = []
+  const routes = new Map([
+    ['Join as a guest', '/chat'],
+    ['Sign in', '/chat?signin=1'],
+  ])
   for (const javaScriptEnabled of [true, false]) {
     const page = await browser.newPage({ javaScriptEnabled, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
     page.on('pageerror', (error) => errors.push(error.message))
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url())
+      if (url.origin === origin && url.pathname === '/chat') {
+        // Exercise both same-origin links without starting a live IRC session.
+        return route.fulfill({ contentType: 'text/html', body: '<title>Chat</title>' })
+      }
       const file = assets.get(url.pathname === '/' ? '/index.html' : url.pathname)
       if (url.origin !== origin || !file) {
         errors.push(url.href)
@@ -72,8 +80,21 @@ test('static site works on phones and desktops with and without scripting', asyn
       .evaluateAll((items) => items.map((a) => a.getAttribute('href')!))
     for (const link of links) {
       if (link.startsWith('#')) assert.equal(await page.locator(link).count(), 1)
+      else if (link.startsWith('/')) assert.ok([...routes.values()].includes(link), link)
       else if (!link.includes('://')) assert.ok(assets.has('/' + link), link)
     }
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const [name, path] of routes) {
+      await page.getByRole('link', { name, exact: true }).click()
+      assert.equal(page.url(), origin + path)
+      await page.goto(origin)
+    }
+    const install = page.getByRole('link', { name: 'Start a server', exact: true })
+    assert.equal(await install.getAttribute('href'), '#install')
+    assert.equal(
+      await page.getByRole('link', { name: /UnrealIRCd/ }).getAttribute('href'),
+      'https://github.com/wjrus/ghostlight/blob/main/demo/README.md',
+    )
     const commands = await page.locator('code').innerText()
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
     assert.ok(readme.includes(commands))
@@ -100,9 +121,12 @@ test('static site works on phones and desktops with and without scripting', asyn
     assert.equal(await page.locator(':focus').innerText(), 'Skip to content')
     await page.keyboard.press('Enter')
     await page.keyboard.press(tab)
-    assert.equal(await page.locator(':focus').innerText(), 'Get started')
+    assert.equal(await page.locator(':focus').getAttribute('href'), '/chat')
     await page.keyboard.press(tab)
-    assert.equal(await page.locator(':focus').innerText(), 'Take a tour')
+    assert.ok(await install.evaluate((el) => el === document.activeElement))
+    await page.keyboard.press('Enter')
+    assert.equal(new URL(page.url()).hash, '#install')
+    await page.getByRole('link', { name: 'Tour', exact: true }).focus()
     await page.keyboard.press('Enter')
     assert.equal(new URL(page.url()).hash, '#tour')
     await page.getByRole('tab', { name: 'Chat' }).press('ArrowRight')

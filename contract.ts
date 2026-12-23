@@ -14,6 +14,17 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 // A first-run link may contain #setup=CODE. Consume and clear that fragment.
 
 export interface Session {
+  // Present on a public server, even before joining. identity is an opaque
+  // workspace identifier used to reject stale tabs, never a bearer token.
+  hosting?: boolean
+  stage?: {
+    networkId: string
+    localOnly: boolean
+    enabled: boolean
+    signup: boolean
+    account?: string
+    identity?: string
+  }
   authenticated: boolean
   needsSetup: boolean
   idle?: { minutes: number; remainingMs: number }
@@ -502,6 +513,9 @@ export interface History {
 
 // GET /api/themes -> ThemeLibrary (themes.ts). POST /api/themes with the same
 // shape and expected revision to update. Stale writes return 409.
+// POST /api/local {nick,channels,autoConnect} -> Network. Owner hosting only.
+// The fixed local profile has ID "stage" and never accepts browser-supplied
+// server credentials, destination or WEBIRC address.
 // POST /api/network {id?:string,...NetworkInput,previousNick?:string,previousFingerprint?:string,
 //   previousSkipCertificateVerification?:boolean} -> Network.
 //   Include the nickname at form open so unrelated edits preserve a later /nick.

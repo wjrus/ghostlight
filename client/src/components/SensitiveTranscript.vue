@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useStage } from '../useStage.ts'
 import { ShieldCheck } from '@lucide/vue'
 import {
   computed,
@@ -42,6 +43,7 @@ const grouped = computed(() =>
   appearance.group ? groupedMessages(entries.value, undefined, clearedThrough.value) : undefined,
 )
 const status = ref('')
+const hosted = useStage()
 let stream: EventSource | undefined
 let retry: number | undefined
 let generation = 0
@@ -99,6 +101,7 @@ async function connect() {
   }
   if (attempt !== generation) return
   const query = new URLSearchParams({ private: ticket })
+  if (hosted.value?.identity) query.set('identity', hosted.value.identity)
   const source = new EventSource('/api/events?' + query)
   stream = source
   source.onopen = () => {

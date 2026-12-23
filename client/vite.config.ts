@@ -30,13 +30,17 @@ export default defineConfig({
   build: {
     license: { fileName: 'dependencies.txt' },
     assetsInlineLimit: 0,
-    // Cache the framework, passkey library and stable emoji data across app releases.
+    // Cache the framework, passkey library, theme engine and emoji data across app releases.
     // Import them eagerly so an already open tab needs no old chunks later.
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
             { name: 'emoji', test: /lounge\/simplemap\.json$/ },
+            {
+              name: 'themes',
+              test: /\/(?:theme|themes|themePresets|compat)\.ts$|\/themes\/.*\.json$/,
+            },
             { name: 'libraries', test: /node_modules\/(?:@?vue|@simplewebauthn|@lucide)\// },
           ],
         },

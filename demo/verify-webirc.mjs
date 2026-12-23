@@ -76,51 +76,84 @@ test(
     t.after(() => site.close())
     let ip = '192.0.2.20'
     let cookie = ''
+    let identity
+    const chat = { networkId: 'stage', target: '#stage' }
     async function api(path, body, expected = 200) {
+      const events = path === 'events'
       const req = request({
         host: '127.0.0.1',
         port: site.server.address().port,
         method: body ? 'POST' : 'GET',
-        path: '/api/' + path,
+        path: '/api/' + path + (events ? '?' + new URLSearchParams({ identity }) : ''),
         headers: {
           Origin: origin,
           Host: 'stage.test',
           Cookie: cookie,
+          ...(!events && identity && { 'X-Ghostlight-Identity': identity }),
           'X-Real-IP': ip,
           'Content-Type': 'application/json',
         },
       })
       req.end(body && JSON.stringify(body))
       const [res] = await once(req, 'response')
-      assert.equal(res.statusCode, expected)
-      if (path !== 'events') res.resume()
-      return res
+      assert.equal(res.statusCode, expected, path)
+      if (events && expected === 200) return res
+      if (path === 'guest') {
+        const header = res.headers['set-cookie']?.[0]
+        assert.ok(header?.includes('HttpOnly') && header.includes('Secure'))
+        const token = header.split(';')[0]
+        assert.ok(token !== cookie)
+        cookie = token
+      }
+      return new Response(res).json()
     }
     async function join() {
-      const res = await api('join', {})
-      const header = res.headers['set-cookie']?.[0]
-      assert.ok(header?.includes('HttpOnly') && header.includes('Secure'))
-      const token = header.split(';')[0]
-      assert.ok(token !== cookie)
-      cookie = token
+      identity = undefined
+      const session = await api('guest', {})
+      assert.ok(session.authenticated && session.stage?.localOnly)
+      identity = session.stage.identity
+      assert.ok(identity && (await api('session')).stage?.identity === identity)
       const stream = await api('events')
       const ended = once(stream, 'end')
-      const lines = createInterface({ input: stream })
-      for await (const line of lines) {
-        if (!line.startsWith('data: ')) continue
-        const state = JSON.parse(line.slice(6))
-        if (state.online) return { nick: state.nick, ended }
-      }
-      throw new Error('Guest failed to join')
+      stream.resume()
+      let nick
+      await t.waitFor(
+        async () => {
+          const state = await api('state')
+          const network = state.networks.find(({ id }) => id === chat.networkId)
+          assert.equal(network.status, 'online')
+          assert.ok(network.chats.some((room) => room.target === chat.target && room.joined))
+          nick = network.currentNick
+          assert.ok(nick)
+        },
+        { timeout: 5000 },
+      )
+      return { nick, ended }
     }
     const original = await join()
+    // Exercise EPIC, the real IRCd, and routing back to the requesting chat.
+    await api('input', { ...chat, text: '/whois ' + original.nick })
+    await t.waitFor(
+      async () => {
+        const history = await api('history?' + new URLSearchParams(chat))
+        assert.ok(
+          history.messages.some(
+            (line) =>
+              line.target === chat.target &&
+              line.lookup?.type === 'whois' &&
+              line.text.includes(original.nick),
+          ),
+        )
+      },
+      { timeout: 5000 },
+    )
     ip = '192.0.2.21'
-    await api('input', { text: 'Must be rejected' }, 401)
+    await api('input', { ...chat, text: 'Must be rejected' }, 401)
     await original.ended
     await api('events', undefined, 401)
     const replacement = await join()
     assert.notEqual(replacement.nick, original.nick)
-    await api('leave', {})
+    await api('logout', {})
     await replacement.ended
   },
 )

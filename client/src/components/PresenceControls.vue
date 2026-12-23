@@ -5,8 +5,10 @@ import type { Network } from '../../../contract.ts'
 import { fold } from '../chat.ts'
 import { defaults, delays, issue, localAway, nickList } from '../presence.ts'
 import { usePresenceControls } from '../usePresence.ts'
+import { useStage } from '../useStage.ts'
 
 const props = defineProps<{ network: Network }>()
+const hosted = useStage()
 const { options, status, storageError, supported, save, direct } = usePresenceControls()
 const saved = computed(() => options.value[props.network.id] ?? defaults)
 const current = computed(() => status.value[props.network.id])
@@ -55,7 +57,7 @@ async function action(text: string) {
 </script>
 <template>
   <details class="presence">
-    <summary><AtSign /> Nickname and away settings</summary>
+    <summary><AtSign /> {{ hosted ? 'Away settings' : 'Nickname and away settings' }}</summary>
     <div class="stack">
       <div class="row">
         <span class="grow">{{ network.currentNick }} · {{ network.name }}</span>
@@ -63,48 +65,50 @@ async function action(text: string) {
           observed ? 'Away' : 'Present'
         }}</span>
       </div>
-      <label class="field"
-        ><span>Preferred nicknames</span>
-        <input
-          type="text"
-          v-model="names"
-          placeholder="Alice, Alice_, AliceFM"
-          maxlength="166"
-          autocomplete="off"
-          autocapitalize="none"
-          spellcheck="false"
-          :disabled="busy"
-        />
-      </label>
-      <p class="small">
-        List up to five in preference order. Nicknames and settings stay in this browser. Ghostlight
-        saves a confirmed nickname change on the network.
-      </p>
-      <div v-if="saved.nicks.length" class="nicks">
-        <button
-          v-for="nick in saved.nicks"
-          :key="nick"
-          type="button"
-          class="button"
-          :disabled="
-            changed ||
-            busy ||
-            network.status !== 'online' ||
-            fold(network.currentNick) === fold(nick)
-          "
-          @click="action('//nick ' + nick)"
+      <template v-if="!hosted">
+        <label class="field"
+          ><span>Preferred nicknames</span>
+          <input
+            type="text"
+            v-model="names"
+            placeholder="Alice, Alice_, AliceFM"
+            maxlength="166"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            :disabled="busy"
+          />
+        </label>
+        <p class="small">
+          List up to five in preference order. Nicknames and settings stay in this browser.
+          Ghostlight saves a confirmed nickname change on the network.
+        </p>
+        <div v-if="saved.nicks.length" class="nicks">
+          <button
+            v-for="nick in saved.nicks"
+            :key="nick"
+            type="button"
+            class="button"
+            :disabled="
+              changed ||
+              busy ||
+              network.status !== 'online' ||
+              fold(network.currentNick) === fold(nick)
+            "
+            @click="action('//nick ' + nick)"
+          >
+            Use {{ nick }}
+          </button>
+        </div>
+        <label class="check"
+          ><input type="checkbox" v-model="recover" :disabled="!supported || busy" /> Automatically
+          recover a preferred nickname</label
         >
-          Use {{ nick }}
-        </button>
-      </div>
-      <label class="check"
-        ><input type="checkbox" v-model="recover" :disabled="!supported || busy" /> Automatically
-        recover a preferred nickname</label
-      >
-      <p v-if="recover" class="small">
-        Try each higher priority nickname once per connection, one minute apart. A nickname change
-        stops further attempts. A typed /nick turns recovery off.
-      </p>
+        <p v-if="recover" class="small">
+          Try each higher priority nickname once per connection, one minute apart. A nickname change
+          stops further attempts. A typed /nick turns recovery off.
+        </p>
+      </template>
       <label class="field"
         ><span>Automatic away</span>
         <select v-model="minutes" :disabled="!supported || busy">

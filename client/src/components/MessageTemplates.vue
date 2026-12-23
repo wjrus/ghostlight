@@ -10,7 +10,9 @@ import {
 } from '../compose-tools.ts'
 import { useConfirm } from '../useConfirm.ts'
 import Modal from './Modal.vue'
+import { useStage } from '../useStage.ts'
 
+const identity = useStage().value?.identity
 const ask = useConfirm()
 defineProps<{ warning: string }>()
 const emit = defineEmits<{ close: []; insert: [template: Template] }>()
@@ -18,7 +20,7 @@ const items = shallowRef<Template[]>([])
 const error = ref('')
 const available = ref(true)
 try {
-  items.value = readTemplates()
+  items.value = readTemplates(identity)
 } catch {
   available.value = false
   error.value = 'Could not read templates in this browser.'
@@ -62,7 +64,7 @@ async function save(remove = false) {
     if (!approved || items.value[index] !== item) return
     next.splice(index, 1)
   } else next[index] = template.value
-  error.value = saveTemplates(items.value, next)
+  error.value = saveTemplates(items.value, next, identity)
   if (!error.value) {
     items.value = next
     edit()

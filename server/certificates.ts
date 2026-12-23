@@ -7,6 +7,7 @@ import { check, HttpError, networkInput, serverAddress, string } from './validat
 export interface SavedNetwork extends NetworkInput {
   // Stored only in the sealed network profile. Never accepted from the browser.
   pinnedCertificate?: string
+  webircAddress?: string
 }
 
 interface Observation {

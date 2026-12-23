@@ -19,6 +19,7 @@ import { check, object } from './validation.ts'
 
 export interface BridgeOptions {
   engineSocket?: string
+  hostingSocket?: string
   guestId?: string
   identSocket?: string
   dial?: Dial

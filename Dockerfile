@@ -34,10 +34,10 @@ FROM ${NODE_IMAGE} AS irc
 WORKDIR /app
 # Large history indexes can spill to disk. The root filesystem is read-only.
 ENV SQLITE_TMPDIR=/data
-RUN install -d -o node -g node -m 0700 /data /keys /run/ghostlight /run/lab /run/sessions
+RUN install -d -o node -g node -m 0700 /data /keys /run/ghostlight /run/lab /run/sessions /run/hosting
 COPY package.json compat.ts irc-rules.ts protocol.ts themes.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
-COPY server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/epic-colors.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
+COPY server/local-irc.ts server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/epic-colors.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 COPY licenses/ licenses/
 USER node
 CMD ["node", "server/session-main.ts"]
@@ -66,19 +66,17 @@ WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY compat.ts contract.ts irc-rules.ts themes.ts previews.ts roster.ts /build/
-# vue-tsc checks both browser entry points before building the owner client.
-COPY demo/contract.ts /build/demo/
 COPY client/ ./
 RUN npm run build
 
 FROM ${NODE_IMAGE} AS web
 WORKDIR /app
-RUN install -d -o node -g node -m 0700 /data /run/sessions /run/notifications
+RUN install -d -o node -g node -m 0700 /data /run/sessions /run/notifications /run/hosting
 COPY --from=client-build /build/client/dist/ public/
 COPY --from=server-deps /build/node_modules/ node_modules/
 COPY package.json compat.ts contract.ts irc-rules.ts previews.ts roster.ts ./
 COPY server/backup*.ts server/reading-list.ts server/personal.ts server/watch*.ts server/history*.ts server/push.ts server/seal.ts server/
-COPY server/access.ts server/passkeys.ts server/app.ts server/health.ts server/auth.ts server/password.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/pastes.ts server/
+COPY server/hosting.ts server/access.ts server/passkeys.ts server/app.ts server/health.ts server/auth.ts server/password.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/pastes.ts server/
 COPY server/http.ts server/http-site.ts server/irc.ts server/epic-colors.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
 COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/
 COPY licenses/ licenses/
@@ -91,28 +89,24 @@ CMD ["node", "server/main.ts"]
 FROM web AS frontend
 CMD ["node", "server/frontend-main.ts"]
 
-# Opt-in guest demo. It has no owner database, account API or preview proxy.
-FROM ${NODE_IMAGE} AS stage-client
-WORKDIR /build/client
-COPY client/package.json client/package-lock.json ./
-RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY irc-rules.ts /build/
-COPY demo/contract.ts /build/demo/
-COPY client/ ./
-RUN node_modules/.bin/vite build --config vite.stage.ts && mv dist/stage/stage.html dist/stage/index.html
+# The optional public server serves the same client at /chat, with the
+# marketing site at /. It has no access to the owner's data or sockets.
+FROM client-build AS stage-site
+WORKDIR /build
+COPY site/index.html site/site.css site/site.js site/
+COPY scripts/build-site.ts scripts/
+COPY docs/chat.png docs/mobile.png docs/inbox.png docs/scripts.png docs/statistics.png docs/
+RUN node scripts/build-site.ts
 
-FROM ${NODE_IMAGE} AS stage
-WORKDIR /app
-RUN install -d -o node -g node -m 0700 /data /keys
-COPY --from=stage-client /build/client/dist/stage/ public/
-COPY package.json compat.ts irc-rules.ts protocol.ts ./
-COPY server/database.ts server/password.ts server/seal.ts server/
-COPY server/bridge.ts server/epic-runtime.ts server/ident-window.ts server/transport.ts server/irc.ts server/epic-colors.ts server/
-COPY server/http-site.ts server/json.ts server/origin.ts server/validation.ts server/
+FROM web AS stage
+USER root
+RUN install -d -o node -g node -m 0700 /keys && mv public/index.html public/chat.html \
+    && sed -i 's|"start_url": "/"|"start_url": "/chat"|' public/manifest.webmanifest
+COPY --from=stage-site /build/site/dist/ public/
+COPY themes.ts protocol.ts ./
+COPY server/ server/
 COPY demo/*.ts demo/
-COPY licenses/ licenses/
 USER node
-EXPOSE 8080
 CMD ["node", "demo/gateway.ts"]
 
 FROM web AS default

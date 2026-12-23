@@ -6,7 +6,7 @@
     <title>Ghostlight — Self-hosted IRC powered by EPIC5</title>
     <meta
       name="description"
-      content="Close the tab. Stay on IRC. Ghostlight keeps your IRC sessions and EPIC5 scripts running on your own server. Catch up from any browser."
+      content="Close the tab. Stay on IRC. Try Ghostlight as a guest, sign up in chat or start your own server with EPIC5."
     />
     <meta name="theme-color" content="#0e0f17" />
     <meta name="referrer" content="no-referrer" />
@@ -37,7 +37,6 @@
         <nav aria-label="Main">
           <a href="#tour">Tour</a>
           <a href="#features">Features</a>
-          <a href="#install">Install</a>
           <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
           <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
@@ -47,6 +46,7 @@
             </svg>
             <span>GitHub</span>
           </a>
+          <a class="sign-in" href="/chat?signin=1">Sign in</a>
         </nav>
       </header>
     </div>
@@ -60,19 +60,21 @@
               <path
                 d="M7.75 7.75a6 6 0 0 0 0 8.5m8.5-8.5a6 6 0 0 1 0 8.5M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
               /></svg
-            >Self-hosted IRC client
+            >IRC powered by EPIC5
           </p>
           <h1 id="headline">Close the tab.<br /><em>Stay on IRC.</em></h1>
           <p class="intro">
-            Ghostlight runs EPIC5 on your server, keeping you in your channels. Pick up the
-            conversation from your phone or desktop.
+            Say hello in #stage on our IRC network. Sign up in chat to keep your nickname and stay
+            connected between visits.
           </p>
           <div class="actions">
-            <a class="button primary" href="#install"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7" /></svg>Get
-              started</a
-            >
-            <a class="button" href="#tour">Take a tour</a>
+            <a class="button primary" href="/chat">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />
+              </svg>
+              Join as a guest
+            </a>
+            <a class="button" href="#install">Start a server</a>
           </div>
         </div>
       </section>
@@ -195,8 +197,8 @@
           <dl>
             <dt>Stay in your channels</dt>
             <dd>
-              One EPIC5 session keeps you connected to all your networks. Load an alias once and use
-              it in any channel, even after you switch devices.
+              One EPIC5 session keeps you connected across devices. On your own server, you can load
+              an alias once and use it on all your networks.
             </dd>
             <dt>Catch up on the way home</dt>
             <dd>
@@ -216,10 +218,17 @@
         <div class="wrap">
           <div>
             <p class="eyebrow">Self-hosting</p>
-            <h2 id="install-heading">Run Ghostlight.</h2>
+            <h2 id="install-heading">Start a server.</h2>
             <p>
-              Ghostlight is open source and built for one person. Start with Git and Docker Compose
-              on your computer, an always-on home server or a VPS.
+              Run Ghostlight on your computer, a home server or a VPS with Docker Compose. As the
+              owner, you can connect to other IRC networks and run your own EPIC5 scripts.
+            </p>
+            <p>
+              To host your own community,
+              <a href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md"
+                >add the built-in UnrealIRCd server</a
+              >. Turn on guest access and public signups in Settings. Guests and members can chat
+              only on your local IRC network.
             </p>
             <a
               class="button primary"

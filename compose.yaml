@@ -65,6 +65,8 @@ services:
 
   irc:
     <<: *restricted
+    environment:
+      HOSTING: ${HOSTING:-0}
     image: ${COMPOSE_PROJECT_NAME:-ghostlight}-irc:${GHOSTLIGHT_IRC_RELEASE:-${GHOSTLIGHT_RELEASE:-local}}
     build:
       context: .
@@ -78,6 +80,7 @@ services:
       - control:/run/ghostlight:ro
       - lab:/run/lab:ro
       - sessions:/run/sessions
+      - hosting:/run/hosting:ro
       - data:/data
       - keys:/keys
     healthcheck:
@@ -99,11 +102,13 @@ services:
     mem_limit: 512m
     pids_limit: 48
     environment:
+      HOSTING: ${HOSTING:-0}
       ORIGIN: ${ORIGIN:-http://localhost:${WEB_PORT:-8787}}
     ports:
       - "127.0.0.1:${WEB_PORT:-8787}:8080"
     volumes:
       - notifications:/run/notifications
+      - hosting:/run/hosting:ro
       - sessions:/run/sessions:ro
       - data:/data
     tmpfs:
@@ -142,6 +147,7 @@ volumes:
   data:
   keys:
   notifications:
+  hosting:
   control:
   lab:
   sessions:

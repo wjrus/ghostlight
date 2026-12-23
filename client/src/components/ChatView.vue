@@ -22,6 +22,7 @@ import {
 import { computed, ref, watch } from 'vue'
 import type { ChannelPreviewMode, Chat, Message, Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
+import { useStage } from '../useStage.ts'
 import { containsSecret } from '../message-plan.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
@@ -69,6 +70,7 @@ const emit = defineEmits<{
   channel: [name: string]
   join: []
 }>()
+const hosted = useStage()
 const search = ref(false)
 const searchToggle = ref<HTMLButtonElement>()
 watch(
@@ -250,7 +252,7 @@ function clearScreen() {
           <SlidersHorizontal />
         </button>
         <button
-          v-if="channel && !chat.history?.sensitive"
+          v-if="!hosted && channel && !chat.history?.sensitive"
           type="button"
           class="icon"
           :class="{ active: channelMode !== 'default' }"

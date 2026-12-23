@@ -8,8 +8,9 @@ export interface Frame {
 
 export type Observer = (frame: Frame) => void
 
-export async function streamKey() {
+export async function streamKey(identity?: string) {
   const response = await fetch('/api/stream-key', {
+    headers: identity ? { 'X-Ghostlight-Identity': identity } : undefined,
     credentials: 'same-origin',
     redirect: 'error',
     cache: 'no-store',
@@ -20,8 +21,10 @@ export async function streamKey() {
   return typeof key === 'string' && /^[0-9a-f]{64}$/.test(key) ? key : undefined
 }
 
-export function eventStream(emit: Observer, key?: string) {
-  const source = new EventSource('/api/events?sync=1&cursor=new')
+export function eventStream(emit: Observer, key?: string, identity?: string) {
+  const query = new URLSearchParams({ sync: '1', cursor: 'new' })
+  if (identity) query.set('identity', identity)
+  const source = new EventSource('/api/events?' + query)
   let ready = !key
   source.addEventListener('stream', ({ data }) => {
     const binding = JSON.parse(data)

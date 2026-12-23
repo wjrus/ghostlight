@@ -17,6 +17,10 @@ Ghostlight runs one EPIC5 session for all your IRC networks. Each network has it
 
 ## Try it
 
+**Add network** lists existing connections under **Saved profiles**. Choose a profile to edit or connect it in place. Saved passwords stay on the server. Choose **Custom network** to add a different connection.
+
+With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Start UnrealIRCd under **Settings → Files & system → Start a server**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections.
+
 1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
 2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. Ghostlight defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
 3. Add any **Autojoin channels** and connect. You can join a channel later with `/join #room` or [browse the directory](#channel-directory-and-controls).

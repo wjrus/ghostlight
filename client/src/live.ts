@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
-import type { Counts, Message, State } from '../../contract.ts'
+import type { Counts, Message, Session, State } from '../../contract.ts'
 import { get } from './api.ts'
+import { useStage } from './useStage.ts'
 import { chatKey } from './chat.ts'
 import { applySync } from './roster.ts'
 import { expiredUploads, expirePreview } from './usePreview.ts'
@@ -9,7 +10,13 @@ import StreamWorker from './stream-worker.ts?sharedworker'
 
 export const streamStats = reactive({ reconnects: 0, resumes: 0, shared: false, lastEvent: 0 })
 
-export function useLive(onMessage: (message: Message) => void, expired: () => void) {
+export function useLive(
+  onMessage: (message: Message) => void,
+  expired: () => void,
+  refreshSession: (session: Session) => void,
+) {
+  const hosted = useStage()
+  const identity = hosted.value?.identity
   const state = shallowRef<State>()
   const connected = ref(false)
   const revision = ref(0)
@@ -53,8 +60,15 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
     retry = window.setTimeout(async () => {
       const session = await get('session').catch(() => undefined)
       if (!mounted || attempt !== generation) return
-      if (session?.authenticated === false || (!session && logout)) expired()
-      else start()
+      if (session?.stage && !session.authenticated) return refreshSession(session)
+      if (
+        session?.authenticated === false ||
+        (!session && logout) ||
+        (session && session.stage?.identity !== identity)
+      )
+        return expired()
+      if (session?.stage) refreshSession(session)
+      void start()
     }, delay)
   }
 
@@ -154,7 +168,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
     if (sharing) {
       // This identifier is separate from the HttpOnly session cookie and
       // never appears on a URL or in local storage.
-      const key = await streamKey().catch(() => undefined)
+      const key = await streamKey(identity).catch(() => undefined)
       if (generation !== attempt) return
       if (key) {
         try {
@@ -167,7 +181,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
             void start()
           }
           port.onmessage = ({ data }) => deliver(data)
-          port.postMessage(key)
+          port.postMessage({ key, identity })
           close = () => {
             port.postMessage('leave')
             port.close()
@@ -179,7 +193,7 @@ export function useLive(onMessage: (message: Message) => void, expired: () => vo
         }
       }
     }
-    close = eventStream(deliver)
+    close = eventStream(deliver, undefined, identity)
   }
 
   function resume() {

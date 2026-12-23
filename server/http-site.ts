@@ -78,7 +78,8 @@ export function createSite(
 
     if (get && path.startsWith('/uploads/')) return route(request, response, url)
     if (get && !path.startsWith('/api/')) {
-      const file = files.get(path === '/' ? '/index.html' : path)
+      const asset = path === '/chat' || path === '/chat/' ? '/chat.html' : path
+      const file = files.get(asset === '/' ? '/index.html' : asset)
       check(file, 'Not found.', 404)
       response.setHeader('Content-Type', file.mime)
       if (path.startsWith('/assets/'))

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   FileCode2,
   GripVertical,
+  LogOut,
   Hash,
   MessageCircle,
   MessageSquarePlus,
@@ -29,6 +30,8 @@ import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
 import { useShortcuts } from '../useShortcuts.ts'
 import { usePersonal } from '../usePersonal.ts'
+import { useStage } from '../useStage.ts'
+const hosted = useStage()
 const personal = usePersonal()
 const { hint } = useShortcuts()
 import Wordmark from './Wordmark.vue'
@@ -42,6 +45,8 @@ const props = defineProps<{
   active?: Address
   draftKeys: Set<string>
   reordering?: boolean
+  leaving?: boolean
+  leaveError?: string
 }>()
 const emit = defineEmits<{
   close: []
@@ -51,6 +56,8 @@ const emit = defineEmits<{
   join: [id: string, query: boolean]
   scripts: []
   settings: []
+  signup: []
+  leave: []
   themes: []
   jump: []
   catchup: []
@@ -176,6 +183,7 @@ watch(
     <div class="network-title row">
       <h2 class="eyebrow grow">Networks</h2>
       <button
+        v-if="!hosted || (hosted.account && !hosted.localOnly)"
         type="button"
         class="icon small-icon"
         title="Add network"
@@ -386,8 +394,12 @@ watch(
       </p>
     </div>
     <footer>
+      <p v-if="leaveError && hosted && !hosted.account" class="alert" role="alert">
+        {{ leaveError }}
+      </p>
       <div class="row">
         <button
+          v-if="!hosted"
           class="scripts row grow"
           type="button"
           v-bind="hint('scripts', 'EPIC5 scripts')"
@@ -395,6 +407,27 @@ watch(
         >
           <FileCode2 /> <span class="truncate">EPIC5 scripts</span>
         </button>
+        <template v-else>
+          <button
+            v-if="hosted.signup && !hosted.account"
+            class="button primary grow"
+            type="button"
+            @click="emit('signup')"
+          >
+            Sign up
+          </button>
+          <button
+            type="button"
+            :class="hosted.account || !hosted.signup ? 'scripts row grow' : 'icon'"
+            :disabled="leaving"
+            :aria-label="hosted.account ? 'Sign out options' : 'Leave'"
+            :title="hosted.account ? 'Sign out options' : 'Leave'"
+            @click="emit('leave')"
+          >
+            <LogOut /><span v-if="hosted.account" class="truncate">Sign out</span
+            ><span v-else-if="!hosted.signup">Leave</span>
+          </button>
+        </template>
         <button
           v-if="draftKeys.size"
           type="button"
@@ -408,7 +441,7 @@ watch(
       </div>
       <div class="account row">
         <span class="avatar" aria-hidden="true">{{ user?.charAt(0) || 'G' }}</span>
-        <span class="truncate grow">{{ user || 'Settings' }}</span>
+        <span class="truncate grow self">{{ user || 'Settings' }}</span>
         <button
           type="button"
           class="account-button"

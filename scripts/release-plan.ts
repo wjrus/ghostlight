@@ -63,7 +63,6 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   if (path === 'themes.ts') return ['irc', 'frontend']
   if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path))
     return ['lab', 'engine']
-  if (/^client\/(?:stage\.html$|vite\.stage\.ts$|src\/stage\/)/.test(path)) return []
   if (/^client\/(?!test\/)(?!.*\.md$)|^previews\.ts$/.test(path)) return ['frontend']
   if (/^server\/(?:frontend[^/]*|previews|link-card|preview-fetch)\.ts$/.test(path))
     return ['frontend']
@@ -72,7 +71,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     return ['irc', 'web', 'frontend']
   if (path === 'server/database.ts' || path === 'server/seal.ts') return ['irc', 'web']
   if (
-    /^server\/(?:ident-window|session-main|session-server|session-events|portable|epic-runtime|history-policy|pending-history|network|bridge|certificates|store|preferences)\.ts$/.test(
+    /^server\/(?:local-irc|ident-window|session-main|session-server|session-events|portable|epic-runtime|history-policy|pending-history|network|bridge|certificates|store|preferences)\.ts$/.test(
       path,
     )
   )

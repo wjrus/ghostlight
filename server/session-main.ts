@@ -14,6 +14,7 @@ if (!existsSync(keyFile)) {
 }
 const store = new Store(dbFile, readFileSync(keyFile))
 const sessions = await startSessions(store, '/run/sessions/irc.sock', {
+  hostingSocket: process.env.HOSTING === '1' ? '/run/hosting/hosting.sock' : undefined,
   identSocket: '/run/sessions/ident.sock',
 })
 async function shutdown() {

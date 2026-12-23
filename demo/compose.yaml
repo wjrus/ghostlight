@@ -30,7 +30,7 @@ services:
       # UnrealIRCd copies its shared modules here before loading them.
       - /opt/unrealircd/tmp:rw,nosuid,nodev,exec,uid=1000,gid=1000,mode=0700,size=32m
     healthcheck:
-      test: ["CMD", "bin/unrealircdctl", "status"]
+      test: ["CMD", "sh", "./start.sh", "health"]
       interval: 15s
       timeout: 3s
       start_period: 5s
@@ -69,8 +69,10 @@ services:
         condition: service_healthy
       engine:
         condition: service_healthy
-    mem_limit: 512m
-    pids_limit: 48
+    mem_limit: 768m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,nodev,size=96m,uid=1000,gid=1000,mode=0700
     ports:
       - "127.0.0.1:8788:8080"
     networks:
@@ -96,8 +98,7 @@ networks:
     ipam:
       config:
         - subnet: 172.30.66.0/28
-  # The gateway uses the regular public-address-only TLS dialer for
-  # account networks. Only UnrealIRCd can use the private WEBIRC path.
+  # HTTP ingress. Public IRC connections are pinned to the internal server.
   web: {}
 
 volumes:

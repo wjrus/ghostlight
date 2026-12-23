@@ -5,6 +5,9 @@ import type { SecurityInfo } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { canUsePasskeys, registerPasskey } from '../passkeys.ts'
 import SecretField from './SecretField.vue'
+import { useStage } from '../useStage.ts'
+
+const hosted = useStage()
 
 type Change =
   { revoke: string } | { revokeOthers: true } | { removePasskey: number } | { lockMinutes: number }
@@ -109,7 +112,7 @@ onBeforeUnmount(() => {
       </div>
     </form>
     <template v-else-if="profile">
-      <section>
+      <section v-if="!hosted">
         <div class="row">
           <h3 class="row grow"><Fingerprint />Passkeys</h3>
           <button

@@ -10,8 +10,12 @@ import {
 } from '../shortcuts.ts'
 import { useConfirm } from '../useConfirm.ts'
 import { useShortcuts } from '../useShortcuts.ts'
+import { useStage } from '../useStage.ts'
+import { availableAction } from '../quick-switch.ts'
 
 const ask = useConfirm()
+const hosted = useStage()
+const targets = shortcutTargets.filter(([name]) => availableAction(name, !!hosted.value))
 const { shortcuts, save, temporary } = useShortcuts()
 const changed = computed(() => Object.keys(shortcutChanges(shortcuts.value)).length > 0)
 const owners = computed(() => {
@@ -64,7 +68,7 @@ async function reset() {
       Shortcuts pause while a dialog is open.
     </p>
     <div class="keys">
-      <label v-for="[name, label] in shortcutTargets" :key="name">
+      <label v-for="[name, label] in targets" :key="name">
         <span>{{ label }}</span>
         <select
           class="control"
@@ -90,7 +94,7 @@ async function reset() {
     <p v-if="temporary" class="small" role="alert">
       Storage is unavailable. Changes last until you reload this tab.
     </p>
-    <h3 class="eyebrow">Editor and EPIC5 shortcuts</h3>
+    <h3 class="eyebrow">{{ hosted ? 'Editor shortcuts' : 'Editor and EPIC5 shortcuts' }}</h3>
     <dl>
       <dt>Complete a nick or command</dt>
       <dd><kbd>Tab</kbd></dd>
@@ -98,10 +102,12 @@ async function reset() {
       <dd><kbd>↑ / ↓</kbd></dd>
       <dt>Bold, italic or underline</dt>
       <dd><kbd>⌘ / Ctrl</kbd> <kbd>B / I / U</kbd></dd>
-      <dt>EPIC5 commands</dt>
-      <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
-      <dt>Save a script</dt>
-      <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
+      <template v-if="!hosted">
+        <dt>EPIC5 commands</dt>
+        <dd><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1–9</kbd></dd>
+        <dt>Save a script</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> <kbd>S</kbd></dd>
+      </template>
     </dl>
   </div>
 </template>

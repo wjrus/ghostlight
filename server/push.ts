@@ -132,7 +132,10 @@ const keyDomainV1 = Buffer.from('657069637765623a', 'hex')
 
 // Domain-separate saved rules from subscriptions. Production also supplies
 // this file for local HTTP deployments with push delivery disabled.
-export function webKey(identity: WebIdentity | undefined, purpose: 'personal' | 'watches') {
+export function webKey(
+  identity: Pick<WebIdentity, 'key'> | undefined,
+  purpose: 'personal' | 'watches',
+) {
   if (!identity) return randomBytes(32)
   return createHmac('sha256', identity.key)
     .update(keyDomainV1)

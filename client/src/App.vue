@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import type { Session } from '../../contract.ts'
-import { get, errorText } from './api.ts'
+import { get, errorText, setRequestIdentity } from './api.ts'
 import { clearReloadDrafts } from './draftReload.ts'
+import { clearReading } from './reading.ts'
 import { useActivity } from './session-activity.ts'
+import { provideStage } from './useStage.ts'
+import Stage from './stage/Stage.vue'
 import SignIn from './components/SignIn.vue'
 import Wordmark from './components/Wordmark.vue'
 import Workspace from './components/Workspace.vue'
@@ -17,11 +20,36 @@ function takeSetupCode() {
 
 const setupCode = ref(takeSetupCode())
 const session = ref<Session>()
+provideStage(session)
 const failure = ref('')
 const navigation = performance.getEntriesByType('navigation')[0]
 if (!navigation || !('type' in navigation) || navigation.type !== 'reload') clearReloadDrafts()
 
 function accept(next: Session) {
+  const identity = next.stage?.identity
+  setRequestIdentity(identity)
+  if (next.stage) {
+    // Same-tab reload recovery is for the same workspace only. Another tab
+    // can replace the HttpOnly cookie while this tab is closed.
+    try {
+      const key = 'ghostlight-workspace'
+      if (!identity || sessionStorage.getItem(key) !== identity) {
+        clearReloadDrafts()
+        clearReading()
+        sessionStorage.removeItem('ghostlight-active-chat')
+        sessionStorage.removeItem('ghostlight-watch')
+      }
+      if (identity) sessionStorage.setItem(key, identity)
+      else sessionStorage.removeItem(key)
+    } catch {
+      clearReloadDrafts()
+    }
+    if (next.authenticated && new URLSearchParams(location.search).has('signin')) {
+      const url = new URL(location.href)
+      url.searchParams.delete('signin')
+      history.replaceState(history.state, '', url)
+    }
+  }
   session.value = next
   if (!next.needsSetup) setupCode.value = ''
   if (!next.authenticated) {
@@ -40,7 +68,17 @@ async function check() {
 }
 
 function expired() {
-  accept({ authenticated: false, needsSetup: false })
+  const stage = session.value?.stage
+  accept({
+    authenticated: false,
+    needsSetup: false,
+    stage: stage && {
+      networkId: stage.networkId,
+      localOnly: stage.localOnly,
+      enabled: stage.enabled,
+      signup: stage.signup,
+    },
+  })
 }
 
 useActivity(session, expired)
@@ -60,7 +98,14 @@ void check()
 </script>
 
 <template>
-  <Workspace v-if="session?.authenticated" @session="accept" @expired="expired" />
+  <Workspace
+    v-if="session?.authenticated"
+    :key="session.stage?.identity"
+    :hosting="session.hosting"
+    @session="accept"
+    @expired="expired"
+  />
+  <Stage v-else-if="session?.stage" @session="accept" />
   <SignIn
     v-else-if="session"
     :needs-setup="session.needsSetup"

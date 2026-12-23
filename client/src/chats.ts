@@ -16,7 +16,11 @@ import {
   saveReloadDrafts,
 } from './draftReload.ts'
 
-export function useChats(state: ShallowRef<State | undefined>, ask: ReturnType<typeof useConfirm>) {
+export function useChats(
+  state: ShallowRef<State | undefined>,
+  ask: ReturnType<typeof useConfirm>,
+  stageId?: string,
+) {
   const active = shallowRef<Address>()
   const pending = shallowRef<Address>()
   const drafts = reactive(new Map<string, Draft>())
@@ -196,6 +200,14 @@ export function useChats(state: ShallowRef<State | undefined>, ask: ReturnType<t
       if (!previous) {
         restoreReloadDrafts(rooms, drafts)
         if (!active.value) restore(next)
+        if (!active.value && stageId) {
+          const address = { networkId: stageId, target: '#stage' }
+          const server = next.networks.find((network) => network.id === stageId)
+          if (server?.channels.some((channel) => channel.toLowerCase() === '#stage')) {
+            if (chatAt(server, '#stage')) activate(address)
+            else if (server.status !== 'offline') awaitChat(address)
+          }
+        }
       }
       for (const key of drafts.keys()) if (!rooms.has(key)) drafts.delete(key)
       if (pending.value) {

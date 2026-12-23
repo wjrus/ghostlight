@@ -71,6 +71,123 @@ export function inputText(target: string, value: unknown): string {
   return value
 }
 
+export function stageRoom(target: string) {
+  return /^#[a-zA-Z0-9_.-]{1,49}$/.test(target)
+}
+
+export function stageLine(target: string, text: unknown) {
+  check(target === '*' || validNick(target) || stageRoom(target), 'Invalid Stage conversation.')
+  check(Buffer.byteLength(string(text, 'message', 400)) <= 400, 'Enter up to 400 bytes.')
+}
+
+function stageMode(mode: string, value: string) {
+  if (/^[+-][imnpst]$/.test(mode)) return !value
+  if (/^[+-][ov]$/.test(mode)) return validNick(value)
+  if (!/^[+-][beIq]$/.test(mode)) return false
+  if (!value) return mode.startsWith('+')
+  if (mode[1] === 'q' && !/[!@]/.test(value)) return false
+  return !/^[:+-]/.test(value) && /^[a-zA-Z0-9_.*?!@:/[\]\\^{}|~`-]{1,256}$/.test(value)
+}
+
+// Mirror the native Stage dispatcher in engine/web.c so HTTP callers receive
+// a useful error before submitting input. Only the gateway changes membership.
+export function stageCommand(
+  target: string,
+  text: string,
+): { action: 'join' | 'part' | 'query'; target: string } | { action: 'input'; chat?: string } {
+  stageLine(target, text)
+  if (!text.startsWith('/')) return { action: 'input', chat: target }
+  const match = /^\/{1,2}([a-zA-Z]+)(?: +(.*))?$/s.exec(text)
+  check(match, 'Invalid Stage command.')
+  const command = match[1].toLowerCase()
+  const args = match[2] ?? ''
+  const [first, ...rest] = args.split(/ +/)
+  const channel = first.startsWith('#') ? first : target
+  const usage = 'Invalid arguments for /' + command + '.'
+  // The first visitor to a new room can receive operator privileges.
+  // Keep the common lobby available even if that visitor tries to lock it.
+  const publicRoom = (name: string) =>
+    check(name.toLowerCase() !== '#stage', 'Only the host can moderate #stage.', 403)
+  switch (command) {
+    case 'join':
+    case 'part': {
+      const room = args || (command === 'part' ? target : '')
+      check(stageRoom(room), usage)
+      return { action: command, target: room }
+    }
+    case 'query':
+      check(validNick(args), usage)
+      return { action: command, target: args }
+    case 'msg':
+    case 'notice':
+      check((validNick(first) || stageRoom(first)) && rest[0], usage)
+      return { action: 'input', chat: first }
+    case 'me':
+    case 'say':
+      check(target !== '*' && args, usage)
+      return { action: 'input', chat: target }
+    case 'whois':
+    case 'whowas':
+      check(validNick(args), usage)
+      break
+    case 'who': {
+      const name = !args || args === '*' ? target : args
+      check(stageRoom(name) || validNick(name), usage)
+      break
+    }
+    case 'names':
+      check(stageRoom(args || target), usage)
+      break
+    case 'list':
+      check(/^[a-zA-Z0-9_.#*?-]{0,64}$/.test(args), usage)
+      break
+    case 'topic': {
+      const clear = first.startsWith('-#')
+      const room = clear ? first.slice(1) : channel
+      check(stageRoom(room) && (!clear || !rest[0]), usage)
+      if (clear || (first.startsWith('#') ? rest[0] : args)) {
+        publicRoom(room)
+        return { action: 'input', chat: room }
+      }
+      break
+    }
+    case 'mode': {
+      const implicit = !first || /^[+-]/.test(first)
+      const name = implicit ? target : first
+      const [mode, value = '', extra] = implicit ? [first, ...rest] : rest
+      if (!mode) check(stageRoom(name) || validNick(name), usage)
+      else {
+        check(stageRoom(name) && extra === undefined && stageMode(mode, value), usage)
+        if (!/^[+][beIq]$/.test(mode) || value) publicRoom(name)
+        return { action: 'input', chat: name }
+      }
+      break
+    }
+    case 'invite': {
+      const room = rest[0] || target
+      check(validNick(first) && stageRoom(room) && rest.length <= 1, usage)
+      return { action: 'input', chat: room }
+    }
+    case 'kick':
+      publicRoom(channel)
+      check(stageRoom(channel) && validNick(first.startsWith('#') ? (rest[0] ?? '') : first), usage)
+      return { action: 'input', chat: channel }
+    case 'echo':
+    case 'away':
+      break
+    case 'links':
+    case 'time':
+    case 'lusers':
+    case 'motd':
+    case 'version':
+      check(!args, usage)
+      break
+    default:
+      throw new HttpError(400, 'That command is unavailable on Stage.')
+  }
+  return { action: 'input' }
+}
+
 function credential(value: unknown, prior?: string): string {
   if (value === undefined) return prior ?? ''
   const secret = string(value, 'IRC password', 256, 0)

@@ -5,6 +5,7 @@ const pages = {
   uploads: { title: 'Uploaded media', section: 'files' },
   pastes: { title: 'Shared pastes', section: 'files' },
   backup: { title: 'Backup and restore', section: 'files' },
+  hosting: { title: 'Start a server', section: 'files' },
   health: { title: 'System health', section: 'files' },
   security: { title: 'Account security', section: 'account' },
 } as const
@@ -29,15 +30,18 @@ import {
   LogOut,
   PanelsTopLeft,
   Palette,
+  Server,
 } from '@lucide/vue'
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
+import { useStage } from '../useStage.ts'
 import type { Preferences } from '../preferences.ts'
 import UploadedMedia from './UploadedMedia.vue'
 import PastesManager from './PastesManager.vue'
 import BackupDialog from './BackupDialog.vue'
 import AccountSecurity from './AccountSecurity.vue'
+import HostingSettings from './HostingSettings.vue'
 import SystemHealth from './SystemHealth.vue'
 import Modal from './Modal.vue'
 import ChannelPreviews from './ChannelPreviews.vue'
@@ -46,6 +50,9 @@ import SettingsSections from './SettingsSections.vue'
 import SecretField from './SecretField.vue'
 
 const props = defineProps<{
+  hosting?: boolean
+  leaving?: boolean
+  leaveError?: string
   page?: SettingsPage
   restore?: boolean
   connected: boolean
@@ -58,12 +65,15 @@ const props = defineProps<{
   saveError: string
 }>()
 const preferences = defineModel<Preferences>({ required: true })
+const hosted = useStage()
 const channelMode = defineModel<ChannelPreviewMode>('channelMode', { required: true })
 const emit = defineEmits<{
   mute: [networkId: string, nick: string, muted: boolean]
   close: []
   open: [page?: SettingsPage]
   session: [session: Session]
+  signup: []
+  leave: []
   retry: []
   discard: []
 }>()
@@ -199,6 +209,7 @@ async function submit(logout: boolean) {
           <UploadedMedia v-if="page === 'uploads'" />
           <PastesManager v-else-if="page === 'pastes'" />
           <AccountSecurity v-else-if="page === 'security'" />
+          <HostingSettings v-else-if="page === 'hosting' && hosting" />
           <BackupDialog
             v-else-if="page === 'backup'"
             ref="backup"
@@ -342,7 +353,11 @@ async function submit(logout: boolean) {
           <Bell />
           <div class="grow">
             <div class="label">Desktop notifications</div>
-            <p class="small">While Ghostlight is open. Background alerts take precedence.</p>
+            <p class="small">
+              While Ghostlight is open.<template v-if="!hosted">
+                Background alerts take precedence.</template
+              >
+            </p>
           </div>
           <button
             type="button"
@@ -354,7 +369,7 @@ async function submit(logout: boolean) {
           </button>
         </div>
         <p v-if="notificationError" role="alert" class="alert">{{ notificationError }}</p>
-        <PushSettings />
+        <PushSettings v-if="!hosted" />
         <h3 v-if="networks.length" class="eyebrow">Across devices</h3>
         <MutedSenders
           v-if="networks.length"
@@ -386,6 +401,10 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">System</h3>
           <div class="destinations">
+            <button v-if="hosting" type="button" class="button" @click="open('hosting', $event)">
+              <Server /><span class="grow">Start a server</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
             <button type="button" class="button" @click="open('backup', $event)">
               <Archive /><span class="grow">Backup and restore</span>
               <ChevronRight aria-hidden="true" />
@@ -399,8 +418,23 @@ async function submit(logout: boolean) {
       </template>
 
       <template #account>
-        <div class="group">
+        <div v-if="hosted && !hosted.account" class="group">
+          <h3 class="eyebrow">Guest session</h3>
+          <p v-if="hosted.signup" class="note">
+            Sign up to choose a nickname and keep your chats and settings when you leave.
+          </p>
+          <p v-else class="note">
+            This server has paused new signups. Your guest session is temporary.
+          </p>
+          <button v-if="hosted.signup" class="button primary" type="button" @click="emit('signup')">
+            Sign up
+          </button>
+        </div>
+        <div v-else class="group">
           <h3 class="eyebrow">Sign-in &amp; devices</h3>
+          <p v-if="hosted" class="note">
+            Signed in as <strong>{{ hosted.account }}</strong>
+          </p>
           <div class="destinations">
             <button type="button" class="button" @click="open('security', $event)">
               <ShieldCheck /><span class="grow">Account security</span>
@@ -408,7 +442,7 @@ async function submit(logout: boolean) {
             </button>
           </div>
         </div>
-        <details>
+        <details v-if="!hosted || hosted.account">
           <summary><KeyRound /> Change password</summary>
           <form v-if="!page" class="stack" @submit.prevent="submit(false)">
             <SecretField
@@ -436,7 +470,13 @@ async function submit(logout: boolean) {
         </details>
         <p v-if="changed" class="success" role="status">Password changed.</p>
         <p v-if="error" class="alert" role="alert">{{ error }}</p>
-        <div>
+        <div v-if="hosted">
+          <p v-if="leaveError" class="alert" role="alert">{{ leaveError }}</p>
+          <button type="button" class="button" :disabled="leaving" @click="emit('leave')">
+            <LogOut /> {{ hosted.account ? 'Sign out options' : 'Leave' }}
+          </button>
+        </div>
+        <div v-else>
           <button type="button" class="button" :disabled="busy" @click="submit(true)">
             <LogOut /> Sign out
           </button>

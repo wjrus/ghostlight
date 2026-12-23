@@ -7,6 +7,7 @@ import { get, post } from './api.ts'
 export function useActivity(session: Ref<Session | undefined>, expired: () => void) {
   watch(session, (current, _previous, onCleanup) => {
     if (!current?.authenticated) return
+    const identity = current.stage?.identity
     let deadline = 0,
       nextReport = 0,
       revision = 0
@@ -36,7 +37,13 @@ export function useActivity(session: Ref<Session | undefined>, expired: () => vo
         if (deadline && Date.now() >= deadline) expired()
         return
       }
-      if (!value.authenticated || value.idle?.remainingMs === 0) return expired()
+      if (
+        !value.authenticated ||
+        value.stage?.identity !== identity ||
+        value.idle?.remainingMs === 0
+      )
+        return expired()
+      if (value.stage && session.value?.stage) session.value.stage = value.stage
       schedule(value)
     }
 

@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { legacyNamespace } from '../compat.ts'
 import { displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
+import { hosting } from './hosting.ts'
 import { Auth } from './auth.ts'
 import { deviceName } from './access.ts'
 import type { Database } from './database.ts'
@@ -25,6 +26,8 @@ import { fold } from './irc.ts'
 import { check, HttpError, object, string, targetName } from './validation.ts'
 
 export interface Options extends WebOptions {
+  hostingSocket?: string
+  personalKey?: Buffer
   pushKeyFile?: string
   sessionSocket: string
   uploads?: Uploads
@@ -37,8 +40,12 @@ export function createWeb(database: Database, options: Options) {
   const identity = options.pushKeyFile ? webIdentity(database, options.pushKeyFile) : undefined
   const auth = new Auth(database, origin)
   const events = new Events(auth)
+  function capabilities(session: ReturnType<Auth['status']>) {
+    return options.hostingSocket && session.authenticated ? { ...session, hosting: true } : session
+  }
   const history = new HistoryReader(database)
-  const personal = new PersonalStore(database, webKey(identity, 'personal'))
+  const dataKey = identity ?? (options.personalKey && { key: options.personalKey })
+  const personal = new PersonalStore(database, webKey(dataKey, 'personal'))
   const push =
     secure && identity
       ? new PushService(database, origin.origin, identity, undefined, personal.blocked)
@@ -49,7 +56,7 @@ export function createWeb(database: Database, options: Options) {
     )
   }
   const sessions = new SessionClient(options.sessionSocket)
-  const watches = new Watches(database, webKey(identity, 'watches'), personal.blocked)
+  const watches = new Watches(database, webKey(dataKey, 'watches'), personal.blocked)
   const monitor = new WatchService(database, sessions, watches, () => events.watchesChanged())
   const backup = backups({ database, personal, watches }, sessions, () => {
     monitor.refresh()
@@ -84,7 +91,7 @@ export function createWeb(database: Database, options: Options) {
         typeof connectedAt === 'number' &&
         Number.isSafeInteger(connectedAt) &&
         typeof automatic === 'number' &&
-        /^[0-9a-f-]{36}$/.test(networkId),
+        (/^[0-9a-f-]{36}$/.test(networkId) || networkId === 'stage'),
       'Invalid automatic action.',
     )
     const nick = automatic === 0 && /^\/\/nick \S+$/.test(text)
@@ -202,7 +209,7 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     const session = auth.sessionHash(request)
-    if (get && path === '/api/session') return json(response, auth.status(session))
+    if (get && path === '/api/session') return json(response, capabilities(auth.status(session)))
     const login = ['/api/login', '/api/setup', '/api/passkey-options', '/api/passkey'].includes(
       path,
     )
@@ -233,6 +240,11 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     if (get) {
+      if (path === '/api/hosting' && options.hostingSocket) {
+        const result = await hosting(options.hostingSocket)
+        check(auth.active(session), 'Sign in again.', 401)
+        return json(response, result)
+      }
       if (path === '/api/security') return json(response, security(session))
       if (path === '/api/health') {
         const result = await systemHealth(database, sessions, uploads, events.stats(), pastes)
@@ -310,9 +322,15 @@ export function createWeb(database: Database, options: Options) {
     const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/hosting' && options.hostingSocket) {
+      const { enabled, signup } = body
+      check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid server settings.')
+      await auth.reauthenticate(session, body.password, address)
+      return json(response, await hosting(options.hostingSocket, { enabled, signup }))
+    }
     if (path === '/api/activity') {
       auth.access.touch(session)
-      return json(response, auth.status(session))
+      return json(response, capabilities(auth.status(session)))
     }
     if (path === '/api/passkey-options')
       return json(response, await auth.passkeyOptions(response, address))
@@ -325,7 +343,7 @@ export function createWeb(database: Database, options: Options) {
         device,
         body.response,
       )
-      json(response, next)
+      json(response, capabilities(next))
       events.expire(session)
       monitor.refresh()
       return
@@ -419,7 +437,7 @@ export function createWeb(database: Database, options: Options) {
     if (login || path === '/api/password') {
       const action = path === '/api/setup' ? 'setup' : path === '/api/login' ? 'login' : 'password'
       const next = await auth.authenticate(action, body, session, address, response, device)
-      json(response, next)
+      json(response, capabilities(next))
       events.expire(session || undefined)
       monitor.refresh()
       return
@@ -429,6 +447,11 @@ export function createWeb(database: Database, options: Options) {
       events.expire()
       monitor.refresh()
       return
+    }
+    if (path === '/api/local' || (path === '/api/connect' && body.networkId === 'stage')) {
+      // Never trust a browser-supplied WEBIRC address, even on the owner API.
+      // Only this owner's reverse proxy can set X-Real-IP on the HTTPS origin.
+      body.webircAddress = address
     }
     if (path === '/api/input') checkPresence(session, body)
     return forward(response, session, path, body)
@@ -452,5 +475,5 @@ export function createWeb(database: Database, options: Options) {
     await history.stop()
     sessions.stop()
   }
-  return { server, stop }
+  return { server, stop, handle, auth, expire: () => events.expire() }
 }

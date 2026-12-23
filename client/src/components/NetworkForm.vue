@@ -22,17 +22,23 @@ import {
   networkEdit,
   networkInput,
   networkIssue,
+  profileIssue,
 } from '../network.ts'
 import CertificateTrust from './CertificateTrust.vue'
 import SecretField from './SecretField.vue'
+import { useStage } from '../useStage.ts'
 
-const props = defineProps<{ network?: Network; initial?: boolean }>()
+const props = defineProps<{ network?: Network; initial?: boolean; local?: boolean }>()
+const hosted = useStage()
+const builtIn = computed(() => !!hosted.value && hosted.value.networkId === props.network?.id)
+const localProfile = computed(() => !hosted.value && (props.local || props.network?.id === 'stage'))
 const emit = defineEmits<{ saved: [network: Network]; close: [] }>()
 const ask = useConfirm()
 const usernameHint = useId()
 const initialNetwork = props.network
 const baseline = networkBaseline(initialNetwork)
 const form = reactive(networkDraft(initialNetwork))
+if (localProfile.value && !initialNetwork) form.channels = '#stage'
 const original = networkInput(form, initialNetwork)
 const edit = computed(
   () => initialNetwork && networkEdit(original, networkInput(form, initialNetwork)),
@@ -40,6 +46,7 @@ const edit = computed(
 const busy = ref(false)
 const failure = ref('')
 const removing = ref(false)
+defineExpose({ busy, removing })
 const advanced = ref<HTMLDetailsElement>()
 const warningId = useId()
 const nameId = useId()
@@ -92,10 +99,12 @@ function showAdvanced() {
 }
 
 async function save() {
-  if (busy.value || removing.value) return
+  if (busy.value || removing.value || builtIn.value) return
   const input = networkInput(form, initialNetwork)
-  const renameOnly = initialNetwork && edit.value === 'rename'
-  failure.value = renameOnly ? '' : (networkIssue(input, initialNetwork) ?? '')
+  const renameOnly = initialNetwork && (localProfile.value || edit.value === 'rename')
+  failure.value = renameOnly
+    ? ''
+    : ((localProfile.value ? profileIssue(input) : networkIssue(input, initialNetwork)) ?? '')
   if (failure.value) {
     showAdvanced()
     return
@@ -108,7 +117,13 @@ async function save() {
           name: input.name,
           previousName: initialNetwork.name,
         })
-      : await post('network', { ...baseline, ...input })
+      : localProfile.value
+        ? await post('local', {
+            nick: input.nick,
+            autoConnect: input.autoConnect,
+            channels: input.channels,
+          })
+        : await post('network', { ...baseline, ...input })
     emit('saved', value)
   } catch (error) {
     failure.value = errorText(error)
@@ -199,7 +214,13 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       </div>
       <div class="row network-tools">
         <button
-          v-if="network.status === 'online' && network.connectedAt && !removing"
+          v-if="
+            !builtIn &&
+            !localProfile &&
+            network.status === 'online' &&
+            network.connectedAt &&
+            !removing
+          "
           class="quiet"
           type="button"
           :disabled="busy || network.historyPaused"
@@ -212,13 +233,22 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       <p v-if="network.individualEngine" class="small">
         Using the individually staged EPIC5 engine.
       </p>
-      <details>
+      <details v-if="!hosted">
         <summary class="small">Engine network ID</summary>
         <code class="small">{{ network.id }}</code>
       </details>
       <p v-if="network.error" class="small danger" role="alert">{{ network.error }}</p>
     </div>
-    <template v-if="network && removing">
+    <template v-if="builtIn">
+      <p class="note">
+        This IRC server is managed by your Ghostlight host. Connecting shares your IP address with
+        that server.
+      </p>
+      <div class="actions">
+        <button type="button" class="button" @click="emit('close')">Done</button>
+      </div>
+    </template>
+    <template v-else-if="network && removing">
       <p>
         Remove <strong>{{ network.name }}</strong> and permanently delete its saved settings and
         message history?
@@ -233,7 +263,12 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       </div>
     </template>
     <template v-else>
-      <div class="server-fields">
+      <div v-if="localProfile" class="note">
+        <p v-if="network">Local IRC · {{ network.currentNick || network.nick }}</p>
+        Manage UnrealIRCd in Settings → Files &amp; system → Start a server. Ghostlight saves your
+        IP address for this IRC connection.
+      </div>
+      <div v-else class="server-fields">
         <label class="field">
           <span>IRC server</span>
           <input
@@ -255,7 +290,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           </select>
         </label>
       </div>
-      <div class="field">
+      <div v-if="!localProfile || network" class="field">
         <label :for="nameId" class="label">Network name</label>
         <input
           :id="nameId"
@@ -267,48 +302,51 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         />
         <small :id="nameId + '-help'">Leave blank to show the hostname in the sidebar.</small>
       </div>
-      <div class="tls-options">
-        <label class="check">
-          <input
-            v-model="form.tls"
-            type="checkbox"
-            :aria-describedby="!form.tls ? warningId : undefined"
-            :disabled="Boolean(form.tlsFingerprint)"
-            @change="togglePort"
-          />
-          <span>Use TLS</span>
-          <LockKeyholeOpen v-if="!form.tls" class="danger" />
-          <ShieldAlert v-else-if="form.skipCertificateVerification" class="danger" />
-          <LockKeyhole v-else class="locked" />
-        </label>
-        <label v-if="form.tls" class="check">
-          <input
-            type="checkbox"
-            :checked="!form.skipCertificateVerification"
-            :aria-describedby="form.skipCertificateVerification ? warningId : undefined"
-            @change="toggleVerification"
-          />
-          Verify server certificate
-        </label>
-      </div>
-      <CertificateTrust
-        v-if="form.tls && !form.skipCertificateVerification"
-        :key="destination"
-        :host="form.host.trim().toLowerCase()"
-        :port="form.port"
-        :fingerprint="form.tlsFingerprint ?? ''"
-        :changed="trustChanged"
-        @change="changeTrust"
-      />
-      <p v-else-if="form.tls" :id="warningId" class="alert" role="alert">
-        TLS encrypts the connection without verifying the server’s identity.
-        <span>An impostor could read your passwords and messages.</span>
-      </p>
-      <p v-else :id="warningId" class="alert" role="alert">
-        Plaintext IRC exposes your messages to anyone on the connection. Clear any saved passwords
-        before continuing.
-      </p>
-      <label class="field">
+      <template v-if="!localProfile">
+        <div v-if="!hosted" class="tls-options">
+          <label class="check">
+            <input
+              v-model="form.tls"
+              type="checkbox"
+              :aria-describedby="!form.tls ? warningId : undefined"
+              :disabled="Boolean(form.tlsFingerprint)"
+              @change="togglePort"
+            />
+            <span>Use TLS</span>
+            <LockKeyholeOpen v-if="!form.tls" class="danger" />
+            <ShieldAlert v-else-if="form.skipCertificateVerification" class="danger" />
+            <LockKeyhole v-else class="locked" />
+          </label>
+          <label v-if="form.tls" class="check">
+            <input
+              type="checkbox"
+              :checked="!form.skipCertificateVerification"
+              :aria-describedby="form.skipCertificateVerification ? warningId : undefined"
+              @change="toggleVerification"
+            />
+            Verify server certificate
+          </label>
+        </div>
+        <p v-if="hosted" class="small">Public IRC servers with verified TLS only.</p>
+        <CertificateTrust
+          v-else-if="form.tls && !form.skipCertificateVerification"
+          :key="destination"
+          :host="form.host.trim().toLowerCase()"
+          :port="form.port"
+          :fingerprint="form.tlsFingerprint ?? ''"
+          :changed="trustChanged"
+          @change="changeTrust"
+        />
+        <p v-else-if="form.tls" :id="warningId" class="alert" role="alert">
+          TLS encrypts the connection without verifying the server’s identity.
+          <span>An impostor could read your passwords and messages.</span>
+        </p>
+        <p v-else :id="warningId" class="alert" role="alert">
+          Plaintext IRC exposes your messages to anyone on the connection. Clear any saved passwords
+          before continuing.
+        </p>
+      </template>
+      <label v-if="!localProfile || !network" class="field">
         <span>Nickname</span>
         <input
           v-model="form.nick"
@@ -321,7 +359,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           placeholder="Your IRC nickname"
         />
       </label>
-      <label class="field">
+      <label v-if="!localProfile || !network" class="field">
         <span>Autojoin channels <small> · Optional</small></span>
         <input
           v-model="form.channels"
@@ -332,7 +370,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           placeholder="#channel, #another"
         />
       </label>
-      <details ref="advanced" class="advanced">
+      <details v-if="!localProfile" ref="advanced" class="advanced">
         <summary><Settings2 /> Identity, SASL &amp; connection</summary>
         <div class="stack">
           <div class="identity">
@@ -393,7 +431,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           </label>
         </div>
       </details>
-      <label class="check">
+      <label v-if="!localProfile || !network" class="check">
         <input v-model="form.autoConnect" type="checkbox" /> Connect now and after restarts
       </label>
       <p
@@ -443,7 +481,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         </button>
       </div>
     </template>
-    <p v-if="removing && failure" class="alert" role="alert">{{ failure }}</p>
+    <p v-if="(builtIn || removing) && failure" class="alert" role="alert">{{ failure }}</p>
   </form>
 </template>
 

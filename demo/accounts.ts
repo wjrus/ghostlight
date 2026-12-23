@@ -42,14 +42,62 @@ export class Accounts {
         active INTEGER NOT NULL CHECK(active IN (0, 1)),
         snapshot TEXT NOT NULL CHECK(length(CAST(snapshot AS BLOB)) <= ${maxSnapshotBytes})
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_workspaces (
+        name TEXT COLLATE NOCASE PRIMARY KEY NOT NULL REFERENCES stage_accounts(name),
+        data BLOB NOT NULL CHECK(length(data) <= 6000000)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_settings (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        enabled INTEGER NOT NULL, signup INTEGER NOT NULL
+      ) STRICT;
     `)
+  }
+
+  settings() {
+    const row = this.#store.sql.get`SELECT enabled, signup FROM stage_settings WHERE id=1`
+    return row && { enabled: !!row.enabled, signup: !!row.signup }
+  }
+
+  configure(enabled: boolean, signup: boolean) {
+    this.#store.sql
+      .run`INSERT OR REPLACE INTO stage_settings VALUES(1,${Number(enabled)},${Number(signup)})`
+  }
+
+  workspace(name: string) {
+    return this.#store.sql.get`SELECT data FROM stage_workspaces WHERE name=${name}`?.data
+  }
+
+  #write(name: string, data: Buffer) {
+    this.#store.sql.run`INSERT OR REPLACE INTO stage_workspaces(name,data) VALUES(${name},${data})`
+  }
+
+  hash(name: string) {
+    const row = this.#store.sql.get`SELECT password FROM stage_accounts WHERE name=${name}`
+    check(row, 'Unknown account.', 401)
+    return String(row.password)
+  }
+
+  changePassword(
+    ip: string,
+    name: string,
+    current: unknown,
+    password: unknown,
+    active: () => void,
+  ) {
+    return this.authenticate(ip, async () => {
+      const hash = this.hash(name)
+      check(await verifyPassword(current, hash), 'Incorrect password.', 401)
+      const replacement = await passwordHash(password)
+      active()
+      this.#store.sql.run`UPDATE stage_accounts SET password=${replacement} WHERE name=${name}`
+    })
   }
 
   close() {
     this.#store.close()
   }
 
-  async #authenticate<T>(ip: string, work: () => Promise<T>): Promise<T> {
+  async authenticate<T>(ip: string, work: () => Promise<T>): Promise<T> {
     // A single scrypt invocation uses 128 MiB. Never queue unbounded work
     // or allow a successful signup to reset the login budget.
     check(!this.#busy, 'A sign-in is in progress. Try again in a moment.', 429)
@@ -73,8 +121,14 @@ export class Accounts {
     }
   }
 
-  register(ip: string, value: unknown, password: unknown, snapshot: () => string) {
-    return this.#authenticate(ip, async () => {
+  register(
+    ip: string,
+    value: unknown,
+    password: unknown,
+    snapshot: () => string,
+    workspace?: (name: string) => Buffer,
+  ) {
+    return this.authenticate(ip, async () => {
       const name = accountName(value)
       const hash = await passwordHash(password)
       return this.#store.transaction(() => {
@@ -90,13 +144,14 @@ export class Accounts {
           INSERT INTO stage_accounts (name, password, active, snapshot) VALUES (${name}, ${hash}, 1, ${state})
           ON CONFLICT(name) DO NOTHING`
         check(result.changes, 'That nickname is already registered.', 409)
+        if (workspace) this.#write(name, workspace(name))
         return { name, snapshot: state }
       })
     })
   }
 
   login(ip: string, value: unknown, password: unknown) {
-    return this.#authenticate(ip, async () => {
+    return this.authenticate(ip, async () => {
       const name = accountName(value)
       const sql = this.#store.sql
       const row = sql.get`SELECT password FROM stage_accounts WHERE name=${name}`
@@ -120,9 +175,12 @@ export class Accounts {
     `.map((row) => ({ name: String(row.name), snapshot: String(row.snapshot) }))
   }
 
-  save(name: string, snapshot: string, active = true) {
-    const result = this.#store.sql
-      .run`UPDATE stage_accounts SET snapshot=${bounded(snapshot)}, active=${Number(active)} WHERE name=${name}`
-    check(result.changes, 'Stage account unavailable.', 409)
+  save(name: string, snapshot: string, active = true, workspace?: Buffer) {
+    this.#store.transaction(() => {
+      const result = this.#store.sql
+        .run`UPDATE stage_accounts SET snapshot=${bounded(snapshot)}, active=${Number(active)} WHERE name=${name}`
+      check(result.changes, 'Stage account unavailable.', 409)
+      if (workspace) this.#write(name, workspace)
+    })
   }
 }

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { Session } from '../../../contract.ts'
+import { ApiError, errorText, post } from '../api.ts'
+import { useStage } from '../useStage.ts'
 import Modal from '../components/Modal.vue'
-import { problem } from './session.ts'
+import SecretField from '../components/SecretField.vue'
 
-const props = defineProps<{
-  mode: 'login' | 'signup'
-  authenticate: (mode: 'login' | 'signup', name: string, password: string) => Promise<void>
-}>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ mode: 'login' | 'signup' }>()
+const emit = defineEmits<{ close: []; session: [value: Session] }>()
 const signup = props.mode === 'signup'
+const hosted = useStage()
 const name = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -31,10 +32,13 @@ async function submit() {
   saving.value = true
   error.value = ''
   try {
-    await props.authenticate(props.mode, name.value, password.value)
+    emit('session', await post(props.mode, { name: name.value, password: password.value }))
     emit('close')
   } catch (reason) {
-    error.value = problem(reason)
+    error.value =
+      signup && reason instanceof ApiError && reason.status === 403
+        ? 'Signups are currently unavailable. You can keep chatting as a guest.'
+        : errorText(reason)
   } finally {
     saving.value = false
   }
@@ -45,14 +49,12 @@ async function submit() {
   <Modal size="small" :title="signup ? 'Sign up' : 'Sign in'" @close="!saving && emit('close')">
     <form class="stack" @submit.prevent="submit">
       <p v-if="signup" class="note">
-        Choose a permanent Stage nickname. Ghostlight saves your channels, networks and the last 100
-        messages across all chats, including direct messages. You can add up to three other IRC
-        networks.
+        Choose a permanent Stage nickname. Ghostlight saves your settings, channels and recent
+        messages, including direct messages. You can keep chatting where you left off.
       </p>
       <p v-else class="note">
-        Signing in replaces any previous browser session. Ghostlight stores your current IP address
-        for the Stage IRC server and reconnects Stage if it changed. Your saved chats and networks
-        will reopen.
+        Signing in replaces your previous browser session. Ghostlight saves your current IP address
+        for the Stage IRC server and reconnects if it changed. Your saved chats will reopen.
       </p>
       <label class="field">
         <span>Account name</span>
@@ -73,32 +75,27 @@ async function submit() {
           public.</small
         >
       </label>
-      <label class="field">
-        <span>Password</span>
-        <input
-          v-model="password"
-          aria-label="Password"
-          :aria-describedby="signup ? 'password-rules' : undefined"
-          type="password"
-          :autocomplete="signup ? 'new-password' : 'current-password'"
-          :minlength="signup ? 12 : undefined"
-          :disabled="saving"
-          required
-        />
+      <SecretField
+        v-model="password"
+        label="Password"
+        :aria-describedby="signup ? 'password-rules' : undefined"
+        :autocomplete="signup ? 'new-password' : 'current-password'"
+        :minlength="signup ? 12 : undefined"
+        :disabled="saving"
+        required
+      >
         <small v-if="signup" id="password-rules"
           >At least 12 characters. Use a unique password.</small
         >
-      </label>
-      <label v-if="signup" class="field">
-        <span>Confirm password</span>
-        <input
-          v-model="confirmation"
-          type="password"
-          autocomplete="new-password"
-          :disabled="saving"
-          required
-        />
-      </label>
+      </SecretField>
+      <SecretField
+        v-if="signup"
+        v-model="confirmation"
+        label="Confirm password"
+        autocomplete="new-password"
+        :disabled="saving"
+        required
+      />
       <label v-if="signup" class="check">
         <input type="checkbox" required :disabled="saving" />
         <span
@@ -108,7 +105,10 @@ async function submit() {
         >
       </label>
       <p v-if="error" class="alert" role="alert">{{ error }}</p>
-      <button class="button primary" :disabled="saving">
+      <p v-else-if="signup && !hosted?.signup" class="alert" role="alert">
+        Signups are paused. You can keep chatting as a guest.
+      </p>
+      <button class="button primary" :disabled="saving || (signup && !hosted?.signup)">
         {{ saving ? 'Please wait…' : signup ? 'Create account' : 'Sign in' }}
       </button>
     </form>

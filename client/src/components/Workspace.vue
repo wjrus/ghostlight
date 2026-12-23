@@ -35,7 +35,9 @@ import ChannelStatistics from './ChannelStatistics.vue'
 import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
-import { get, errorText } from '../api.ts'
+import { get, post, errorText } from '../api.ts'
+import { useStage } from '../useStage.ts'
+import Account from '../stage/Account.vue'
 import { mobileDestination, type MobileFilter } from '../mobile.ts'
 import { alertCounts } from '../inbox.ts'
 import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
@@ -52,6 +54,7 @@ import ChannelPreviews from './ChannelPreviews.vue'
 import Members from './Members.vue'
 import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
+import NetworkProfiles from './NetworkProfiles.vue'
 import { canRunAction, type SwitchAction } from '../quick-switch.ts'
 import { shortcutFor, type ShortcutTarget } from '../shortcuts.ts'
 import { provideShortcuts } from '../useShortcuts.ts'
@@ -82,8 +85,13 @@ type Panel =
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' | 'statistics' }
   | { type: 'scripts' | 'switch' | 'themes' | 'previews' | 'drafts' }
+  | { type: 'signup' | 'logout' }
 
+defineProps<{ hosting?: boolean }>()
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
+const hosted = useStage()
+const leaving = ref(false)
+const leaveError = ref('')
 const panel = shallowRef<Panel>()
 const { shortcuts, hint } = provideShortcuts()
 const { confirmation, ask } = provideConfirm()
@@ -99,7 +107,11 @@ const members = ref<HTMLElement>()
 const stage = ref<HTMLElement>()
 let drawerTrigger: HTMLElement | undefined
 const view = ref<InstanceType<typeof ChatView>>()
-const { state, connected, revision, retrying, reconnect } = useLive(received, () => emit('expired'))
+const { state, connected, revision, retrying, reconnect } = useLive(
+  received,
+  () => emit('expired'),
+  (session) => emit('session', session),
+)
 const personal = providePersonal()
 const watches = useWatches(revision)
 const memberProfile = ref<InstanceType<typeof MemberProfile>>()
@@ -126,7 +138,7 @@ const {
   awaitChat,
   openTarget,
   send,
-} = useChats(state, ask)
+} = useChats(state, ask, hosted.value?.networkId)
 const {
   preferences,
   rooms,
@@ -142,7 +154,7 @@ const {
   retry,
   discard,
 } = usePreferences(state, active)
-usePresence(networks, connected)
+usePresence(networks, connected, hosted.value?.identity)
 const {
   list,
   bookmarks,
@@ -153,7 +165,7 @@ const {
   change: updateList,
   refresh: refreshReading,
 } = useReadingList()
-const { options, layouts, replace, focus: focusMode, temporary } = useLayout()
+const { options, layouts, replace, focus: focusMode, temporary } = useLayout(hosted.value?.identity)
 const appearance = computed(() => layoutStyle(options))
 const focused = computed(() => focusMode.value && !!chat.value)
 watch(chat, (room) => {
@@ -225,6 +237,7 @@ const split = computed(
     !chat.value?.history?.sensitive,
 )
 const watchPreferences = computed(() => {
+  if (hosted.value) return channelPreferences(preferences, 'off')
   const key = watchAddress.value && chatKey(watchAddress.value)
   const choices = state.value?.preferences
   return channelPreferences(
@@ -392,7 +405,9 @@ watch(
   },
   { immediate: true },
 )
-const chatPreferences = computed(() => channelPreferences(preferences, channelMode.value))
+const chatPreferences = computed(() =>
+  channelPreferences(preferences, hosted.value ? 'off' : channelMode.value),
+)
 const memberMuted = computed(() => {
   const member = panel.value
   return member?.type === 'member' && nickMuted(mutedNicks.value[member.id], member.nick)
@@ -563,8 +578,27 @@ function onSession(next: Session) {
   emit('session', next)
   if (next.authenticated) {
     reconnect()
-    void refreshPush()
+    if (!hosted.value) void refreshPush()
   }
+}
+
+async function logout(disconnect = false) {
+  if (leaving.value) return
+  leaving.value = true
+  leaveError.value = ''
+  try {
+    onSession(await post('logout', disconnect ? { disconnect } : {}))
+  } catch (error) {
+    leaveError.value = errorText(error)
+  } finally {
+    leaving.value = false
+  }
+}
+
+function leave() {
+  leaveError.value = ''
+  if (hosted.value?.account) show({ type: 'logout' })
+  else void logout()
 }
 
 function edit(id?: string) {
@@ -647,7 +681,7 @@ function runShortcut(name: ShortcutTarget) {
       navigate(next)
       if (unread) void nextTick(() => view.value?.firstUnread())
     }
-  } else if (canRunAction(name, !!chat.value, canSplit.value)) action(name)
+  } else if (canRunAction(name, !!chat.value, canSplit.value, !!hosted.value)) action(name)
 }
 
 function keyboard(event: KeyboardEvent) {
@@ -697,12 +731,12 @@ function keyboard(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  void refreshPush()
-  if ('BroadcastChannel' in window) {
+  if (!hosted.value) void refreshPush()
+  if (!hosted.value && 'BroadcastChannel' in window) {
     pushChannel = new BroadcastChannel('ghostlight-push')
     pushChannel.onmessage = refreshPush
   }
-  navigator.serviceWorker?.addEventListener('message', pushMessage)
+  if (!hosted.value) navigator.serviceWorker?.addEventListener('message', pushMessage)
   desktop.addEventListener('change', resize)
   wide.addEventListener('change', resize)
   window.addEventListener('keydown', keyboard)
@@ -797,6 +831,10 @@ function mention(nick: string) {
         @join="target"
         @themes="show({ type: 'themes' })"
         @settings="show({ type: 'settings' })"
+        @signup="show({ type: 'signup' })"
+        @leave="leave"
+        :leaving="leaving"
+        :leave-error="leaveError"
         @scripts="show({ type: 'scripts' })"
         @jump="show({ type: 'switch' })"
         ><template #watches
@@ -807,6 +845,10 @@ function mention(nick: string) {
       <PaneResize v-if="!narrow" pane="sidebar" :split="split" v-model="options.sidebar" />
     </div>
     <div ref="stage" class="stage" :inert="!!drawer">
+      <div v-if="hosted?.signup && !hosted.account && narrow && !focused" class="guest row">
+        <span class="grow truncate">Guest · {{ network?.currentNick || network?.nick }}</span>
+        <button class="quiet" type="button" @click="show({ type: 'signup' })">Sign up</button>
+      </div>
       <div v-if="readingProblem && !panel" class="connection row" role="alert">
         <span class="grow">{{ readingProblem }}</span><button
           type="button"
@@ -922,6 +964,7 @@ function mention(nick: string) {
             <Palette />
           </button>
           <button
+            v-if="!hosted"
             type="button"
             class="icon"
             aria-label="EPIC5 scripts"
@@ -940,13 +983,14 @@ function mention(nick: string) {
             <SettingsIcon />
           </button>
         </header>
-        <div class="setup">
+        <div v-if="hosted" class="center" role="status">Opening chats…</div>
+        <div v-else class="setup">
           <div>
             <div class="landscape"></div>
             <div class="setup-form">
               <h1 tabindex="-1">Connect to IRC</h1>
               <p class="note">Ghostlight stays connected when you close this tab.</p>
-              <NetworkForm initial @saved="saved" />
+              <NetworkProfiles initial :hosting="hosting" :networks="networks" @saved="saved" />
               <button
                 class="quiet"
                 type="button"
@@ -1093,7 +1137,7 @@ function mention(nick: string) {
       :epic="network.epic"
       :can-split="canSplit && !chat?.history?.sensitive"
       :sensitive="chat?.history?.sensitive"
-      :previews="chat?.kind === 'query'"
+      :previews="!hosted && chat?.kind === 'query'"
       :channel="chat?.kind === 'channel'"
       :manage="
         !!(
@@ -1154,8 +1198,39 @@ function mention(nick: string) {
       @discard="discardDraft"
       @close="close"
     />
+    <Account
+      v-else-if="panel?.type === 'signup'"
+      mode="signup"
+      @session="onSession"
+      @close="close"
+    />
+    <Modal
+      v-else-if="panel?.type === 'logout'"
+      title="Sign out"
+      size="small"
+      @close="!leaving && close()"
+    >
+      <div class="stack">
+        <p>
+          Stay connected as <strong>{{ hosted?.account }}</strong> to receive messages while away,
+          or disconnect all networks until your next sign-in.
+        </p>
+        <p v-if="leaveError" class="alert" role="alert">{{ leaveError }}</p>
+        <button type="button" class="button primary" :disabled="leaving" @click="logout()">
+          Sign out
+        </button>
+        <button type="button" class="button" :disabled="leaving" @click="logout(true)">
+          Disconnect &amp; sign out
+        </button>
+      </div>
+    </Modal>
     <Settings
       v-else-if="panel?.type === 'settings'"
+      :hosting="hosting && !hosted"
+      @signup="show({ type: 'signup' })"
+      @leave="leave"
+      :leaving="leaving"
+      :leave-error="leaveError"
       :page="panel.page"
       :restore="panel.restore"
       :connected="connected"
@@ -1206,11 +1281,19 @@ function mention(nick: string) {
       :title="panel.id ? 'Network settings' : 'Add network'"
       @close="close"
     >
-      <NetworkForm :network="modalNetwork" @close="close" @saved="saved" />
+      <NetworkForm v-if="modalNetwork" :network="modalNetwork" @close="close" @saved="saved" />
+      <NetworkProfiles
+        v-else
+        :hosting="hosting"
+        :networks="networks"
+        @close="close"
+        @saved="saved"
+      />
     </Modal>
     <QuickSwitch
       v-else-if="panel?.type === 'switch' || panel?.type === 'split'"
       :key="panel.type"
+      :hosted="!!hosted"
       :networks="networks"
       :alerts="alerts.byChat"
       :active="active"
@@ -1425,6 +1508,16 @@ function mention(nick: string) {
   bottom: 0;
   width: var(--members-width);
   z-index: 2;
+}
+.guest {
+  padding: max(3px, env(safe-area-inset-top)) 12px 3px;
+  font-size: 13px;
+  background: var(--highlight);
+  color: var(--selected-text);
+}
+.guest button {
+  color: var(--mint);
+  font-weight: 600;
 }
 .reminder {
   padding: 5px 14px;

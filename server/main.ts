@@ -15,6 +15,7 @@ pruneFiles()
 const cleanup = setInterval(pruneFiles, 60 * 60 * 1000).unref()
 const app = createWeb(database, {
   pushKeyFile: '/run/notifications/key',
+  hostingSocket: process.env.HOSTING === '1' ? '/run/hosting/hosting.sock' : undefined,
   sessionSocket: '/run/sessions/irc.sock',
   origin: process.env.ORIGIN ?? '',
   publicDir: '/app/public',

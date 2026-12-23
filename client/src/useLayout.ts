@@ -11,14 +11,14 @@ import {
 import { layoutOptions, savedLayouts, type LayoutOptions, type SavedLayout } from './layout.ts'
 
 const optionsKey = 'ghostlight-layout'
-const savedKey = 'ghostlight-layouts'
 const appearance: InjectionKey<LayoutOptions> = Symbol('workspace appearance')
 
 export function useAppearance() {
   return inject(appearance, layoutOptions())
 }
 
-export function useLayout() {
+export function useLayout(identity?: string) {
+  const savedKey = identity ? 'ghostlight-layouts:' + identity : 'ghostlight-layouts'
   const temporary = ref(false)
 
   function read(key: string): unknown {
