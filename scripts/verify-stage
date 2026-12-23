@@ -54,4 +54,24 @@ if (( $# == 0 )); then
   "${compose[@]}" up --no-build --wait --detach
   "${compose[@]}" exec -T -e "STAGE_SWITCH_TEST=$COMPOSE_PROJECT_NAME" gateway \
     node --input-type=module < demo/verify-webirc.mjs
+
+  # A managed server also defaults to chat only. Test the explicit website
+  # build on the same disposable server without rebuilding the IRC daemon.
+  node --input-type=module <<'NODE'
+import assert from 'node:assert/strict'
+const response = await fetch(process.env.ORIGIN, { redirect: 'manual' })
+assert.equal(response.status, 302)
+assert.equal(response.headers.get('location'), '/chat')
+NODE
+  compose+=(-f "$PWD/demo/website.yaml")
+  "${compose[@]}" build gateway
+  "${compose[@]}" up --no-build --wait --detach --no-deps gateway
+  node --input-type=module <<'NODE'
+import assert from 'node:assert/strict'
+const get = (path) => fetch(process.env.ORIGIN + path, { redirect: 'error' })
+assert.match(await (await get('/')).text(), /src="site\.js"/)
+assert.ok((await get('/site.js')).ok)
+assert.match(await (await get('/chat')).text(), /name="ghostlight-build"/)
+assert.equal((await (await get('/api/session')).json()).stage.website, true)
+NODE
 fi

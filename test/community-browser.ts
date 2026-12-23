@@ -24,7 +24,7 @@ async function community(t: TestContext) {
   assert.equal(response.status(), 200)
   await setupContext.close()
 
-  const stage = {
+  const stage: NonNullable<Session['stage']> = {
     ownerLogin: true,
     networkId: 'stage',
     enabled: true,
@@ -84,6 +84,48 @@ async function capture(page: Page, name: string) {
 const signin = (page: Page) => page.getByRole('dialog', { name: 'Sign in', exact: true })
 const link = (page: Page, name: string) => signin(page).getByRole('link', { name, exact: true })
 const submit = (page: Page) => signin(page).getByRole('button', { name: 'Sign in', exact: true })
+
+test('Community entrances show website links only when the public gateway hosts the website', async (t) => {
+  const { browser, site, stage } = await community(t)
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true })
+  page.setDefaultTimeout(6000)
+  const marketing = page.locator('a[href^="/#"], a[href="/"], a[href^="https://"], footer')
+  const join = page.getByRole('button', { name: 'Join #stage' })
+  await page.goto(site)
+  await join.waitFor()
+  assert.equal(await marketing.count(), 0)
+  await capture(page, 'chat-only-phone')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.getByRole('button', { name: '/whois' }).tap()
+  await page.getByText(/Look up a nickname/).waitFor()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).tap()
+  await link(page, 'Server owner').tap()
+  await page.getByLabel('Owner password', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await marketing.count(), 0)
+  stage.enabled = false
+  await page.getByRole('link', { name: 'Public chat', exact: true }).tap()
+  await page.getByRole('heading', { name: /Stage is/ }).waitFor()
+  assert.equal(await marketing.count(), 0)
+
+  stage.website = true
+  await page.reload()
+  await page.getByRole('link', { name: 'Back to Ghostlight' }).waitFor()
+  stage.enabled = true
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await join.waitFor()
+  for (const [name, href] of [
+    ['Tour', '/#tour'],
+    ['Features', '/#features'],
+    ['Learn more', '/#questions'],
+    ['Start a server', '/#install'],
+  ]) {
+    assert.equal(await page.getByRole('link', { name, exact: true }).getAttribute('href'), href)
+  }
+  await capture(page, 'with-website')
+  await page.close()
+})
 
 test('Shared sign-in routes public and owner credentials, settings and live streams separately', async (t) => {
   const { browser, site, stage, calls, password } = await community(t)

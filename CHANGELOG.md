@@ -16,6 +16,8 @@
 
 ### Changed
 
+- **[Self-hosted communities](demo/README.md).** The public gateway now opens the IRC entrance directly at `/chat`. Only the [website build](site/README.md#serving-the-page) includes the project homepage, tour and screenshots. Rebuild the gateway and update the shared frontend together. Restarting the gateway ends guest sessions and requires members to sign in again.
+
 - **Settings.** Shared files and System have separate sections. Hosting owners can open Server hosting and Public accounts directly from the desktop sidebar or phone menu.
 - **Nicknames and sign-in.** Guests and members can change nicknames with `/nick` without reconnecting. A nickname change leaves your public sign-in name alone. Create a public account from the sign-in dialog or the chat entrance. You can also sign in to a saved account directly from guest chat.
 - **Roaming.** Changing IP addresses keeps guest and saved sessions connected. The next WEBIRC connection uses the latest verified address, including for the owner’s Local IRC profile.

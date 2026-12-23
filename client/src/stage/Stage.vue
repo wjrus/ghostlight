@@ -10,6 +10,7 @@ import Account from './Account.vue'
 
 const emit = defineEmits<{ session: [value: Session] }>()
 const hosted = useStage()
+const canSignIn = computed(() => ownerPage || hosted.value?.enabled || hosted.value?.ownerLogin)
 const params = new URLSearchParams(location.search)
 const account = ref<'login' | 'signup' | undefined>(
   ownerPage
@@ -73,23 +74,25 @@ const example = computed(() => examples.value[selected.value]!)
     <a class="skip" href="#main">Skip to content</a>
     <div class="opening">
       <header class="wrap">
-        <a class="brand" href="/"
+        <a class="brand" :href="hosted?.website ? '/' : undefined"
           ><img src="/ghostlight.svg" width="44" height="44" alt="" />Ghostlight</a
         >
-        <nav aria-label="Main">
-          <a href="/#tour">Tour</a>
-          <a href="/#features">Features</a>
-          <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
-          <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
-              <path
-                d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.54v-2.08c-3.05.67-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.7.08-.68.08-.68 1.1.08 1.68 1.15 1.68 1.15.98 1.7 2.57 1.2 3.2.92.1-.72.39-1.2.7-1.48-2.44-.28-5-1.23-5-5.49 0-1.2.43-2.2 1.13-2.98-.1-.28-.49-1.41.11-2.94 0 0 .92-.3 3.03 1.14 1.75-.5 3.74-.5 5.5 0 2.1-1.44 3.02-1.14 3.02-1.14.6 1.53.22 2.66.11 2.94.71.78 1.14 1.78 1.14 2.98 0 4.27-2.58 5.2-5.03 5.48.4.35.75 1.02.75 2.06v3.04c0 .3.2.65.76.54A11.1 11.1 0 0 0 23 12.1C23 6 18.08 1 12 1Z"
-              />
-            </svg>
-            <span>GitHub</span>
-          </a>
+        <nav v-if="hosted?.website || canSignIn" aria-label="Main">
+          <template v-if="hosted?.website">
+            <a href="/#tour">Tour</a>
+            <a href="/#features">Features</a>
+            <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
+            <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+                <path
+                  d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.54v-2.08c-3.05.67-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.7.08-.68.08-.68 1.1.08 1.68 1.15 1.68 1.15.98 1.7 2.57 1.2 3.2.92.1-.72.39-1.2.7-1.48-2.44-.28-5-1.23-5-5.49 0-1.2.43-2.2 1.13-2.98-.1-.28-.49-1.41.11-2.94 0 0 .92-.3 3.03 1.14 1.75-.5 3.74-.5 5.5 0 2.1-1.44 3.02-1.14 3.02-1.14.6 1.53.22 2.66.11 2.94.71.78 1.14 1.78 1.14 2.98 0 4.27-2.58 5.2-5.03 5.48.4.35.75 1.02.75 2.06v3.04c0 .3.2.65.76.54A11.1 11.1 0 0 0 23 12.1C23 6 18.08 1 12 1Z"
+                />
+              </svg>
+              <span>GitHub</span>
+            </a>
+          </template>
           <button
-            v-if="hosted?.enabled || hosted?.ownerLogin || ownerPage"
+            v-if="canSignIn"
             type="button"
             class="sign-in"
             :disabled="busy"
@@ -120,7 +123,7 @@ const example = computed(() => examples.value[selected.value]!)
             <p class="intro">
               The host has turned off public IRC. You can join again when the server reopens.
             </p>
-            <div class="actions">
+            <div v-if="hosted?.website" class="actions">
               <a class="cta primary" href="/"
                 >Back to Ghostlight <ArrowRight aria-hidden="true"
               /></a>
@@ -179,7 +182,7 @@ const example = computed(() => examples.value[selected.value]!)
                 <p>
                   This channel is public. Joining shares your IP address with the IRC server. Guest
                   sessions end 30 seconds after the last tab closes.
-                  <a href="/#questions">Learn more</a>
+                  <a v-if="hosted.website" href="/#questions">Learn more</a>
                 </p>
               </div>
             </form>
@@ -220,7 +223,7 @@ const example = computed(() => examples.value[selected.value]!)
         </div>
       </section>
     </main>
-    <footer class="wrap">
+    <footer v-if="hosted?.website" class="wrap">
       <div>
         <a class="brand" href="/"
           ><img src="/ghostlight.svg" width="34" height="34" alt="" />Ghostlight</a
@@ -235,7 +238,7 @@ const example = computed(() => examples.value[selected.value]!)
       </nav>
     </footer>
     <Account
-      v-if="(hosted?.enabled || hosted?.ownerLogin || ownerPage) && account"
+      v-if="canSignIn && account"
       :mode="account"
       :nick="nick"
       @session="emit('session', $event)"
@@ -278,6 +281,9 @@ a {
 img {
   display: block;
   height: auto;
+}
+header nav:has(> .sign-in:only-child) {
+  width: auto;
 }
 :focus-visible {
   outline: 3px solid #7ff1d5;

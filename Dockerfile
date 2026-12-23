@@ -90,8 +90,18 @@ CMD ["node", "server/main.ts"]
 FROM web AS frontend
 CMD ["node", "server/frontend-main.ts"]
 
-# The optional public server serves the same client at /chat, with the
-# marketing site at /. It has no access to the owner's data or sockets.
+# A community gets the public IRC client at /chat. The root redirects there.
+FROM web AS stage
+USER root
+RUN install -d -o node -g node -m 0700 /keys && mv public/index.html public/chat.html \
+    && sed -i 's|"start_url": "/"|"start_url": "/chat"|' public/manifest.webmanifest
+COPY themes.ts signoffs.ts protocol.ts ./
+COPY server/ server/
+COPY demo/*.ts demo/
+USER node
+CMD ["node", "demo/gateway.ts"]
+
+# Only the project website adds the marketing homepage and screenshots.
 FROM client-build AS stage-site
 WORKDIR /build
 COPY site/index.html site/site.css site/site.js site/
@@ -99,15 +109,7 @@ COPY scripts/build-site.ts scripts/
 COPY docs/chat.png docs/mobile.png docs/inbox.png docs/scripts.png docs/statistics.png docs/
 RUN node scripts/build-site.ts
 
-FROM web AS stage
-USER root
-RUN install -d -o node -g node -m 0700 /keys && mv public/index.html public/chat.html \
-    && sed -i 's|"start_url": "/"|"start_url": "/chat"|' public/manifest.webmanifest
+FROM stage AS stage-with-site
 COPY --from=stage-site /build/site/dist/ public/
-COPY themes.ts signoffs.ts protocol.ts ./
-COPY server/ server/
-COPY demo/*.ts demo/
-USER node
-CMD ["node", "demo/gateway.ts"]
 
 FROM web AS default

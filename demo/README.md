@@ -1,8 +1,11 @@
 # Host a Ghostlight community
 
-Visitors open the landing page and choose **Join as a guest** to try the
-Ghostlight workspace in `#stage`. They can sign up from chat, save their
-settings and stay connected while away. Guests and members use only your
+The public gateway redirects `/` to the IRC entrance at `/chat` and preserves
+sign-in and signup links. Both the standalone and managed servers leave out
+the Ghostlight project website by default.
+
+Visitors can join `#stage` as guests, sign up from chat, save their settings
+and stay connected while away. Guests and members use only your
 local IRC server. Choose [UnrealIRCd](https://www.unrealircd.org/),
 [InspIRCd](https://www.inspircd.org/) or [Ergo](https://ergo.chat/).
 Each visitor gets an isolated EPIC5 process. Your private Ghostlight keeps its own accounts,
@@ -72,8 +75,8 @@ the Docker socket.
 
 ## One domain for everyone
 
-On a managed installation you can put the website, public chat and owner
-workspace behind one TLS endpoint. Visitors choose **Sign in** on the site,
+On a managed installation you can put public chat and the owner workspace
+behind one TLS endpoint. Visitors choose **Sign in** at the chat entrance,
 then **Public account** or **Server owner**. The owner signs in with a
 password or passkey, without a public username. Registration always makes
 a public account. Each role can be open in its own tab.
@@ -95,7 +98,8 @@ a public account. Each role can be open in its own tab.
    for everyone without interrupting public sessions.
 3. Check both `/api/session` and `/owner/api/session` in a fresh browser.
    Only the former has a `stage` object. Both state endpoints must return
-   401 before sign-in. Test the role switch from `/chat?signin=1` and
+   401 before sign-in. For first-time setup, run `node server/owner.ts --create`
+   in the private web container and use `/owner`. Test the role switch from `/chat?signin=1` and
    confirm the private workspace opens at `/owner`. This route also works
    when the public IRC service is disabled.
 
@@ -154,8 +158,8 @@ The default is UnrealIRCd. For a different standalone server, set
 command. Keep that setting for each update. Managed installations use
 the selection saved in the owner’s settings.
 
-Open [Ghostlight](http://127.0.0.1:8788/), choose **Join as a guest**,
-review the privacy notice and select **Join #stage**. Try a second guest
+Open [Ghostlight](http://127.0.0.1:8788/), review the privacy notice and
+select **Join #stage**. Try a second guest
 in a private window. Type `/join #backstage`, `/whois nickname` or
 `/me waves from the wings`. Click a member to start a direct message.
 Explore **Settings** and **Themes**. Public clients can use supported IRC
@@ -183,7 +187,7 @@ docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml dow
   including DMs, carry over. Rolling history keeps the latest 1,000 messages
   across chats and trims older entries in batches. There is no email or
   password recovery. Save your password securely.
-- **Sign in** on the website with your public account name and password.
+- **Sign in** at the chat entrance with your public account name and password.
   You can also sign in from a guest session. A successful sign-in replaces
   that temporary workspace with your saved one. Private owner credentials
   work only on the private installation. Joining via the owner’s Local IRC
@@ -248,7 +252,7 @@ session alive. The IRC server sees the old address until the next connection.
 Guests, members and the owner’s Local IRC profile use the most recent
 verified address for that next WEBIRC registration.
 
-For HTTPS, serve the landing page and `/chat` on the same origin.
+For HTTPS, serve `/`, `/chat` and the public API on the same origin.
 In step 2, set `ORIGIN` to that exact HTTPS origin and `TRUSTED_PROXY` to the directly connected
 proxy’s single IP address. Restrict access to that proxy. Preserve the
 original Host, disable buffering for event streams and **overwrite**

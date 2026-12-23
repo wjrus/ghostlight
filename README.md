@@ -47,11 +47,14 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 
 | Where do you want to run it? | Start here |
 | --- | --- |
+| My own public IRC community | [Optional server and guest access](demo/README.md) |
 | My computer or a VPS | [Install with Docker Compose](docs/install.md) |
 | A managed server with a built-in HTTPS address | [Cloud and PaaS guide](docs/cloud.md) |
 | A domain on Cloudflare and no open inbound ports | [Cloudflare Tunnel](docs/cloudflare.md) |
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
+
+The default installation serves your private client. Adding the optional public server gives visitors a chat entrance. Neither installation hosts the Ghostlight project website.
 
 Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 

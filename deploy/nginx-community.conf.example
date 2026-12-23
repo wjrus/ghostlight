@@ -1,4 +1,4 @@
-# One hostname for the website, public chat and private owner. Install in
+# One hostname for public chat and the private owner. Install in
 # nginx's http context. Substitute the hostname, certificate paths and ports.
 # The owner web service listens on 8787 and the managed gateway on 8788.
 # Keep both ports loopback-only. Only the API for each role needs a cookie.

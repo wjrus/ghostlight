@@ -1,0 +1,5 @@
+# Opt in only when serving the Ghostlight project website alongside public IRC.
+services:
+  gateway:
+    build:
+      target: stage-with-site

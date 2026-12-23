@@ -125,6 +125,7 @@ export function createStage(
   options: Options = {},
 ) {
   const secure = publicOrigin(origin).protocol === 'https:'
+  const website = !!publicDir && existsSync(publicDir + '/index.html')
   if (proxy) address(proxy)
   check(!secure || proxy, 'An HTTPS stage requires an explicit trusted proxy.')
   const path = options.path ?? ':memory:'
@@ -171,6 +172,7 @@ export function createStage(
       signup: settings.signup,
       localOnly: true,
       ownerLogin: (control && options.ownerLogin) || undefined,
+      website: website || undefined,
       networkId: 'stage',
       identity: client?.identity,
       account: client?.account,

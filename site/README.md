@@ -22,7 +22,7 @@ npm run site:preview
 ```
 
 This static preview only serves the landing assets. To exercise guest chat
-and sign-in, run the [public client and server together](../demo/README.md).
+and sign-in alongside the website, use the combined build below.
 
 After editing the page or shared screenshots, rebuild and run the Chrome
 checks for navigation, keyboard access, narrow screens, clipboard fallback
@@ -36,7 +36,15 @@ node --test test/site-browser.ts
 ## Serving the page
 
 The [build script](../scripts/build-site.ts) writes the landing page, assets
-and licenses to `site/dist/`. The combined build serves the landing page at
+and licenses to `site/dist/`. Normal self-hosted installations leave these
+files out. Only the project website needs the `stage-with-site` gateway.
+Append `-f demo/website.yaml` after the other Compose files in the
+[public server instructions](../demo/README.md), including on subsequent
+updates. Keep `demo/managed.yaml` for a managed server. Rebuild the gateway
+when changing targets. This ends guest sessions and requires members to
+sign in again.
+
+The combined build serves the landing page at
 `/` and the chat client at `/chat`. When using a reverse proxy, forward
 both routes, their assets and the API to the same server. Keep the query
 string on `/chat` so direct sign-in links work.

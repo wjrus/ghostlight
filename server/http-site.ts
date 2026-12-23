@@ -59,6 +59,7 @@ export function createSite(
   const files = options.publicDir
     ? assets(options.publicDir)
     : new Map<string, { data: Buffer; mime: string }>()
+  const chatOnly = files.has('/chat.html') && !files.has('/index.html')
 
   let closing = false
 
@@ -84,6 +85,12 @@ export function createSite(
 
     if (get && path.startsWith('/uploads/')) return route(request, response, url)
     if (get && !path.startsWith('/api/')) {
+      // The shared proxy serves /chat and its hashed assets from the same frontend.
+      if (chatOnly && (path === '/' || path === '/index.html')) {
+        response.writeHead(302, { Location: '/chat' + url.search })
+        response.end()
+        return
+      }
       const asset = path === '/chat' || path === '/chat/' ? '/chat.html' : path
       const file = files.get(asset === '/' ? '/index.html' : asset)
       check(file, 'Not found.', 404)

@@ -22,6 +22,7 @@ export interface Session {
     networkId: string
     localOnly: boolean
     ownerLogin?: boolean
+    website?: boolean
     enabled: boolean
     signup: boolean
     account?: string

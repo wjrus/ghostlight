@@ -109,9 +109,11 @@ test(
       interval: 1000,
     })
     mkdirSync('test-results', { recursive: true })
+    for (const asset of ['/site.css', '/site.js', '/chat.png']) {
+      assert.equal((await desktop.request.get(url + asset)).status(), 404)
+    }
     for (const page of pages) {
       await page.goto(url)
-      await page.getByRole('link', { name: 'Join as a guest' }).click()
       await page.waitForURL(url + '/chat')
       await join(page).waitFor()
       await checkAccessibility(page, 'Guest entry')
@@ -123,10 +125,9 @@ test(
       const example = await sample.innerText()
       await button(page, 'Another signoff').click()
       assert.notEqual(await sample.innerText(), example)
-      assert.equal(
-        (await (await page.request.get(url + '/api/session')).json()).authenticated,
-        false,
-      )
+      const session: Session = await (await page.request.get(url + '/api/session')).json()
+      assert.equal(session.authenticated, false)
+      assert.ok(session.stage && !session.stage.website)
       await button(page, 'Suggest a nickname').click()
       const suggestion = page.getByLabel('Guest nickname')
       assert.ok(await suggestion.inputValue())
@@ -344,8 +345,7 @@ test(
     // A clean profile proves the account has the theme and display settings.
     const returning = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     returning.setDefaultTimeout(8000)
-    await returning.goto(url)
-    await returning.getByRole('link', { name: 'Sign in' }).click()
+    await returning.goto(url + '/?signin=1')
     await returning.waitForURL(url + '/chat?signin=1')
     const signin = returning.getByRole('dialog', { name: 'Sign in' })
     await signin.locator('[autocomplete=username]').fill(nickname)
