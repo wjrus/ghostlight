@@ -93,7 +93,7 @@ const hosted = useStage()
 const leaving = ref(false)
 const leaveError = ref('')
 const panel = shallowRef<Panel | undefined>(
-  props.promptAccount && !hosted.value?.account ? { type: props.promptAccount } : undefined,
+  props.promptAccount ? { type: props.promptAccount } : undefined,
 )
 const { shortcuts, hint } = provideShortcuts()
 const { confirmation, ask } = provideConfirm()
@@ -508,15 +508,17 @@ function navigate(address: Address) {
 }
 
 const catchUp = ref<InstanceType<typeof CatchUp>>()
-const notifyOnce = useDesktopAlerts(() =>
-  connected.value &&
-  !panel.value &&
-  !drawer.value &&
-  !reminder.value &&
-  view.value?.live &&
-  active.value
-    ? chatKey(active.value)
-    : undefined,
+const notifyOnce = useDesktopAlerts(
+  () =>
+    connected.value &&
+    !panel.value &&
+    !drawer.value &&
+    !reminder.value &&
+    view.value?.live &&
+    active.value
+      ? chatKey(active.value)
+      : undefined,
+  hosted.value?.identity,
 )
 function received(message: Message) {
   if (active.value && chatKey(active.value) === chatKey(message) && view.value?.live) measureFrame()

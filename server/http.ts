@@ -8,6 +8,7 @@ import type { fetchPage, fetchPreview } from './preview-fetch.ts'
 
 export interface WebOptions {
   origin: string
+  communityOrigin?: string
   publicDir?: string
   fetchPreview?: typeof fetchPreview
   fetchPage?: typeof fetchPage
@@ -21,6 +22,10 @@ export function createHttp(
 ) {
   const origin = publicOrigin(options.origin)
   const previews = new Previews(origin.origin, options.fetchPreview, options.fetchPage)
+  const community =
+    options.communityOrigin && options.communityOrigin !== origin.origin
+      ? new Previews(options.communityOrigin, options.fetchPreview, options.fetchPage)
+      : previews
   const authenticatedRoute: Handler = async (request, response, url) => {
     const path = url.pathname
     const get = request.method === 'GET' || request.method === 'HEAD'
@@ -29,6 +34,7 @@ export function createHttp(
       video !== null ||
       (!get && ['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path))
     ) {
+      const service = url.origin === origin.origin ? previews : community
       const active = async () =>
         !site.closing &&
         !response.destroyed &&
@@ -36,14 +42,14 @@ export function createHttp(
         !site.closing &&
         !response.destroyed
       check(await active(), 'Sign in to continue.', 401)
-      if (video !== null) return previews.videos.serve(video, request, response, active)
+      if (video !== null) return service.videos.serve(video, request, response, active)
       const { url: raw } = await bodyOf(request, 32 * 1024)
       const result =
         path === '/api/link-preview'
-          ? await previews.page(raw, active)
+          ? await service.page(raw, active)
           : path === '/api/link-thumbnail'
-            ? await previews.thumbnail(raw, active)
-            : await previews.get(raw, active, request.headers.cookie)
+            ? await service.thumbnail(raw, active)
+            : await service.get(raw, active, request.headers.cookie)
       check(await active(), 'Sign in to continue.', 401)
       if (!result) {
         response.writeHead(204).end()

@@ -14,7 +14,7 @@ export async function exerciseBackup(
   const viewport = page.viewportSize()!
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const dialog = page.getByRole('dialog', { name: 'Backup and restore' })
-  await openSettingsSection(page, 'Files & system')
+  await openSettingsSection(page, 'System')
   await button('Backup and restore').click()
   await dialog.getByText(/Restore requires an empty installation/).waitFor()
   assert.equal(await button('Restore backup').count(), 0)

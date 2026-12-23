@@ -19,7 +19,7 @@ Ghostlight runs one EPIC5 session for all your IRC networks. Each network has it
 
 **Add network** lists existing connections under **Saved profiles**. Choose a profile to edit or connect it in place. Saved passwords stay on the server. Choose **Custom network** to add a different connection.
 
-With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Choose UnrealIRCd, InspIRCd or Ergo under **Settings → Files & system → Start a server**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections.
+With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Choose UnrealIRCd, InspIRCd or Ergo under **Settings → Server hosting**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections. The Local IRC owner automatically receives operator privileges when connecting. Use **Settings → Public accounts** for [server kicks, bans and unbans](../demo/README.md#manage-public-access).
 
 1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
 2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. Ghostlight defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
@@ -28,7 +28,7 @@ With [server hosting](../demo/README.md) enabled, **Local IRC** is the default p
 
 Try the same alias on another connected network. To keep it after EPIC5 restarts, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
 
-**Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones. Open a tool such as **Files & system → Uploaded media** and use the back arrow or Escape to return one level. You can also switch sections directly. The × closes Settings.
+**Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones. Open a tool such as **Shared files → Uploaded media** and use the back arrow or Escape to return one level. You can also switch sections directly. The × closes Settings.
 
 ## Keyboard shortcuts
 
@@ -191,7 +191,7 @@ Select text and open **Formatting and templates** to style it, choose a color or
 
 ### Share a text paste
 
-Choose **Create paste** in the message review. It uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Choose one hour, one day, seven days or 30 days. In **Settings → Files & system → Shared pastes**, you can copy a link or expire it early. Expiring a link deletes the file from the server. Recipients keep copies they already downloaded.
+Choose **Create paste** in the message review. It uploads plain UTF-8 text of up to 128 KiB and puts a link into the draft. Choose one hour, one day, seven days or 30 days. In **Settings → Shared files → Shared pastes**, you can copy a link or expire it early. Expiring a link deletes the file from the server. Recipients keep copies they already downloaded.
 
 The shared page renders the paste as escaped text, with a **Raw text** link. Its link card lists line count, byte size and expiration. Anyone with the link, including a preview bot, can still read the entire paste. Legacy `.txt` links offer the page to clients that prefer HTML. Append `?raw=1` to the text link for the exact original bytes. To reshare a paste with a bot that skips text files, copy the new link from **Shared pastes**.
 
@@ -215,7 +215,7 @@ Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The brow
 
 Ghostlight stores the image on your server and sends a regular IRC message with a random link. **Anyone with that link can view the image for up to 30 days**, even if you shared it in a private conversation. If you change chats during the upload, the completed link stays in the original draft for you to send.
 
-Open **Settings → Files & system → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected Ghostlight tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
+Open **Settings → Shared files → Uploaded media** to see your active uploads and their expiration dates. Select a thumbnail to check the full image. Choose **Expire link** and confirm to permanently delete that image from the server. The link stops working immediately and connected Ghostlight tabs hide its preview. The original chat message stays in place. Recipients and preview services may still have copies.
 
 ## Choose which links expand
 
@@ -322,7 +322,7 @@ Ghostlight skips saved history, draft recovery, automatic previews, uploads, wat
 
 ### Backup and restore
 
-Open **Settings → Files & system → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+Open **Settings → System → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
 
 The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. Ghostlight excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
 
@@ -330,7 +330,7 @@ Restore only your own trusted backup into a newly set up, empty installation. Au
 
 The archive excludes IRC credentials, certificate exceptions, uploads, paste files, browser sessions, passkeys and push subscriptions. Keep a separate [operator backup](operations.md) for disaster recovery.
 
-**Settings → Files & system → System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
+**Settings → System → System health** shows the last backup export, disk use, files due to expire and cleanup results. You can run cleanup early or open either file manager to expire active links.
 
 ## Develop EPIC5 scripts
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
+import type { Moderation } from '../contract.ts'
 import { createStage } from '../demo/gateway.ts'
 import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
@@ -39,8 +40,7 @@ test('Owner settings start and stop public IRC before switching daemons', async 
   const signup = dialog.getByRole('checkbox', { name: 'Allow public signups' })
   const secret = dialog.getByLabel('Password', { exact: true })
   async function open() {
-    await openSettingsSection(page, 'Files & system')
-    await button('Start a server').click()
+    await openSettingsSection(page, 'Server hosting')
     await enable.waitFor()
   }
   async function save() {
@@ -106,6 +106,133 @@ test('Owner settings start and stop public IRC before switching daemons', async 
   assert.equal(readFileSync(control + '/active', 'utf8').trim(), 'ergo')
 })
 
+test('The owner can find public sessions and confirm server kicks, bans and unbans', async (t) => {
+  const { page, button, password } = await managed(t)
+  const data: Moderation = {
+    people: [
+      {
+        id: 'a',
+        account: 'Robin',
+        nick: 'Redwing',
+        status: 'online',
+        signedIn: false,
+        banned: false,
+      },
+      { id: 'b', account: 'Quill', status: 'offline', signedIn: true, banned: false },
+      { id: 'c', account: 'Piper', status: 'offline', signedIn: false, banned: false },
+      { id: 'd', nick: 'Moonbeam', status: 'online', signedIn: true, banned: false },
+    ],
+    bans: [],
+  }
+  const changes: string[] = []
+  // Start with the real, empty public service. The simulated clients below
+  // let the browser exercise every control without connecting to IRC.
+  await openSettingsSection(page, 'Public accounts')
+  const list = page.getByRole('tabpanel', { name: 'Public accounts' })
+  await list.getByText('No accounts yet.').waitFor()
+  let reads = 0
+  await page.route('**/api/moderation', (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') {
+      reads++
+      return route.fulfill({ json: data })
+    }
+    const payload = request.postDataJSON()
+    assert.deepEqual(Object.keys(payload).sort(), ['action', 'id', 'password'])
+    if (payload.password !== password)
+      return route.fulfill({ status: 401, json: { error: 'Incorrect owner password.' } })
+    const { action, id } = payload
+    // The service has no such session. Verify that a stale target fails
+    // safely and that the password is cleared before returning to the list.
+    if (id === 'a') return route.continue()
+    changes.push(action + ' ' + id)
+    if (action === 'unban') {
+      data.bans = data.bans.filter((ban) => ban.id !== id)
+    } else {
+      const person = data.people.find((person) => person.id === id)!
+      person.status = 'offline'
+      person.signedIn = false
+      if (action === 'ban') {
+        person.banned = true
+        data.bans.push({
+          id: 'ban-' + id,
+          kind: person.account ? 'account' : 'address',
+          name: person.account || person.nick!,
+          createdAt: Date.now(),
+        })
+        if (!person.account) data.people = data.people.filter((item) => item !== person)
+      }
+    }
+    return route.fulfill({ json: data })
+  })
+  await button('Refresh public accounts').click()
+  const search = list.getByRole('searchbox')
+  const secret = page.getByLabel('Owner password', { exact: true })
+  const capture = async (name: string) => {
+    await checkAccessibility(page, name)
+    mkdirSync('test-results', { recursive: true })
+    await page.screenshot({ path: 'test-results/' + name + '.png' })
+  }
+  async function apply(action: string) {
+    await secret.fill(password)
+    await button(action).click()
+    await secret.waitFor({ state: 'hidden' })
+  }
+  await button('Kick Robin').waitFor()
+  await capture('public-accounts')
+  assert.equal(await button('Kick Piper').count(), 0)
+  await search.fill('redWING')
+  assert.equal(await list.getByRole('listitem').count(), 1)
+  await button('Kick Robin').press('Enter')
+  await page.getByText(/entire IRC server/).waitFor()
+  assert.ok(await secret.evaluate((el) => el === document.activeElement))
+  await secret.fill('wrong password')
+  await page.keyboard.press('Escape')
+  assert.ok(await button('Kick Robin').evaluate((el) => el === document.activeElement))
+  assert.deepEqual(changes, [])
+  await button('Kick Robin').click()
+  await secret.fill(password)
+  await button('Kick').click()
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /Refresh the list/ })
+    .waitFor()
+  assert.equal(await secret.inputValue(), '')
+  await button('Cancel').click()
+  await search.clear()
+  await button('Kick Quill').click()
+  assert.equal(await secret.inputValue(), '')
+  await secret.fill('wrong password')
+  await button('Kick').click()
+  await page.getByRole('alert').getByText('Incorrect owner password.').waitFor()
+  assert.equal(await secret.inputValue(), '')
+  assert.deepEqual(changes, [])
+  await apply('Kick')
+  assert.equal(await button('Kick Quill').count(), 0)
+  await button('Ban account Piper').click()
+  await page.getByText(/Other accounts and guest access are unaffected/).waitFor()
+  await apply('Ban account')
+  await list.getByText('Banned', { exact: true }).waitFor()
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await list.getByRole('button', { name: /^Guests/ }).click()
+  await capture('public-guests-phone')
+  await button('Ban address for Moonbeam').click()
+  await page.getByText(/everyone sharing this guest’s IP address/).waitFor()
+  await capture('public-ban-phone')
+  await apply('Ban address')
+  await list.getByText('No guests yet.').waitFor()
+  await list.getByRole('button', { name: /^Bans/ }).click()
+  await capture('public-bans-phone')
+  await button('Unban address for Moonbeam').click()
+  await apply('Unban')
+  assert.equal(await list.getByRole('listitem').count(), 1)
+  await button('Refresh public accounts').click()
+  await list.getByRole('status').getByText('List refreshed.').waitFor()
+  assert.equal(reads, 2)
+  assert.deepEqual(changes, ['kick b', 'ban c', 'ban d', 'unban ban-d'])
+})
+
 test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', async (t) => {
   const { page, button, dialog, password, publicOrigin } = await managed(t)
   await page.route('**/api/hosting', (route) =>
@@ -113,8 +240,7 @@ test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', asy
       json: { enabled: false, signup: false, clients: 0, url: publicOrigin + '/chat' },
     }),
   )
-  await openSettingsSection(page, 'Files & system')
-  await button('Start a server').click()
+  await openSettingsSection(page, 'Server hosting')
   const daemon = dialog.getByRole('combobox', { name: 'IRC daemon' })
   assert.equal(await daemon.inputValue(), 'unrealircd')
   await daemon.selectOption('ergo')

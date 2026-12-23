@@ -44,6 +44,7 @@ export default defineConfig({
               name: 'themes',
               test: /\/(?:theme|themes|themePresets|compat)\.ts$|\/themes\/.*\.json$/,
             },
+            { name: 'hosting', test: /\/(?:HostingSettings|PublicAccounts)\.vue/ },
             { name: 'libraries', test: /node_modules\/(?:@?vue|@simplewebauthn|@lucide)\// },
           ],
         },

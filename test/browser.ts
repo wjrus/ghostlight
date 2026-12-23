@@ -452,7 +452,7 @@ test(
     assert.ok(await details.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await button('Close dialog').click()
     await page.setViewportSize({ width: 1366, height: 840 })
-    await openSettingsSection(page, 'Files & system')
+    await openSettingsSection(page, 'System')
     await button('System health').click()
     const health = page.getByRole('dialog', { name: 'System health' })
     await health.getByText('IRC session service', { exact: true }).waitFor()

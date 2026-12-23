@@ -43,6 +43,6 @@ jobs:
       - name: Check sign-in, supplied themes and marketing site
         run: |
           npm run site:build
-          node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts test/hosting-browser.ts
+          node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts test/hosting-browser.ts test/community-browser.ts
       - name: Verify all three IRC servers, WEBIRC and managed switching
         run: scripts/verify-stage

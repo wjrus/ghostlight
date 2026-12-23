@@ -34,7 +34,7 @@ export async function exerciseUploads(page: Page, capture: (name: string) => Pro
     await page.bringToFront()
 
     await page.setViewportSize({ width: 1366, height: 840 })
-    await openSettingsSection(page, 'Files & system')
+    await openSettingsSection(page, 'Shared files')
     await button('Uploaded media').click()
     const dialog = page.getByRole('dialog', { name: 'Uploaded media' })
     const thumbnail = dialog.locator('img')

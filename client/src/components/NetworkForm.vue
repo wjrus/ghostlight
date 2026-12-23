@@ -267,8 +267,8 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
     <template v-else>
       <div v-if="localProfile" class="note">
         <p v-if="network">Local IRC · {{ network.currentNick || network.nick }}</p>
-        Manage local IRC in Settings → Files &amp; system → Start a server. Ghostlight saves your IP
-        address for this IRC connection.
+        Your owner connection automatically receives IRC operator privileges. Ghostlight saves your
+        IP address for this connection. Manage hosting in Settings → Server hosting.
       </div>
       <div v-else class="server-fields">
         <label class="field">

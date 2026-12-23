@@ -60,7 +60,8 @@ async function checkSettings(page: Page) {
     'Previews',
     'Notifications',
     'Keyboard shortcuts',
-    'Files & system',
+    'Shared files',
+    'System',
     'Account',
   ]) {
     assert.equal((await current.innerText()).trim(), name)
@@ -74,7 +75,7 @@ async function checkSettings(page: Page) {
   assert.equal(await current.innerText(), 'Appearance')
   await current.press('End')
   await current.press('ArrowUp')
-  assert.equal(await current.innerText(), 'Files & system')
+  assert.equal(await current.innerText(), 'System')
   await current.press('Home')
   await current.press('Tab')
   assert.ok(
@@ -98,12 +99,12 @@ async function checkSettings(page: Page) {
   // Tools share one dialog and support nested Back, Escape and direct section changes.
   const settings = page.getByRole('dialog')
   const button = (name: string) => settings.getByRole('button', { name, exact: true })
-  await selectSettingsSection(page, 'Files & system')
+  await selectSettingsSection(page, 'System')
   const shell = await dialog.elementHandle()
   await button('System health').click()
   assert.equal(await settings.count(), 1)
   assert.ok(await settings.evaluate((node, original) => node === original, shell))
-  assert.equal(await settings.getByRole('tab', { selected: true }).innerText(), 'Files & system')
+  assert.equal(await settings.getByRole('tab', { selected: true }).innerText(), 'System')
   const manage = button('Manage uploaded media')
   await manage.click()
   const refreshed = page.waitForResponse('**/api/health')
@@ -113,16 +114,18 @@ async function checkSettings(page: Page) {
   await page.keyboard.press('Escape')
   await dialog.waitFor()
   assert.ok(await button('System health').evaluate((el) => el === document.activeElement))
+  await selectSettingsSection(page, 'Shared files')
   await button('Uploaded media').click()
   await settings.getByRole('tab', { name: 'Account' }).click()
   await button('Account security').click()
   await button('Back to Settings').click()
   assert.equal(await current.innerText(), 'Account')
   await page.setViewportSize(narrow)
-  await selectSettingsSection(page, 'Files & system')
+  await selectSettingsSection(page, 'Shared files')
   await button('Shared pastes').click()
   await button('Back to Settings').click()
-  assert.equal(await menu.locator('option:checked').innerText(), 'Files & system')
+  assert.equal(await menu.locator('option:checked').innerText(), 'Shared files')
+  await selectSettingsSection(page, 'System')
   await button('Backup and restore').click()
   await settings
     .getByRole('combobox', { name: 'Settings section' })
@@ -355,10 +358,10 @@ test(
     const settingsPages = new Map([
       ['Workspace layouts', 'Appearance'],
       ['Account security', 'Account'],
-      ['System health', 'Files & system'],
-      ['Backup and restore', 'Files & system'],
-      ['Uploaded media', 'Files & system'],
-      ['Shared pastes', 'Files & system'],
+      ['System health', 'System'],
+      ['Backup and restore', 'System'],
+      ['Uploaded media', 'Shared files'],
+      ['Shared pastes', 'Shared files'],
     ])
     for (const name of [
       'Add network',

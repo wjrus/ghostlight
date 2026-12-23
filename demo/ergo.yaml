@@ -1,5 +1,9 @@
 network:
   name: Ghostlight
+oper-classes:
+  stage-admin:
+    title: Server Admin
+    capabilities: [kill, ban, sajoin, samode]
 datastore:
   path: data/ergo/ircd.db
 lock-file: data/ergo/ircd.lock

@@ -299,7 +299,7 @@ export function alertMessage(
     return
   if (message.self || !(mode === 'all' || message.highlight || !/^[#&*]/.test(message.target)))
     return
-  function show(silent?: boolean) {
+  function show(silent?: boolean, tag?: string) {
     if (!desktop || !('Notification' in window) || Notification.permission !== 'granted') return
     try {
       const notification = new Notification('Ghostlight', {
@@ -309,7 +309,7 @@ export function alertMessage(
           : /^[#&]/.test(message.target)
             ? 'New activity on IRC.'
             : 'New direct message.',
-        tag: 'ghostlight-' + message.id,
+        tag: 'ghostlight-' + (tag ?? message.id),
         ...(silent ? { silent: true } : {}),
       })
       notification.onclick = () => {

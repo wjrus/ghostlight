@@ -5,14 +5,43 @@ import { alertMessage } from '../src/preferences.ts'
 
 const room = '6cc4dde7-0657-461f-ba03-5fc913538191/#fixture'
 
-function tab(t, locks = navigator.locks) {
-  const desktop = new DesktopAlerts(locks)
+function tab(t, locks = navigator.locks, identity) {
+  const desktop = new DesktopAlerts(locks, identity)
   t.after(() => {
     desktop.close()
     pushEnabled.value = false
   })
   return desktop
 }
+
+test('public and owner alerts stay separate for the same local room and message IDs', async (t) => {
+  const owner = tab(t)
+  const guest = tab(t, undefined, 'temporary-identity')
+  const peer = tab(t, undefined, 'temporary-identity')
+  const account = tab(t, undefined, 'saved-identity')
+  const shared = 'stage/#stage'
+  const tags = []
+  const show = (_, tag) => {
+    tags.push(tag)
+  }
+  await guest.read(shared)
+  await t.waitFor(async () => {
+    const { held } = await navigator.locks.query()
+    assert.ok(held.some((lock) => lock.name.startsWith('ghostlight-view-')))
+    assert.doesNotMatch(JSON.stringify(held), /identity|#stage/)
+  })
+  await peer.notify(shared, 41, show)
+  assert.deepEqual(tags, [])
+  await owner.notify(shared, 41, show)
+  await account.notify(shared, 41, show)
+  await guest.read()
+  await guest.notify(shared, 42, show)
+  await account.notify(shared, 42, show)
+  assert.equal(tags.length, 4)
+  assert.equal(tags[0], undefined)
+  assert.equal(new Set(tags).size, 4)
+  assert.doesNotMatch(JSON.stringify(tags), /identity|#stage/)
+})
 
 test('a focused live view suppresses alerts in another tab even if the background event arrives first', async (t) => {
   const focused = tab(t)
@@ -128,6 +157,9 @@ test('desktop alert eligibility runs before coordinating with other tabs', (t) =
   const old = Object.getOwnPropertyDescriptor(globalThis, 'Notification')
   globalThis.Notification = class {
     static permission = 'granted'
+    constructor(_title, options) {
+      this.tag = options.tag
+    }
   }
   globalThis.window = { Notification }
   t.after(() => {
@@ -161,6 +193,15 @@ test('desktop alert eligibility runs before coordinating with other tabs', (t) =
   notify({ ...message, kind: 'event' }, 'all')
   notify({ ...message, muted: true }, 'all')
   assert.deepEqual(calls, [{ address: 'network/#fixture', id: 1 }])
+  alertMessage(
+    message,
+    () => {},
+    undefined,
+    'all',
+    (_room, _id, show) => {
+      assert.equal(show(false, 'opaque-key').tag, 'ghostlight-opaque-key')
+    },
+  )
 })
 
 test('worker leaves chat content out of alerts and opens the same message in a new or existing tab', async (t) => {
@@ -169,6 +210,7 @@ test('worker leaves chat content out of alerts and opens the same message in a n
   const opened = []
   const notifications = []
   globalThis.self = {
+    location: new URL('https://ghostlight.example.org/notifications.js'),
     addEventListener: (type, handler) => handlers.set(type, handler),
     registration: {
       showNotification: async (title, options) => notifications.push({ title, ...options }),
@@ -211,4 +253,10 @@ test('worker leaves chat content out of alerts and opens the same message in a n
   })
   await dispatch('notificationclick', { notification })
   assert.deepEqual(opened.slice(1), ['focus', { type: 'ghostlight-message', id: 27 }])
+  self.location.search = '?owner'
+  await dispatch('notificationclick', { notification })
+  assert.equal(opened.at(-1), '/owner#message=27')
+  tabs[0].url = 'https://ghostlight.example.org/owner'
+  await dispatch('notificationclick', { notification })
+  assert.deepEqual(opened.slice(-2), ['focus', { type: 'ghostlight-message', id: 27 }])
 })

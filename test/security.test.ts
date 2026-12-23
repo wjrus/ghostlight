@@ -245,3 +245,45 @@ test('password confirmation rechecks the live session after slow verification', 
   )
   assert.equal(new Auth(store, new URL('http://127.0.0.1:8787')).passkeys.enabled, false)
 })
+
+test('A community alias shares the owner login but keeps request origins and passkeys site-specific', async (t) => {
+  const shared = { Host: 'chat.example.org', Origin: 'https://chat.example.org' }
+  const { http, login, stop, password } = await fixture({ communityOrigin: shared.Origin })
+  t.after(stop)
+  const original = await login()
+  const request = (headers: Record<string, string>) => http('login', { password }, '', headers)
+  assert.equal((await request({ Host: shared.Host })).status, 403)
+  assert.equal((await request({ Origin: shared.Origin })).status, 403)
+  assert.equal(
+    (await request({ Host: 'other.example.org', Origin: 'https://other.example.org' })).status,
+    403,
+  )
+  assert.equal((await request({ ...shared, 'Sec-Fetch-Site': 'cross-site' })).status, 403)
+  const owner = await request(shared)
+  assert.equal(owner.status, 200)
+  assert.notEqual(owner.cookie, original)
+  assert.equal((await http('state', undefined, owner.cookie, shared)).status, 200)
+  assert.equal((await http('state', undefined, original)).status, 200)
+  assert.equal(
+    (
+      await http(
+        'state',
+        undefined,
+        owner.cookie.replace('ghostlight=', 'ghostlight-stage='),
+        shared,
+      )
+    ).status,
+    401,
+  )
+  const enrollment = await http('add-passkey-options', { password }, owner.cookie, shared)
+  assert.equal((enrollment.json as { rp: { id: string } }).rp.id, shared.Host)
+  const challenge = await http('passkey-options', {}, '', shared)
+  assert.equal((challenge.json as { rpId: string }).rpId, shared.Host)
+  const legacy = await http('passkey-options', {})
+  assert.equal((legacy.json as { rpId: string }).rpId, new URL(origin).hostname)
+  assert.equal((await http('passkey', { response: {} }, challenge.cookie)).status, 403)
+  assert.equal((await http('passkey', { response: {} }, legacy.cookie, shared)).status, 403)
+  await http('logout', {}, owner.cookie, shared)
+  assert.equal((await http('state', undefined, owner.cookie, shared)).status, 401)
+  assert.equal((await http('state', undefined, original)).status, 200)
+})

@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
-import type { Session, State } from '../contract.ts'
+import type { Moderation, ModerationChange, Session, State } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
 import { startEngine } from '../runner/main.ts'
@@ -360,6 +360,25 @@ test('Guests and members change nicknames without changing accounts or reconnect
   await checkNick(resumed, 'Hello')
 })
 
+test('A returning member falls back to their account when a guest took their saved nick', async (t) => {
+  const { call, wait, stage } = await setup(t)
+  const profile = { name: 'Robin', password: password() }
+  const member = await call('register', profile)
+  await wait(member.cookie)
+  await call('input', { networkId: 'stage', target: '#stage', text: '/nick Radio' }, member.cookie)
+  await t.waitFor(async () => assert.equal((await wait(member.cookie)).networks[0].nick, 'Radio'))
+  await call('logout', { disconnect: true }, member.cookie)
+  const visitor = await call('guest', { nick: 'rADIO' })
+  await wait(visitor.cookie)
+  const resumed = await call('login', profile)
+  assert.equal((await wait(resumed.cookie)).networks[0].currentNick, profile.name)
+  assert.equal((await wait(visitor.cookie)).networks[0].currentNick, 'rADIO')
+  assert.deepEqual(
+    stage.received.filter((line) => line.startsWith('NICK ')),
+    ['NICK Robin', 'NICK Radio', 'NICK rADIO', 'NICK Robin'],
+  )
+})
+
 test('Sign in from a guest discards only that guest and only after successful authentication', async (t) => {
   const { call, guest, watch, wait, history, identities } = await setup(t)
   const profile = { name: 'Member', password: password() }
@@ -589,4 +608,178 @@ test('The owner local profile travels over WEBIRC without changing external prof
   )
   const guest = await call('guest', {})
   await call('local', profile, guest.cookie, 403)
+})
+
+async function moderatedStage(t: TestContext) {
+  const stage = await setup(t, true)
+  const engineSocket = stage.directory + '/owner.sock'
+  const runner = startEngine(engineSocket)
+  await once(runner, 'listening')
+  const owner = await fixture({ hostingSocket: stage.directory + '/hosting.sock', engineSocket })
+  t.after(async () => {
+    await owner.stop()
+    runner.close()
+    await once(runner, 'close')
+  })
+  const credentials = await owner.login()
+  const open = await owner.http(
+    'hosting',
+    { enabled: true, signup: true, password: owner.password },
+    credentials,
+  )
+  assert.equal(open.status, 200)
+  async function roster(change?: ModerationChange, status = 200) {
+    const response = await owner.http(
+      'moderation',
+      change && { ...change, password: owner.password },
+      credentials,
+    )
+    assert.equal(response.status, status)
+    assert.doesNotMatch(
+      response.raw,
+      /192\.0\.2\.|2001:db8|address_key|#stage|identity|sessionToken/,
+    )
+    return response.json as Moderation
+  }
+  const quits = () => stage.stage.received.filter((line) => line.startsWith('QUIT')).length
+  return { ...stage, owner, credentials, roster, quits }
+}
+
+test('only the private owner with a fresh password check can kick a guest', async (t) => {
+  const { call, watch, owner, credentials, roster, quits, identities } = await moderatedStage(t)
+  const { cookie: visitor } = await call('guest', { nick: 'Visitor' })
+  const closed = await watch(visitor)
+  const [person] = (await roster()).people
+  assert.equal(person.status, 'online')
+  assert.ok(person.nick && person.signedIn && person.connectedAt)
+  assert.notEqual(person.id, identities.get(visitor))
+  const change = { action: 'kick', id: person.id } as const
+  assert.equal((await owner.http('moderation')).status, 401)
+  assert.equal((await owner.http('moderation', change)).status, 401)
+  assert.equal(
+    (await owner.http('moderation', { ...change, password: 'incorrect' }, credentials)).status,
+    403,
+  )
+  await call('moderation', undefined, visitor, 403)
+  await call('moderation', change, visitor, 403)
+  assert.equal(
+    ((await call('session', undefined, credentials)).json as Session).authenticated,
+    false,
+  )
+  assert.equal(quits(), 0)
+  assert.deepEqual(await roster(change), { people: [], bans: [] })
+  await closed()
+  await t.waitFor(() => assert.equal(quits(), 1))
+  await call('state', undefined, visitor, 401)
+  const replacement = await call('guest', { nick: person.nick })
+  await roster(change, 409)
+  assert.notEqual((await roster()).people[0].id, person.id)
+  await call('logout', {}, replacement.cookie)
+})
+
+test('a kicked member stays offline and an offline account ban survives a restart', async (t) => {
+  const { guest, call, watch, wait, restart, roster, quits, stage, history } =
+    await moderatedStage(t)
+  const visitor = await guest()
+  const initial = (await roster()).people[0]
+  const profile = { name: 'Rowan', password: password() }
+  const { cookie } = await call('signup', profile, visitor)
+  const closed = await watch(cookie)
+  await call('input', { target: '#stage', networkId: 'stage', text: '/msg bob save this' }, cookie)
+  await t.waitFor(async () => assert.match(await history(cookie), /save this/))
+  await roster({ action: 'ban', id: initial.id }, 409)
+  const [member] = (await roster()).people
+  assert.equal(member.account, profile.name)
+  assert.equal(member.nick, profile.name)
+  assert.ok(member.signedIn && !member.banned)
+  const kicked = await roster({ action: 'kick', id: member.id })
+  assert.equal(kicked.people[0].status, 'offline')
+  assert.ok(!kicked.people[0].signedIn)
+  await closed()
+  await t.waitFor(() => assert.equal(quits(), 1))
+  await call('state', undefined, cookie, 401)
+  await restart()
+  const [offline] = (await roster()).people
+  assert.equal(offline.status, 'offline')
+  assert.equal(offline.nick, undefined)
+  const banned = await roster({ action: 'ban', id: offline.id })
+  assert.ok(banned.people[0].banned)
+  const [ban] = banned.bans
+  assert.equal(ban.name, profile.name)
+  assert.equal(ban.kind, 'account')
+  await restart()
+  await call('login', { ...profile, name: 'ROWAN' }, '', 403)
+  assert.deepEqual((await roster()).bans, [ban])
+  const lifted = await roster({ action: 'unban', id: ban.id })
+  assert.ok(!lifted.people[0].banned && !lifted.bans.length)
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 1)
+  const next = await call('login', profile)
+  await wait(next.cookie)
+  assert.match(await history(next.cookie), /save this/)
+  await roster({ action: 'kick', id: member.id }, 409)
+  await call('logout', {}, next.cookie)
+  const [background] = (await roster()).people
+  assert.ok(!background.signedIn && background.status === 'online')
+  await roster({ action: 'ban', id: background.id })
+  await t.waitFor(() => assert.equal(quits(), 2))
+  await call('login', profile, '', 403)
+})
+
+test('guest bans follow the verified address, spare the private owner, and survive a restart', async (t) => {
+  const { guest, call, watch, wait, move, restart, owner, credentials, roster, quits, stage } =
+    await moderatedStage(t)
+  const address = '192.0.2.44'
+  const local = await owner.http(
+    'local',
+    { nick: 'Director', channels: ['#stage'], autoConnect: true },
+    credentials,
+    { 'X-Real-IP': address },
+  )
+  assert.equal(local.status, 200)
+  await t.waitFor(() => assert.ok(stage.received.includes('JOIN #stage')))
+  const traveler = await guest()
+  const [old] = (await roster()).people
+  move('::ffff:' + address)
+  await call('session', undefined, traveler)
+  const closed = await watch(traveler)
+  await roster({ action: 'ban', id: old.id }, 409)
+  const [current] = (await roster()).people
+  assert.notEqual(current.id, old.id)
+  const profile = { name: 'Sky', password: password() }
+  move(address)
+  const member = await call('register', profile)
+  const memberClosed = await watch(member.cookie)
+  const neighborClosed = await watch(await guest())
+  move('192.0.2.5')
+  const survivor = await guest()
+  const result = await roster({ action: 'ban', id: current.id })
+  await Promise.all([closed(), memberClosed(), neighborClosed()])
+  await t.waitFor(() => assert.equal(quits(), 3))
+  assert.equal(result.people.length, 2)
+  assert.equal(result.bans.length, 1)
+  const [ban] = result.bans
+  assert.equal(ban.name, current.nick)
+  assert.equal(ban.kind, 'address')
+  assert.ok(result.people.every((person) => !person.banned))
+  await wait(survivor)
+  const send = await owner.http(
+    'input',
+    { networkId: 'stage', target: '#stage', text: 'still here' },
+    credentials,
+    { 'X-Real-IP': address },
+  )
+  assert.equal(send.status, 200)
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :still here')))
+  move(address)
+  const entrance = (await call('session', undefined, traveler)).json as Session
+  assert.ok(!entrance.authenticated && entrance.stage?.enabled)
+  await call('guest', {}, '', 403)
+  await call('register', { name: 'Other', password: password() }, '', 403)
+  await call('login', profile, '', 403)
+  await restart()
+  move('::ffff:' + address)
+  await call('guest', {}, '', 403)
+  assert.deepEqual((await roster()).bans, [ban])
+  await roster({ action: 'unban', id: ban.id })
+  await wait((await call('login', profile)).cookie)
 })

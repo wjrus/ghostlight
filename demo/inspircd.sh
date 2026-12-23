@@ -6,10 +6,16 @@ inspircd_start() {
   inspircd_hash=$(printf '%s' "$inspircd_secret" | openssl dgst -sha256 -r)
   unset inspircd_secret
   inspircd_cloak=$(openssl rand -hex 32)
+  if [ "${HOSTING:-}" = 1 ]; then
+    oper_hash=$(printf '%s' "$(cat /run/stage/oper.new)" | openssl dgst -sha256 -r)
+  fi
   {
     printf '<define name="webircHash" value="%s">\n' "${inspircd_hash%% *}"
     printf '<define name="cloakKey" value="%s">\n' "$inspircd_cloak"
     cat inspircd.conf
+    if [ "${HOSTING:-}" = 1 ]; then
+      printf '\n<oper name="owner" type="StageAdmin" host="*@*" hash="sha256" password="%s">\n' "${oper_hash%% *}"
+    fi
   } > data/inspircd/inspircd.conf
   unset inspircd_hash inspircd_cloak
   /opt/inspircd/bin/inspircd --nofork --nolog --nopid \

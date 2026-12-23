@@ -5,6 +5,7 @@ import type {
 } from '@simplewebauthn/browser'
 import type { ThemeLibrary } from '../../themes.ts'
 import { MAX_PASTE_BYTES, pasteName } from '../../contract.ts'
+import { apiRoot } from './routes.ts'
 import { validUploadUrl } from './uploads.ts'
 import type {
   AccountPreferences,
@@ -12,6 +13,7 @@ import type {
   CertificateInfo,
   History,
   Hosting,
+  Moderation,
   Network,
   ReadingList,
   Personal,
@@ -28,6 +30,7 @@ import type {
 
 type Get = {
   hosting: Hosting
+  moderation: Moderation
   session: Session
   security: SecurityInfo
   health: SystemHealth
@@ -60,6 +63,7 @@ type Post = Record<
   Session
 > & {
   hosting: Hosting
+  moderation: Moderation
   privacy: { removed: number }
   'private-stream': { ticket: string }
   security: SecurityInfo
@@ -119,7 +123,8 @@ export function setRequestIdentity(value?: string) {
 }
 
 async function sessionExpired(path: string): Promise<boolean> {
-  if (['session', 'login', 'setup', 'password', 'hosting'].includes(path)) return false
+  if (['session', 'login', 'setup', 'password', 'hosting', 'moderation'].includes(path))
+    return false
   if (!identity && !['activity', 'preview', 'link-preview', 'link-thumbnail'].includes(path))
     return true
   // A preview may have left with the old cookie before a password change.
@@ -135,7 +140,7 @@ async function sessionExpired(path: string): Promise<boolean> {
 
 async function fetchApi(path: string, options: RequestInit): Promise<Response> {
   const workspace = identity
-  const response = await fetch('/api/' + path, {
+  const response = await fetch(apiRoot() + path, {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
@@ -339,7 +344,7 @@ export async function previewVideo(
       typeof result.video === 'string' &&
       /^[A-Za-z0-9_-]{32}$/.test(result.video)
     )
-      return '/api/preview?video=' + result.video
+      return apiRoot() + 'preview?video=' + result.video
     return
   }
   const video = await response.blob()

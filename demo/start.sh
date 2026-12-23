@@ -53,17 +53,30 @@ start() {
   daemon=$selection
   issue
   openssl rand -hex 32 > /run/stage/webirc.new
+  # Only managed hosting has a private owner socket. Rotate independently
+  # of WEBIRC at each start and keep plaintext out of argv and daemon config.
+  if [ "${HOSTING:-}" = 1 ]; then
+    openssl rand -hex 32 > /run/stage/oper.new
+    if [ "$daemon" != inspircd ]; then
+      oper_hash=$(bin/ergo genpasswd --quiet < /run/stage/oper.new)
+    fi
+  fi
   case "$daemon" in
     unrealircd)
       bin/unrealircdctl gencloak | sed -n '/^set {/,$p' > data/cloak.conf
       printf '@define $WEBIRC_PASSWORD "%s"\n' "$(cat /run/stage/webirc.new)" > data/unrealircd.conf
       cat conf/unrealircd.conf >> data/unrealircd.conf
+      if [ "${HOSTING:-}" = 1 ]; then
+        printf '\noper owner { mask *; class clients; operclass stage-admin; password "%s" { bcrypt; } }\n' \
+          "$oper_hash" >> data/unrealircd.conf
+      fi
       bin/unrealircd -F -f /opt/unrealircd/data/unrealircd.conf &
       pid=$!
       ;;
     inspircd) inspircd_start ;;
     ergo) ergo_start ;;
   esac
+  unset oper_hash
   attempts=0
   until healthy >/dev/null 2>&1; do
     attempts=$((attempts+1))
@@ -74,6 +87,7 @@ start() {
     sleep 1
   done
   mv /run/stage/webirc.new /run/stage/webirc
+  if [ "${HOSTING:-}" = 1 ]; then mv /run/stage/oper.new /run/stage/oper; fi
   publish data/cert.pem
   printf '%s\n' "$daemon" > /run/stage/ready.new
   mv /run/stage/ready.new /run/stage/ready
@@ -87,6 +101,7 @@ stop() {
     pid=''
   fi
   rm -f /run/stage/webirc /run/stage/webirc.new /run/stage/cert.pem /run/stage/cert.pem.new \
+    /run/stage/oper /run/stage/oper.new \
     data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf \
     data/inspircd/inspircd.conf data/ergo/ircd.yaml /run/stage/ready.new /run/stage/ready
   daemon=''

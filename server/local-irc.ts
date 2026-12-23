@@ -1,5 +1,7 @@
 import { request, type Server } from 'node:http'
 import { isIP, type Socket } from 'node:net'
+import { lines, write } from '../protocol.ts'
+import { parseIrcLine } from './irc.ts'
 import { ConnectionFailure, type Dial } from './transport.ts'
 
 const stage = { host: 'irc.stage.test', port: 6697, tls: true }
@@ -62,7 +64,12 @@ export function localDial(path: string, address: string): Dial {
 
 // Attach only to the private hosting socket. No request can choose another
 // destination. Disabling the server also cancels pending TLS handshakes.
-export function serveLocal(server: Server, enabled: () => boolean, dial: (ip: string) => Dial) {
+export function serveLocal(
+  server: Server,
+  enabled: () => boolean,
+  dial: (ip: string) => Dial,
+  operPassword?: () => string,
+) {
   const active = new Set<() => void>()
   server.on('connect', async (request, owner, head) => {
     const ip = request.headers['x-real-ip']
@@ -78,7 +85,7 @@ export function serveLocal(server: Server, enabled: () => boolean, dial: (ip: st
     }
     const controller = new AbortController()
     let remote: Socket | undefined
-    const deadline = setTimeout(close, 10_000).unref()
+    let deadline = setTimeout(close, 10_000).unref()
     function close() {
       if (!active.delete(close)) return
       clearTimeout(deadline)
@@ -99,8 +106,41 @@ export function serveLocal(server: Server, enabled: () => boolean, dial: (ip: st
         return close()
       }
       owner.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      if (head.length) remote.write(head)
-      owner.pipe(remote).pipe(owner)
+      if (head.length) owner.unshift(head)
+      const irc = remote
+      const crlf = Buffer.from('\r\n')
+      // Never splice a credential into a partially received chat message.
+      lines(owner, 16_384, (line) => write(irc, Buffer.concat([line, crlf])), close)
+      let password: string | undefined
+      let welcome: Buffer | undefined
+      lines(
+        irc,
+        16_384,
+        (line) => {
+          const reply = parseIrcLine(line.toString())
+          const fromServer = reply?.prefix === stage.host
+          if (operPassword && !password && fromServer && reply.command === '001') {
+            password = operPassword()
+            if (!/^[a-f0-9]{64}$/.test(password)) throw new Error('Invalid operator credential')
+            // Hold registration until the server confirms the private login.
+            // EPIC startup scripts can then moderate rooms immediately.
+            welcome = Buffer.alloc(0)
+            deadline = setTimeout(close, 10_000).unref()
+            write(irc, 'OPER owner ' + password + '\r\n')
+          }
+          // Never relay a credential, even in an unexpected error or echo.
+          if (password && line.includes(password)) throw new Error('Invalid operator reply')
+          if (welcome) {
+            if (welcome.length + line.length > 65_536) throw new Error('Registration too long')
+            welcome = Buffer.concat([welcome, line, crlf])
+            if (!fromServer || reply.command !== '381') return
+            clearTimeout(deadline)
+            write(owner, welcome)
+            welcome = undefined
+          } else write(owner, Buffer.concat([line, crlf]))
+        },
+        close,
+      )
     } catch {
       close()
     }

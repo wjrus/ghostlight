@@ -48,11 +48,14 @@ export type Handler = (
 ) => Promise<void>
 
 export function createSite(
-  options: { origin: string; publicDir?: string },
+  options: { origin: string; publicDir?: string; communityOrigin?: string },
   health: () => void | Promise<void>,
   route: Handler,
 ) {
-  const origin = publicOrigin(options.origin)
+  const primary = publicOrigin(options.origin)
+  const community = options.communityOrigin ? publicOrigin(options.communityOrigin) : undefined
+  if (community && community.protocol !== primary.protocol)
+    throw new Error('Both Ghostlight origins must use the same protocol.')
   const files = options.publicDir
     ? assets(options.publicDir)
     : new Map<string, { data: Buffer; mime: string }>()
@@ -64,6 +67,9 @@ export function createSite(
     check(!closing, 'Shutting down.', 503)
     const get = request.method === 'GET' || request.method === 'HEAD'
     check(get || request.method === 'POST', 'Unsupported method.', 405)
+    // Select one configured origin by Host and check Origin against that
+    // exact choice. An alias never authorizes requests across the two sites.
+    const origin = community && request.headers.host === community.host ? community : primary
     const url = new URL(request.url ?? '/', origin)
     const path = url.pathname
     if (get && path === '/healthz') {

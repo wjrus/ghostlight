@@ -9,6 +9,9 @@ ergo_start() {
   {
     cat conf/ergo.yaml
     printf '      password: "%s"\n' "$ergo_hash"
+    if [ "${HOSTING:-}" = 1 ]; then
+      printf 'opers:\n  owner:\n    class: stage-admin\n    password: "%s"\n' "$oper_hash"
+    fi
   } > data/ergo/ircd.yaml
   unset ergo_hash
   GOMAXPROCS=2 bin/ergo run --conf data/ergo/ircd.yaml &

@@ -174,3 +174,87 @@ test('Stage caps durable accounts independently of the live guest count', async 
     { status: 409 },
   )
 })
+
+test('kicking a saved client cancels a pending login without deleting its account', async (t) => {
+  const { accounts, reopen } = fixture(t)
+  const saved = await accounts.register(ip, 'Alice', password, () => 'history')
+  const login = accounts.login(other, 'Alice', password)
+  accounts.pause('ALICE')
+  await assert.rejects(login, { status: 409 })
+  const restored = reopen()
+  assert.deepEqual(restored.resume(), [])
+  assert.deepEqual(await restored.login(other, 'alice', password), saved)
+  assert.deepEqual(restored.bans(), [])
+})
+
+test('account bans survive restarts and unbanning never starts an IRC connection', async (t) => {
+  const { accounts, reopen } = fixture(t)
+  const alice = await accounts.register(ip, 'Alice', password, () => 'one')
+  const bob = await accounts.register(ip, 'Bob', password, () => 'two')
+  const login = accounts.login(other, 'ALICE', password)
+  accounts.banAccount('alice')
+  await assert.rejects(login, { status: 403 })
+  assert.throws(() => accounts.banAccount('Alice'), { status: 409 })
+  assert.throws(() => accounts.save('alice', 'stale', true), { status: 403 })
+  const [ban] = accounts.bans()
+  assert.equal(ban.name, 'Alice')
+  assert.equal(ban.kind, 'account')
+  const restored = reopen()
+  assert.deepEqual(restored.members(), [
+    { name: 'Alice', banned: true },
+    { name: 'Bob', banned: false },
+  ])
+  assert.deepEqual(restored.bans(), [ban])
+  assert.deepEqual(restored.resume(), [bob])
+  await assert.rejects(restored.login(other, 'ALICE', password), { status: 403 })
+  await assert.rejects(restored.login(other, 'Alice', 'wrong'), { status: 401 })
+  restored.unban(ban.id)
+  assert.deepEqual(restored.resume(), [bob])
+  assert.deepEqual(await restored.login(other, 'alice', password), alice)
+  restored.banAccount('Alice')
+  assert.throws(() => restored.unban(ban.id), { status: 409 })
+  assert.ok(restored.banned('ALICE'))
+})
+
+test('address bans pause affected accounts, conceal their address keys and survive a restart', async (t) => {
+  const { accounts, reopen } = fixture(t)
+  const alice = await accounts.register(ip, 'Alice', password, () => 'one')
+  const bob = await accounts.register(other, 'Bob', password, () => 'two')
+  const key = randomBytes(32).toString('hex')
+  accounts.banAddress(key, 'Visitor', ['Alice'])
+  assert.throws(() => accounts.banAddress(key, 'Other', ['Bob']), { status: 409 })
+  const restored = reopen()
+  const [ban] = restored.bans()
+  assert.deepEqual(Object.keys(ban).sort(), ['createdAt', 'id', 'kind', 'name'])
+  assert.equal(ban.name, 'Visitor')
+  assert.equal(ban.kind, 'address')
+  assert.ok(!JSON.stringify(ban).includes(key))
+  assert.ok(restored.blocked(key))
+  assert.ok(!restored.banned('Alice'))
+  assert.deepEqual(restored.resume(), [bob])
+  assert.deepEqual(await restored.login(other, 'Alice', password), alice)
+  restored.unban(ban.id)
+  assert.ok(!restored.blocked(key))
+  assert.deepEqual(restored.resume(), [bob])
+})
+
+test('a full address ban list accepts new bans after an unban', (t) => {
+  const { accounts, path } = fixture(t)
+  const db = new Database(path)
+  try {
+    db.transaction(() => {
+      for (let i = 0; i < 1024; i++) {
+        db.sql.run`INSERT INTO stage_bans (id, address_key, guest_nick, created_at)
+          VALUES (${String(i)}, ${i.toString(16).padStart(64, '0')}, 'Guest', 1)`
+      }
+    })
+  } finally {
+    db.close()
+  }
+  const key = randomBytes(32).toString('hex')
+  assert.throws(() => accounts.banAddress(key, 'Visitor', []), { status: 429 })
+  assert.ok(!accounts.blocked(key))
+  accounts.unban('1')
+  accounts.banAddress(key, 'Visitor', [])
+  assert.ok(accounts.blocked(key))
+})

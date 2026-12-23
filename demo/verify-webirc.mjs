@@ -14,13 +14,50 @@ import { localDial } from './server/local-irc.ts'
 const host = 'irc.stage.test'
 const target = { host, port: 6697, tls: true }
 
+function probe(socket, secret, webirc = '') {
+  const lines = createInterface({ input: socket })
+  lines.on('line', (line) => {
+    assert.ok(!line.includes(secret), 'Operator credential reached a client')
+    if (line.startsWith('PING ')) socket.write('PONG ' + line.slice(5) + '\r\n')
+  })
+  socket.write(webirc + 'NICK SwitchProbe\r\nUSER stage 0 * :Local demo\r\n')
+  return lines
+}
+
+async function publicProbe(address, ca, secret) {
+  const socket = connect({
+    host,
+    port: 6697,
+    servername: host,
+    ca,
+    signal: AbortSignal.timeout(15000),
+  })
+  await once(socket, 'secureConnect')
+  const password = readFileSync('/run/stage/webirc', 'utf8').trim()
+  assert.ok(secret !== password)
+  const lines = probe(socket, secret, registration(address, password, false))
+  let denied = false
+  for await (const line of lines) {
+    assert.ok(!line.startsWith(':' + host + ' 381 '), 'Public connection became an IRC operator')
+    if (line.startsWith(':' + host + ' 001 SwitchProbe '))
+      socket.write('KILL SwitchProbe :privilege check\r\n')
+    if (line.startsWith(':' + host + ' 481 SwitchProbe ')) {
+      denied = true
+      socket.write('NICK PublicProbe\r\n')
+    }
+    if (denied && /^:SwitchProbe(?:!\S+)? NICK :?PublicProbe(?: |$)/.test(line)) return socket
+  }
+  throw new Error('Public probe did not establish ordinary user privileges')
+}
+
 // This changes hosting settings. Only scripts/verify-stage gives the test
 // process a disposable private control socket and the fixture's project ID.
 async function verifySwitches() {
   assert.match(process.env.STAGE_SWITCH_TEST, /^ghostlight-stage-check-[a-f0-9]{16}$/)
   assert.equal(process.env.HOSTING, '1')
   const socketPath = '/run/hosting/hosting.sock'
-  const dial = localDial(socketPath, '192.0.2.41')
+  const address = '192.0.2.41'
+  const dial = localDial(socketPath, address)
   async function hosting(body, expected = 200) {
     const req = request({
       socketPath,
@@ -38,6 +75,7 @@ async function verifySwitches() {
   await hosting({ enabled: true, daemon: 'unknown' }, 400)
   const daemons = ['unrealircd', 'inspircd', 'ergo']
   let previous
+  let previousSecret
   for (const [index, daemon] of daemons.entries()) {
     const current = await hosting({ enabled: true, daemon })
     assert.ok(current.enabled && current.daemon === daemon)
@@ -45,18 +83,24 @@ async function verifySwitches() {
     const cert = readFileSync('/run/stage/cert.pem')
     assert.ok(!previous?.equals(cert), 'The new server must issue a fresh certificate')
     previous = cert
+    const secret = readFileSync('/run/stage/oper', 'utf8').trim()
+    assert.ok(/^[a-f0-9]{64}$/.test(secret) && previousSecret !== secret)
+    previousSecret = secret
+    // Same browser IP and original nick. Only the private CONNECT gets OPER.
+    const guest = await publicProbe(address, cert, secret)
     const socket = await dial(target, AbortSignal.timeout(10000))
     const ended = once(socket, 'close')
-    const lines = createInterface({ input: socket })
-    socket.write('NICK SwitchProbe\r\nUSER stage 0 * :Local demo\r\n')
+    const lines = probe(socket, secret)
     let version
+    let operator = false
     for await (const line of lines) {
-      if (line.startsWith('PING ')) socket.write('PONG ' + line.slice(5) + '\r\n')
-      if (line.startsWith(':' + host + ' 004 SwitchProbe ')) {
-        version = line.split(' ')[4]
+      if (line.startsWith(':' + host + ' 004 SwitchProbe ')) version = line.split(' ')[4]
+      if (line.startsWith(':' + host + ' 381 SwitchProbe ')) {
+        operator = true
         break
       }
     }
+    assert.ok(operator, 'Private owner did not receive 381 from ' + daemon)
     assert.ok(
       version?.toLowerCase().includes(daemon),
       'Unexpected 004 for ' + daemon + ': ' + version,
@@ -65,17 +109,23 @@ async function verifySwitches() {
     await hosting({ enabled: true, daemon: other }, 409)
     assert.equal((await hosting()).daemon, daemon)
     assert.equal(socket.destroyed, false)
+    assert.equal(guest.destroyed, false)
+    const kicked = once(guest, 'close', { signal: AbortSignal.timeout(5000) })
+    socket.write('KILL PublicProbe :privilege check\r\n')
+    await kicked
     await hosting({ enabled: false, daemon })
     await ended
     await assert.rejects(dial(target, AbortSignal.timeout(2000)))
     assert.equal(existsSync('/run/signal/active'), false)
-    console.log('Verified owner connection and shutdown for ' + daemon)
+    assert.equal(existsSync('/run/stage/oper'), false)
+    console.log('Verified private OPER (381), public denial (481), KILL and shutdown for ' + daemon)
   }
   // Restart the default daemon and run the same WEBIRC tests once more.
   await hosting({ enabled: true, daemon: 'unrealircd' })
 }
 
 if (process.env.STAGE_SWITCH_TEST) await verifySwitches()
+else assert.equal(existsSync('/run/stage/oper'), false)
 const daemon = readFileSync('/run/stage/ready', 'utf8').trim()
 assert.equal(daemon, process.env.IRCD ?? 'unrealircd')
 const ca = readFileSync('/run/stage/cert.pem')

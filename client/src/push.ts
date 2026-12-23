@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ownerPage } from './routes.ts'
 import { get, post } from './api.ts'
 import { alertsReady, deviceAlerts, quietNow, useDeviceAlerts } from './alert-device.ts'
 import { canPlayTone, playTone, useAlertAudio } from './alert-audio.ts'
@@ -40,7 +41,9 @@ export async function setPush(enabled: boolean) {
   } else {
     if ((await Notification.requestPermission()) !== 'granted') return false
     if (session !== generation) return false
-    await navigator.serviceWorker.register('/notifications.js')
+    await navigator.serviceWorker.register(
+      ownerPage ? '/notifications.js?owner' : '/notifications.js',
+    )
     const registration = await navigator.serviceWorker.ready
     const old = await registration.pushManager.getSubscription()
     if (session !== generation) return false
@@ -69,9 +72,11 @@ function announceChange() {
   channel.close()
 }
 
-// Room keys include a private, random network ID. Never put names, text,
-// credentials or even bare message numbers into a cross-tab channel or lock.
-async function token(value: string) {
+// Owner and public clients can both use stage/#stage with identical message
+// IDs. Scope public receipts before hashing, keeping identities out of locks,
+// broadcast messages and notification tags.
+async function token(value: string, identity?: string) {
+  if (identity) value = identity + '\0' + value
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
 }
@@ -81,7 +86,7 @@ interface Reader {
   token?: string
   release?: () => void
 }
-type Show = (silent?: boolean) => Notification | undefined
+type Show = (silent?: boolean, tag?: string) => Notification | undefined
 export type NotifyOnce = (room: string, id: number, show: Show) => void
 
 // Each signed-in workspace owns its own SSE connection. A visible, focused
@@ -90,6 +95,7 @@ export type NotifyOnce = (room: string, id: number, show: Show) => void
 // unrelated messages in the same room to be processed concurrently.
 export class DesktopAlerts {
   readonly #locks: LockManager | null
+  readonly #identity?: string
   readonly #channel?: BroadcastChannel
   readonly #seen = new Set<string>()
   readonly #open = new Set<() => void>()
@@ -97,8 +103,9 @@ export class DesktopAlerts {
   #peer?: { key: string; expires: number }
   #closed = false
 
-  constructor(locks: LockManager | null = navigator.locks ?? null) {
+  constructor(locks: LockManager | null = navigator.locks ?? null, identity?: string) {
     this.#locks = locks
+    this.#identity = identity
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel('ghostlight-desktop')
       this.#channel = channel
@@ -124,7 +131,7 @@ export class DesktopAlerts {
     if (!room) return
     const reader: Reader = { room }
     this.#reader = reader
-    const key = await token(room)
+    const key = await token(room, this.#identity)
     if (this.#reader !== reader) return
     reader.token = key
     if (!this.#locks) {
@@ -151,10 +158,10 @@ export class DesktopAlerts {
     if (this.#seen.size > 256) this.#seen.delete(this.#seen.values().next().value!)
   }
 
-  #display(show: Show) {
+  #display(show: Show, key: string) {
     if (quietNow(deviceAlerts.value)) return
     const played = playTone()
-    const notice = show(played)
+    const notice = show(played, this.#identity ? key : undefined)
     if (!notice && !played) return
     // Also hold the per-message lock while its desktop alert is outstanding.
     // A tab receiving a late SSE event uses the in-memory receipt instead.
@@ -184,8 +191,8 @@ export class DesktopAlerts {
     const delay = deviceAlerts.value.tone !== 'off' && !canPlayTone() ? 120 : 0
     const wait = this.#locks ? delay : delay + Math.random() * 90
     const [chat, key] = await Promise.all([
-      token(room),
-      token(room + '\0' + id),
+      token(room, this.#identity),
+      token(room + '\0' + id, this.#identity),
       wait ? new Promise((resolve) => setTimeout(resolve, wait)) : undefined,
     ])
     if (this.#closed || this.#seen.has(key) || pushEnabled.value) return
@@ -201,7 +208,8 @@ export class DesktopAlerts {
             (lock) => !!lock,
           )
         : chat !== this.#peer?.key || this.#peer.expires <= Date.now()
-      if (available && !this.#closed && !here() && !pushEnabled.value) await this.#display(show)
+      if (available && !this.#closed && !here() && !pushEnabled.value)
+        await this.#display(show, key)
     }
     if (this.#locks) {
       await this.#locks.request('ghostlight-alert-' + key, { ifAvailable: true }, (lock) =>
@@ -220,7 +228,7 @@ export class DesktopAlerts {
   }
 }
 
-export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
+export function useDesktopAlerts(room: () => string | undefined, identity?: string): NotifyOnce {
   useDeviceAlerts()
   useAlertAudio()
   let alerts: DesktopAlerts | undefined
@@ -232,7 +240,7 @@ export function useDesktopAlerts(room: () => string | undefined): NotifyOnce {
   }
   function resume() {
     if (!crypto.subtle) return
-    alerts ??= new DesktopAlerts()
+    alerts ??= new DesktopAlerts(undefined, identity)
     update()
   }
   function stop() {

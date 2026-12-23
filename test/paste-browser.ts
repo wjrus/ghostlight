@@ -87,7 +87,7 @@ export async function exercisePaste(page: Page, capture: (name: string) => Promi
       await recipient.close()
       await page.bringToFront()
     }
-    await openSettingsSection(page, 'Files & system')
+    await openSettingsSection(page, 'Shared files')
     await button('Shared pastes').click()
     assert.equal(await manager.getByRole('link').getAttribute('href'), url)
     await capture('shared-pastes')

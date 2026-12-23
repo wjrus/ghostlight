@@ -9,6 +9,7 @@ import { open, seal } from '../server/seal.ts'
 import { createSite } from '../server/http-site.ts'
 import { serveLocal } from '../server/local-irc.ts'
 import { Accounts } from './accounts.ts'
+import { moderation } from './moderation.ts'
 import { startClient, type Client, type Snapshot } from './client.ts'
 import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
@@ -102,6 +103,7 @@ interface Options {
   keyPath?: string
   stageDial?: typeof stageDial
   control?: string
+  ownerLogin?: boolean
   signal?: string
   runtime?: string
   daemon?: IrcDaemon
@@ -168,6 +170,7 @@ export function createStage(
       enabled: settings.enabled,
       signup: settings.signup,
       localOnly: true,
+      ownerLogin: (control && options.ownerLogin) || undefined,
       networkId: 'stage',
       identity: client?.identity,
       account: client?.account,
@@ -195,17 +198,24 @@ export function createStage(
     return promise
   }
   function stop(client: Client, pause = false) {
-    if (!clients.has(client)) return
-    release(client)
-    save(client, !pause)
-    clients.delete(client)
-    return track(client.stop())
+    if (!clients.delete(client)) return
+    let stopped
+    try {
+      release(client)
+      save(client, !pause)
+    } finally {
+      // A storage failure must never keep a kicked connection alive.
+      stopped = track(client.stop())
+    }
+    return stopped
   }
+  const panel = moderation(accounts, key, clients, sessions, stop)
   function assign(
     client: Client,
     res: ServerResponse,
     event: 'Signed in' | 'Account created' | 'Password changed',
   ) {
+    check(clients.has(client), 'This session has ended.', 401)
     release(client)
     const token = randomBytes(32).toString('hex')
     const hash = createHash('sha256').update(token).digest('hex')
@@ -226,10 +236,21 @@ export function createStage(
     return now
   }
   let starting = 0
+  const startingAccounts = new Set<string>()
   let changing = false
   let shuttingDown = false
-  async function start(ip: string, account?: string, profile?: Snapshot, guestNick?: string) {
+  async function start(
+    ip: string,
+    account?: string,
+    profile?: Snapshot,
+    guestNick?: string,
+    validate?: () => void,
+  ) {
     check(clients.size + starting < capacity, 'The stage is full. Try again shortly.', 429)
+    if (account) {
+      check(!startingAccounts.has(account), 'This account is already connecting.', 409)
+      startingAccounts.add(account)
+    }
     starting++
     try {
       const encrypted = account && accounts.workspace(account)
@@ -243,6 +264,7 @@ export function createStage(
         state: profile,
         guestNick,
         allowNick: (name, owner) => accounts.allowNick(name, owner),
+        nickInUse: inUse,
         database,
         origin,
         stageDial: (address) => (options.stageDial ?? stageDial)(address, secure),
@@ -250,21 +272,34 @@ export function createStage(
           void stop(client)
         },
       })
-      clients.add(client)
-      if (shuttingDown || !settings.enabled) {
-        await stop(client)
-        check(false, 'The server is closed.', 503)
+      // A ban or guest kick can arrive while the private workspace starts.
+      // Never publish or resume a workspace that failed its final check.
+      try {
+        check(!shuttingDown && settings.enabled, 'The server is closed.', 503)
+        if (panel.blocked(ip) || (account && accounts.banned(account))) {
+          if (account) accounts.pause(account)
+          throw new HttpError(403, 'Access denied.')
+        }
+        validate?.()
+      } catch (error) {
+        await client.stop()
+        throw error
       }
+      if (account) panel.started(account)
+      clients.add(client)
       return client
     } finally {
       starting--
+      if (account) startingAccounts.delete(account)
     }
   }
   async function resume() {
     if (!settings.enabled) return
     for (const { name, snapshot } of accounts.resume()) {
       const profile = decode(name, snapshot)
-      await start(address(profile.ip), name, profile)
+      const ip = address(profile.ip)
+      if (panel.blocked(ip)) accounts.pause(name)
+      else await start(ip, name, profile)
     }
   }
 
@@ -308,10 +343,15 @@ export function createStage(
       await ready
       const post = req.method === 'POST'
       check(post || req.method === 'GET', 'Unsupported request.', 405)
-      const active = () =>
-        check(!shuttingDown && !res.destroyed && !changing, 'Server unavailable.', 503)
-      active()
       const ip = clientAddress(req, proxy)
+      // A blocked public address still needs the anonymous entrance and the
+      // link to the independent owner sign-in on a shared domain.
+      if (!post && url.pathname === '/api/session' && panel.blocked(ip)) return json(res, state())
+      const active = () => {
+        check(!shuttingDown && !res.destroyed && !changing, 'Server unavailable.', 503)
+        check(!panel.blocked(ip), 'Access denied.', 403)
+      }
+      active()
       const token = cookie.exec(req.headers.cookie ?? '')?.[1] ?? ''
       const hash = createHash('sha256').update(token).digest('hex')
       let client = sessions.get(hash)
@@ -392,12 +432,13 @@ export function createStage(
           active()
           return assign(guest, res, 'Signed in')
         }
-        const { name, snapshot } = await accounts.login(ip, body.name, body.password)
+        const { name, snapshot } = await track(accounts.login(ip, body.name, body.password))
         active()
         check(settings.enabled, 'The server is closed.', 403)
         verifyGuest()
         let current = [...clients].find((peer) => peer.account === name)
-        if (!current) current = await track(start(ip, name, decode(name, snapshot)))
+        if (!current)
+          current = await track(start(ip, name, decode(name, snapshot), undefined, verifyGuest))
         active()
         verifyGuest()
         current.rememberAddress(ip)
@@ -434,29 +475,28 @@ export function createStage(
         if (path === 'signup') {
           check(!client.account, 'You already have an account.', 409)
           check(settings.signup, 'Signups are paused.', 403)
-          const { name } = await accounts.register(
-            ip,
-            body.name,
-            body.password,
-            (name) => {
-              valid()
-              check(!inUse(name, client), 'That nickname is in use.', 409)
-              check(settings.signup, 'Signups are paused.', 403)
-              check(client.stage.snapshot().status === 'online', 'Wait for IRC to connect.', 409)
-              return encode(name, client.snapshot(true))
-            },
-            (name) => workspace(client, name),
+          const { name } = await track(
+            accounts.register(
+              ip,
+              body.name,
+              body.password,
+              (name) => {
+                valid()
+                check(!inUse(name, client), 'That nickname is in use.', 409)
+                check(settings.signup, 'Signups are paused.', 403)
+                check(client.stage.snapshot().status === 'online', 'Wait for IRC to connect.', 409)
+                return encode(name, client.snapshot(true))
+              },
+              (name) => workspace(client, name),
+            ),
           )
           client.promote(name)
+          panel.started(name)
           return assign(client, res, 'Account created')
         }
         check(client.account, 'Sign up first.', 403)
-        await accounts.changePassword(
-          ip,
-          client.account,
-          body.currentPassword,
-          body.password,
-          valid,
+        await track(
+          accounts.changePassword(ip, client.account, body.currentPassword, body.password, valid),
         )
         return assign(client, res, 'Password changed')
       }
@@ -495,6 +535,13 @@ export function createStage(
     createServer(async (req, res) => {
       try {
         await ready
+        if (req.url === '/moderation') {
+          check(req.method === 'POST' || req.method === 'GET', 'Unsupported request.', 405)
+          const change = req.method === 'POST' ? await bodyOf(req, 1024) : undefined
+          check(!changing && !shuttingDown, 'Unavailable.', 503)
+          if (change) await track(panel.change(change))
+          return json(res, panel.list())
+        }
         check(req.url === '/hosting' && !changing && !shuttingDown, 'Unavailable.', 503)
         if (req.method === 'POST') {
           const { enabled, signup, daemon: requested = settings.daemon } = await bodyOf(req, 1024)
@@ -540,6 +587,7 @@ export function createStage(
       admin,
       () => settings.enabled && !shuttingDown,
       (ip) => (options.stageDial ?? stageDial)(address(ip), secure),
+      options.runtime ? () => readFileSync(options.runtime + '/oper', 'utf8').trim() : undefined,
     )
     admin.listen(control + '/hosting.sock')
   }
@@ -574,6 +622,7 @@ if (import.meta.main) {
       signal: '/run/signal',
       runtime: '/run/stage',
       daemon,
+      ownerLogin: process.env.OWNER_SIGN_IN === '1',
       control: process.env.HOSTING === '1' ? '/run/hosting' : undefined,
     },
   )

@@ -35,10 +35,10 @@ export class Auth {
   readonly access: Access
   readonly passkeys: Passkeys
 
-  constructor(store: Database, origin: URL) {
+  constructor(store: Database, origin: URL, community?: URL) {
     this.#store = store
     this.access = new Access(store)
-    this.passkeys = new Passkeys(store, origin, this.access)
+    this.passkeys = new Passkeys(store, origin, this.access, community)
     const secure = origin.protocol === 'https:'
     const prefix = secure ? '__Host-' : ''
     this.#cookie = prefix + 'ghostlight'

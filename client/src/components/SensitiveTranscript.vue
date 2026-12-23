@@ -12,6 +12,7 @@ import {
   watch,
 } from 'vue'
 import type { Message } from '../../../contract.ts'
+import { apiRoot } from '../routes.ts'
 import { post } from '../api.ts'
 import { chatKey, timestamp } from '../chat.ts'
 import { colorClass } from '../lounge/helpers.ts'
@@ -102,7 +103,7 @@ async function connect() {
   if (attempt !== generation) return
   const query = new URLSearchParams({ private: ticket })
   if (hosted.value?.identity) query.set('identity', hosted.value.identity)
-  const source = new EventSource('/api/events?' + query)
+  const source = new EventSource(apiRoot() + 'events?' + query)
   stream = source
   source.onopen = () => {
     if (stream !== source) return

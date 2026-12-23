@@ -4,6 +4,7 @@ import { ArrowRight, Dices, Radio, ShieldCheck, Shuffle } from '@lucide/vue'
 import { validNick, type Session } from '../../../contract.ts'
 import { signoffs } from '../../../signoffs.ts'
 import { post, errorText } from '../api.ts'
+import { ownerPage } from '../routes.ts'
 import { useStage } from '../useStage.ts'
 import Account from './Account.vue'
 
@@ -11,11 +12,13 @@ const emit = defineEmits<{ session: [value: Session] }>()
 const hosted = useStage()
 const params = new URLSearchParams(location.search)
 const account = ref<'login' | 'signup' | undefined>(
-  hosted.value?.signup && params.get('signup') === '1'
-    ? 'signup'
-    : params.get('signin') === '1'
-      ? 'login'
-      : undefined,
+  ownerPage
+    ? 'login'
+    : hosted.value?.signup && params.get('signup') === '1'
+      ? 'signup'
+      : params.get('signin') === '1'
+        ? 'login'
+        : undefined,
 )
 const busy = ref(false)
 const error = ref('')
@@ -86,7 +89,7 @@ const example = computed(() => examples.value[selected.value]!)
             <span>GitHub</span>
           </a>
           <button
-            v-if="hosted?.enabled"
+            v-if="hosted?.enabled || hosted?.ownerLogin || ownerPage"
             type="button"
             class="sign-in"
             :disabled="busy"
@@ -102,7 +105,17 @@ const example = computed(() => examples.value[selected.value]!)
         <div class="stage" aria-hidden="true"></div>
         <div class="wrap">
           <p class="eyebrow"><Radio aria-hidden="true" /> Ghostlight IRC</p>
-          <template v-if="!hosted?.enabled">
+          <template v-if="ownerPage">
+            <h1 id="headline">Welcome<br /><em>back.</em></h1>
+            <p class="intro">Sign in to manage this server and open your private IRC networks.</p>
+            <div class="actions">
+              <button type="button" class="cta primary" @click="account = 'login'">
+                Sign in <ArrowRight aria-hidden="true" />
+              </button>
+              <a class="cta" href="/chat">Public chat</a>
+            </div>
+          </template>
+          <template v-else-if="!hosted?.enabled">
             <h1 id="headline">Stage is<br /><em>closed.</em></h1>
             <p class="intro">
               The host has turned off public IRC. You can join again when the server reopens.
@@ -222,7 +235,7 @@ const example = computed(() => examples.value[selected.value]!)
       </nav>
     </footer>
     <Account
-      v-if="hosted?.enabled && account"
+      v-if="(hosted?.enabled || hosted?.ownerLogin || ownerPage) && account"
       :mode="account"
       :nick="nick"
       @session="emit('session', $event)"

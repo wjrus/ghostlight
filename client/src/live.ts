@@ -6,6 +6,7 @@ import { chatKey } from './chat.ts'
 import { applySync } from './roster.ts'
 import { expiredUploads, expirePreview } from './usePreview.ts'
 import { applyCounts, eventStream, streamKey, type Frame } from './stream-source.ts'
+import { ownerPage } from './routes.ts'
 import StreamWorker from './stream-worker.ts?sharedworker'
 
 export const streamStats = reactive({ reconnects: 0, resumes: 0, shared: false, lastEvent: 0 })
@@ -181,7 +182,7 @@ export function useLive(
             void start()
           }
           port.onmessage = ({ data }) => deliver(data)
-          port.postMessage({ key, identity })
+          port.postMessage({ key, identity, owner: ownerPage })
           close = () => {
             port.postMessage('leave')
             port.close()

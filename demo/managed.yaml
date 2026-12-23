@@ -15,6 +15,7 @@ services:
     restart: unless-stopped
     environment:
       HOSTING: "1"
+      OWNER_SIGN_IN: ${OWNER_SIGN_IN:-0}
       ORIGIN: ${ORIGIN:-http://127.0.0.1:${STAGE_PORT:-8788}}
       TRUSTED_PROXY: ${TRUSTED_PROXY:-}
     ports: !override

@@ -1,6 +1,8 @@
 import { createFrontend } from './frontend.ts'
 
 const frontend = createFrontend({
+  communityOrigin:
+    process.env.HOSTING === '1' ? process.env.COMMUNITY_ORIGIN || undefined : undefined,
   origin: process.env.ORIGIN ?? '',
   publicDir: '/app/public',
 })

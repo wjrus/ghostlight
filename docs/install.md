@@ -111,13 +111,13 @@ Open the file locally, choose a password and delete the file. The link contains 
      docker compose up --no-build --detach --wait
    ```
 
-6. Check `docker compose ps`, reload each browser and sign in if prompted. Check network connections in **Settings → Files & system → System health**. If you see an unexpected setup screen, stop and recheck the project and mounts before creating an account. Never use `docker compose down -v` on an installation you want to keep.
+6. Check `docker compose ps`, reload each browser and sign in if prompted. Check network connections in **Settings → System → System health**. If you see an unexpected setup screen, stop and recheck the project and mounts before creating an account. Never use `docker compose down -v` on an installation you want to keep.
 
 For changes confined to the web app and browser in a four-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
 
 ## Back up and restore
 
-**Settings → Files & system → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. If notes, saved searches or watches exist, restoring without that key will prevent `web` from starting. Permanent channel logs can grow beyond the portable export limit.
+**Settings → System → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. If notes, saved searches or watches exist, restoring without that key will prevent `web` from starting. Permanent channel logs can grow beyond the portable export limit.
 
 ## Troubleshooting
 

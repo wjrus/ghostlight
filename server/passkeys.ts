@@ -15,22 +15,24 @@ import { check, HttpError, object, string } from './validation.ts'
 
 const limit = 12
 const timeout = 120000
-type Pending = { challenge: string; expires: number; registration?: string }
+type Pending = { origin: string; challenge: string; expires: number; registration?: string }
 const retry = 'Passkey verification failed. Start again or use your password.'
 
 export class Passkeys {
   readonly #store: Database
   readonly #access: Access
   readonly #origin: URL
+  readonly #community?: URL
   readonly #handle: string
   readonly #cookie: string
   readonly #pending = new Map<string, Pending>()
   readonly enabled: boolean
 
-  constructor(store: Database, origin: URL, access: Access) {
+  constructor(store: Database, origin: URL, access: Access, community?: URL) {
     this.#access = access
     this.#store = store
     this.#origin = origin
+    this.#community = community
     this.#handle = String(store.sql.get`SELECT handle FROM access_settings WHERE id=1`?.handle)
     const secure = origin.protocol === 'https:'
     this.enabled =
@@ -43,10 +45,21 @@ export class Passkeys {
     this.#pending.clear()
   }
 
+  #site(request: IncomingMessage) {
+    return this.#community && request.headers.host === this.#community.host
+      ? this.#community
+      : this.#origin
+  }
+
   async start(response: ServerResponse, registration?: string) {
-    check(this.enabled, 'Use HTTPS or localhost for passkeys.', 400)
+    const origin = this.#site(response.req)
+    check(
+      this.enabled && !isIP(origin.hostname) && !origin.hostname.startsWith('['),
+      'Use HTTPS or localhost for passkeys.',
+      400,
+    )
     const { sql } = this.#store
-    const rpID = this.#origin.hostname
+    const rpID = origin.hostname
     let options
     if (registration) {
       const keys = sql.all`SELECT credential FROM passkeys`
@@ -71,7 +84,12 @@ export class Passkeys {
     for (const [key, value] of this.#pending) if (value.expires <= now) this.#pending.delete(key)
     check(this.#pending.size < 256, 'Too many pending sign-ins. Try again shortly.', 429)
     const token = randomBytes(32).toString('hex')
-    this.#pending.set(token, { registration, challenge: options.challenge, expires: now + timeout })
+    this.#pending.set(token, {
+      origin: origin.origin,
+      registration,
+      challenge: options.challenge,
+      expires: now + timeout,
+    })
     const secure = this.#origin.protocol === 'https:' ? '; Secure' : ''
     response.setHeader(
       'Set-Cookie',
@@ -86,19 +104,21 @@ export class Passkeys {
       .map((part) => part.trim())
       .find((part) => part.startsWith(this.#cookie + '='))
     const token = entry?.slice(this.#cookie.length + 1) ?? ''
+    const origin = this.#site(request)
     const pending = this.#pending.get(token)
     this.#pending.delete(token)
     check(
       this.enabled &&
         pending &&
         pending.expires > Date.now() &&
+        pending.origin === origin.origin &&
         registration === pending.registration,
       retry,
       403,
     )
     return {
-      expectedRPID: this.#origin.hostname,
-      expectedOrigin: this.#origin.origin,
+      expectedRPID: origin.hostname,
+      expectedOrigin: origin.origin,
       expectedChallenge: pending.challenge,
       requireUserVerification: true,
     }
@@ -116,6 +136,8 @@ export class Passkeys {
     })
     check(verified.verified, retry, 403)
     const { credential } = verified.registrationInfo
+    // The same device may enroll a second key when the owner changes domains.
+    const label = this.#community ? device + ' · ' + expected.expectedRPID : device
     const { sql } = this.#store
     this.#store.transaction(() => {
       check(this.#store.active(session), 'Sign in again.', 401)
@@ -124,7 +146,7 @@ export class Passkeys {
         'Keep up to 12 passkeys.',
       )
       const result = sql.run`INSERT INTO passkeys(credential,public_key,counter,device,created)
-        VALUES(${credential.id},${credential.publicKey},${credential.counter},${device},${Date.now()})
+        VALUES(${credential.id},${credential.publicKey},${credential.counter},${label},${Date.now()})
         ON CONFLICT(credential) DO NOTHING`
       check(result.changes, 'This passkey is already registered.', 409)
       this.#access.record('Passkey added', device)

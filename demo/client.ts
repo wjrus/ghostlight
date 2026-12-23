@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { createWeb } from '../server/app.ts'
@@ -25,6 +25,7 @@ interface Options {
   account?: string
   guestNick?: string
   allowNick: (name: string, account?: string) => boolean
+  nickInUse: (name: string) => boolean
   state?: Snapshot
   database?: Buffer
   expire: () => void
@@ -42,6 +43,7 @@ export async function startClient(options: Options) {
   const legacy = options.state?.networks?.find((n) => n.id === 'stage')
   let account = options.account
   let ip = options.ip
+  let moderationId = randomUUID()
   let timer: NodeJS.Timeout | undefined
   const streams = new Set<ServerResponse>()
   let closed = false
@@ -56,9 +58,12 @@ export async function startClient(options: Options) {
     'Invalid public workspace.',
   )
   // A saved IRC nickname can differ from the account used to sign in.
-  // Fall back if another member registered that name while we were away.
+  // Fall back if someone registered or took that name while we were away.
   const savedNick = previous[0]?.config.nick
-  const nick = savedNick && options.allowNick(savedNick, account) ? savedNick : account
+  const nick =
+    savedNick && options.allowNick(savedNick, account) && !options.nickInUse(savedNick)
+      ? savedNick
+      : account
   store.saveNetwork('stage', {
     name: 'Ghostlight',
     host: 'irc.stage.test',
@@ -116,6 +121,12 @@ export async function startClient(options: Options) {
     get account() {
       return account
     },
+    get moderationId() {
+      return moderationId
+    },
+    get address() {
+      return ip
+    },
     get dirty() {
       return changes() !== saved || savedAddress !== ip
     },
@@ -136,6 +147,7 @@ export async function startClient(options: Options) {
       return readFileSync(path)
     },
     promote(name: string) {
+      moderationId = randomUUID()
       account = name
       schedule()
       stage.claimNick(name)
@@ -143,6 +155,8 @@ export async function startClient(options: Options) {
     // WEBIRC is sent once per connection. The dial callback reads this
     // address on the next attempt, including a background reconnect.
     rememberAddress(address: string) {
+      // An old guest row must never ban a newly observed address.
+      if (!account && ip !== address) moderationId = randomUUID()
       ip = address
     },
     watch(response: ServerResponse) {
@@ -162,6 +176,7 @@ export async function startClient(options: Options) {
     async stop() {
       closed = true
       clearTimeout(timer)
+      stage.stop()
       await web.stop()
       await sessions.stop()
       store.close()

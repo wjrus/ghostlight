@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { Bell, CircleUserRound, Folder, Keyboard, Link2, MessageSquare, Palette } from '@lucide/vue'
+import {
+  Bell,
+  CircleUserRound,
+  Folder,
+  Keyboard,
+  Link2,
+  MessageSquare,
+  Palette,
+  HardDrive,
+  Server,
+  Users,
+} from '@lucide/vue'
 import { ref, useId } from 'vue'
 import { useStage } from '../useStage.ts'
 
@@ -9,18 +20,25 @@ const allSections = [
   { id: 'previews', name: 'Previews', icon: Link2 },
   { id: 'notifications', name: 'Notifications', icon: Bell },
   { id: 'shortcuts', name: 'Keyboard shortcuts', icon: Keyboard },
-  { id: 'files', name: 'Files & system', icon: Folder },
+  { id: 'files', name: 'Shared files', icon: Folder },
+  { id: 'system', name: 'System', icon: HardDrive },
+  { id: 'hosting', name: 'Server hosting', icon: Server },
+  { id: 'moderation', name: 'Public accounts', icon: Users },
   { id: 'account', name: 'Account', icon: CircleUserRound },
 ] as const
-const sections = useStage().value
-  ? allSections.filter(({ id }) => id !== 'previews' && id !== 'files')
-  : allSections
 const prefix = useId()
 const props = defineProps<{
   initial: (typeof allSections)[number]['id']
   detail?: boolean
   locked?: boolean
+  hosting?: boolean
 }>()
+const hosted = useStage().value
+const sections = allSections.filter(({ id }) => {
+  if (id === 'hosting' || id === 'moderation') return props.hosting && !hosted
+  if (id === 'previews' || id === 'files' || id === 'system') return !hosted
+  return true
+})
 const emit = defineEmits<{ leave: [] }>()
 const selected = ref(sections.findIndex((section) => section.id === props.initial))
 
@@ -65,6 +83,7 @@ function move(event: KeyboardEvent) {
         :id="prefix + '-tab-' + index"
         :key="section.id"
         type="button"
+        :class="{ separate: section.id === 'files' || section.id === 'hosting' }"
         role="tab"
         :aria-selected="selected === index"
         :aria-controls="prefix + '-' + section.id"
@@ -131,7 +150,8 @@ function move(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 11px 12px;
+  padding: 9px 12px;
+  min-height: 39px;
   width: 100%;
   border-radius: var(--round);
   text-align: start;
@@ -141,6 +161,9 @@ function move(event: KeyboardEvent) {
 }
 .rail button + button {
   margin-top: 3px;
+}
+.rail button.separate {
+  margin-top: 12px;
 }
 .rail button:hover {
   color: var(--ink);

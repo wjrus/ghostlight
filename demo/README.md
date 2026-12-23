@@ -33,8 +33,7 @@ to install the containers once.
      -f demo/compose.yaml -f demo/managed.yaml up --build --detach --wait
    ```
 
-3. In your private Ghostlight, open **Settings → Files & system → Start a
-   server**. Choose an **IRC daemon** and check **Enable local IRC**.
+3. In your private Ghostlight, open **Settings → Server hosting**. Choose an **IRC daemon** and check **Enable local IRC**.
    UnrealIRCd is the default. To let guests create
    persistent accounts, also check **Allow public signups**. Enter your
    owner password and choose **Save changes**. Open the public link to try it.
@@ -70,6 +69,74 @@ Other networks continue using the private client’s own connection path.
 A separate in-memory volume passes the selected daemon name to the IRC supervisor.
 The IRC daemon has no access to the owner socket. No service needs access to
 the Docker socket.
+
+## One domain for everyone
+
+On a managed installation you can put the website, public chat and owner
+workspace behind one TLS endpoint. Visitors choose **Sign in** on the site,
+then **Public account** or **Server owner**. The owner signs in with a
+password or passkey, without a public username. Registration always makes
+a public account. Each role can be open in its own tab.
+
+1. Set `HOSTING=1` and `ORIGIN=https://irc.example.org` on the owner
+   service. Use the same public origin on the managed gateway in step 2
+   above, with `OWNER_SIGN_IN=1` and the correct `TRUSTED_PROXY` as described
+   below. Keep both ports on loopback. Build both projects from the same
+   checkout and keep the owner, gateway and daemon at compatible revisions.
+2. Install the [shared nginx configuration](../deploy/nginx-community.conf.example)
+   with your hostname, certificates and ports. It routes `/owner` and
+   `/owner/api/` to the owner, `/`, `/chat` and `/api/` to the public gateway,
+   and sends each API only its own cookies. The maps go in the nginx `http`
+   context. Keep any certificate renewal and trusted proxy settings. Validate
+   with `nginx -t` before reloading. When using a separate frontend service,
+   give it its own port and send `/owner` (as `/`), `/assets/`, `/build.txt`
+   and `/notifications.js` to it. The owner API and uploads stay on web.
+3. Check both `/api/session` and `/owner/api/session` in a fresh browser.
+   Only the former has a `stage` object. Both state endpoints must return
+   401 before sign-in. Test the role switch from `/chat?signin=1` and
+   confirm the private workspace opens at `/owner`. This route also works
+   when the public IRC service is disabled.
+
+To keep an existing owner domain and its passkeys, leave the owner's
+`ORIGIN` unchanged and set `COMMUNITY_ORIGIN` on that installation to
+the shared HTTPS origin. Recreate the web service and frontend if used.
+Sign in with your owner password on the new domain to register a passkey
+there. Existing passkeys keep working at the original address. With both
+domains configured, new passkeys show the domain alongside the device in
+**Settings → Account → Account security**. Test the new passkey in a separate
+browser window signed out of the new domain before retiring the old address.
+
+Everything served on a shared origin must be trusted as owner-facing code.
+Do not serve arbitrary user HTML, third-party scripts or unrelated apps there.
+To retain distinct browser origins, keep the original separate-host routing,
+leave `COMMUNITY_ORIGIN` unset and omit `OWNER_SIGN_IN`.
+
+## Manage public access
+
+Open **Settings → Public accounts** in the owner workspace to search saved
+accounts or guests, see their IRC nicknames and review bans. An account
+can be signed out with IRC still online. Refresh manually or leave the
+panel open for updates every 15 seconds. Confirm each action with the
+owner password.
+
+- **Kick** disconnects the client from this server and signs out its tabs.
+  A saved account stays offline until the next sign-in.
+- **Ban account** also blocks future sign-ins with that name. Its saved
+  chats and settings stay intact. This does not block anonymous visits.
+- **Ban address** uses a guest's latest verified browser address and
+  blocks public login, signup and guest access. Everyone using that
+  address is disconnected, including signed-in members on shared Wi-Fi.
+  The ban stores a keyed digest. The roster never sends raw addresses,
+  credentials or chat history to the browser.
+- **Bans → Unban** restores eligibility to join. Bans remain in the
+  gateway across restarts and IRC daemon switches. The owner is exempt.
+
+The owner’s **Local IRC** profile automatically authenticates as an IRC
+operator using a rotating secret inside the managed deployment. This
+allows native IRC moderation in addition to the account controls. The
+gateway holds the welcome until the daemon confirms operator status.
+Public nicknames and addresses never grant this role. Native IRC commands
+act on the current daemon. Use Public accounts for persistent access rules.
 
 ## Try it locally without an owner installation
 
@@ -177,9 +244,8 @@ session alive. The IRC server sees the old address until the next connection.
 Guests, members and the owner’s Local IRC profile use the most recent
 verified address for that next WEBIRC registration.
 
-For HTTPS, give the public landing page and `/chat` their own shared
-origin, separate from your private Ghostlight. In step 2, set `ORIGIN`
-to that exact HTTPS origin and `TRUSTED_PROXY` to the directly connected
+For HTTPS, serve the landing page and `/chat` on the same origin.
+In step 2, set `ORIGIN` to that exact HTTPS origin and `TRUSTED_PROXY` to the directly connected
 proxy’s single IP address. Restrict access to that proxy. Preserve the
 original Host, disable buffering for event streams and **overwrite**
 `X-Real-IP` with the verified visitor address. Reject plaintext traffic at
@@ -195,7 +261,7 @@ moderation and abuse controls before inviting visitors.
 
 With Node 24.12+, the repository’s locked npm packages, Docker and Google
 Chrome installed, run `scripts/verify-stage` from the repository root.
-It exercises all three daemons and the managed server switch. Pass a
+It exercises all three daemons, the managed server switch, private operator login and public privilege denial. Pass a
 daemon name such as `scripts/verify-stage ergo` to test just one standalone
 option. The script creates a temporary project on a random loopback port, checks TLS,
 WEBIRC, guest expiry, room capacity, signup, settings, theme persistence,

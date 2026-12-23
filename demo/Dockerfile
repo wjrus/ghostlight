@@ -25,7 +25,7 @@ RUN ./configure --enable-extras=ssl_openssl,sslrehashsignal \
     && ./configure --disable-auto-extras --disable-ownership --prefix=/opt/inspircd \
        --uid=nobody --gid=nogroup --data-dir=/opt/unrealircd/data/inspircd \
        --log-dir=/opt/unrealircd/data/inspircd \
-    && make -j4 INSPIRCD_TARGET='inspircd coremods modules/m_gateway.so modules/m_sha2.so modules/m_password_hash.so modules/m_cloak.so modules/m_cloak_sha256.so modules/m_conn_umodes.so modules/m_ssl_openssl.so modules/m_sslrehashsignal.so' install \
+    && make -j4 INSPIRCD_TARGET='inspircd coremods modules/m_gateway.so modules/m_sha2.so modules/m_password_hash.so modules/m_cloak.so modules/m_cloak_sha256.so modules/m_conn_umodes.so modules/m_ssl_openssl.so modules/m_sslrehashsignal.so modules/m_override.so modules/m_samode.so modules/m_sajoin.so' install \
     && strip /opt/inspircd/bin/inspircd /opt/inspircd/modules/*.so
 
 # Build the upstream minimal target from its vendored dependencies.

@@ -1,11 +1,13 @@
-import { randomBytes } from 'node:crypto'
-import { ircDaemons, type IrcDaemon } from '../contract.ts'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { ircDaemons, type IrcDaemon, type PublicBan } from '../contract.ts'
 import { Database } from '../server/database.ts'
 import { passwordHash, verifyPassword } from '../server/password.ts'
 import { check, string } from '../server/validation.ts'
 
 const attemptsWindow = 5 * 60 * 1000
 const maxAccounts = 256
+// The complete private roster must fit the control socket's 256 KiB response.
+const maxAddressBans = 1024
 const resumeLimit = 16
 const maxSnapshotBytes = 1024 * 1024
 const reserved =
@@ -32,6 +34,7 @@ function bounded(snapshot: string) {
 export class Accounts {
   readonly #store: Database
   readonly #attempts = new Map<string, number[]>()
+  readonly #revisions = new Map<string, number>()
   #busy = false
 
   constructor(path: string) {
@@ -54,7 +57,83 @@ export class Accounts {
         id INTEGER PRIMARY KEY CHECK(id=1),
         enabled INTEGER NOT NULL, signup INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_bans (
+        id TEXT PRIMARY KEY NOT NULL,
+        account TEXT COLLATE NOCASE UNIQUE REFERENCES stage_accounts(name),
+        address_key TEXT UNIQUE CHECK(length(address_key)=64),
+        guest_nick TEXT CHECK(length(guest_nick) BETWEEN 1 AND 30),
+        created_at INTEGER NOT NULL,
+        CHECK((account IS NULL) != (address_key IS NULL)),
+        CHECK((account IS NULL) = (guest_nick IS NOT NULL))
+      ) STRICT;
     `)
+  }
+
+  members() {
+    return this.#store.sql.all`
+      SELECT name, account IS NOT NULL AS banned FROM stage_accounts
+      LEFT JOIN stage_bans ON name=account ORDER BY name
+    `.map((row) => ({ name: String(row.name), banned: !!row.banned }))
+  }
+
+  bans(): PublicBan[] {
+    return this.#store.sql.all`
+      SELECT id, account, guest_nick, created_at FROM stage_bans ORDER BY rowid DESC
+    `.map((row) => ({
+      id: String(row.id),
+      kind: row.account === null ? 'address' : 'account',
+      name: String(row.account ?? row.guest_nick),
+      createdAt: Number(row.created_at),
+    }))
+  }
+
+  banned(name: string) {
+    return !!this.#store.sql.get`SELECT 1 FROM stage_bans WHERE account=${name}`
+  }
+
+  blocked(key: string) {
+    return !!this.#store.sql.get`SELECT 1 FROM stage_bans WHERE address_key=${key}`
+  }
+
+  // Mark interrupted accounts inactive before disconnecting their browsers.
+  // A crash or an older in-flight login must not bring them straight back.
+  pause(name: string) {
+    const key = name.toLowerCase()
+    this.#store.sql.run`UPDATE stage_accounts SET active=0 WHERE name=${name}`
+    this.#revisions.set(key, (this.#revisions.get(key) ?? 0) + 1)
+  }
+
+  banAccount(name: string) {
+    this.#store.transaction(() => {
+      const result = this.#store.sql.run`
+        INSERT INTO stage_bans (id, account, created_at)
+        SELECT ${randomUUID()}, name, ${Date.now()} FROM stage_accounts WHERE name=${name}
+        ON CONFLICT(account) DO NOTHING`
+      check(result.changes, 'Account unavailable or already banned.', 409)
+      this.pause(name)
+    })
+  }
+
+  banAddress(key: string, guest: string, affected: string[]) {
+    this.#store.transaction(() => {
+      check(
+        !this.#store.sql
+          .get`SELECT 1 FROM stage_bans WHERE address_key IS NOT NULL LIMIT 1 OFFSET ${maxAddressBans - 1}`,
+        'Remove an address ban before adding another.',
+        429,
+      )
+      const result = this.#store.sql.run`
+        INSERT INTO stage_bans (id, address_key, guest_nick, created_at)
+        VALUES (${randomUUID()}, ${key}, ${guest}, ${Date.now()})
+        ON CONFLICT(address_key) DO NOTHING`
+      check(result.changes, 'Address already banned.', 409)
+      for (const name of affected) this.pause(name)
+    })
+  }
+
+  unban(id: string) {
+    const result = this.#store.sql.run`DELETE FROM stage_bans WHERE id=${id}`
+    check(result.changes, 'Ban no longer exists.', 409)
   }
 
   settings() {
@@ -171,6 +250,7 @@ export class Accounts {
   login(ip: string, value: unknown, password: unknown) {
     return this.authenticate(ip, async () => {
       const name = accountName(value)
+      const revision = this.#revisions.get(name.toLowerCase())
       const sql = this.#store.sql
       const row = sql.get`SELECT password FROM stage_accounts WHERE name=${name}`
       // Spend the same scrypt work for an unknown name and a wrong password.
@@ -179,6 +259,8 @@ export class Accounts {
         : randomBytes(16).toString('hex') + ':' + '0'.repeat(128)
       const valid = await verifyPassword(password, hash)
       check(row && valid, 'Incorrect nickname or password.', 401)
+      check(!this.banned(name), 'This account is banned.', 403)
+      check(revision === this.#revisions.get(name.toLowerCase()), 'Please sign in again.', 409)
       // A connected tab may have saved a newer snapshot during verification.
       const saved = sql.get`SELECT name, snapshot FROM stage_accounts WHERE name=${name} AND password=${hash}`
       check(saved, 'Incorrect nickname or password.', 401)
@@ -189,12 +271,15 @@ export class Accounts {
   resume() {
     // Materialize the bounded result before the gateway starts any IRC work.
     return this.#store.sql.all`
-      SELECT name, snapshot FROM stage_accounts WHERE active=1 ORDER BY rowid LIMIT ${resumeLimit}
+      SELECT name, snapshot FROM stage_accounts WHERE active=1
+      AND NOT EXISTS (SELECT 1 FROM stage_bans WHERE account=name)
+      ORDER BY rowid LIMIT ${resumeLimit}
     `.map((row) => ({ name: String(row.name), snapshot: String(row.snapshot) }))
   }
 
   save(name: string, snapshot: string, active = true, workspace?: Buffer) {
     this.#store.transaction(() => {
+      check(!active || !this.banned(name), 'This account is banned.', 403)
       const result = this.#store.sql
         .run`UPDATE stage_accounts SET snapshot=${bounded(snapshot)}, active=${Number(active)} WHERE name=${name}`
       check(result.changes, 'Stage account unavailable.', 409)

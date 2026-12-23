@@ -4,9 +4,8 @@ const pages = {
   layouts: { title: 'Workspace layouts', section: 'appearance' },
   uploads: { title: 'Uploaded media', section: 'files' },
   pastes: { title: 'Shared pastes', section: 'files' },
-  backup: { title: 'Backup and restore', section: 'files' },
-  hosting: { title: 'Start a server', section: 'files' },
-  health: { title: 'System health', section: 'files' },
+  backup: { title: 'Backup and restore', section: 'system' },
+  health: { title: 'System health', section: 'system' },
   security: { title: 'Account security', section: 'account' },
 } as const
 export type SettingsPage = keyof typeof pages
@@ -30,7 +29,6 @@ import {
   LogOut,
   PanelsTopLeft,
   Palette,
-  Server,
 } from '@lucide/vue'
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
@@ -42,6 +40,7 @@ import PastesManager from './PastesManager.vue'
 import BackupDialog from './BackupDialog.vue'
 import AccountSecurity from './AccountSecurity.vue'
 import HostingSettings from './HostingSettings.vue'
+import PublicAccounts from './PublicAccounts.vue'
 import SystemHealth from './SystemHealth.vue'
 import Modal from './Modal.vue'
 import ChannelPreviews from './ChannelPreviews.vue'
@@ -191,6 +190,7 @@ async function submit(logout: boolean) {
       :initial="page ? pages[page].section : 'appearance'"
       :detail="!!page"
       :locked="locked"
+      :hosting="hosting"
       @leave="leave"
     >
       <template #detail>
@@ -210,7 +210,6 @@ async function submit(logout: boolean) {
           <UploadedMedia v-if="page === 'uploads'" />
           <PastesManager v-else-if="page === 'pastes'" />
           <AccountSecurity v-else-if="page === 'security'" />
-          <HostingSettings v-else-if="page === 'hosting' && hosting" />
           <BackupDialog
             v-else-if="page === 'backup'"
             ref="backup"
@@ -399,13 +398,21 @@ async function submit(logout: boolean) {
             </button>
           </div>
         </div>
+      </template>
+
+      <template #hosting="{ active }">
+        <h3 class="eyebrow">Start a server</h3>
+        <HostingSettings v-if="active && hosting && !hosted" />
+      </template>
+
+      <template #moderation="{ active }">
+        <PublicAccounts v-if="active && hosting && !hosted" />
+      </template>
+
+      <template #system>
         <div class="group">
-          <h3 class="eyebrow">System</h3>
+          <h3 class="eyebrow">Maintenance</h3>
           <div class="destinations">
-            <button v-if="hosting" type="button" class="button" @click="open('hosting', $event)">
-              <Server /><span class="grow">Start a server</span>
-              <ChevronRight aria-hidden="true" />
-            </button>
             <button type="button" class="button" @click="open('backup', $event)">
               <Archive /><span class="grow">Backup and restore</span>
               <ChevronRight aria-hidden="true" />

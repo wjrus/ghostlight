@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { legacyNamespace } from '../compat.ts'
 import { ircDaemons, displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
-import { hosting } from './hosting.ts'
+import { hosting, moderate, moderationChange } from './hosting.ts'
 import { Auth } from './auth.ts'
 import { deviceName } from './access.ts'
 import type { Database } from './database.ts'
@@ -38,7 +38,11 @@ export function createWeb(database: Database, options: Options) {
   const origin = publicOrigin(options.origin)
   const secure = origin.protocol === 'https:'
   const identity = options.pushKeyFile ? webIdentity(database, options.pushKeyFile) : undefined
-  const auth = new Auth(database, origin)
+  const auth = new Auth(
+    database,
+    origin,
+    options.communityOrigin ? publicOrigin(options.communityOrigin) : undefined,
+  )
   const events = new Events(auth)
   function capabilities(session: ReturnType<Auth['status']>) {
     return options.hostingSocket && session.authenticated ? { ...session, hosting: true } : session
@@ -266,6 +270,11 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     if (get) {
+      if (path === '/api/moderation' && options.hostingSocket) {
+        const result = await moderate(options.hostingSocket)
+        check(auth.active(session), 'Sign in again.', 401)
+        return json(response, result)
+      }
       if (path === '/api/hosting' && options.hostingSocket) {
         const result = await hosting(options.hostingSocket)
         check(auth.active(session), 'Sign in again.', 401)
@@ -340,7 +349,7 @@ export function createWeb(database: Database, options: Options) {
           check(active(), 'Sign in to continue.', 401)
           name = await uploads.save(data, contentType(request), Number(lifetime ?? 720), active)
         }
-        return json(response, { url: new URL('/uploads/' + name, origin).href })
+        return json(response, { url: new URL('/uploads/' + name, url.origin).href })
       } finally {
         uploading = false
       }
@@ -348,6 +357,21 @@ export function createWeb(database: Database, options: Options) {
     const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/moderation' && options.hostingSocket) {
+      const change = moderationChange(body)
+      await auth.reauthenticate(session, body.password, address)
+      const result = await moderate(options.hostingSocket, change)
+      check(auth.active(session), 'Sign in again.', 401)
+      auth.access.record(
+        change.action === 'kick'
+          ? 'Public client kicked'
+          : change.action === 'ban'
+            ? 'Public ban added'
+            : 'Public ban removed',
+        device,
+      )
+      return json(response, result)
+    }
     if (path === '/api/hosting' && options.hostingSocket) {
       const { enabled, signup } = body
       const daemon = ircDaemons.find((id) => id === body.daemon)

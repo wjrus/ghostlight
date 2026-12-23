@@ -101,7 +101,8 @@ function attach(port: MessagePort) {
     pending = false
     // A worker can outlive the tab that opened it. Check the current cookie
     // again for every consumer, including after page restoration.
-    const key = await streamKey(identity).catch(() => undefined)
+    const owner = data.owner === true
+    const key = await streamKey(identity, owner).catch(() => undefined)
     if (left) return
     if (!key || key !== data.key || self.name !== 'ghostlight-' + key) {
       port.postMessage({ type: 'closed', data: '' })
@@ -109,7 +110,7 @@ function attach(port: MessagePort) {
     }
     tabs.set(port, false)
     try {
-      close ??= eventStream(receive, key, identity)
+      close ??= eventStream(receive, key, identity, owner)
     } catch {
       // A browser may expose SharedWorker but not EventSource inside it.
       return disconnect('unsupported')

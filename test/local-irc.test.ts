@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect, createServer as unixServer } from 'node:net'
 import { test, type TestContext } from 'node:test'
+import { lines } from '../protocol.ts'
 import { localDial, serveLocal } from '../server/local-irc.ts'
 import { ConnectionFailure } from '../server/transport.ts'
 
@@ -82,6 +84,56 @@ test('the private socket forwards both directions, including early client data, 
   const ended = once(socket, 'close')
   controller.abort()
   await ended
+})
+
+test('private OPER is sent once, outside partial messages, and a rejected credential stays private', async (t) => {
+  const { server, path, dial } = await fixture(t)
+  const password = randomBytes(32).toString('hex')
+  const commands: string[] = []
+  const irc = unixServer((socket) => {
+    lines(
+      socket,
+      16_384,
+      (line) => {
+        commands.push(line.toString())
+        if (commands.length === 1) {
+          socket.write(':someone!user@host NOTICE Test ::irc.stage.test 001 Test :spoof\r\n')
+          const welcome = ':irc.stage.test 001 Test :welcome\r\n'
+          socket.write(welcome + welcome)
+        }
+        if (commands.length === 3) {
+          socket.write(':irc.stage.test 464 Test :OPER owner ' + password.slice(0, 32))
+          socket.write(password.slice(32) + '\r\n')
+        }
+      },
+      () => assert.fail('Malformed command'),
+    )
+  })
+  await once(irc.listen(path + '.irc'), 'listening')
+  const stop = serveLocal(
+    server,
+    () => true,
+    () => async () => connect(path + '.irc'),
+    () => password,
+  )
+  t.after(() => {
+    stop()
+    irc.close()
+  })
+  const owner = await dial(stage, AbortSignal.timeout(5000))
+  let received = ''
+  owner.on('data', (chunk) => {
+    received += chunk
+  })
+  const closed = once(owner, 'close')
+  owner.write('USER test 0 * :Test\r\nPRIVMSG #test :part')
+  await t.waitFor(() => assert.equal(commands.length, 2))
+  owner.write('ial\r\n')
+  await closed
+  assert.equal(commands.length, 3)
+  assert.ok(commands[1] === 'OPER owner ' + password)
+  assert.ok(commands[2] === 'PRIVMSG #test :partial')
+  assert.ok(received.endsWith(':spoof\r\n') && !received.includes(password))
 })
 
 test('both sides reject other destinations, untrusted TLS settings and invalid addresses', async (t) => {

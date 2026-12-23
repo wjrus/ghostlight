@@ -5,6 +5,7 @@ import { get, errorText, setRequestIdentity } from './api.ts'
 import { clearReloadDrafts } from './draftReload.ts'
 import { clearReading } from './reading.ts'
 import { useActivity } from './session-activity.ts'
+import { ownerPage } from './routes.ts'
 import { provideStage } from './useStage.ts'
 import Stage from './stage/Stage.vue'
 import SignIn from './components/SignIn.vue'
@@ -30,25 +31,37 @@ function accept(next: Session) {
   const identity = next.stage?.identity
   setRequestIdentity(identity)
   promptAccount.value = undefined
-  if (next.stage) {
+  if (next.stage || ownerPage) {
     // Same-tab reload recovery is for the same workspace only. Another tab
     // can replace the HttpOnly cookie while this tab is closed.
     try {
       const key = 'ghostlight-workspace'
-      if (!identity || sessionStorage.getItem(key) !== identity) {
+      const workspace = ownerPage && next.authenticated ? 'owner' : identity
+      if (!workspace || sessionStorage.getItem(key) !== workspace) {
         clearReloadDrafts()
         clearReading()
         sessionStorage.removeItem('ghostlight-active-chat')
         sessionStorage.removeItem('ghostlight-watch')
       }
-      if (identity) sessionStorage.setItem(key, identity)
+      if (workspace) sessionStorage.setItem(key, workspace)
       else sessionStorage.removeItem(key)
     } catch {
       clearReloadDrafts()
     }
     const url = new URL(location.href)
-    if (next.authenticated && (url.searchParams.has('signin') || url.searchParams.has('signup'))) {
-      if (!session.value && !next.stage.account) {
+    if (
+      next.stage &&
+      next.authenticated &&
+      (url.searchParams.has('signin') || url.searchParams.has('signup'))
+    ) {
+      if (
+        !session.value &&
+        next.stage.account &&
+        next.stage.ownerLogin &&
+        url.searchParams.get('signin') === '1'
+      ) {
+        promptAccount.value = 'login'
+      } else if (!session.value && !next.stage.account) {
         if (next.stage.signup && url.searchParams.get('signup') === '1')
           promptAccount.value = 'signup'
         else if (url.searchParams.get('signin') === '1') promptAccount.value = 'login'
@@ -85,6 +98,7 @@ function expired() {
       localOnly: stage.localOnly,
       enabled: stage.enabled,
       signup: stage.signup,
+      ownerLogin: stage.ownerLogin,
     },
   })
 }
@@ -114,7 +128,10 @@ void check()
     @session="accept"
     @expired="expired"
   />
-  <Stage v-else-if="session?.stage" @session="accept" />
+  <Stage
+    v-else-if="session?.stage || (session && ownerPage && !session.needsSetup)"
+    @session="accept"
+  />
   <SignIn
     v-else-if="session"
     :needs-setup="session.needsSetup"

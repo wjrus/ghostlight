@@ -21,6 +21,7 @@ export interface Session {
   stage?: {
     networkId: string
     localOnly: boolean
+    ownerLogin?: boolean
     enabled: boolean
     signup: boolean
     account?: string
@@ -29,6 +30,35 @@ export interface Session {
   authenticated: boolean
   needsSetup: boolean
   idle?: { minutes: number; remainingMs: number }
+}
+
+// Owner-only GET /api/moderation and POST /api/moderation with a
+// ModerationChange and password. IDs cannot be used as session tokens.
+export interface PublicPerson {
+  id: string
+  account?: string
+  nick?: string
+  status: 'online' | 'connecting' | 'offline'
+  signedIn: boolean
+  connectedAt?: number
+  banned: boolean
+}
+
+export interface PublicBan {
+  id: string
+  kind: 'account' | 'address'
+  name: string
+  createdAt: number
+}
+
+export interface Moderation {
+  people: PublicPerson[]
+  bans: PublicBan[]
+}
+
+export interface ModerationChange {
+  action: 'kick' | 'ban' | 'unban'
+  id: string
 }
 
 // Owner-only GET /api/hosting and POST /api/hosting

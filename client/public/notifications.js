@@ -73,11 +73,12 @@ self.addEventListener('notificationclick', (event) => {
       const watch = Number.isSafeInteger(data?.watch)
       const id = watch ? data.watch : data
       const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const tab = tabs.find((client) => new URL(client.url).pathname === '/')
+      const home = new URL(self.location.href).searchParams.has('owner') ? '/owner' : '/'
+      const tab = tabs.find((client) => new URL(client.url).pathname === home)
       if (tab) {
         await tab.focus()
         tab.postMessage({ type: watch ? 'ghostlight-watch' : 'ghostlight-message', id })
-      } else await self.clients.openWindow((watch ? '/#watch=' : '/#message=') + id)
+      } else await self.clients.openWindow(home + (watch ? '#watch=' : '#message=') + id)
     })(),
   )
 })

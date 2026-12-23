@@ -1,4 +1,5 @@
 import type { Counts, State } from '../../contract.ts'
+import { apiRoot } from './routes.ts'
 import { chatKey } from './chat.ts'
 
 export interface Frame {
@@ -8,8 +9,8 @@ export interface Frame {
 
 export type Observer = (frame: Frame) => void
 
-export async function streamKey(identity?: string) {
-  const response = await fetch('/api/stream-key', {
+export async function streamKey(identity?: string, owner?: boolean) {
+  const response = await fetch(apiRoot(owner) + 'stream-key', {
     headers: identity ? { 'X-Ghostlight-Identity': identity } : undefined,
     credentials: 'same-origin',
     redirect: 'error',
@@ -21,10 +22,10 @@ export async function streamKey(identity?: string) {
   return typeof key === 'string' && /^[0-9a-f]{64}$/.test(key) ? key : undefined
 }
 
-export function eventStream(emit: Observer, key?: string, identity?: string) {
+export function eventStream(emit: Observer, key?: string, identity?: string, owner?: boolean) {
   const query = new URLSearchParams({ sync: '1', cursor: 'new' })
   if (identity) query.set('identity', identity)
-  const source = new EventSource('/api/events?' + query)
+  const source = new EventSource(apiRoot(owner) + 'events?' + query)
   let ready = !key
   source.addEventListener('stream', ({ data }) => {
     const binding = JSON.parse(data)
