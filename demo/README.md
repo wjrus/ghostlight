@@ -232,7 +232,9 @@ before registration. UnrealIRCd 6.2.8, InspIRCd 4.12.1 and Ergo 2.19.1
 require the gateway’s exact private address and password. The build pins
 each source archive by SHA-256. A [local Ergo patch](ergo.patch) requires
 WEBIRC before registration and disables the built-in service bots while
-reserving their names. Ghostlight manages accounts across all three daemons.
+reserving their names. It also queues the initial member list before a
+concurrent join can overtake it. Ghostlight manages accounts across all
+three daemons.
 The server generates a new password, cloaking keys
 and 30-day certificate at startup. It renews the certificate a week before
 expiry and reloads TLS in place. The gateway can read the public certificate

@@ -22,3 +22,24 @@
 +	clear(ErgoServices)
 +
 +	for serviceName, service := range ErgoServices {
+--- a/irc/channel.go
++++ b/irc/channel.go
+@@ -938,3 +937,0 @@
+-		if !rb.session.capabilities.Has(caps.NoImplicitNames) {
+-			channel.Names(client, rb)
+-		}
+@@ -948,2 +945,12 @@
+-	// TODO #259 can be implemented as Flush(false) (i.e., nonblocking) while holding joinPartMutex
+-	rb.Flush(true)
++	if rb.session.client == client && !rb.session.capabilities.Has(caps.NoImplicitNames) {
++		// Ghostlight: queue the initial roster before a concurrent JOIN can
++		// overtake it. Never block on a socket while holding the channel lock.
++		func() {
++			channel.joinPartMutex.Lock()
++			defer channel.joinPartMutex.Unlock()
++			channel.Names(client, rb)
++			rb.Flush(false)
++		}()
++	} else {
++		rb.Flush(true)
++	}

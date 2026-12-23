@@ -25,6 +25,7 @@
 
 ### Fixed
 
+- **Ergo.** Simultaneous joins no longer leave people out of the initial channel list. Rebuild the managed IRC server image to apply the patch. Replacing that container reconnects local IRC.
 - **Shared client updates.** The [nginx example](deploy/nginx-community.conf.example) serves chat and owner sign-in from one frontend. Apply the new `/chat` routes to keep both workspaces in sync during browser updates.
 - **Channel joins.** EPIC5’s mode fallback lines, channel modes and creation time now stay together in the expandable join row, including in saved history.
 - **WHOIS.** The reply card labels user modes, server notice masks, operator roles, security groups, WebIRC gateways, connection details and secure connections, including TLS information when the server supplies it.
