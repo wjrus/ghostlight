@@ -1,0 +1,109 @@
+name: ghostlight-stage
+
+x-restricted: &restricted
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  ulimits:
+    nofile: 1024
+    core: 0
+  logging:
+    options:
+      max-size: "2m"
+      max-file: "2"
+
+services:
+  unrealircd:
+    <<: *restricted
+    build: .
+    networks:
+      irc:
+        aliases: [irc.stage.test]
+    mem_limit: 128m
+    pids_limit: 32
+    volumes:
+      - stage:/run/stage
+    tmpfs:
+      - /opt/unrealircd/data:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=8m
+      - /opt/unrealircd/logs:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=4m
+      # UnrealIRCd copies its shared modules here before loading them.
+      - /opt/unrealircd/tmp:rw,nosuid,nodev,exec,uid=1000,gid=1000,mode=0700,size=32m
+    healthcheck:
+      test: ["CMD", "bin/unrealircdctl", "status"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  engine:
+    <<: *restricted
+    build:
+      context: ..
+      target: engine
+    command: ["node", "runner/main.ts", "--guests"]
+    network_mode: none
+    mem_limit: 384m
+    pids_limit: 96
+    cpus: 1
+    volumes:
+      - control:/run/ghostlight
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/ghostlight/engine.sock').end()"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  gateway:
+    <<: *restricted
+    build:
+      context: ..
+      target: stage
+    environment:
+      ORIGIN: http://127.0.0.1:8788
+    depends_on:
+      unrealircd:
+        condition: service_healthy
+      engine:
+        condition: service_healthy
+    mem_limit: 256m
+    pids_limit: 48
+    ports:
+      - "127.0.0.1:8788:8080"
+    networks:
+      web: {}
+      irc:
+        # This exact IP is authorized in unrealircd.conf.
+        ipv4_address: 172.30.66.10
+    volumes:
+      - stage:/run/stage:ro
+      - control:/run/ghostlight:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+networks:
+  irc:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.66.0/28
+  web:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  control:
+  # Only the public certificate and WEBIRC password cross this boundary.
+  stage:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m"

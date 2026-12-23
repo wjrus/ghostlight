@@ -13,8 +13,8 @@
     "start": "node server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "format": "prettier --write compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'",
-    "lint": "prettier --check compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'"
+    "format": "prettier --write compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'demo/*.{ts,mjs}' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'",
+    "lint": "prettier --check compat.ts contract.ts roster.ts irc-rules.ts protocol.ts themes.ts previews.ts 'server/*.ts' 'runner/*.ts' 'demo/*.{ts,mjs}' 'test/*.ts' 'scripts/*.ts' 'site/*.{html,css,js}'"
   },
   "prettier": {
     "singleQuote": true,

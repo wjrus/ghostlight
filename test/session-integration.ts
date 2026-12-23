@@ -8,7 +8,7 @@ import { individualSocket, socketPath } from '../protocol.ts'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
-import type { History, Message, Network, State } from '../contract.ts'
+import type { History, Message, Network, ScriptInfo, State } from '../contract.ts'
 import { createWeb } from '../server/app.ts'
 import { Database } from '../server/database.ts'
 import { startSessions } from '../server/session-server.ts'
@@ -157,7 +157,7 @@ test(
         .filter((line) => /^(?:CAP|NICK|USER|QUIT|JOIN|PART)(?: |$)/.test(line)),
       [],
     )
-    // Replacing one network's interpreter must not restart its neighbour.
+    // A network joining the running interpreter inherits its current aliases.
     const second = (await call('network', {
       ...network,
       nick: 'Erin',
@@ -172,10 +172,32 @@ test(
     const secondStart = await t.waitFor(async () => {
       const next = await snapshot(second.id)
       assert.ok(next.chats.some((room) => room.joined))
+      assert.ok(next.epic?.aliases.includes('checklive'))
       assert.ok(next.connectedAt)
       return next.connectedAt
     })
     assert.equal(connections, 2)
+    // One explicit load uses the selected server context. Both networks
+    // see the new definitions and load report without a second execution.
+    const script = {
+      name: 'shared.epic',
+      autoload: false,
+      content:
+        'alias sharedhello {say hello-$*}\nalias loadprobe {msg #fixture loaded-on-$N}\nloadprobe\n',
+    }
+    const { name, updatedAt } = (await call('script', script)) as ScriptInfo
+    await call('load', { networkId: second.id, name, updatedAt })
+    await t.waitFor(async () => {
+      for (const id of [networkId, second.id]) {
+        const epic = (await snapshot(id)).epic
+        assert.ok(epic?.aliases.includes('sharedhello'))
+        assert.equal(epic?.loads.find((entry) => entry.name === name)?.updatedAt, updatedAt)
+      }
+      assert.deepEqual(
+        irc.received.filter((line) => line.includes('loaded-on-')),
+        ['PRIVMSG #fixture :loaded-on-Erin'],
+      )
+    })
     // Proxy the optional per-network socket to the same verified native
     // runner, proving selection without staging an untested second image.
     let staged = 0
@@ -214,7 +236,7 @@ test(
     assert.equal(connections, 3)
     assert.equal(irc.received.filter((line) => line.startsWith('QUIT ')).length, 1)
     // Stop taking new connections. The next restart falls back to the
-    // shared engine, leaving the first network on its original interpreter.
+    // shared engine, leaving the first network on its original connection.
     candidate.close()
     await call('restart', {
       networkId: second.id,
@@ -226,6 +248,8 @@ test(
         assert.equal(next.reconnectCount, 2)
         assert.ok(!next.individualEngine)
         assert.equal(next.status, 'online')
+        assert.ok(next.epic?.aliases.includes('sharedhello'))
+        assert.equal(next.epic?.loads.find((entry) => entry.name === name)?.updatedAt, updatedAt)
       },
       { timeout: 7500 },
     )

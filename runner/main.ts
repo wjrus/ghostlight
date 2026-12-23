@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
 import { ircPorts, validHost, validNick } from '../irc-rules.ts'
-import { lines, send, socketPath, wireBytes, write } from '../protocol.ts'
+import { lines, send, socketPath, wireBytes, write, type FromRunner } from '../protocol.ts'
 import {
   check,
   inputText,
@@ -20,41 +20,132 @@ process.umask(0o077)
 const epic = '/opt/epic'
 const stock = epic + '/share/epic5/script'
 
+type Identity = { nick: string; username: string; realname: string; host: string; port: number }
+type Script = ReturnType<typeof scriptInput>
+type Event = Record<string, unknown>
+
+function startFrame(frame: Event) {
+  const nick = string(frame.nick, 'nickname', 30)
+  const username = string(frame.username, 'username', 30)
+  const realname = string(frame.realname, 'realname', 80)
+  const host = string(frame.host, 'host', 253)
+  const port = integer(frame.port)
+  check(
+    validNick(nick) &&
+      validHost(host) &&
+      ircPorts.includes(port) &&
+      /^[A-Za-z0-9_-]+$/.test(username),
+    'Invalid identity',
+  )
+  check(Array.isArray(frame.scripts) && frame.scripts.length <= 32, 'Invalid script library')
+  const scripts = frame.scripts.map((data) => scriptInput(object(data)))
+  return { identity: { nick, username, realname, host, port }, scripts }
+}
+
+// Only interpreter-wide metadata is replayable. Chat, wire bytes and receipts
+// always belong to one connection, even if two servers have identical names.
+class Runtime {
+  readonly #latest = new Map<string, Event>()
+  readonly #tools = new Map<string, Event>()
+
+  record(event: Event) {
+    switch (event.web) {
+      case 'aliases': {
+        if (Array.isArray(event.names)) {
+          const names = new Set(event.names.map((name) => String(name).toLowerCase()))
+          for (const [key, tool] of this.#tools)
+            if (tool.name && !names.has(String(tool.name).toLowerCase())) this.#tools.delete(key)
+        }
+        this.#latest.set('aliases', event)
+        break
+      }
+      case 'settings':
+      case 'variables':
+      case 'hooks':
+        this.#latest.set(event.web, event)
+        break
+      case 'load':
+        if (this.#latest.size < 36 || this.#latest.has('load:' + event.name))
+          this.#latest.set('load:' + event.name, event)
+        break
+      case 'clear':
+        this.#tools.clear()
+        break
+      default: {
+        const key = JSON.stringify([event.web, event.location, event.title ?? event.name])
+        if (this.#tools.size < 96 || this.#tools.has(key)) {
+          this.#tools.delete(key)
+          this.#tools.set(key, event)
+        }
+      }
+    }
+  }
+
+  forget(name: string) {
+    this.#latest.delete('load:' + name)
+  }
+
+  replay(relay: Relay) {
+    for (const event of [...this.#latest.values(), ...this.#tools.values()])
+      relay.send({ type: 'runtime', event })
+  }
+}
+
+// One interpreter for the owner. Its lifetime is the union of its networks'
+// lifetimes. A closed stream cannot be reassigned to a subsequent connection.
 class Engine {
-  readonly #control: Socket
-  readonly #home: string
-  readonly #scripts: string
-  #listener?: Server
-  #client?: Socket
+  readonly #home = mkdtempSync('/tmp/ghostlight-')
+  readonly scripts = this.#home + '/scripts'
+  readonly #listener = createServer((client) => this.#accept(client))
+  readonly #relays = new Map<number, Relay>()
+  readonly #runtime = new Runtime()
+  readonly #lookupPrefix = randomUUID().replaceAll('-', '') + '-'
+  readonly #dispose: () => void
+  readonly guest: boolean
   #process?: ChildProcess
-  #started = false
-  #delivered = 0
-  #processed = 0
-  readonly #pending: { after: number; input: string }[] = []
+  #lastId = 0
+  #stopped = false
 
-  constructor(control: Socket) {
-    this.#control = control
-    this.#home = mkdtempSync('/tmp/ghostlight-')
-    this.#scripts = this.#home + '/scripts'
-    mkdirSync(this.#scripts)
-    control.once('close', () => this.#stop())
-    control.on('error', this.#fail)
-    control.setTimeout(15_000, this.#fail)
-    lines(
-      control,
-      7 * 1024 * 1024,
-      (line) => this.#handle(object(JSON.parse(line.toString()))),
-      this.#fail,
-    )
+  constructor(dispose: () => void, guest = false) {
+    this.guest = guest
+    this.#dispose = dispose
+    mkdirSync(this.scripts)
+    this.#listener.on('error', this.#stop)
   }
 
-  #fail = () => {
-    this.#control.destroy()
+  attach(relay: Relay, identity: Identity, scripts: Script[]) {
+    check(!this.#stopped && this.#lastId < 999999999, 'Interpreter unavailable')
+    const id = ++this.#lastId
+    relay.id = id
+    this.#relays.set(id, relay)
+    this.#runtime.replay(relay)
+    if (id === 1) this.#start(identity, scripts)
+    else {
+      const { host, port, nick, username, realname } = identity
+      const attach = () => {
+        if (!this.#relays.has(id)) return
+        try {
+          this.input('+' + [id, host, port, nick, username, realname].join('\t') + '\n')
+        } catch {
+          relay.fail()
+        }
+      }
+      if (this.#process) attach()
+      else this.#listener.once('listening', attach)
+    }
   }
 
-  #stop() {
-    this.#client?.destroy()
-    this.#listener?.close()
+  detach(id: number) {
+    this.#relays.delete(id)
+    if (!this.#relays.size) this.#stop()
+  }
+
+  #stop = () => {
+    if (this.#stopped) return
+    this.#stopped = true
+    this.#dispose()
+    this.#listener.close()
+    for (const relay of this.#relays.values()) relay.fail()
     const pid = this.#process?.pid
     if (pid) {
       // EPIC5 and its /exec children have a private process group.
@@ -73,51 +164,38 @@ class Engine {
     }
   }
 
-  #put(data: unknown) {
-    const script = scriptInput(object(data))
-    const tmp = this.#scripts + '/.' + randomUUID()
+  put(script: Script) {
+    const tmp = this.scripts + '/.' + randomUUID()
     writeFileSync(tmp, script.content, { flag: 'wx', mode: 0o600 })
-    renameSync(tmp, this.#scripts + '/' + script.name)
-    return script
+    renameSync(tmp, this.scripts + '/' + script.name)
   }
 
-  #start(frame: Record<string, unknown>) {
-    check(!this.#started, 'Already started')
-    this.#started = true
-    const nick = string(frame.nick, 'nickname', 30)
-    const username = string(frame.username, 'username', 30)
-    const realname = string(frame.realname, 'realname', 80)
-    const host = string(frame.host, 'host', 253)
-    const port = integer(frame.port)
-    check(
-      validNick(nick) &&
-        validHost(host) &&
-        ircPorts.includes(port) &&
-        /^[A-Za-z0-9_-]+$/.test(username),
-      'Invalid identity',
-    )
-    check(Array.isArray(frame.scripts) && frame.scripts.length <= 32, 'Invalid script library')
-    // Stock builtins installs a cosmetic SEND_PUBLIC handler which would
-    // hide the destination and sender metadata of every outgoing message.
-    // Load all stock dependencies before bringing user files into scope.
-    // An inactive script named "newnick" must not shadow a stock dependency.
+  remove(name: string) {
+    rmSync(this.scripts + '/' + name, { force: true })
+    this.#runtime.forget(name)
+  }
+
+  input(data: string) {
+    check(!this.#stopped && this.#process?.stdin, 'EPIC5 unavailable')
+    write(this.#process.stdin, data)
+  }
+
+  #start({ nick, username, realname, host, port }: Identity, scripts: Script[]) {
+    // Load the stock dependencies before the owner's files can shadow them.
     const startup = [
       'load ' + stock + '/builtins',
-      '^on send_public -"*"',
-      '^set load_path ' + this.#scripts + ':' + stock,
+      '^on send_public -"*"', // Preserve structured outgoing chat metadata.
+      '^set load_path ' + this.scripts + ':' + stock,
     ]
-    for (const data of frame.scripts) {
-      const script = this.#put(data)
-      if (script.autoload) startup.push('load ' + this.#scripts + '/' + script.name)
+    for (const script of scripts) {
+      this.put(script)
+      if (script.autoload) startup.push('load ' + this.scripts + '/' + script.name)
     }
     const rc = this.#home + '/startup'
     writeFileSync(rc, startup.join('\n') + '\n', { flag: 'wx', mode: 0o600 })
-    const listener = createServer((client) => this.#accept(client))
-    this.#listener = listener
-    listener.on('error', this.#fail)
-    listener.listen(0, '127.0.0.1', () => {
-      const address = listener.address()
-      if (this.#control.destroyed || !address || typeof address === 'string') return this.#fail()
+    this.#listener.listen(0, '127.0.0.1', () => {
+      const address = this.#listener.address()
+      if (this.#stopped || !address || typeof address === 'string') return this.#stop()
       const child = spawn(epic + '/bin/epic5', ['-d', '-l', rc, '-n', nick, host + ':' + port], {
         detached: true,
         stdio: ['pipe', 'ignore', 'ignore', 'pipe'],
@@ -130,107 +208,200 @@ class Engine {
           IRCPATH: stock,
           IRCUSER: username,
           IRCNAME: realname,
+          GHOSTLIGHT_MULTIPLE: '1',
+          GHOSTLIGHT_GUEST: this.guest ? '1' : undefined,
           GHOSTLIGHT_RELAY_PORT: String(address.port),
-          GHOSTLIGHT_SCRIPT_DIR: realpathSync(this.#scripts),
+          GHOSTLIGHT_SCRIPT_DIR: realpathSync(this.scripts),
         },
       })
       this.#process = child
-      // A child exit can race the data callback for its final QUIT. Drain
-      // the loopback socket before closing the supervisor stream.
-      child.once('exit', () => {
-        if (this.#client) setTimeout(this.#fail, 1500).unref()
-        else this.#fail()
-      })
-      child.on('error', this.#fail)
-      child.stdin?.on('error', this.#fail)
+      child.once('exit', this.#stop)
+      child.on('error', this.#stop)
+      child.stdin?.on('error', this.#stop)
       const display = child.stdio[3]
-      if (!(display instanceof Readable)) return this.#fail()
-      display.on('error', this.#fail)
-      // Native counters restart with EPIC5. Scope them to this process so a
-      // lookup in older history never merges with a new command.
-      const lookupPrefix = randomUUID().replaceAll('-', '') + '-'
+      if (!(display instanceof Readable)) return this.#stop()
+      display.on('error', this.#stop)
       lines(
         display,
         256 * 1024,
-        (line) => {
-          const event = object(JSON.parse(line.toString()))
-          if (event.web === 'received') {
-            check(this.#processed < this.#delivered && child.stdin, 'Unexpected relay receipt')
-            ++this.#processed
-            while (this.#pending[0]?.after === this.#processed)
-              write(child.stdin, this.#pending.shift()!.input)
-            return
-          }
-          if (event.lookup) {
-            const lookup = object(event.lookup)
-            if (typeof lookup.id === 'string') lookup.id = lookupPrefix + lookup.id
-          }
-          send(this.#control, { type: 'web' in event ? 'runtime' : 'display', event })
-        },
-        this.#fail,
+        (line) => this.#event(object(JSON.parse(line.toString()))),
+        this.#stop,
       )
     })
   }
 
+  #event(event: Event) {
+    if ('web' in event && event.web !== 'received') {
+      this.#runtime.record(event)
+      for (const relay of this.#relays.values()) relay.send({ type: 'runtime', event })
+      return
+    }
+    const relay = this.#relays.get(integer(event.route))
+    if (!relay) return
+    if (event.web === 'received') return relay.processed()
+    delete event.route
+    if (event.lookup) {
+      const lookup = object(event.lookup)
+      if (typeof lookup.id === 'string') lookup.id = this.#lookupPrefix + lookup.id
+    }
+    relay.send({ type: 'display', event })
+  }
+
   #accept(client: Socket) {
-    if (this.#client || this.#control.destroyed) return client.destroy()
-    this.#client = client
-    this.#listener?.close()
+    const fail = () => client.destroy()
+    client.on('error', fail)
+    client.setTimeout(5000, fail)
     client.setNoDelay()
-    client.on('error', this.#fail)
-    client.once('close', () => {
-      this.#control.end()
-      setTimeout(this.#fail, 1500).unref()
-    })
-    this.#control.setTimeout(0)
-    send(this.#control, { type: 'ready' })
+    let relay: Relay | undefined
     lines(
       client,
-      16_384,
-      (line) => send(this.#control, { type: 'send', data: line.toString('base64') }),
-      this.#fail,
+      16384,
+      (line) => {
+        if (client.destroyed) return
+        if (!relay) {
+          const match = /^GHOSTLIGHT ([1-9][0-9]{0,8})$/.exec(line.toString())
+          relay = match ? this.#relays.get(Number(match[1])) : undefined
+          if (!relay || !relay.accept(client)) return fail()
+          client.setTimeout(0)
+          return
+        }
+        relay.send({ type: 'send', data: line.toString('base64') })
+      },
+      fail,
+    )
+  }
+}
+
+class Relay {
+  id = 0
+  readonly #control: Socket
+  #engine?: Engine
+  #client?: Socket
+  #delivered = 0
+  #processed = 0
+  readonly #pending: { after: number; input: string }[] = []
+
+  constructor(control: Socket, acquire: (frame: Event) => Engine) {
+    this.#control = control
+    control.once('close', () => {
+      this.#client?.destroy()
+      this.#engine?.detach(this.id)
+    })
+    control.on('error', this.fail)
+    control.setTimeout(15000, this.fail)
+    lines(
+      control,
+      7 * 1024 * 1024,
+      (line) => {
+        if (control.destroyed) return
+        const frame = object(JSON.parse(line.toString()))
+        if (!this.#engine) {
+          check(frame.type === 'start', 'Not started')
+          const { identity, scripts } = startFrame(frame)
+          this.#engine = acquire(frame)
+          this.#engine.attach(this, identity, scripts)
+        } else this.#handle(this.#engine, frame)
+      },
+      this.fail,
     )
   }
 
-  // EPIC5 can service stdin before its relay socket. A JOIN on the latter
-  // must take effect before the first command in the joined channel.
-  #input(input: string) {
-    if (this.#processed === this.#delivered) {
-      check(this.#process?.stdin, 'EPIC5 unavailable')
-      return write(this.#process.stdin, input)
+  fail = () => {
+    this.#control.destroy()
+  }
+
+  send(frame: FromRunner) {
+    try {
+      send(this.#control, frame)
+    } catch {
+      this.fail()
     }
+  }
+
+  accept(client: Socket) {
+    if (this.#client || this.#control.destroyed) return false
+    this.#client = client
+    client.once('close', () => {
+      this.#control.end()
+      setTimeout(this.fail, 1500).unref()
+    })
+    this.#control.setTimeout(0)
+    this.send({ type: 'ready' })
+    return true
+  }
+
+  processed() {
+    try {
+      check(this.#processed < this.#delivered, 'Unexpected relay receipt')
+      ++this.#processed
+      while (this.#pending[0]?.after === this.#processed)
+        this.#engine!.input(this.#pending.shift()!.input)
+    } catch {
+      this.fail()
+    }
+  }
+
+  // EPIC5 can service stdin before the relay socket. Each network has
+  // its own barrier so a busy server cannot hold up another's input.
+  #input(text: string) {
+    const input = this.id + '\t' + text + '\n'
+    if (this.#processed === this.#delivered) return this.#engine!.input(input)
     check(this.#pending.length < 128, 'EPIC5 input queue is full')
     this.#pending.push({ after: this.#delivered, input })
   }
 
-  #handle(frame: Record<string, unknown>) {
-    if (frame.type === 'start') return this.#start(frame)
-    check(this.#started, 'Not started')
-    if (frame.type === 'put') return this.#put(frame.script)
-    if (frame.type === 'delete') {
-      rmSync(this.#scripts + '/' + scriptName(frame.name), { force: true })
-      return
-    }
-    check(this.#client && this.#process?.stdin, 'EPIC5 unavailable')
+  #handle(engine: Engine, frame: Event) {
+    if (engine.guest)
+      check(
+        frame.type === 'receive' || (frame.type === 'input' && frame.target === '#stage'),
+        'Invalid guest command',
+      )
+    if (frame.type === 'put') return engine.put(scriptInput(object(frame.script)))
+    if (frame.type === 'delete') return engine.remove(scriptName(frame.name))
+    check(this.#client, 'EPIC5 unavailable')
     if (frame.type === 'receive') {
-      write(this.#client, Buffer.concat([wireBytes(frame.data, 16_384), Buffer.from('\r\n')]))
+      write(this.#client, Buffer.concat([wireBytes(frame.data, 16384), Buffer.from('\r\n')]))
       ++this.#delivered
     } else if (frame.type === 'load') {
-      this.#input('*\t/load ' + this.#scripts + '/' + scriptName(frame.name) + '\n')
+      this.#input('*\t/load ' + engine.scripts + '/' + scriptName(frame.name))
     } else if (frame.type === 'input') {
       const target = targetName(frame.target)
-      this.#input(target + '\t' + inputText(target, frame.text) + '\n')
-    } else this.#fail()
+      this.#input(target + '\t' + inputText(target, frame.text))
+    } else this.fail()
   }
 }
 
-export function startEngine(path: string) {
+export function startEngine(path: string, guests = false) {
+  const engines = new Map<string, Engine>()
+  function acquire(frame: Event) {
+    let key = 'owner'
+    if (guests) {
+      check(
+        typeof frame.guestId === 'string' &&
+          /^[a-f0-9]{32}$/.test(frame.guestId) &&
+          Array.isArray(frame.scripts) &&
+          !frame.scripts.length &&
+          !frame.isolated,
+        'Invalid guest session',
+      )
+      key = frame.guestId
+    } else {
+      check(frame.guestId === undefined, 'Guest requires the separate stage runner')
+      if (frame.isolated === true) key = randomUUID()
+    }
+    let engine = engines.get(key)
+    if (!engine) {
+      engine = new Engine(() => engines.delete(key), guests)
+      engines.set(key, engine)
+    }
+    return engine
+  }
   const sockets = new Set<Socket>()
   const server = createServer((control) => {
     sockets.add(control)
     control.once('close', () => sockets.delete(control))
     try {
-      new Engine(control)
+      new Relay(control, acquire)
     } catch {
       control.destroy()
     }
@@ -249,5 +420,5 @@ export function startEngine(path: string) {
 
 if (import.meta.main) {
   rmSync(socketPath, { force: true })
-  startEngine(socketPath)
+  startEngine(socketPath, process.argv[2] === '--guests')
 }

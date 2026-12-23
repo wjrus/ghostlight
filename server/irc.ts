@@ -191,7 +191,7 @@ function displayFeature(name: string, value: string) {
   return !value && /^(SAFELIST|WHOX|KNOCK|UTF8ONLY)$/.test(name)
 }
 
-// One instance per EPIC5 process. The wire drives presence and membership only.
+// One instance per IRC connection. The wire drives presence and membership only.
 // All chat text comes from an unsuppressed EPIC5 display, including script output.
 export class IrcState {
   nick: string

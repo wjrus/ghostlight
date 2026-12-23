@@ -387,7 +387,8 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 1;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+.check input[type='radio'] {
   margin: 0;
   width: 17px;
   height: 17px;

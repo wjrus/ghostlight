@@ -63,10 +63,11 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   if (path === 'themes.ts') return ['irc', 'frontend']
   if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path))
     return ['lab', 'engine']
+  if (/^client\/(?:stage\.html$|vite\.stage\.ts$|src\/stage\/)/.test(path)) return []
   if (/^client\/(?!test\/)(?!.*\.md$)|^previews\.ts$/.test(path)) return ['frontend']
   if (/^server\/(?:frontend[^/]*|previews|link-card|preview-fetch)\.ts$/.test(path))
     return ['frontend']
-  if (/^server\/(?:http|origin|raster)\.ts$/.test(path)) return ['web', 'frontend']
+  if (/^server\/(?:http|http-site|origin|raster)\.ts$/.test(path)) return ['web', 'frontend']
   if (/^server\/(?:json|transport|irc|epic-colors)\.ts$/.test(path))
     return ['irc', 'web', 'frontend']
   if (path === 'server/database.ts' || path === 'server/seal.ts') return ['irc', 'web']

@@ -18,6 +18,7 @@ import { check, object } from './validation.ts'
 
 export interface BridgeOptions {
   engineSocket?: string
+  guestId?: string
   identSocket?: string
   dial?: Dial
   inspectCertificate?: Inspector
@@ -131,6 +132,7 @@ export class Bridge {
         for (const script of scripts) this.#metadata.put(script)
         send(worker, {
           type: 'start',
+          guestId: this.#options.guestId,
           host,
           port,
           nick,

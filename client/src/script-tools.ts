@@ -45,7 +45,7 @@ const guides = new Map([
   ],
   ['assign', ['assign name value', 'Assign a variable. Use $name to expand it.']],
   ['on', ['on event "pattern" { … }', 'Run code when an EPIC5 event matches the pattern.']],
-  ['set', ['set name value', 'Change an interpreter setting on this network.']],
+  ['set', ['set name value', 'Change a setting for every network using this interpreter.']],
   ['load', ['load file.epic', 'Execute a saved file in this interpreter.']],
   ['echo', ['echo text', 'Display output in EPIC5.']],
   [

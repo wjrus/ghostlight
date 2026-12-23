@@ -1,0 +1,320 @@
+:root {
+  --amber: #ffbf61;
+  --night: #0e0f17;
+  --paper: #fcf8ef;
+  background: var(--night);
+}
+.brand {
+  font-size: 1.7rem;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  color: var(--paper);
+}
+.entrance {
+  --mint: var(--amber);
+  --accent-hover: #ffcf85;
+  --mint-dark: #211609;
+  min-height: 100dvh;
+  display: grid;
+  background:
+    linear-gradient(90deg, var(--night) 8%, #0e0f17ea 30%, transparent 65%),
+    url('/stage.webp') no-repeat left calc(50% + min(15vw, 14rem)) center /
+      clamp(60rem, 85vw, 86rem);
+}
+.landing {
+  width: min(84%, 73rem);
+  margin-inline: auto;
+  padding: max(2rem, env(safe-area-inset-top)) 0 var(--bottom);
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.landing section {
+  align-self: center;
+  max-width: min(30rem, 48%);
+  padding-block: 3.5rem;
+  text-wrap: pretty;
+}
+.landing .eyebrow {
+  color: var(--amber);
+  font-size: 0.95rem;
+}
+.landing h1 {
+  font-size: clamp(4.1rem, 7vw, 6.25rem);
+  color: var(--paper);
+  line-height: 1.03;
+  letter-spacing: -0.05em;
+  margin: 1.1rem 0 1.5rem;
+}
+.landing h1 span,
+.self {
+  color: var(--amber);
+}
+.intro {
+  font-size: clamp(1.15rem, 1.5vw, 1.35rem);
+  color: #d2d5de;
+}
+.consent {
+  color: #bdc0cf;
+  line-height: 1.55;
+  margin-block: 1.45rem;
+}
+.consent p + p {
+  margin-top: 0.6rem;
+}
+.join {
+  font-size: 1.11rem;
+  padding: 0.87rem 1.55rem;
+  min-height: 52px;
+  gap: 1.15rem;
+}
+.join + p {
+  margin-top: 1rem;
+}
+.room {
+  height: 100dvh;
+  display: grid;
+  grid-template:
+    'header header' auto
+    'chat members' minmax(0, 1fr)
+    / minmax(0, 1fr) clamp(15rem, 21vw, 21rem);
+  background: var(--chat-bg);
+  overflow-wrap: anywhere;
+}
+.room header {
+  grid-area: header;
+  background: var(--side-bg);
+  gap: 1rem;
+  padding: max(12px, env(safe-area-inset-top)) 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.room .brand {
+  font-size: 1.4rem;
+  padding-right: 1.25rem;
+  border-right: 1px solid var(--line);
+}
+.room h1 {
+  font-size: 1.3rem;
+}
+.live {
+  margin-right: auto;
+  font-size: 0.91rem;
+  color: var(--subtle);
+  gap: 6px;
+}
+.live::before {
+  content: '';
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--amber);
+}
+.ready::before {
+  background: var(--mint);
+}
+.roster-toggle {
+  display: none;
+}
+.room aside {
+  grid-area: members;
+  background: var(--side-bg);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.room aside h2 {
+  font-size: 1rem;
+  color: var(--subtle);
+  padding: 20px;
+}
+.room aside h2 span {
+  margin-left: auto;
+}
+.room ul {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 0 20px var(--bottom);
+  list-style: none;
+  font: 0.94rem/2 var(--mono);
+}
+.room li small {
+  margin-left: 8px;
+  font-family: 'Plex Sans', system-ui, sans-serif;
+}
+.conversation {
+  grid-area: chat;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.feed {
+  min-height: 0;
+  position: relative;
+}
+.log {
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.75rem clamp(1rem, 2.5vw, 2.75rem);
+}
+.log:focus-visible,
+.room ul:focus-visible {
+  outline-offset: -3px;
+}
+.welcome {
+  padding-bottom: 1.35rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1rem;
+  color: var(--subtle);
+}
+.welcome h2 {
+  margin-bottom: 0.4rem;
+}
+.line {
+  display: flex;
+  gap: 1rem;
+  padding-block: 0.25rem;
+  line-height: 1.55;
+}
+.line time {
+  flex: none;
+  padding-top: 0.15rem;
+  color: var(--muted);
+  font: 0.8rem/1.55 var(--mono);
+}
+.line p {
+  white-space: pre-wrap;
+}
+.nick {
+  font-weight: 600;
+  margin-right: 0.3rem;
+}
+.action {
+  color: var(--subtle);
+  font-style: italic;
+}
+.tone-0 {
+  color: var(--mint);
+}
+.tone-1 {
+  color: #bbabfc;
+}
+.tone-2 {
+  color: #ffabbe;
+}
+.tone-3 {
+  color: var(--blue);
+}
+.tone-4 {
+  color: #a9da88;
+}
+.jump {
+  position: absolute;
+  bottom: 0.65rem;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+.room form {
+  background: var(--chat-bg);
+  padding: 0.75rem 1.25rem var(--bottom);
+  border-top: 1px solid var(--line);
+}
+.room .alert {
+  margin-bottom: 0.65rem;
+}
+.composer .control {
+  font-size: 16px;
+  min-height: 46px;
+}
+.composer .primary {
+  min-height: 46px;
+}
+#hint {
+  margin-top: 0.5rem;
+  justify-content: space-between;
+}
+#hint.invalid {
+  color: var(--red);
+}
+#hint span:last-child {
+  flex: none;
+}
+@media (max-width: 800px) {
+  .entrance {
+    background:
+      linear-gradient(90deg, #0e0f17c9, transparent 74%),
+      linear-gradient(transparent 9rem, #0e0f1755 16rem, var(--night) 26rem),
+      url('/stage.webp') no-repeat left calc(85% + 10.2rem) top -13.5rem / 52rem;
+  }
+  .landing {
+    width: min(88%, 34rem);
+    padding-top: max(1.3rem, env(safe-area-inset-top));
+  }
+  .landing section {
+    max-width: none;
+    padding-block: clamp(6rem, 19dvh, 12rem) 1.5rem;
+  }
+  .landing h1 {
+    font-size: clamp(3rem, 13vw, 4.75rem);
+    margin-block: 0.6rem 1rem;
+  }
+  .consent {
+    margin-block: 1rem;
+  }
+  .room {
+    grid-template:
+      'header' auto
+      'chat' minmax(0, 1fr)
+      / minmax(0, 1fr);
+  }
+  .room .brand span,
+  .room aside {
+    display: none;
+  }
+  .room .brand {
+    padding-right: 0;
+    border: 0;
+  }
+  .room header {
+    gap: 0.5rem;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+    flex-wrap: wrap;
+  }
+  .room h1 {
+    font-size: 1.1rem;
+  }
+  .roster-toggle {
+    display: inline-flex;
+  }
+  .room .quiet {
+    min-height: 44px;
+    padding: 5px;
+  }
+  .room aside.open {
+    display: flex;
+    grid-area: chat;
+    z-index: 1;
+    border: none;
+  }
+  .room:has(aside.open) .conversation {
+    visibility: hidden;
+  }
+  .roster-toggle[aria-expanded='true'] {
+    color: var(--mint);
+    background: var(--highlight);
+  }
+  .room form {
+    padding-inline: 0.75rem;
+  }
+  .line {
+    gap: 0.65rem;
+  }
+  .line time {
+    font-size: 0.73rem;
+  }
+}
+@media (max-width: 425px) {
+  .join {
+    width: 100%;
+  }
+}

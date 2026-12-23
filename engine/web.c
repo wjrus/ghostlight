@@ -1,4 +1,4 @@
-/* EPIC5's dumb screen, adapted for one supervised, headless IRC connection. */
+/* EPIC5's dumb screen, adapted for supervised, headless IRC connections. */
 #include "irc.h"
 #include "cJSON.h"
 #include "commands.h"
@@ -18,6 +18,74 @@ const char *web_relay_port;
 static const char *input_target;
 static const char *script_dir;
 
+/* Native server refnums are reusable. The supervisor issues a fresh route
+ * for every connection, including reconnects to the very same host. */
+#define WEB_SERVERS 64
+int web_multiple;
+static int guest;
+static struct route {
+    unsigned id;
+    int window, started;
+    char username[31];
+} routes[WEB_SERVERS];
+
+static unsigned route_id(int server)
+{
+    return server >= 0 && server < WEB_SERVERS ? routes[server].id : 0;
+}
+
+const char *web_username(int server)
+{
+    if (!route_id(server) || !routes[server].username[0])
+        return NULL;
+    return routes[server].username;
+}
+
+int web_can_connect(int server)
+{
+    if (!route_id(server) || routes[server].started)
+        return 0;
+    routes[server].started = 1;
+    routes[server].window = get_server_current_window(server);
+    return 1;
+}
+
+/* Identify the loopback stream before EPIC5 sends any registration data.
+ * This private line never goes through hooks or to the remote IRC server. */
+int web_relay_hello(int server, int fd)
+{
+    char line[48];
+    unsigned id = route_id(server);
+    int n = snprintf(line, sizeof line, "GHOSTLIGHT %u\r\n", id);
+    return id && write(fd, line, n) == n;
+}
+
+static void attach_server(unsigned id, char *fields)
+{
+    char *host = strsep(&fields, "\t");
+    char *port = strsep(&fields, "\t");
+    char *nick = strsep(&fields, "\t");
+    char *user = strsep(&fields, "\t");
+    if (!host || !port || !nick || !user || !fields || !*fields ||
+        !*host || strlen(host) > 253 || !*user || strlen(user) > 30 ||
+        !*nick || strlen(nick) > 30 || strlen(port) > 5 ||
+        atoi(port) < 1 || atoi(port) > 65535)
+        return;
+
+    int server = web_new_server(host, atoi(port), nick);
+    if (server < 0 || server >= WEB_SERVERS)
+        _exit(1);
+    struct route *route = &routes[server];
+    route->id = id;
+    strlcpy(route->username, user, sizeof route->username);
+    set_server_default_realname(server, fields);
+    /* Reuse a detached window only after clearing its old context. */
+    if (!route->window)
+        route->window = new_window(-1);
+    if (route->window < 1 || set_window_server(route->window, server) < 0)
+        _exit(1);
+}
+
 int web_init(void)
 {
     const char *port = getenv("GHOSTLIGHT_RELAY_PORT");
@@ -35,6 +103,12 @@ int web_init(void)
         }
         /* Keep this independent of any later /SETENV calls. */
         web_relay_port = malloc_strdup(port);
+        if (getenv("GHOSTLIGHT_MULTIPLE")) {
+            web_multiple = 1;
+            guest = getenv("GHOSTLIGHT_GUEST") != NULL;
+            routes[0].id = 1;
+            strlcpy(routes[0].username, nonull(getenv("IRCUSER")), sizeof routes[0].username);
+        }
         const char *dir = getenv("GHOSTLIGHT_SCRIPT_DIR");
         if (dir && *dir)
             script_dir = malloc_strdup(dir);
@@ -94,6 +168,7 @@ static struct lookup {
     struct web_lookup key;
     char nick[NICKNAME_LEN + 1];
     char origin[201]; /* valid_target() */
+    unsigned route;
     time_t expires;
 } lookups[LOOKUP_SLOTS];
 static size_t next_lookup;
@@ -107,6 +182,7 @@ static void remember_lookup(const char *type, const char *nick)
     item->key = (struct web_lookup){ type, lookup_id };
     strlcpy(item->nick, nick, sizeof item->nick);
     strlcpy(item->origin, input_target ? input_target : "*", sizeof item->origin);
+    item->route = route_id(from_server);
     item->expires = time(NULL) + 60;
 }
 
@@ -165,7 +241,7 @@ const char *web_lookup_target(int numeric, const char *nick)
     time_t now = time(NULL);
     for (size_t i = 0; i < LOOKUP_SLOTS; i++) {
         struct lookup *item = &lookups[(next_lookup + i) % LOOKUP_SLOTS];
-        if (item->expires <= now || (type && strcmp(type, item->key.type)) ||
+        if (item->route != route_id(from_server) || item->expires <= now || (type && strcmp(type, item->key.type)) ||
             server_stricmp(nick, item->nick, from_server))
             continue;
         if (numeric == 318 || numeric == 365 || numeric == 369)
@@ -176,23 +252,51 @@ const char *web_lookup_target(int numeric, const char *nick)
     return NULL;
 }
 
-/* The loopback relay and stdin are independent descriptors. Let the runner
- * order input after the last complete server line, even when a script
- * suppressed all visible output for that line. This never goes on IRC. */
-void web_received(void)
+/* Run outside the socket callback, after EPIC5 has finished processing
+ * hooks and deferred commands. Never let a stale timer target a new route. */
+void web_reap_servers(void)
 {
-    static const char record[] = "{\"web\":\"received\"}\n";
-    ssize_t n;
-    if (!web_relay_port)
-        return;
-    do {
-        n = write(3, record, sizeof record - 1);
-    } while (n < 0 && errno == EINTR);
-    if (n != (ssize_t)(sizeof record - 1))
-        _exit(1);
+    for (int i = 0; i < WEB_SERVERS; i++) {
+        struct route *route = &routes[i];
+        if (!route->id || get_server_state(i) != SERVER_CLOSED)
+            continue;
+        int window = route->window, old_server = from_server;
+        int old_window = get_window_refnum(0);
+        from_server = i;
+        if (window > 0) {
+            make_window_current_informally(window);
+            if (get_window_equery(window))
+                windowcmd_query(window, NULL);
+            truncate_lastlog(window);
+            set_window_server(window, NOSERV);
+        }
+        web_remove_server(i);
+        web_cancel_timers(i, window);
+        web_cancel_processes(i);
+        if (primary_server == i)
+            primary_server = NOSERV;
+        make_window_current_informally(old_window);
+        from_server = old_server == i ? NOSERV : old_server;
+        *route = (struct route){ .window = window };
+    }
 }
 
-void web_input(char *line, size_t length)
+static void write_record(cJSON *row);
+
+/* Acknowledge even lines hidden by hooks for the per-relay input barrier. */
+void web_received(int server)
+{
+    if (!web_relay_port)
+        return;
+    cJSON *row = cJSON_CreateObject();
+    cJSON_AddStringToObject(row, "web", "received");
+    if (web_multiple)
+        cJSON_AddNumberToObject(row, "route", route_id(server));
+    write_record(row);
+    cJSON_Delete(row);
+}
+
+static void run_input(char *line, size_t length)
 {
     char *body;
     int channel, server, joined, display, context;
@@ -229,7 +333,14 @@ void web_input(char *line, size_t length)
 
     const char *previous_target = input_target;
     input_target = line;
-    if (do_hook(INPUT_LIST, "%s", body)) {
+    /* The public stage accepts data only. Never pass guest text through
+     * the command parser, even for the one supported action. */
+    if (guest) {
+        if (joined && !strncmp(body, "/me ", 4))
+            web_action(body + 4);
+        else if (joined && *body != '/')
+            send_text(from_server, line, body, NULL, 1, 0);
+    } else if (do_hook(INPUT_LIST, "%s", body)) {
         if (*body == '/')
             parse_statement(body, 1, NULL);
         else if (server || (channel && !joined))
@@ -242,6 +353,47 @@ void web_input(char *line, size_t length)
     system_exception = exception;
     web_hide_channel = previous;
     pop_message_from(context);
+}
+
+/* Private stdin framing is parsed here, never expanded as EPIC5 source.
+ * +id TAB host TAB port TAB nick TAB username TAB realname LF
+ *  id TAB target TAB text LF */
+void web_input(char *line, size_t length)
+{
+    if (!web_multiple) {
+        run_input(line, length);
+        return;
+    }
+    if (!length || length > 4120 || line[length - 1] != '\n' ||
+        memchr(line, '\0', length) || strchr(line, '\r'))
+        return;
+    int attach = *line == '+';
+    char *body = line + attach;
+    char *key = strsep(&body, "\t");
+    if (!body || !*key || strlen(key) > 9 || key[strspn(key, "0123456789")])
+        return;
+    unsigned id = atoi(key);
+    if (!id)
+        return;
+    if (attach) {
+        line[length - 1] = '\0';
+        attach_server(id, body);
+        return;
+    }
+
+    for (int i = 0; i < WEB_SERVERS; i++) {
+        if (routes[i].id != id || !is_server_open(i))
+            continue;
+        int window = get_window_refnum(0), server = from_server;
+        if (get_window_server(routes[i].window) != i ||
+            make_window_current_informally(routes[i].window) < 0)
+            return;
+        from_server = i;
+        run_input(body, length - (body - line));
+        from_server = server;
+        make_window_current_informally(window);
+        return;
+    }
 }
 
 /* /ECHO and script expansions can be arbitrarily long. Cap the two content
@@ -448,6 +600,14 @@ void web_display(const char *text, const char *nick, const char *message)
     int level = get_who_level();
     cJSON *row = cJSON_CreateObject();
 
+    if (web_multiple) {
+        /* The startup file runs before EPIC5 selects a server. Route its
+         * output only to the connection that created this interpreter. */
+        unsigned id = route_id(from_server);
+        if (!id && routes[0].id == 1 && !routes[0].started)
+            id = 1;
+        cJSON_AddNumberToObject(row, "route", id);
+    }
     add_to_lastlog(get_window_refnum(0), text);
     const char *name = level_to_str(level);
     cJSON_AddStringToObject(row, "level", strlen(name) <= 64 ? name : "OTHER");

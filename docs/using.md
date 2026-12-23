@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-Ghostlight keeps a separate EPIC5 session on each IRC network. Close the tab or sign out and those sessions stay connected. When you sign in again, you can read the messages that arrived while you were away. To leave a network, use **Disconnect** in its settings or type `/quit`.
+Ghostlight runs one EPIC5 session for all your IRC networks. Each network has its own connection, nickname and channels. Close the tab or sign out and those connections stay open. When you sign in again, you can read the messages that arrived while you were away. To leave just the current network, use **Disconnect** in its settings or type `/quit`.
 
 ## In this guide
 
@@ -22,7 +22,7 @@ Ghostlight keeps a separate EPIC5 session on each IRC network. Close the tab or 
 3. Add any **Autojoin channels** and connect. You can join a channel later with `/join #room` or [browse the directory](#channel-directory-and-controls).
 4. Open **EPIC5 scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC5 should print `Hello from EPIC5-3.0.3!` locally. Only you see it.
 
-To keep the alias after you reconnect, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
+Try the same alias on another connected network. To keep it after EPIC5 restarts, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
 
 **Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones. Open a tool such as **Files & system → Uploaded media** and use the back arrow or Escape to return one level. You can also switch sections directly. The × closes Settings.
 
@@ -45,7 +45,7 @@ To keep the alias after you reconnect, enable **Autoload** on the script and sav
 | Search this chat | Magnifying glass in the chat header |
 | Attach an image | Paste, drag into the input bar or use the paperclip |
 | Save a script | ⌘/Ctrl S in the editor |
-| Leave IRC | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
+| Leave one network | Disconnect in network settings or `/quit`. Signing out only closes the web session. |
 
 In the chat switcher, combine parts of a network and chat name to narrow the list. Use ↑/↓ or Page Up and Page Down to browse, then Enter to choose. Selecting a command puts it in the input box for review.
 
@@ -328,7 +328,7 @@ The archive excludes IRC credentials, certificate exceptions, uploads, paste fil
 
 ## Develop EPIC5 scripts
 
-Scripts can read IRC traffic, send commands as you and run programs inside the engine container. **Only load scripts you trust.**
+Scripts can read traffic on all your networks, send commands as you and run programs inside the engine container. **Only load scripts you trust.**
 
 Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. Try these definitions in a test network. `/webhello` prints a local message, `/wave` sends an action and the hook reports a connection locally.
 
@@ -340,23 +340,27 @@ on -connect "*" { echo Connected to $0 on $1 }
 
 ### Save, load and restore
 
-**Save** syncs the source. To run it on a connected network, choose **Save & load**, select **Load** for a saved revision or type `/load hello.epic` with your filename. Loading keeps the connection intact. Saving or deleting a file leaves live aliases and hooks in place until you redefine or remove them.
+**Save** syncs the source. Select an online network and choose **Save & load**, select **Load** for a saved revision or type `/load hello.epic` with your filename. Commands in the file run in the selected network’s context. EPIC5 shares aliases, hooks, variables and settings across networks, so load the file just once. Loading keeps connections intact. Saving or deleting a file leaves live definitions in place until you redefine or remove them.
 
-Enable **Autoload** and save to load the file before registration on future connections to every network. Scripts run in filename order. Check the selected network’s last load report and jump to the first reported line if necessary.
+Enable **Autoload** and save to load the file once when EPIC5 starts with the first network. Scripts run in filename order. Use a `CONNECT` hook like the one above for work that should run every time a network connects. If the action belongs to only one server, check the server in your hook.
+
+Choosing **Reconnect this network** in network settings leaves other connections alone. Temporary aliases and settings survive while another network uses the shared interpreter. Disconnecting the last network ends that interpreter. If it crashes, all networks using it lose their connections. An [individually staged engine](operations.md#stage-an-individual-engine) has separate live definitions and runs its own autoload files.
 
 **Revision history** keeps ten earlier encrypted copies per script. Restoring a revision opens a draft for review. Save and load it explicitly. Deleting a script also deletes its revision history.
 
 ### Explore and test a draft
 
-In **EPIC5 scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings on a network. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands. **Networks** compares the saved file to the last reported load on each network. Choose which online networks should load that exact revision.
+In **EPIC5 scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands.
+
+Open **Networks** to compare the saved file with the last load reports. Choose one online network, select **Review load**, then **Load script**. Check the report and jump to the first reported line in the editor if necessary.
 
 **Test draft** runs the current editor text in a separate container with no external network access. EPIC5 starts with a synthetic conversation between Alice and Bob in `#lab`. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
 
-**Console** runs commands in the selected live interpreter. Review the destination and command carefully. A command or alias can send messages or change the connection. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
+**Console** runs commands in the selected network’s server window. Review the destination and command carefully. A command or alias can send messages, change shared settings or disconnect you. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
 
 ### Custom aliases and colors
 
-See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. The [script guide](scripts.md) covers updating the aliases on each live network. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
+See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. The [script guide](scripts.md) covers updating the shared aliases. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
 
 Chat, script output and server messages of the day can use ANSI and EPIC5 `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](scripts.md) and try `/rainbow Hello` in a joined channel or private chat.
 

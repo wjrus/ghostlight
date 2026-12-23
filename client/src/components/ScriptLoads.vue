@@ -6,35 +6,30 @@ import { loadState } from '../script-tools.ts'
 
 const props = defineProps<{ script: ScriptInfo; networks: Network[]; changed: boolean }>()
 const busy = defineModel<boolean>('busy', { required: true })
-const selected = ref<string[]>([])
-const results = ref(new Map<string, { before?: number; pending?: boolean; problem?: string }>())
+const selected = defineModel<string>('selected', { required: true })
+const result = ref<{ id: string; before?: number; problem?: string }>()
 const rows = computed(() =>
   props.networks.map((network) => {
     const { label, report } = loadState(network, props.script)
-    const last = results.value.get(network.id)
+    const last = result.value?.id === network.id ? result.value : undefined
     return {
       network,
       label,
       report,
       last,
-      pending: last?.pending && last.before === report?.reportedAt,
+      pending: last && !last.problem && last.before === report?.reportedAt,
     }
   }),
 )
-const targets = computed(() =>
-  rows.value.filter(
-    (row) => selected.value.includes(row.network.id) && row.network.status === 'online',
-  ),
+const target = computed(() =>
+  rows.value.find((row) => row.network.id === selected.value && row.network.status === 'online'),
 )
-const review = ref<{ id: string; name: string; connectedAt?: number }[]>()
+const review = ref<Pick<Network, 'id' | 'name' | 'connectedAt'>>()
 const info = ref('')
 function prepare() {
-  if (props.changed || busy.value || !targets.value.length) return
-  review.value = targets.value.map(({ network }) => ({
-    id: network.id,
-    name: network.name,
-    connectedAt: network.connectedAt,
-  }))
+  if (props.changed || busy.value || !target.value) return
+  const { id, name, connectedAt } = target.value.network
+  review.value = { id, name, connectedAt }
   info.value = ''
 }
 const date = new Intl.DateTimeFormat([], {
@@ -46,40 +41,25 @@ const date = new Intl.DateTimeFormat([], {
 })
 async function load() {
   if (busy.value || props.changed || !review.value) return
-  const list = review.value
+  const { id, connectedAt } = review.value
+  const row = target.value
   const { name, updatedAt } = props.script
-  busy.value = true
   review.value = undefined
-  selected.value = []
-  let sent = 0
+  if (!row || row.network.id !== id || row.network.connectedAt !== connectedAt) {
+    info.value = 'The connection changed. Review your selection again.'
+    return
+  }
+  busy.value = true
+  result.value = { id, before: row.report?.reportedAt }
   try {
-    for (const target of list) {
-      const row = rows.value.find((item) => item.network.id === target.id)
-      if (
-        props.changed ||
-        !row ||
-        row.network.status !== 'online' ||
-        row.network.connectedAt !== target.connectedAt
-      ) {
-        results.value.set(target.id, {
-          problem: 'Skipped because the script or connection changed.',
-        })
-        continue
-      }
-      const before = row.report?.reportedAt
-      results.value.set(target.id, { before, pending: true })
-      try {
-        await post('load', { networkId: target.id, name, updatedAt })
-        sent++
-      } catch (error) {
-        const problem =
-          error instanceof ApiError && error.status < 500
-            ? errorText(error)
-            : 'Delivery uncertain. Check EPIC5 before trying again.'
-        results.value.set(target.id, { problem })
-      }
-    }
-    info.value = 'Sent /load to ' + sent + ' of ' + list.length + ' selected networks.'
+    await post('load', { networkId: id, name, updatedAt })
+    info.value = 'Sent /load using ' + row.network.name + '.'
+  } catch (error) {
+    const problem =
+      error instanceof ApiError && error.status < 500
+        ? errorText(error)
+        : 'Delivery uncertain. Check EPIC5 before trying again.'
+    result.value = { id, problem }
   } finally {
     busy.value = false
   }
@@ -89,27 +69,35 @@ async function load() {
   <section class="rollout stack" aria-label="Load reports">
     <div>
       <h3>{{ script.name || 'New script' }}</h3>
-      <p v-if="changed" class="small">Save your changes before loading across networks.</p>
+      <p v-if="changed" class="small">Save your changes before loading.</p>
       <p v-else class="small">
         Saved {{ date.format(script.updatedAt) }} ·
         {{ script.autoload ? 'Autoload on' : 'Autoload off' }}
       </p>
     </div>
-    <div class="rows">
+    <p class="small">
+      Choose the network for commands in this file. EPIC5 loads the script once and shares aliases,
+      hooks and settings across networks.
+      <template v-if="networks.some((item) => item.individualEngine)">
+        Individually staged engines load scripts separately.
+      </template>
+    </p>
+    <div class="rows" role="radiogroup" aria-label="Network context for loading">
       <label
         class="check"
         v-for="{ network, label, report, last, pending } of rows"
         :key="network.id"
       >
         <input
-          type="checkbox"
+          type="radio"
+          name="script-network"
           v-model="selected"
-          :aria-label="'Load on ' + network.name"
+          :aria-label="'Load using ' + network.name"
           :value="network.id"
           :disabled="busy || changed || !!review || network.status !== 'online'"
         />
         <span class="grow">
-          <b>{{ network.name }}</b>
+          <b>{{ network.name }}{{ network.individualEngine ? ' · Separate engine' : '' }}</b>
           <span v-if="last?.problem" class="danger">{{ last.problem }}</span>
           <span v-if="pending" class="small">Waiting for a new EPIC5 report…</span>
           <span v-else class="small"
@@ -130,14 +118,13 @@ async function load() {
     <p v-if="info" role="status" class="small">{{ info }}</p>
     <template v-if="review">
       <p class="small">
-        Run <code>/load {{ script.name }}</code> on
-        {{ review.map((item) => item.name).join(', ') }}. This can send messages or change live
-        connections.
+        Run <code>/load {{ script.name }}</code> using {{ review.name }}. This can send messages or
+        change live connections.
       </p>
       <div class="actions">
         <button type="button" class="quiet" @click="review = undefined">Cancel</button>
         <button type="button" class="button primary" :disabled="changed || busy" @click="load">
-          Load on {{ review.length }} {{ review.length === 1 ? 'network' : 'networks' }}
+          Load script
         </button>
       </div>
     </template>
@@ -150,10 +137,10 @@ async function load() {
         <button
           class="button primary"
           type="button"
-          :disabled="busy || changed || !targets.length"
+          :disabled="busy || changed || !target"
           @click="prepare"
         >
-          Review selected networks
+          Review load
         </button>
       </div>
     </template>

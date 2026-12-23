@@ -111,7 +111,7 @@ index e56eb8c..6062f4c 100644
 @@ -3639,0 +3699 @@ char    *symbolctl      (char *input)
 +		web_vars_changed = 1;
 diff --git a/source/commands.c b/source/commands.c
-index 0c08f1e..3007c6e 100644
+index 0c08f1e..80cb536 100644
 --- a/source/commands.c
 +++ b/source/commands.c
 @@ -71,0 +72 @@
@@ -124,10 +124,17 @@ index 0c08f1e..3007c6e 100644
 @@ -634 +638 @@ BUILT_IN_COMMAND(describe)
 -			put_it("* -> %s: %s %s", target, get_server_nickname(from_server), message);
 +			web_chat(NULL, message, "* -> %s: %s %s", target, get_server_nickname(from_server), message);
-@@ -1584,0 +1589,2 @@ struct load_info
+@@ -799,0 +804,6 @@ BUILT_IN_COMMAND(e_quit)
++	if (web_multiple)
++	{
++		if (is_server_open(from_server))
++			close_server(from_server, args && *args ? args : NULL);
++		return;
++	}
+@@ -1584,0 +1595,2 @@ struct load_info
 +	int	web_errors, web_first_error;
 +	const char *web_issue;
-@@ -1589,0 +1596,22 @@ int 	load_depth = -1;
+@@ -1589,0 +1602,22 @@ int 	load_depth = -1;
 +/* Include failures from nested loads at the calling statement. */
 +int web_load_error(const char *issue)
 +{
@@ -150,128 +157,134 @@ index 0c08f1e..3007c6e 100644
 +	return managed;
 +}
 +
-@@ -1699,0 +1728,2 @@ BUILT_IN_COMMAND(load)
+@@ -1699,0 +1734,2 @@ BUILT_IN_COMMAND(load)
 +		if (web_load_error("depth"))
 +			return;
-@@ -1769,0 +1800 @@ BUILT_IN_COMMAND(load)
+@@ -1769,0 +1806 @@ BUILT_IN_COMMAND(load)
 +		web_load_error("file");
-@@ -1781 +1812,4 @@ BUILT_IN_COMMAND(load)
+@@ -1781 +1818,4 @@ BUILT_IN_COMMAND(load)
 -            if (!(elf = uzfopen(&expanded, use_path, 1,
 +	    int quiet = web_script_name(filename) != NULL;
 +	    for (int i = load_depth - 1; i >= 0 && !quiet; i--)
 +		quiet = web_script_name(load_level[i].filename) != NULL;
 +	    if (!(elf = uzfopen(&expanded, use_path, !quiet,
-@@ -1783 +1817,5 @@ BUILT_IN_COMMAND(load)
+@@ -1783 +1823,5 @@ BUILT_IN_COMMAND(load)
 -                continue;
 +	    {
 +		if (!web_load_error("file") && quiet)
 +		    yell("Could not open the saved EPIC5 script");
 +		continue;
 +	    }
-@@ -1806 +1844,5 @@ BUILT_IN_COMMAND(load)
+@@ -1806 +1850,5 @@ BUILT_IN_COMMAND(load)
 -	    /* If no file resulted, then we're done. */
 +	    /* Hash the exact bytes this invocation read, before parsing. */
 +	    const char *name = loader == loader_which ? NULL : web_script_name(expanded);
 +	    char digest[65];
 +	    if (name && file_contents)
 +		sha256str(file_contents, file_contents_size, digest);
-@@ -1807,0 +1850,5 @@ BUILT_IN_COMMAND(load)
+@@ -1807,0 +1856,5 @@ BUILT_IN_COMMAND(load)
 +	    {
 +		if (name && file_contents && !file_contents_size)
 +		    web_loaded(name, digest, 0, 0, NULL);
 +		new_free(&expanded);
 +		new_free(&file_contents);
-@@ -1808,0 +1856,6 @@ BUILT_IN_COMMAND(load)
+@@ -1808,0 +1862,6 @@ BUILT_IN_COMMAND(load)
 +	    }
 +
 +	    load_level[load_depth].start_line = 0;
 +	    load_level[load_depth].web_errors = 0;
 +	    load_level[load_depth].web_first_error = 0;
 +	    load_level[load_depth].web_issue = NULL;
-@@ -1819,0 +1873,4 @@ BUILT_IN_COMMAND(load)
+@@ -1819,0 +1879,4 @@ BUILT_IN_COMMAND(load)
 +	    if (name)
 +		web_loaded(name, digest, load_level[load_depth].web_errors,
 +				load_level[load_depth].web_first_error,
 +				load_level[load_depth].web_issue);
-@@ -1862,2 +1919,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -1862,2 +1925,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -#define MAX_LINE_SIZE BIG_BUFFER_SIZE * 5
 -	char	buffer[MAX_LINE_SIZE * 2 + 1];
 +	/* A single alias can span the entire uploaded script. */
 +	const size_t capacity = (size_t)file_contents_size + 1;
 +	char *buffer = new_malloc(capacity);
-@@ -1880 +1938 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -1880 +1944 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -            if (!string_fgets(buffer, MAX_LINE_SIZE, &file_contents, &file_contents_size))
 +            if (!string_fgets(buffer, capacity, &file_contents, &file_contents_size))
-@@ -1923,2 +1981,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -1923,2 +1987,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -		        (len < MAX_LINE_SIZE) &&
 -                        (string_fgets(&(start[len-2]), MAX_LINE_SIZE - len, &file_contents, &file_contents_size)))
 +		        string_fgets(start + len - 2, capacity - (start - buffer) - len + 2,
 +				     &file_contents, &file_contents_size))
-@@ -1960 +2018 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -1960 +2024 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -				return;
 +				goto done;
-@@ -1965,0 +2024,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -1965,0 +2030,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 +		if (!current_row)
 +			loadinfo->start_line = loadinfo->line;
-@@ -2029 +2089 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2029 +2095 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -					return;
 +					goto done;
-@@ -2069 +2129,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2069 +2135,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -				my_error("Unexpected } in %s, line %d",
 +				loadinfo->start_line = loadinfo->line;
 +				if (!web_load_error("brace"))
 +				    my_error("Unexpected } in %s, line %d",
-@@ -2099 +2161 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2099 +2167 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -				return;
 +				goto done;
-@@ -2126 +2188,4 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2126 +2194,4 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -	    my_error("File %s ended with an unterminated comment in line %d",
 +	{
 +	    loadinfo->start_line = comment_line;
 +	    if (!web_load_error("comment"))
 +		my_error("File %s ended with an unterminated comment in line %d",
-@@ -2127,0 +2193 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2127,0 +2199 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 +	}
-@@ -2133 +2199,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2133 +2205,3 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -		my_error("Unexpected EOF in %s trying to match '{' at line %d",
 +		loadinfo->start_line = paste_line;
 +		if (!web_load_error("brace"))
 +		    my_error("Unexpected EOF in %s trying to match '{' at line %d",
-@@ -2141,2 +2208,0 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2141,2 +2214,0 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 -	        if (return_exception)
 -			return;
-@@ -2144,0 +2211,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
+@@ -2144,0 +2217,2 @@ static void	loader_std (const char *file_contents, off_t file_contents_size, con
 +done:
 +	new_free(&buffer);
-@@ -2228 +2296 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
+@@ -2228 +2302 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
 -	while (!string_feof(file_contents, file_contents_size))
 +	while (this_char != EOF)
-@@ -2292,0 +2361,2 @@ BUILT_IN_COMMAND(mecmd)
+@@ -2283,0 +2358,5 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
++void web_action(char *text)
++{
++	mecmd("ME", text, NULL);
++}
++
+@@ -2292,0 +2372,2 @@ BUILT_IN_COMMAND(mecmd)
 +			if (!web_message_fits("ACTION", target, args))
 +				return;
-@@ -2297 +2367 @@ BUILT_IN_COMMAND(mecmd)
+@@ -2297 +2378 @@ BUILT_IN_COMMAND(mecmd)
 -				put_it("* %s %s", get_server_nickname(from_server), args);
 +				web_chat(NULL, args, "* %s %s", get_server_nickname(from_server), args);
-@@ -3342 +3412 @@ struct target_type target[4] =
+@@ -3342 +3423 @@ struct target_type target[4] =
 -				put_it(target[i].format, current_nick, text);
 +				web_chat(NULL, text, target[i].format, current_nick, text);
-@@ -3365 +3435 @@ struct target_type target[4] =
+@@ -3365 +3446 @@ struct target_type target[4] =
 -				put_it(target[i].format, current_nick, text);
 +				web_chat(NULL, text, target[i].format, current_nick, text);
-@@ -3393,0 +3464,5 @@ struct target_type target[4] =
+@@ -3393,0 +3475,5 @@ struct target_type target[4] =
 +		if (!web_message_fits(target[i].command, target[i].nick_list, target[i].message))
 +		{
 +			new_free(&target[i].nick_list);
 +			continue;
 +		}
-@@ -3398 +3473 @@ struct target_type target[4] =
+@@ -3398 +3484 @@ struct target_type target[4] =
 -		    put_it(target[i].format, target[i].nick_list,
 +		    web_chat(NULL, target[i].message, target[i].format, target[i].nick_list,
-@@ -3781 +3856,2 @@ static	unsigned 	level = 0;
+@@ -3781 +3867,2 @@ static	unsigned 	level = 0;
 -		privileged_yell("Unmatched { around [%-.20s]", copy);
 +		if (!web_load_error("brace"))
 +			privileged_yell("Unmatched { around [%-.20s]", copy);
-@@ -3858 +3934,4 @@ expression_statement:
+@@ -3858 +3945,4 @@ expression_statement:
 -			say("Unknown command: %s", cmd);
 +		{
 +			if (!web_load_error("command"))
@@ -351,12 +364,53 @@ index a415cd2..d74615e 100644
 +	buffer[offset] = 0;
 +	return offset;
 diff --git a/source/exec.c b/source/exec.c
-index 4626cd4..aa85d9d 100644
+index 4626cd4..7549f99 100644
 --- a/source/exec.c
 +++ b/source/exec.c
 @@ -42,0 +43 @@
 +#include "web.h"
-@@ -843,0 +845,9 @@ static void 	kill_process (Process *proc, int sig)
+@@ -89,0 +91 @@ typedef struct
++	int	web_canceled;
+@@ -341,0 +344,3 @@ static void 	handle_filedesc (Process *proc, int *fd, int hook_nonl, int hook_nl
++	int old_window = get_window_refnum(0);
++	if (web_multiple)
++		make_window_current_informally(get_server_current_window(from_server));
+@@ -374,0 +380,2 @@ static void 	handle_filedesc (Process *proc, int *fd, int hook_nonl, int hook_nl
++	if (web_multiple)
++		make_window_current_informally(old_window);
+@@ -673,0 +681,3 @@ static void 	cleanup_dead_processes (void)
++		int old_window = get_window_refnum(0);
++		if (web_multiple && !deadproc->web_canceled)
++			make_window_current_informally(get_server_current_window(from_server));
+@@ -684 +694,2 @@ static void 	cleanup_dead_processes (void)
+-			call_lambda_command("WAITPROC", cmd->commands, exit_info);
++			if (!deadproc->web_canceled)
++				call_lambda_command("WAITPROC", cmd->commands, exit_info);
+@@ -688,0 +700,2 @@ static void 	cleanup_dead_processes (void)
++		if (deadproc->web_canceled)
++			goto free_process;
+@@ -723,0 +737 @@ static void 	cleanup_dead_processes (void)
++free_process:
+@@ -724,0 +739,2 @@ static void 	cleanup_dead_processes (void)
++		if (web_multiple)
++			make_window_current_informally(old_window);
+@@ -767,0 +784,15 @@ static void 	cleanup_dead_processes (void)
++/* A freed server refnum may soon belong to a different connection. */
++void web_cancel_processes(int server)
++{
++	for (int i = 0; i < process_list_size; i++)
++	{
++		Process *proc = process_list[i];
++		if (!proc || proc->server_refnum != server || proc->web_canceled)
++			continue;
++		proc->web_canceled = 1;
++		ignore_process(proc);
++		if (!proc->exited && proc->pid > 0)
++			kill(proc->pid, SIGKILL);
++	}
++}
++
+@@ -843,0 +875,9 @@ static void 	kill_process (Process *proc, int sig)
 +	/* Under the web supervisor every child shares EPIC5's process group.
 +	 * Only the supervisor may signal the entire group on teardown. */
 +	if (web_relay_port)
@@ -366,7 +420,9 @@ index 4626cd4..aa85d9d 100644
 +		return;
 +	}
 +
-@@ -1127 +1137,2 @@ static int	start_process (Process *proc)
+@@ -1053,0 +1094 @@ static Process *	new_process (const char *commands)
++	proc->web_canceled = 0;
+@@ -1127 +1168,2 @@ static int	start_process (Process *proc)
 -		setsid();
 +		if (!web_relay_port)
 +			setsid();
@@ -413,7 +469,7 @@ index f8af9e5..957c3fd 100644
 @@ -2577,0 +2608 @@ char *hookctl (char *input)
 +								web_hooks_changed = 1;
 diff --git a/source/info.c.sh.in b/source/info.c.sh.in
-index e72d8f2..450074e 100644
+index e72d8f2..53b5304 100644
 --- a/source/info.c.sh.in
 +++ b/source/info.c.sh.in
 @@ -7,7 +7,3 @@ info_c_sum=`cksum @builddir@/info.c.sh`
@@ -431,16 +487,20 @@ index e72d8f2..450074e 100644
 -const char *compile_info = "Compiled by $comp_user@$comp_host on $comp_time";
 +const char *compile_info = "Ghostlight build (source timestamp $comp_time)";
 diff --git a/source/irc.c b/source/irc.c
-index b784d8a..e9b17e3 100644
+index b784d8a..33f7041 100644
 --- a/source/irc.c
 +++ b/source/irc.c
 @@ -84,0 +85 @@ const char ridiculous_version_name[] = "Obturation";
 +#include "web.h"
-@@ -1000,0 +1002,3 @@ static	int		level = 0,
+@@ -981,0 +983,3 @@ static	int		level = 0,
++	if (level == 1 && web_multiple)
++		web_reap_servers();
++
+@@ -1000,0 +1005,3 @@ static	int		level = 0,
 +	web_flush_symbols();
 +	web_flush_hooks();
 +
-@@ -1045,0 +1050,2 @@ int 	main (int argc, char *argv[])
+@@ -1045,0 +1053,2 @@ int 	main (int argc, char *argv[])
 +	if ((dumb_mode || !isatty(0)) && !web_init())
 +		return 1;
 diff --git a/source/numbers.c b/source/numbers.c
@@ -511,36 +571,98 @@ index d2322ab..640181e 100644
 +			if (n > 0)
 +				web_input(buffer, n);
 diff --git a/source/server.c b/source/server.c
-index c2ac38e..6ce3e3d 100644
+index c2ac38e..adc3eba 100644
 --- a/source/server.c
 +++ b/source/server.c
 @@ -47,0 +48 @@
 +#include "web.h"
-@@ -1561 +1562,2 @@ void	do_server (int fd)
+@@ -823 +824,4 @@ static	int	serverinfo_to_newserv (ServerInfo *si)
+-	set_server_state(i, SERVER_RECONNECT);
++	if (web_multiple)
++		s->state = SERVER_RECONNECT; /* No hooks until the window is bound. */
++	else
++		set_server_state(i, SERVER_RECONNECT);
+@@ -874,0 +879,19 @@ int	str_to_newserv (const char *desc)
++/* Explicit relay identities must never coalesce by hostname and port. */
++int web_new_server(const char *host, int port, const char *nick)
++{
++	ServerInfo si;
++	clear_serverinfo(&si);
++	si.host = host;
++	si.port = port;
++	int server = serverinfo_to_newserv(&si);
++	/* A trailing backslash escapes the next field in a server descriptor. */
++	malloc_strcpy(&server_list[server]->d_nickname, nick);
++	return server;
++}
++
++void web_remove_server(int refnum)
++{
++	discard_dns_results(refnum);
++	remove_from_server_list(refnum);
++}
++
+@@ -897 +920 @@ static 	void 	remove_from_server_list (int i)
+-	if (count == 1 && !dead)
++	if (count == 1 && !dead && !web_multiple)
+@@ -1235,0 +1259,5 @@ BUILT_IN_COMMAND(servercmd)
++	if (web_multiple)
++	{
++		say("Use Ghostlight's network controls to change servers.");
++		return;
++	}
+@@ -1427,0 +1456 @@ void	do_server (int fd)
++	int	old_window = get_window_refnum(0);
+@@ -1446,0 +1476,2 @@ void	do_server (int fd)
++		if (web_multiple)
++			make_window_current_informally(get_server_current_window(i));
+@@ -1561 +1592,2 @@ void	do_server (int fd)
 -				    say("DNS lookup for server %d [%s] "
 +				    if (!web_relay_port)
 +					say("DNS lookup for server %d [%s] "
-@@ -1654 +1656,2 @@ something_broke:
+@@ -1654 +1686,2 @@ something_broke:
 -			say("Connected to IP address %s", s->remote_paddr);
 +			if (!web_relay_port)
 +				say("Connected to IP address %s", s->remote_paddr);
-@@ -1891,0 +1895 @@ void	do_server (int fd)
-+					web_received();
-@@ -2072,2 +2076,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -1703,0 +1737,6 @@ return_from_ssl_detour:
++			if (web_multiple && !web_relay_hello(i, des))
++			{
++				close_server(i, NULL);
++				pop_message_from(l);
++				break;
++			}
+@@ -1843 +1882 @@ return_from_ssl_detour:
+-					if (s->any_data == 0 && strcmp(get_server_type(i), "IRC-SSL") )
++					if (!web_multiple && s->any_data == 0 && strcmp(get_server_type(i), "IRC-SSL") )
+@@ -1891,0 +1931 @@ return_from_ssl_detour:
++					web_received(i);
+@@ -1900,0 +1941,5 @@ return_from_ssl_detour:
++	if (web_multiple)
++	{
++		make_window_current_informally(old_window);
++		from_server = primary_server;
++	}
+@@ -2072,2 +2117,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 -	if (len > (IRCD_BUFFER_SIZE - 2))
 -		buffer[IRCD_BUFFER_SIZE - 2] = 0;
 +	if (len > MAX_PROTOCOL_SIZE)
 +		buffer[web_prefix(buffer, MAX_PROTOCOL_SIZE)] = 0;
-@@ -2083,0 +2088,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -2083,0 +2129,2 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 +	{
 +		web_lookup_sent(buffer);
-@@ -2084,0 +2091 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
+@@ -2084,0 +2132 @@ static void 	vsend_to_aserver_with_payload (int refnum, const char *payload, con
 +	}
-@@ -2170 +2177,2 @@ int	grab_server_address (int server)
+@@ -2167,0 +2216,5 @@ int	grab_server_address (int server)
++	if (web_multiple && !web_can_connect(server))
++	{
++		set_server_state(server, SERVER_CLOSED);
++		return -1;
++	}
+@@ -2170 +2223,2 @@ int	grab_server_address (int server)
 -	say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
 +	if (!web_relay_port)
 +		say("Performing DNS lookup for [%s] (server %d)", s->info->host, server);
-@@ -2200 +2208,10 @@ int	grab_server_address (int server)
+@@ -2200 +2254,10 @@ int	grab_server_address (int server)
 -	async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
 +	if (web_relay_port)
 +	{
@@ -552,28 +674,79 @@ index c2ac38e..6ce3e3d 100644
 +	}
 +	else
 +		async_getaddrinfo(s->info->host, ltoa(s->info->port), &hints, xvfd[0]);
-@@ -2266 +2283,3 @@ static int	connect_next_server_address (int server)
+@@ -2266 +2329,3 @@ static int	connect_next_server_address (int server)
 -	    if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
 +	    if (web_relay_port)
 +		say("Connecting to %s:%d", s->info->host, s->info->port);
 +	    else if (inet_ntostr((SSu *)(ai->ai_addr), p_addr, 256, p_port, 24, NI_NUMERICHOST))
-@@ -2513 +2532,3 @@ void	close_server (int refnum, const char *message)
+@@ -2513 +2578,3 @@ void	close_server (int refnum, const char *message)
 -			send_to_aserver(refnum, "QUIT :%s\n", final_message);
 +			send_to_aserver(refnum, "QUIT :%s", final_message);
 +		else if (web_relay_port)
 +			send_to_aserver(refnum, "QUIT");
-@@ -2844,0 +2866,2 @@ void	register_server (int refnum, const char *nick)
+@@ -2844,0 +2912,2 @@ void	register_server (int refnum, const char *nick)
 +	if (web_relay_port)
 +		usehost = "0";
-@@ -3167 +3190 @@ int	get_server_port (int refnum)
+@@ -2849,3 +2918,6 @@ void	register_server (int refnum, const char *nick)
+-	send_to_aserver(refnum, "USER %s %s %s :%s",
+-			get_string_var(DEFAULT_USERNAME_VAR),
+-			(send_umode && *send_umode) ? send_umode :
++	const char *user = web_username(refnum);
++	if (!user)
++		user = get_string_var(DEFAULT_USERNAME_VAR);
++	send_to_aserver(refnum, "USER %s %s %s :%s",
++			user,
++			(send_umode && *send_umode) ? send_umode :
+@@ -2853 +2925 @@ void	register_server (int refnum, const char *nick)
+-			get_string_var(DEFAULT_USERNAME_VAR),
++			user,
+@@ -3112 +3184 @@ BUILT_IN_COMMAND(disconnectcmd)
+-	if (reconnect_)
++	if (reconnect_ && !web_multiple)
+@@ -3167 +3239 @@ int	get_server_port (int refnum)
 -	if (is_server_open(refnum))
 +	if (!web_relay_port && is_server_open(refnum))
+diff --git a/source/timer.c b/source/timer.c
+index a9ece5d..0269098 100644
+--- a/source/timer.c
++++ b/source/timer.c
+@@ -45,0 +46 @@
++#include "web.h"
+@@ -843,0 +845,6 @@ static void 	remove_all_timers (void)
++void web_cancel_timers(int refnum, int window)
++{
++	remove_timers_by_domref(SERVER_TIMER, refnum);
++	remove_timers_by_domref(WINDOW_TIMER, window);
++}
++
 diff --git a/source/window.c b/source/window.c
-index e90c861..e8aab16 100644
+index e90c861..c03cdc9 100644
 --- a/source/window.c
 +++ b/source/window.c
 @@ -44,0 +45 @@
 +#include "web.h"
+@@ -367 +368 @@ int	new_window (int screen_)
+-	if (dumb_mode && current_window_ >= 1)
++	if (dumb_mode && current_window_ >= 1 && !(web_multiple && screen_ == -1))
 @@ -3320,0 +3322,2 @@ const char 	*get_window_echannel (int refnum)
 +	if (refnum == 0 && web_hide_channel)
 +		return NULL;
+@@ -3539,0 +3543,6 @@ void 	window_check_servers (void)
++		int old_server = from_server, old_window = get_window_refnum(0);
++		if (web_multiple)
++		{
++			from_server = i;
++			make_window_current_informally(window);
++		}
+@@ -3540,0 +3550,5 @@ void 	window_check_servers (void)
++		if (web_multiple)
++		{
++			make_window_current_informally(old_window);
++			from_server = old_server;
++		}
+@@ -8395,0 +8410,5 @@ BUILT_IN_COMMAND(windowcmd)
++	if (web_multiple)
++	{
++		say("Ghostlight manages EPIC5 windows for each network.");
++		return;
++	}

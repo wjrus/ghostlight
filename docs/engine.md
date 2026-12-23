@@ -34,16 +34,29 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 ## Process contract
 
-The [runner](../runner/main.ts) starts one EPIC5 process per network in its
-own process group, using `-d -l STARTUP -n NICK HOST:PORT`. A numeric
-`GHOSTLIGHT_RELAY_PORT` redirects the actual connection to the runner on
-loopback. EPIC5 retains the requested hostname and port for its scripts.
-The `irc` service handles the external connection and TLS. EPIC5's socket
-address and native TLS status therefore describe the local relay.
+The [runner](../runner/main.ts) starts one EPIC5 process for the owner
+when the first network connects, using `-d -l STARTUP -n NICK HOST:PORT`.
+Later connections add a native server and headless window to the same
+interpreter. Each network has its own Unix control stream from `irc` and
+its own loopback connection to the runner’s shared listener. The runner
+retires the process group when the last control stream closes. A process
+failure interrupts all networks using it.
 
-- Standard input accepts UTF-8 `target<TAB>input<LF>` frames of at most
-  4096 bytes before the newline. CR, LF and NUL are forbidden within fields.
-  Each frame selects a channel, nick or the network console (`*`). Switching
+The runner sets `GHOSTLIGHT_MULTIPLE=1` and a numeric `GHOSTLIGHT_RELAY_PORT`.
+It assigns a fresh route number to each connection, even for a reconnect or
+two networks using the same hostname and port. EPIC5 identifies each new
+loopback connection with a private `GHOSTLIGHT <route>` line before
+registration. The runner consumes this line. The `irc` service handles the
+external connection and TLS. Scripts can read the configured hostname and
+port, while EPIC5’s socket address and native TLS status describe the relay.
+
+- The first network uses route 1. To attach a subsequent network the runner
+  writes `+route<TAB>host<TAB>port<TAB>nick<TAB>username<TAB>realname<LF>`
+  to standard input. The adapter reads these fields as data.
+- User input uses UTF-8 `route<TAB>target<TAB>input<LF>` frames. The
+  `target<TAB>input` portion is limited to 4096 bytes. CR, LF and NUL are
+  forbidden within fields. Each frame selects a live server, its window
+  and a channel, nick or the network console (`*`). Switching
   conversations updates the native channel and query context before
   `/ON INPUT`. Plain messages go to the explicit destination. A leading
   slash dispatches an interactive EPIC5 command. Plain text on the console
@@ -52,10 +65,12 @@ address and native TLS status therefore describe the local relay.
   IRC line after alias expansion. This includes the verb and destination.
 - EPIC5 acknowledges each processed relay line on descriptor 3, including lines
   hidden by hooks. The runner holds a maximum of 128 pending inputs and loads
-  until EPIC5 has processed the preceding lines. These acknowledgements stay
-  inside the runner. Disconnecting discards queued input.
+  per network until EPIC5 has processed that network’s preceding lines.
+  Each acknowledgement carries its route and stays inside the runner.
+  Disconnecting or issuing `/quit` retires only that network’s route and
+  discards its queued input.
 - Descriptor 3 carries one JSON object per visible EPIC5 line, after ignore
-  rules and hooks. Each object has `level`, `target` and `text`. Default chat
+  rules and hooks. Each object has `route`, `level`, `target` and `text`. Default chat
   output adds `kind` (`message`, `action` or `notice`), `nick`, `message` and
   `self`. Script output retains its text and level. Each content field has
   a 16 KiB cap. Longer output ends with ` [truncated]` on a UTF-8 boundary.
@@ -63,8 +78,9 @@ address and native TLS status therefore describe the local relay.
   owner scripts so default outgoing channel messages keep their metadata.
 - WHOIS, WHOWAS and LINKS record the active input target after the outgoing
   hook accepts the command. Matching numeric replies use that target until
-  numeric 318, 369 or 365 respectively. The runner scopes each lookup ID
-  to the interpreter that issued it. Each process keeps up to 64 pending
+  numeric 318, 369 or 365 respectively. Each pending lookup matches replies
+  only on its original route. The runner scopes each lookup ID to the
+  interpreter that issued it. Each process keeps up to 64 pending
   lookups for one minute. Wildcard nickname searches and unmatched replies
   use normal routing.
 - Separate `web` records on descriptor 3 report up to 512 live ASCII alias
@@ -73,9 +89,13 @@ address and native TLS status therefore describe the local relay.
   EPIC5 read against recent saved revisions. Only the revision, time,
   diagnostic count and optional first category and line reach browser
   state. The bridge validates tool fields and restricts commands to live
-  aliases. Display text and inbound IRC lines cannot register tools.
+  aliases. The runner distributes these interpreter-wide records to all
+  attached networks and replays bounded metadata when a new one joins.
+  Display text and inbound IRC lines cannot register tools.
 - The runner discards stdout and stderr. Its startup file loads `builtins`
-  and the selected scripts. Both stock and saved scripts are on `IRCPATH`.
+  and the selected autoload scripts once per process. A `CONNECT` hook
+  handles work for each new connection. Both stock and saved scripts are
+  on `IRCPATH`.
   Saved scripts can include long aliases and an unterminated final line.
   For example, saving these lines as `hello.epic`, running `/load hello.epic`
   and then `/webhello` displays the current interpreter version locally.
@@ -91,16 +111,28 @@ A second instance of the runner runs in the networkless `lab` container. The IRC
 
 The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](scripts.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the owner to review generated commands before sending.
 
+## Temporary guests
+
+[Ghostlight Stage](../demo/README.md) starts a separate runner with
+`--guests`. Its private control socket requires a random guest ID assigned
+by the gateway. The runner groups connections by that ID, refuses scripts
+and limits input to `#stage`. Guest text and actions go through native send
+functions without invoking the EPIC5 command parser. The gateway owns
+client address verification and WEBIRC registration. The owner's runner
+rejects guest IDs.
+
 ## Limits and trust
 
 Scripts execute as the engine user and can run programs with `/exec`.
-Only load trusted code. All of the owner's networks share one isolated
-engine container. Temporary files and live aliases last for a process
-lifetime. Save scripts in the web library and enable autoload to restore
-them on reconnect.
+Only load trusted code. The owner's networks share an interpreter and
+temporary home. A script can affect other networks. Temporary files and
+live aliases survive a reconnect while another network remains attached.
+Save scripts in the web library and enable autoload to restore them when
+the next process starts. An [individually staged engine](operations.md#stage-an-individual-engine)
+uses a separate runner, process and home.
 
-The adapter uses EPIC5's single-window dumb mode. Terminal keybindings,
-interactive terminal prompts and multi-window layouts are unavailable.
+The adapter manages EPIC5’s windows in dumb mode. Terminal keybindings,
+interactive terminal prompts and user-managed window layouts are unavailable.
 The build disables bot detachment and optional Perl, Ruby and Python
 interpreters. External DCC connections and standalone server connections
 are outside the relay. Use the web controls for networks and authentication.

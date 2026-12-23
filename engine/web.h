@@ -6,7 +6,17 @@ extern const char *web_relay_port;
 int web_init(void);
 size_t web_prefix(const char *text, size_t limit);
 int web_message_fits(const char *command, const char *target, const char *message);
-void web_received(void);
+extern int web_multiple;
+int web_new_server(const char *host, int port, const char *nick);
+void web_remove_server(int server);
+int web_can_connect(int server);
+int web_relay_hello(int server, int fd);
+const char *web_username(int server);
+void web_action(char *text);
+void web_cancel_processes(int server);
+void web_cancel_timers(int server, int window);
+void web_reap_servers(void);
+void web_received(int server);
 void web_input(char *line, size_t length);
 struct web_lookup {
     const char *type;

@@ -76,7 +76,7 @@ COPY --from=server-deps /build/node_modules/ node_modules/
 COPY package.json compat.ts contract.ts irc-rules.ts previews.ts roster.ts ./
 COPY server/backup*.ts server/reading-list.ts server/personal.ts server/watch*.ts server/history*.ts server/push.ts server/seal.ts server/
 COPY server/access.ts server/passkeys.ts server/app.ts server/health.ts server/auth.ts server/database.ts server/events.ts server/main.ts server/owner.ts server/setup.ts server/session-client.ts server/uploads.ts server/pastes.ts server/
-COPY server/http.ts server/irc.ts server/epic-colors.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
+COPY server/http.ts server/http-site.ts server/irc.ts server/epic-colors.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
 COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/
 COPY licenses/ licenses/
 USER node
@@ -87,5 +87,25 @@ CMD ["node", "server/main.ts"]
 # storage key or access to the socket that controls EPIC5.
 FROM web AS frontend
 CMD ["node", "server/frontend-main.ts"]
+
+# Opt-in guest demo. It has no owner database, account API or preview proxy.
+FROM ${NODE_IMAGE} AS stage-client
+WORKDIR /build/client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY client/ ./
+RUN node_modules/.bin/vite build --config vite.stage.ts && mv dist/stage/stage.html dist/stage/index.html
+
+FROM ${NODE_IMAGE} AS stage
+WORKDIR /app
+COPY --from=stage-client /build/client/dist/stage/ public/
+COPY package.json irc-rules.ts protocol.ts ./
+COPY server/bridge.ts server/epic-runtime.ts server/ident-window.ts server/transport.ts server/irc.ts server/epic-colors.ts server/
+COPY server/http-site.ts server/json.ts server/origin.ts server/validation.ts server/
+COPY demo/gateway.ts demo/
+COPY licenses/ licenses/
+USER node
+EXPOSE 8080
+CMD ["node", "demo/gateway.ts"]
 
 FROM web AS default

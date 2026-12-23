@@ -44,7 +44,11 @@ This guide covers the five-service managed deployment with nginx and Certbot on 
 
 ## Updates without interrupting IRC
 
-The `irc` service keeps each network connected to its EPIC5 process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
+The `irc` service links each network to the owner’s shared EPIC5 process in the sandboxed `engine`. It handles TLS and registration and records incoming messages while the web API is offline. Replacing either `irc` or `engine` interrupts IRC. This includes releases that change their shared runtime code, storage or configuration.
+
+**The first upgrade to shared EPIC5 reconnects all networks.** Before upgrading, [review autoload scripts](scripts.md#update-aliases-without-disconnecting) for commands that assume a particular network or run on every connection. Move per-connection work into `CONNECT` hooks and check which server triggered each action. Keep existing volumes and keys. After updating, reload browser tabs and verify the connections, channels and aliases on each network.
+
+The first connection starts EPIC5 and runs autoload once. Reconnecting one network keeps the process and temporary definitions alive if another network remains attached. Disconnecting the last one stops the process. A crash interrupts every network using that process. Check connection times and reconnect counts in **System health** after recovery.
 
 The `lab` service starts its own runner with external networking disabled. Only the isolated `ghostlight_lab` control volume is shared with `irc`, which mounts it read-only at `/run/lab`. Keep this volume separate from `ghostlight_control`. The socket needs no backup. Both runners use the same image build target with independent release pins. Verify the lab's health before updating the live engine. Its health check opens the local socket without starting an EPIC5 process.
 
@@ -75,7 +79,7 @@ project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' current/.release) &&
     --name "ghostlight-stage-$network" engine node runner/individual.ts "$network"
 ```
 
-Verify the candidate container stays running. Only a new connection to that exact network will use it. Choose **Restart EPIC5 on this network** and check for **Using the individually staged EPIC5 engine** and a new connection time. If the staged socket is absent or refuses the connection, the default engine takes over before any startup script executes. No command is retried against a second engine.
+Verify the candidate container stays running. Only a new connection to that exact network will use it. Choose **Reconnect this network** and check for **Using the individually staged EPIC5 engine** and a new connection time. The staged interpreter loads its own autoload files. Temporary definitions stay with their original process. If the staged socket is absent or refuses the connection, the default engine takes over before any startup script executes. No command is retried against a second engine.
 
 To return to the default, stop just the confirmed candidate container with `docker stop "ghostlight-stage-$network"`. Its network reconnects after the normal backoff. Check the staged indicator has disappeared and the default service is healthy. A staged runner has no restart policy. Retire it before a protocol upgrade. A crashed runner can leave a stale socket. Check for a live listener and remove only the verified stale per-network socket before staging that ID again. Never remove the shared socket or its volume.
 

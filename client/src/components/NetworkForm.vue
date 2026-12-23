@@ -122,12 +122,15 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   const { id: networkId, connectedAt } = props.network
   if (action === 'restart') {
     const approved = await ask({
-      title: 'Restart EPIC5?',
+      title: 'Reconnect this network?',
       message:
-        'Restarting ' +
+        'Reconnecting ' +
         props.network.name +
-        ' uses the saved settings. Unsaved form changes, aliases and temporary state on this network will be lost. Other networks stay connected.',
-      action: 'Restart EPIC5',
+        ' uses the saved settings and discards unsaved form changes. Other networks stay connected. ' +
+        (props.network.individualEngine
+          ? 'Its separate interpreter will lose temporary aliases and settings.'
+          : 'Temporary aliases and settings survive while another network uses the shared interpreter.'),
+      action: 'Reconnect',
       danger: true,
     })
     if (!approved || busy.value || props.network?.id !== networkId) return
@@ -136,7 +139,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       props.network.status !== 'online' ||
       props.network.historyPaused
     ) {
-      failure.value = 'The connection changed. Check the network status before restarting.'
+      failure.value = 'The connection changed. Check the network status before reconnecting.'
       return
     }
   }
@@ -202,7 +205,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           :disabled="busy || network.historyPaused"
           @click="change('restart')"
         >
-          <RefreshCw /> Restart EPIC5 on this network
+          <RefreshCw /> Reconnect this network
         </button>
         <ConnectionDetails :network="network" />
       </div>

@@ -7,7 +7,7 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 // GET /api/stream-key -> {key: string}, scoped to one authenticated browser session.
 // GET /api/events?sync=1&cursor=new opens a resumable stream. Reconnect with
 // the last received cursor. A missing replay window yields a fresh state.
-// POST /api/restart {networkId, connectedAt} replaces only the selected interpreter.
+// POST /api/restart {networkId, connectedAt} reconnects only the selected network.
 // GET /api/session -> Session. Unauthenticated protected requests return 401.
 // POST /api/setup {code,password}, /api/login {password}, /api/logout {},
 // /api/password {currentPassword,password} -> Session (new password >= 12 chars).
@@ -524,7 +524,8 @@ export interface History {
 // GET /api/script-versions?name=... -> {versions:ScriptInfo[]}
 // GET /api/script?name=...[&updatedAt=...] -> ScriptFile
 // POST /api/script {name,content,autoload,updatedAt?:number} -> ScriptInfo (upsert, 128 KiB max)
-// POST /api/load {networkId,name,updatedAt?:number} -> {ok:true} loads saved script on active network.
+// POST /api/load {networkId,name,updatedAt?:number} -> {ok:true} runs a saved script once in
+// the selected network's context. Definitions are shared by networks on the same interpreter.
 // POST /api/delete-script {name,updatedAt?:number} -> {ok:true} doesn't undo previously loaded code.
 // All mutations broadcast resulting State if changed. Don't persist passwords,
 // script content or raw command history in localStorage.

@@ -4,6 +4,14 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.8...main)
 
+### Added
+
+- **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a private UnrealIRCd server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving or changing addresses ends the session.
+
+### Changed
+
+- **[Shared EPIC5 interpreter](docs/engine.md).** One process now handles the owner's networks. Select a network for commands when loading a script. Aliases, hooks and settings apply across networks. Review [autoload scripts](docs/scripts.md) for commands that should run on each connection. Replacing `irc` and `engine` on upgrade will reconnect all networks. A process failure affects every connection it hosts.
+
 ## [0.1.0-beta.8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) — 2026-12-22
 
 Beta 8 keeps Settings tools in one window, makes the channel preview button icon-only and publishes container images automatically with each release tag. [Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.8/docker-compose.yml) · [Compare with Beta 7](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.7...v0.1.0-beta.8)

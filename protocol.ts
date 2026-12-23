@@ -10,11 +10,13 @@ export function individualSocket(id: string, base = socketPath) {
   return base + '.' + id
 }
 
-// The IRC service initiates one Unix stream per EPIC5 process. No passwords
+// The IRC service initiates one Unix stream per network. No passwords
 // or login/session data are part of the runner protocol.
 export type ToRunner =
   | {
       type: 'start'
+      guestId?: string // Opaque, assigned only by the stage gateway.
+      isolated?: boolean // Disposable script trials only.
       nick: string
       username: string
       realname: string

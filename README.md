@@ -2,7 +2,7 @@
 
 **Close the tab. Stay on IRC.**
 
-Ghostlight is a self-hosted IRC client for one person, across all your devices. A real [EPIC5](https://git.epicsol.org/epic5.git/) interpreter stays connected to each network on your server. Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
+Ghostlight is a self-hosted IRC client for one person, across all your devices. One [EPIC5](https://git.epicsol.org/epic5.git/) interpreter on your server manages all your IRC networks. Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
 
 [Website](https://ghostlight.chat/) · **[Get started](docs/install.md)** · [Try your first alias](docs/using.md#try-it) · [Documentation](docs/README.md) · [What’s new](CHANGELOG.md)
 
@@ -10,7 +10,7 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 
 ## Keep the good parts of IRC
 
-- **Bring your scripts.** Edit EPIC5 scripts in the browser, try a draft in an isolated test channel and load it on a live network without reconnecting.
+- **Bring your scripts.** Edit EPIC5 scripts in the browser, try a draft in an isolated test channel and load it once to use your aliases across networks without reconnecting.
 - **Catch up over coffee.** See mentions, highlights and direct messages across networks. [Search](docs/using.md#search-history) for Bob’s photo with `from:bob in:#radio has:image`.
 - **Make each channel work for you.** Collapse joins and quits, mute a noisy bot, or show photos and video while leaving link cards off. Paste a screenshot straight into the composer.
 - **Choose what stays.** Search your history, bookmark a line, or keep a sensitive chat live only. Opt individual channels into permanent logs and explore busiest hours and top speakers.
@@ -19,6 +19,10 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 | [Script editor](docs/using.md#develop-epic5-scripts) | [Channel statistics](docs/using.md#permanent-channel-logs-and-statistics) |
 | --- | --- |
 | [![The EPIC5 editor with an on-air radio alias and autoload enabled](docs/scripts.png)](docs/scripts.png) | [![Thirty days of channel activity and the top speakers](docs/statistics.png)](docs/statistics.png) |
+
+## Try a room with friends
+
+[Run Ghostlight Stage locally](demo/README.md) to try a shared room on a private UnrealIRCd server. Each guest gets a temporary nickname and a separate EPIC5 process. The demo runs independently of your personal client.
 
 ## What happens when you close the tab?
 

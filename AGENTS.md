@@ -1,6 +1,6 @@
 # Ghostlight contributor guide
 
-Ghostlight is a persistent, single-owner IRC client. Each network runs a real EPIC5 interpreter. Keep connections and channel presence intact during routine UI work, preference changes and script edits. See [documentation](docs/README.md) for [behavior](docs/using.md), [installation](docs/install.md) and [limits](docs/development.md#limits).
+Ghostlight is a persistent, single-owner IRC client. The owner’s networks share one EPIC5 interpreter, with a separate server, window and relay connection for each network. Keep connections and channel presence intact during routine UI work, preference changes and script edits. See [documentation](docs/README.md) for [behavior](docs/using.md), [installation](docs/install.md) and [limits](docs/development.md#limits).
 
 ## Start on another computer
 
@@ -23,8 +23,9 @@ For an interactive instance use [Run locally](docs/install.md#run-locally) with 
 - `client/src/preferences.ts` imports old browser choices. `POST /api/preferences` merges individual edits through `server/preferences.ts`. Server choices take precedence during import. Apply the initial snapshot before fetching previews. Network order only changes presentation. Never reconfigure a live IRC session to reorder it.
 - The `irc` service starts `server/session-server.ts` on a private Unix socket and owns the network sessions in `server/network.ts`. `server/bridge.ts` connects the transport to the isolated runner over a separate Unix socket. `protocol.ts` defines their messages. `runner/` supervises the processes. Review upstream changes in the [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/). The pinned archive and patch are described in [docs/engine.md](docs/engine.md).
 - `themes.ts` validates the shared theme library. Preserve the `?theme=safe` recovery path. Keep external previews behind the authenticated, bounded proxy in `server/`. IRC certificate exceptions apply to one IRC network only.
+- The optional [multi-user Stage demo](demo/README.md) uses its own Compose project, engine socket, per-guest processes and TLS-only UnrealIRCd server. Follow the demo verification steps for guest or WEBIRC changes. Keep its private IRC destination and credentials out of the owner's connector.
 - Keep test drafts in the separate `lab` service. Its networkless runner has a dedicated control volume and never falls back to the live engine. Test both sockets in isolated Compose.
-- Keep custom aliases together in `epic/custom.epic`. [Live script loading](docs/scripts.md) covers how to compare saved edits, preserve autoload and load the file on each online network. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
+- Keep custom aliases together in `epic/custom.epic`. [Live script loading](docs/scripts.md) covers how to compare saved edits, preserve autoload and load the file once in the selected network’s context. An individually staged engine needs its own load. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
 - Preserve upstream notices for EPIC5 and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
 
 ## Keep the changelog current

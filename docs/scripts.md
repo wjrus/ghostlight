@@ -18,10 +18,12 @@ In a private conversation, the network console or a channel you have left, `/shr
 ## Update aliases without disconnecting
 
 1. Edit `custom.epic` here and run `scripts/verify-engine` from the repository root. The tests check outgoing messages, live replacement and autoload on a synthetic IRC server.
-2. Open **EPIC5 scripts** and compare any saved edits with your local copy. Choose **Import script**, select the tested file and review it. Enable **Autoload** to keep the aliases available on future connections to every network.
-3. Select an online network and choose **Save & load**. For each additional online network, select it and choose **Load**. You can also type `/load custom.epic` on any connected network to reload the saved file. Use `/webinfo` to check the interpreter without posting to a channel.
+2. Open **EPIC5 scripts** and compare any saved edits with your local copy. Choose **Import script**, select the tested file and review it. Enable **Autoload** to restore your aliases each time EPIC5 starts.
+3. Select one online network and choose **Save & load**. You can also type `/load custom.epic` on a connected network to reload the saved file. Try `/webinfo` on two networks to check the shared alias and each network’s nickname without posting to a channel.
 
-Saving syncs the file. Loading runs it inside the existing EPIC5 process, keeping the IRC connection and joined channels intact. No browser refresh, client restart or application deployment is needed. Redefining an alias replaces it. If you remove one from the file, also run `/alias -name` in each live session to retire the old definition.
+Saving syncs the file. Loading runs it once in the selected network’s context, keeping IRC connections and joined channels intact. Redefining an alias replaces it everywhere that shares the interpreter. If you remove one from the file, also run `/alias -name` once to retire the old definition. An [individually staged engine](operations.md#stage-an-individual-engine) needs its own load.
+
+**Upgrading from one process per network?** Review your existing scripts before connecting. Aliases, hooks, variables, settings and ignore rules now share one interpreter. Use distinct names where definitions would collide. Move commands that should run on every connection into a [`CONNECT` hook](using.md#develop-epic5-scripts). Check the server before sending anything intended for just one network. Autoload runs once when the first network starts EPIC5, and the first network can vary.
 
 ## Check a load or restore a revision
 
@@ -31,7 +33,7 @@ Open **Revision history** to choose among the last ten saved revisions. **Restor
 
 ## Add commands and panels to chat options
 
-Live aliases on this network appear in slash completion and command search. Use `webui` in a trusted script to add a description, a shortcut or a plain-text panel.
+Live aliases appear in slash completion and command search across networks. Use `webui` in a trusted script to add a description, a shortcut or a plain-text panel.
 
 ```irc
 alias station {echo Now playing $*}
@@ -39,9 +41,9 @@ webui command station 2 Show the current track locally
 webui panel Studio Live
 ```
 
-Open **Chat options → EPIC5 tools** or press **Alt+Shift+2** to insert `/station ` for review. Add a track name and press Enter to run it. Choose a digit from 1 through 9 or `-` to omit the shortcut. The latest binding wins. Use `/webui panel Studio Off air` to replace that panel or `/webui clear` to clear all tool declarations for the network. The aliases remain available.
+Open **Chat options → EPIC5 tools** or press **Alt+Shift+2** to insert `/station ` for review. Add a track name and press Enter to run it. Choose a digit from 1 through 9 or `-` to omit the shortcut. The latest binding wins. Use `/webui panel Studio Off air` to replace that panel or `/webui clear` to clear all tool declarations across networks sharing the interpreter. The aliases remain available.
 
-Each interpreter accepts 32 command declarations and 12 panels. Use a single word for the panel title. Titles, values and command descriptions allow 40, 256 and 128 UTF-8 bytes respectively. Keep secrets out of these fields. Autoload the declarations to restore them on reconnect.
+Each interpreter accepts 32 command declarations and 12 panels. Use a single word for the panel title. Titles, values and command descriptions allow 40, 256 and 128 UTF-8 bytes respectively. Keep secrets out of these fields. Autoload the declarations to restore them when EPIC5 starts.
 
 The following example adds a status indicator and a badge on the network, plus actions that prepare a command in the composer.
 

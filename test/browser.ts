@@ -42,8 +42,8 @@ import { exerciseUploads } from './uploads-browser.ts'
 
 async function exerciseRestart(page: Page, capture: (name: string) => Promise<void>) {
   const settings = page.getByRole('dialog', { name: 'Network settings' })
-  const restart = settings.getByRole('button', { name: 'Restart EPIC5 on this network' })
-  const warning = page.getByRole('dialog', { name: 'Restart EPIC5?' })
+  const restart = settings.getByRole('button', { name: 'Reconnect this network' })
+  const warning = page.getByRole('dialog', { name: 'Reconnect this network?' })
   const path = '**/api/restart'
   const calls: { networkId: string; connectedAt: number }[] = []
   const viewport = page.viewportSize()!
@@ -60,7 +60,9 @@ async function exerciseRestart(page: Page, capture: (name: string) => Promise<vo
     await username.fill('alice_test')
     await settings.getByText('Saving reconnects this network.').waitFor()
     await restart.click()
-    await warning.getByText(/Radio Room.*saved settings.*Unsaved form changes, aliases/).waitFor()
+    await warning
+      .getByText(/Radio Room.*saved settings.*unsaved form changes.*shared interpreter/)
+      .waitFor()
     assert.equal(await page.locator('dialog[open]').count(), 2)
     assert.ok(
       await warning
@@ -84,7 +86,7 @@ async function exerciseRestart(page: Page, capture: (name: string) => Promise<vo
     await warning.waitFor({ state: 'detached' })
     assert.equal(calls.length, 0)
     await restart.click()
-    await warning.getByRole('button', { name: 'Restart EPIC5', exact: true }).click()
+    await warning.getByRole('button', { name: 'Reconnect', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
     assert.equal(calls.length, 1)
     assert.ok(calls[0].networkId && calls[0].connectedAt > 0)
@@ -353,7 +355,9 @@ test(
     await button('Restore to draft').click()
     await shown('Unsaved')
     assert.equal(await editor.inputValue(), original)
-    assert.ok(await page.getByRole('checkbox', { name: /Autoload before connecting/ }).isChecked())
+    assert.ok(
+      await page.getByRole('checkbox', { name: /Autoload once when EPIC5 starts/ }).isChecked(),
+    )
     await button('Save & load').click()
     await page.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
     await button('Close dialog').click()

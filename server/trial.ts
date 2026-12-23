@@ -53,6 +53,7 @@ export async function trial(body: Record<string, unknown>): Promise<Trial> {
       runner.once('connect', () => {
         send(runner, {
           type: 'start',
+          isolated: true,
           nick,
           host,
           realname: 'Local test',

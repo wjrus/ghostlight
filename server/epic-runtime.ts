@@ -17,7 +17,7 @@ const issues = new Set<Load['issue']>([
   'nested',
 ])
 
-// One per interpreter. Keep all runner frames outside the public state until
+// One per network bridge. Keep all runner frames outside the public state until
 // each individual field has been checked. No script text or hashes in snapshots.
 export class EpicMetadata {
   readonly #secrets: string[]

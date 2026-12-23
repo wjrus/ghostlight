@@ -12,24 +12,24 @@ Tabs with the same session and client build can share a single connection using 
 
 The transcript keeps a moving window of full rows with placeholders for distant lines. A focused row or selection can stay mounted. Load older pages in a chat search without keeping every earlier result on screen at once.
 
-If a live interpreter needs recovery, open its network settings and choose **Restart EPIC5 on this network**. Confirm to reconnect only that network using its saved settings and autoload scripts. Temporary aliases disappear. Other connections and unsent drafts stay in place. Operators can [stage an individual engine](operations.md#stage-an-individual-engine) for this action.
+To recover a connection, open its network settings and choose **Reconnect this network**. Ghostlight uses the saved settings and leaves other connections and unsent drafts in place. As long as another network is using EPIC5, temporary aliases survive and autoload files stay loaded. Operators can [stage an individual engine](operations.md#stage-an-individual-engine) for one network.
 
 ## How it works
 
 - The `web` service authenticates browsers, handles uploads and forwards signed-in requests over a private Unix socket. A read-only worker searches SQLite with a bounded, disposable in-memory trigram index. Server-sent events carry snapshots, incremental messages, roster edits and read counts. After a web restart, browsers reconnect and fetch the latest state and history.
 - The `irc` service owns the IRC connections, talks to EPIC5 and records messages in SQLite even while `web` is down. It verifies IRC certificates by default and handles optional password and SASL negotiation. Both services run on Node 24.
-- `runner/` supervises the native processes in a separate, unprivileged container without an external network. A shared Unix socket carries typed commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket. All networks belong to the same trusted owner and share this sandbox.
+- `runner/` supervises one EPIC5 process for the owner in a separate, unprivileged container without an external network. Each network opens a separate stream on the private Unix socket for commands, display records and IRC data. The engine has no database, storage key, web credentials or Docker socket.
 - The `lab` service runs the same EPIC5 binary with a separate socket, temporary filesystem and process namespace. It has no access to the live engine socket or persistent data. If it is unavailable, draft tests fail closed.
-- [The EPIC5 adapter](engine.md) adds explicit channel or query context and structured display output. The browser sees the messages EPIC5 displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
+- [The EPIC5 adapter](engine.md) selects the network’s native server and window, then the channel or query, before dispatching input. The browser sees the messages EPIC5 displays after hooks. The relay separately tracks membership, nicks, channel topics and modes, including when scripts suppress display.
 - `client/` builds a static application with local fonts and no remote asset dependencies. See [the API contract](../contract.ts) and [runner protocol](../protocol.ts).
 - Each network can reconnect with backoff and restore up to 30 joined channels. A part or kick removes the channel from autojoin. Drafts stay in their browser tab. A lost send response triggers a check against the interpreter bridge’s recent acceptances. This cannot prove delivery to other IRC users. The browser never automatically resends an uncertain line.
-- [Production deployments](operations.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating either `frontend` or `web` leaves IRC sockets and EPIC5 interpreters running.
+- [Production deployments](operations.md#updates-without-interrupting-irc) serve browser assets and previews separately. Updating either `frontend` or `web` leaves IRC sockets and EPIC5 running.
 
 ## Limits
 
 This is a private client for one owner with up to 12 networks. It supports public DNS hostnames on the [listed IRC ports](../irc-rules.ts), `#` and `&` channels, and EPIC5-compatible ASCII nicknames up to 30 characters. Direct connections to private addresses are blocked. Plaintext IRC is opt-in and cannot use stored passwords. IRC keys or secrets typed into commands may be visible to scripts. Use the credential fields for account authentication.
 
-Each interpreter uses a single headless EPIC5 window. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. Restarting the host, `irc` or `engine` interrupts IRC. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
+Ghostlight manages one headless EPIC5 window per network. Full-screen terminal scripts, keyboard bindings, external DCC, detached jobs, language extensions and direct `/server` connections are outside this build. `/exec` is available inside the restricted container. If EPIC5 crashes, every network using that process loses its connection. Restarting the host, `irc` or `engine` also interrupts IRC. History covers messages received by the running client. It cannot reconstruct messages sent during a network outage.
 
 If history storage stalls, IRC can keep operating. A temporary queue per network holds up to 512 lines or 512 KiB of message fields. Retries preserve the original timestamps. A full buffer drops subsequent lines and reports a gap in the network console after recovery. The buffer cannot survive a process crash.
 

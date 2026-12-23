@@ -397,11 +397,11 @@ onBeforeUnmount(() => {
           <slot name="sandbox" :draft="draft" :busy="busy" />
         </div>
         <div class="row" v-if="networks.length && (tool === 'inspect' || tool === 'console')">
-          <span class="small">Interpreter</span>
+          <span class="small">Network</span>
           <select
             v-model="selected"
             class="control grow"
-            aria-label="Interpreter network"
+            aria-label="Network context"
             :disabled="busy"
           >
             <option v-for="item in networks" :key="item.id" :value="item.id">
@@ -419,6 +419,7 @@ onBeforeUnmount(() => {
         <ScriptLoads
           v-else-if="tool === 'loads'"
           v-model:busy="busy"
+          v-model:selected="selected"
           :script="saved"
           :networks="networks"
           :changed="dirty || !!stale || !saved.updatedAt"
@@ -530,12 +531,16 @@ onBeforeUnmount(() => {
             <code>{{ guide.usage }}</code> {{ guide.description }}
           </p>
           <label class="check">
-            <input v-model="draft.autoload" type="checkbox" :disabled="busy" /> Autoload before
-            connecting to every network
+            <input v-model="draft.autoload" type="checkbox" :disabled="busy" /> Autoload once when
+            EPIC5 starts
           </label>
           <p class="small">
-            Only load scripts you trust. They can run native EPIC5 commands and send messages as
-            you.
+            Only load scripts you trust. They can send messages as you.
+            {{
+              network?.individualEngine
+                ? 'This network uses a separate interpreter.'
+                : 'Networks share aliases, hooks and settings. The selected network runs the script.'
+            }}
           </p>
           <p v-if="stale && !busy" class="alert" role="alert">
             This file changed elsewhere. Copy any edits, then open the saved script again.
@@ -566,7 +571,7 @@ onBeforeUnmount(() => {
               v-if="networks.length"
               v-model="selected"
               class="control grow"
-              aria-label="Load on network"
+              aria-label="Network context for loading"
               :disabled="busy"
             >
               <option v-for="item in networks" :key="item.id" :value="item.id">
@@ -588,7 +593,7 @@ onBeforeUnmount(() => {
               type="button"
               :title="
                 network?.status === 'online'
-                  ? 'Load on this network'
+                  ? 'Load using this network'
                   : 'Connect a network to load this script'
               "
               :disabled="busy || network?.status !== 'online' || !!stale || !draft.content"

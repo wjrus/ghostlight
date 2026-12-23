@@ -133,6 +133,9 @@ async function run() {
       <p class="small">
         Run in the live server window on {{ network.name }} as {{ network.currentNick }}? Commands
         can send messages, change settings or disconnect you.
+        <template v-if="!network.individualEngine">
+          Aliases, hooks and settings affect all networks sharing EPIC5.
+        </template>
       </p>
       <pre dir="ltr">{{ review.text }}</pre>
       <div class="actions">

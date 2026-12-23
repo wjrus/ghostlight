@@ -30,3 +30,6 @@ client/test/
 client/.env*
 client/*.log
 **/.DS_Store
+!demo/
+demo/*
+!demo/gateway.ts
