@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright-core'
@@ -19,7 +19,9 @@ async function checkReflow(page: Page) {
     for (const width of [320, 689, 849]) {
       await page.setViewportSize({ width, height: 800 })
       const overflow = await page
-        .locator('html, header, header a, .window, .toolbar, .terminal, pre')
+        .locator(
+          'html, header, header a, .window, .toolbar, .reply-example, .highlights, .terminal, pre',
+        )
         .evaluateAll((items) =>
           items
             .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -98,6 +100,22 @@ test('static site works on phones and desktops with and without scripting', asyn
       'https://github.com/wjrus/ghostlight/blob/main/demo/README.md',
     )
     const commands = await page.locator('.terminal code').innerText()
+    await page.getByRole('link', { name: 'Features', exact: true }).click()
+    assert.equal(new URL(page.url()).hash, '#features')
+    const features = page.locator('#features')
+    const whois = features.locator('summary', { hasText: 'WHOIS' })
+    const channels = features.getByText('@#radio +#vinyl')
+    assert.ok(await channels.isVisible())
+    await whois.press('Enter')
+    assert.ok(await channels.isHidden())
+    await whois.press('Space')
+    assert.ok(await channels.isVisible())
+    assert.equal(
+      await page
+        .getByRole('link', { name: 'link servers with trusted friends' })
+        .getAttribute('href'),
+      'https://github.com/wjrus/ghostlight/blob/main/demo/friends.md',
+    )
     const answers = page.locator('#questions')
     for (const summary of await answers.locator('summary').all()) {
       const open = await summary.evaluate((node) => node.parentElement!.hasAttribute('open'))
@@ -121,6 +139,15 @@ test('static site works on phones and desktops with and without scripting', asyn
         String(width),
       )
       if (javaScriptEnabled && (width === 320 || width === 1440)) await checkAccessibility(page)
+      if (javaScriptEnabled && (width === 390 || width === 1440)) {
+        mkdirSync('test-results', { recursive: true })
+        // Keep fixed elements outside the shot when capturing a section taller than the viewport.
+        await page.setViewportSize({
+          width,
+          height: await features.evaluate((el) => el.clientHeight + 1),
+        })
+        await features.screenshot({ path: 'test-results/site-features-' + width + '.png' })
+      }
     }
     if (!javaScriptEnabled) {
       assert.ok(await page.getByRole('button', { name: 'Copy' }).isHidden())

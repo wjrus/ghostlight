@@ -192,26 +192,108 @@
               alt="Catch up on a phone with a direct message and a channel mention."
           /></a>
         </div>
-        <div>
-          <p class="eyebrow">Across your devices</p>
+        <div class="overview">
+          <p class="eyebrow">Features</p>
           <h2 id="features-heading">One session.<br />Any screen.</h2>
           <dl>
             <dt>Stay in your channels</dt>
             <dd>
-              One EPIC5 session keeps you connected across devices. On your own server, you can load
-              an alias once and use it on all your networks.
+              With a saved account, EPIC5 keeps you on IRC after you close the last tab. Choose how
+              much history to keep for each chat.
             </dd>
-            <dt>Catch up on the way home</dt>
+            <dt>Catch up across networks</dt>
             <dd>
-              Read mentions and direct messages in one inbox. Mark an alert done on your phone
-              without losing your place on your desktop.
+              One inbox collects mentions, highlights and direct messages. Mark an alert done on
+              your phone and it clears on your desktop too.
             </dd>
-            <dt>Choose what you keep</dt>
+            <dt>Find last night’s sunset</dt>
             <dd>
-              Search your scrollback, bookmark a good line or set a chat to live only. You decide
-              how much history stays on your server.
+              Search for <code>from:hazel in:#radio has:image</code> to find photos hazel shared in
+              #radio. Save the search to see new matches as they arrive.
             </dd>
           </dl>
+        </div>
+
+        <div class="prompt">
+          <div>
+            <p class="eyebrow">At the prompt</p>
+            <h3>Who’s on the air?</h3>
+            <p>
+              Type <code>/whois hazel</code> to see which channels hazel is in. Fold the reply away
+              when you’re done. Ghostlight also groups replies to <code>/who *</code>,
+              <code>/list</code> and <code>/links</code>.
+            </p>
+            <p>
+              On your own server, write
+              <a href="https://github.com/wjrus/ghostlight/blob/main/docs/scripts.md"
+                >EPIC5 aliases and hooks</a
+              >
+              in the browser. Test a draft in an isolated session, then load it across your networks
+              without leaving a channel.
+            </p>
+          </div>
+          <div class="reply-example">
+            <p><span aria-hidden="true">›</span> <code>/whois hazel</code></p>
+            <details open>
+              <summary>
+                <span><strong>WHOIS</strong> hazel</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <dl>
+                <dt>User</dt>
+                <dd>hazel@fm.example</dd>
+                <dt>Name</dt>
+                <dd>Hazel FM</dd>
+                <dt>Channels</dt>
+                <dd>@#radio +#vinyl</dd>
+                <dt>Server</dt>
+                <dd>irc.example</dd>
+                <dt>Idle</dt>
+                <dd>2 minutes</dd>
+                <dt>Away</dt>
+                <dd>Flipping the record</dd>
+              </dl>
+            </details>
+          </div>
+        </div>
+
+        <div class="highlights">
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="m5 21 10-10a2 2 0 0 1 3 0l3 3" />
+            </svg>
+            <h3>Choose what opens</h3>
+            <p>
+              Share photos, play videos in chat or browse past links. Set previews to open
+              automatically, wait for a click or stay off in each conversation.
+            </p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="M8 4v16m7-16v16" />
+            </svg>
+            <h3>Arrange your workspace</h3>
+            <p>
+              Pin a chat, watch two channels side by side on desktop or switch to focus mode. Choose
+              a theme in Settings or design your own.
+            </p>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8" r="4" />
+              <path
+                d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"
+              />
+            </svg>
+            <h3>Host a community</h3>
+            <p>
+              Keep your server private or welcome guests and open signups. As the owner, you can
+              kick users and manage bans from Settings.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -228,8 +310,16 @@
               To host your own community,
               <a href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md"
                 >choose UnrealIRCd, InspIRCd or Ergo</a
-              >. Turn on guest access and public signups in Settings. Guests and members can chat
-              only on your local IRC network.
+              >. Guests and members get their own sessions on your IRC network, separate from your
+              private connections.
+            </p>
+            <p>
+              Source builds support direct IRC connections over TLS on all three servers. With
+              UnrealIRCd, you can also
+              <a href="https://github.com/wjrus/ghostlight/blob/main/demo/friends.md"
+                >link servers with trusted friends</a
+              >
+              from the command line. Both options are off by default.
             </p>
             <a
               class="cta primary"

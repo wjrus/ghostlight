@@ -29,6 +29,7 @@
 body,
 h1,
 h2,
+h3,
 p,
 figure,
 dl,
@@ -230,6 +231,7 @@ body:has(dialog[open]) {
 }
 .features {
   grid-template-columns: 1.15fr 1fr;
+  row-gap: clamp(3.5rem, 6vw, 6rem);
 }
 .phones {
   position: relative;
@@ -263,18 +265,159 @@ h2 {
   margin: 1rem 0 1.5rem;
   line-height: 1.06;
 }
-dt {
+.overview dt,
+.highlights h3 {
   font-size: 1.35rem;
   font-weight: 600;
   letter-spacing: -0.025em;
   margin: 1.65rem 0 0.4rem;
 }
-dd,
+.overview dd,
+.prompt p:not(.eyebrow),
+.highlights p,
 .install p:not(.eyebrow) {
   font-size: 1.12rem;
   color: var(--muted);
   line-height: 1.6;
   text-wrap: pretty;
+}
+.features code {
+  font: 0.9em var(--mono);
+  color: #ffe2b8;
+}
+.prompt,
+.highlights {
+  grid-column: 1 / -1;
+  display: grid;
+}
+.prompt {
+  grid-template-columns: 1fr 1.05fr;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  border-top: 1px solid var(--line);
+  padding-top: clamp(3.5rem, 6vw, 6rem);
+}
+.prompt h3 {
+  margin: 0.8rem 0 1.2rem;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.prompt p + p {
+  margin-top: 1rem;
+}
+.prompt code {
+  display: inline-block;
+}
+.reply-example {
+  --mint: #7ff1d5;
+  --rule: 3px double #509585;
+  --panel: #151821;
+  padding: clamp(1.05rem, 3vw, 2.5rem);
+  border-radius: 1rem;
+  border: 1px solid #363945;
+  background: var(--panel);
+  font: clamp(0.875rem, 1.4vw, 1rem)/1.8 var(--mono);
+  align-self: start;
+  container-type: inline-size;
+}
+.reply-example p span {
+  color: var(--amber);
+}
+.reply-example details {
+  margin-top: 1rem;
+}
+.reply-example summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding-inline: 0.7ch;
+  position: relative;
+  cursor: pointer;
+  list-style: none;
+}
+.reply-example summary::-webkit-details-marker {
+  display: none;
+}
+.reply-example summary::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 0;
+  border-top: var(--rule);
+}
+.reply-example details[open] summary::before {
+  border-inline: var(--rule);
+}
+.reply-example summary > * {
+  position: relative;
+  background: var(--panel);
+}
+.reply-example summary span {
+  padding-inline: 1ch;
+}
+.reply-example strong {
+  color: var(--panel);
+  background: var(--mint);
+  padding-inline: 0.6ch;
+  letter-spacing: 0.08em;
+}
+.reply-example svg {
+  color: var(--mint);
+}
+.reply-example details:not([open]) svg {
+  transform: rotate(-90deg);
+}
+.reply-example summary:hover {
+  color: var(--mint);
+}
+.reply-example dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  border: var(--rule);
+  border-top: 0;
+  padding: 0 1.4ch 1.2rem;
+}
+.reply-example dt {
+  padding-right: 1.2ch;
+  color: var(--mint);
+  text-align: right;
+}
+.reply-example dd {
+  padding-left: 1.2ch;
+  border-left: 1px solid #454755;
+}
+@container (max-width: 30ch) {
+  .reply-example dl {
+    grid-template-columns: 1fr;
+    row-gap: 0.15em;
+    line-height: 1.45;
+  }
+  .reply-example dt {
+    text-align: left;
+    padding-right: 0;
+  }
+  .reply-example dd {
+    border: none;
+    padding: 0;
+  }
+  .reply-example dd + dt {
+    margin-top: 0.5rem;
+  }
+}
+.highlights {
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(2rem, 4vw, 4rem);
+}
+.highlights svg {
+  color: var(--amber);
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.highlights h3 {
+  margin-top: 0.75rem;
 }
 .install {
   background: #15161f;
@@ -334,18 +477,20 @@ code {
   flex-wrap: wrap;
   gap: 0.85rem 1.5rem;
 }
+.prompt a,
 .install a:not(.cta) {
   color: #ffca80;
   text-decoration: underline;
   text-underline-offset: 0.2em;
   text-decoration-color: #ffcc8666;
 }
+.prompt a:hover,
 .install a:not(.cta):hover {
   text-decoration-color: currentColor;
 }
 @media (max-width: 68rem) {
   .features {
-    gap: 5vw;
+    column-gap: 5vw;
   }
   .install .wrap {
     gap: 4vw;
@@ -358,6 +503,21 @@ code {
   }
   .phones a {
     border-radius: 1.3rem;
+  }
+  .prompt,
+  .highlights {
+    grid-template-columns: 1fr;
+  }
+  .highlights div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 1rem;
+  }
+  .highlights h3 {
+    margin-top: 0;
+  }
+  .highlights p {
+    grid-column: 2;
   }
   .install .wrap {
     grid-template-columns: 1fr;
@@ -408,10 +568,13 @@ code {
     font-size: 2.8rem;
     margin-bottom: 1rem;
   }
-  dt {
+  .overview dt,
+  .highlights h3 {
     font-size: 1.25rem;
   }
-  dd,
+  .overview dd,
+  .prompt p:not(.eyebrow),
+  .highlights p,
   .install p:not(.eyebrow) {
     font-size: 1.05rem;
   }
