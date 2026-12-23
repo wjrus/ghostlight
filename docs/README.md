@@ -1,6 +1,6 @@
 # Ghostlight documentation
 
-[Project overview](../README.md) · [Changelog](../CHANGELOG.md) · [Releases](https://github.com/wjrus/ghostlight/releases)
+[Project overview](../README.md) · [Changelog](../CHANGELOG.md) · [Releases](https://github.com/wjrus/ghostlight/releases) · [Printable explainers (PDF)](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/ghostlight-explainers.pdf)
 
 Choose a [one-page explainer](https://ghostlight.chat/explainers.html) to see how a feature works and what to expect. Follow a [guide](https://ghostlight.chat/guides.html) when you’re ready to try it. The references below cover configuration, limits, troubleshooting and operations.
 
