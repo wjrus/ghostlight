@@ -141,13 +141,19 @@ test('The public workspace selects its welcome channel without overriding saved 
       serverIdentity: { networkName: 'RadioClub', channel: '#radio', welcome: '' },
     },
   }
-  await page.route('**/api/session', (route) => route.fulfill({ json: session }))
+  // The first interaction refreshes the session. Returning the fixture's
+  // private owner identity here would sign the public workspace out.
+  await page.route('**/api/{session,activity}', (route) => route.fulfill({ json: session }))
   await page.goto(origin)
   await page.getByRole('log', { name: '#Radio', exact: true }).waitFor()
-  await page
-    .getByRole('navigation')
-    .getByTitle(/^#other/)
-    .click()
+  const [activity] = await Promise.all([
+    page.waitForResponse('**/api/activity'),
+    page
+      .getByRole('navigation')
+      .getByTitle(/^#other/)
+      .click(),
+  ])
+  assert.equal(activity.request().headers()['x-ghostlight-identity'], session.stage?.identity)
   const other = page.getByRole('log', { name: '#other', exact: true })
   await other.waitFor()
   await page.reload()
