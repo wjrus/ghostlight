@@ -23,6 +23,8 @@ interface Options {
   origin: string
   stageDial: (ip: string) => Dial
   account?: string
+  guestNick?: string
+  allowNick: (name: string, account?: string) => boolean
   state?: Snapshot
   database?: Buffer
   expire: () => void
@@ -53,12 +55,16 @@ export async function startClient(options: Options) {
     previous.length <= 1 && previous.every(({ id }) => id === 'stage'),
     'Invalid public workspace.',
   )
+  // A saved IRC nickname can differ from the account used to sign in.
+  // Fall back if another member registered that name while we were away.
+  const savedNick = previous[0]?.config.nick
+  const nick = savedNick && options.allowNick(savedNick, account) ? savedNick : account
   store.saveNetwork('stage', {
     name: 'Ghostlight',
     host: 'irc.stage.test',
     port: 6697,
     tls: true,
-    nick: account ?? 'Ghost' + randomBytes(4).toString('hex'),
+    nick: nick ?? options.guestNick ?? 'Ghost' + randomBytes(4).toString('hex'),
     username: 'guest',
     realname: 'Ghostlight',
     saslUsername: '',
@@ -87,6 +93,7 @@ export async function startClient(options: Options) {
   const sessions = await startSessions(store, socket, {
     guestId: randomBytes(16).toString('hex'),
     engineSocket: process.env.STAGE_ENGINE_SOCKET,
+    allowStageNick: (name) => options.allowNick(name, account),
     dial: (destination, signal) => options.stageDial(ip)(destination, signal),
   })
   const web = createWeb(store, { origin: options.origin, sessionSocket: socket, personalKey: key })
@@ -97,6 +104,7 @@ export async function startClient(options: Options) {
   }
   schedule()
   let saved = -1
+  let savedAddress = ip
   function changes() {
     return Number(store.sql.get`SELECT total_changes() AS count`?.count)
   }
@@ -108,14 +116,12 @@ export async function startClient(options: Options) {
     get account() {
       return account
     },
-    get ip() {
-      return ip
-    },
     get dirty() {
-      return changes() !== saved
+      return changes() !== saved || savedAddress !== ip
     },
     saved() {
       saved = changes()
+      savedAddress = ip
     },
     snapshot(active: boolean): Snapshot {
       return {
@@ -134,11 +140,10 @@ export async function startClient(options: Options) {
       schedule()
       stage.claimNick(name)
     },
-    move(address: string) {
-      if (address === ip) return
+    // WEBIRC is sent once per connection. The dial callback reads this
+    // address on the next attempt, including a background reconnect.
+    rememberAddress(address: string) {
       ip = address
-      stage.stop()
-      stage.start()
     },
     watch(response: ServerResponse) {
       check(streams.size < 5, 'Too many open windows.', 429)

@@ -46,6 +46,37 @@ test('stock EPIC5 WHOIS output becomes labeled fields without losing server text
     assert.deepEqual(fields(raw), [])
 })
 
+test('WHOIS recognizes server-specific security, mode and connection details', () => {
+  const fields = (body) => whoisFields('Nova', '*** NOVA ' + body + ' ')
+  assert.deepEqual(fields('is using a Secure Connection'), [
+    { label: 'Security', value: 'Secure connection' },
+  ])
+  assert.deepEqual(fields('is using a Secure Connection [TLSv1.3/TLS_AES_256_GCM_SHA384]'), [
+    { label: 'Security', value: 'Secure connection [TLSv1.3/TLS_AES_256_GCM_SHA384]' },
+  ])
+  assert.deepEqual(fields('is using modes +ixz'), [{ label: 'Modes', value: '+ixz' }])
+  assert.deepEqual(fields('is connecting from *@192.0.2.58 192.0.2.58'), [
+    { label: 'IP', value: '192.0.2.58' },
+  ])
+  assert.deepEqual(fields('is connecting from test@host.example.org 2001:db8::21'), [
+    { label: 'Real host', value: 'test@host.example.org' },
+    { label: 'IP', value: '2001:db8::21' },
+  ])
+  assert.deepEqual(fields('is actually using test@192.0.2.58'), [
+    { label: 'Real host', value: 'test@192.0.2.58' },
+  ])
+  assert.deepEqual(fields('* * is connected via the ghostlight WebIRC gateway'), [
+    { label: 'Gateway', value: 'ghostlight (WEBIRC)' },
+  ])
+  for (const old of ['', 'old '])
+    assert.deepEqual(fields('has ' + old + 'client certificate fingerprint abc123'), [
+      { label: old ? 'Old cert' : 'Cert', value: 'abc123' },
+    ])
+  assert.deepEqual(fields('is using a secure connection according to a script'), [])
+  assert.deepEqual(fields('is using modes +ixz custom message'), [])
+  assert.deepEqual(whoisFields('Nova', '*** Other is connecting from *@192.0.2.58 192.0.2.58'), [])
+})
+
 test('channel controls retain status prefixes and target only valid channel names', () => {
   assert.deepEqual(whoisChannels('@+#radio +#chat #music @&local #bad:name other'), [
     { token: '@+#radio', channel: '#radio' },

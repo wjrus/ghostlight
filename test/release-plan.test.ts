@@ -9,6 +9,7 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'client/src/stage/Stage.vue',
     'client/src/themePresets.ts',
     'client/src/preferences.ts',
+    'site/brand.css',
     'client/public/ghostlight.svg',
     'client/public/stage.webp',
     'client/package-lock.json',
@@ -70,6 +71,7 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
 })
 
 test('native, supervisor and shared runtime inputs select the affected services', () => {
+  assert.deepEqual(affected('signoffs.ts'), ['irc', 'frontend'])
   for (const path of [
     'engine/build.sh',
     'engine/epic5.patch',

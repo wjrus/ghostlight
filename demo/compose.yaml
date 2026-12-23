@@ -14,9 +14,12 @@ x-restricted: &restricted
       max-file: "2"
 
 services:
+  # Keep the original Compose service name across daemon choices and upgrades.
   unrealircd:
     <<: *restricted
     build: .
+    environment:
+      IRCD: ${GHOSTLIGHT_IRCD:-unrealircd}
     networks:
       irc:
         aliases: [irc.stage.test]
@@ -25,7 +28,7 @@ services:
     volumes:
       - stage:/run/stage
     tmpfs:
-      - /opt/unrealircd/data:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=8m
+      - /opt/unrealircd/data:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=16m
       - /opt/unrealircd/logs:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=4m
       # UnrealIRCd copies its shared modules here before loading them.
       - /opt/unrealircd/tmp:rw,nosuid,nodev,exec,uid=1000,gid=1000,mode=0700,size=32m
@@ -64,6 +67,7 @@ services:
       target: stage
     environment:
       ORIGIN: http://127.0.0.1:8788
+      IRCD: ${GHOSTLIGHT_IRCD:-unrealircd}
     depends_on:
       unrealircd:
         condition: service_healthy
@@ -78,7 +82,7 @@ services:
     networks:
       web: {}
       irc:
-        # This exact IP is authorized in unrealircd.conf.
+        # All three server configurations authorize this exact address.
         ipv4_address: 172.30.66.10
     volumes:
       - accounts:/data
@@ -105,7 +109,7 @@ volumes:
   accounts:
   keys:
   control:
-  # Only the public certificate and WEBIRC password cross this boundary.
+  # The gateway reads the certificate, WEBIRC password and readiness marker.
   stage:
     driver: local
     driver_opts:

@@ -60,9 +60,10 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   if (path === 'compat.ts') return ['irc', 'web', 'frontend']
   if (path === 'irc-rules.ts' || path === 'server/validation.ts') return services
   if (path === 'protocol.ts') return ['lab', 'engine', 'irc']
-  if (path === 'themes.ts') return ['irc', 'frontend']
+  if (path === 'themes.ts' || path === 'signoffs.ts') return ['irc', 'frontend']
   if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path))
     return ['lab', 'engine']
+  if (path === 'site/brand.css') return ['frontend']
   if (/^client\/(?!test\/)(?!.*\.md$)|^previews\.ts$/.test(path)) return ['frontend']
   if (/^server\/(?:frontend[^/]*|previews|link-card|preview-fetch)\.ts$/.test(path))
     return ['frontend']

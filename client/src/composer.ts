@@ -1,4 +1,5 @@
 import type { EpicRuntime, Member } from '../../contract.ts'
+import { signoffs } from '../../signoffs.ts'
 import { fold } from './chat.ts'
 import emojiMap from './lounge/simplemap.json' with { type: 'json' }
 import type { ImageAttachment } from './uploads.ts'
@@ -39,15 +40,26 @@ const commands = [
   ['/me', 'action', 'Send an action'],
   ['/nick', 'nick', 'Change nickname'],
   ['/whois', 'nick', 'Look up a user'],
+  ['/quit', '[message]', 'Disconnect with a signoff'],
   ['/whowas', 'nick', 'Look up a previous nickname'],
   ['/who', '*', 'List people in this channel'],
+  ['/names', '#channel', 'List channel nicknames'],
   ['/list', '', 'List channels in the network console'],
   ['/links', '', 'List linked IRC servers'],
   ['/clear', '', 'Clear the screen and keep scrollback'],
   ['/load', 'file.epic', 'Load a saved script'],
   ['/msg', 'nick message', 'Send a private message'],
+  ['/notice', 'nick message', 'Send a notice'],
+  ['/say', 'message', 'Send text to this chat'],
   ['/part', '#channel', 'Leave a channel'],
   ['/topic', '#channel', 'See the topic'],
+  ['/mode', '#channel', 'Check channel modes'],
+  ['/invite', 'nick #channel', 'Invite someone to a channel'],
+  ['/kick', '#channel nick', 'Remove a member as a channel operator'],
+  ['/time', '', 'Show server time'],
+  ['/lusers', '', 'Show IRC network statistics'],
+  ['/motd', '', 'Read the message of the day'],
+  ['/version', '', 'Show server version'],
   ['/away', 'message', 'Set yourself away'],
   ['/echo', 'text', 'Display local output'],
   ['/alias', 'name { ... }', 'Define an alias'],
@@ -56,7 +68,7 @@ const commands = [
 export function commandChoices(epic?: EpicRuntime, hosted = false) {
   const choices = new Map<string, { name: string; args: string; detail: string }>()
   for (const [name, args, detail] of commands) {
-    if (hosted && ['/alias', '/load', '/nick'].includes(name)) continue
+    if (hosted && ['/alias', '/load'].includes(name)) continue
     choices.set(name, { name, args, detail })
   }
   if (epic && !hosted) {
@@ -78,6 +90,7 @@ export interface Suggestion {
   args?: string
   detail?: string
   emoji?: string
+  signoff?: boolean
   text: string
   cursor?: number
 }
@@ -114,6 +127,11 @@ export function suggestions(
       .sort((a, b) => Number(b.name === prefix) - Number(a.name === prefix))
       .slice(0, 6)
       .map(({ name, args, detail }) => ({ name, args, detail, text: name + ' ' }))
+  }
+  // Offer signoffs only for an empty reason. Never replace a custom draft
+  // or guess the arguments of an owner-defined /quit alias.
+  if (!caption && /^\/quit[ \t]+$/i.test(text) && (hosted || !epic?.aliases.includes('quit'))) {
+    return signoffs.map((name) => ({ name, signoff: true, text: '/quit ' + name }))
   }
   if (cursor === undefined) return []
   const token = text.slice(0, cursor).match(/(?:^|\s):([\w+-]+:?)$/)?.[1]

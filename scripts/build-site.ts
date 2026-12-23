@@ -11,7 +11,7 @@ function copy(source: string, name = basename(source)) {
   copyFileSync(join(root, source), join(output, name))
 }
 
-for (const file of ['index.html', 'site.css', 'site.js']) copy('site/' + file)
+for (const file of ['index.html', 'site.css', 'brand.css', 'site.js']) copy('site/' + file)
 for (const file of ['chat.png', 'mobile.png', 'inbox.png', 'scripts.png', 'statistics.png'])
   copy('docs/' + file)
 for (const file of [

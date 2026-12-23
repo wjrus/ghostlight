@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { TLSSocket } from 'node:tls'
 import type { CertificateInfo, History, Network, ScriptInfo, State } from '../contract.ts'
+import { signoffs } from '../signoffs.ts'
 import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 import './session-integration.ts'
@@ -453,6 +454,45 @@ test(
     await checkNick('Alicia')
   },
 )
+
+test('bare /quit and Disconnect choose one fresh signoff while EPIC still controls /quit', async (t) => {
+  const irc = await syntheticIRC()
+  t.after(irc.stop)
+  const app = await fixture({ dial: irc.dial })
+  t.after(app.stop)
+  const cookie = await app.login()
+  const call = async (path: string, body?: object) => {
+    const response = await app.http(path, body, cookie)
+    assert.equal(response.status, 200, path)
+    return response.json
+  }
+  const { id: networkId } = (await call('network', { ...network, autoConnect: true })) as Network
+  const state = async () => ((await call('state')) as State).networks[0]
+  const input = (text: string) => call('input', { networkId, target: '*', text })
+  const quits = () => irc.received.filter((line) => line.startsWith('QUIT'))
+  async function quit(text?: string, setup?: string) {
+    const count = quits().length
+    if (count) await call('connect', { networkId })
+    await until(async () => (await state()).status === 'online', 'registration')
+    if (setup) await input(setup)
+    if (text) await input(text)
+    else await call('disconnect', { networkId })
+    await until(async () => (await state()).status === 'offline', 'offline status')
+    assert.equal((await state()).autoConnect, false)
+    await until(() => quits().length === count + 1, 'one QUIT on IRC')
+    return quits()[count]
+  }
+
+  const automatic = [await quit(), await quit('/quit'), await quit('//QUIT   ')]
+  for (const line of automatic) assert.ok(signoffs.some((phrase) => line === 'QUIT :' + phrase))
+  assert.notEqual(automatic[0], automatic[1])
+  assert.notEqual(automatic[1], automatic[2])
+  const stock = 'ircII EPIC5-3.0.3 -- Are we there yet?'
+  assert.equal(await quit('/quit ' + stock), 'QUIT :' + stock)
+  assert.equal(await quit('/quit', '/set quit_message Custom goodbye'), 'QUIT :Custom goodbye')
+  assert.equal(await quit('/quit', '/alias quit {quote QUIT :alias-$*}'), 'QUIT :alias-')
+  assert.equal(quits().length, 6)
+})
 
 async function certificateFixture(t: TestContext) {
   const original = await syntheticIRC(false)

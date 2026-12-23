@@ -57,6 +57,7 @@ const emit = defineEmits<{
   scripts: []
   settings: []
   signup: []
+  login: []
   leave: []
   themes: []
   jump: []
@@ -394,6 +395,17 @@ watch(
       </p>
     </div>
     <footer>
+      <div v-if="hosted && !hosted.account" class="row">
+        <button type="button" class="button grow" @click="emit('login')">Sign in</button>
+        <button
+          v-if="hosted.signup"
+          class="button primary grow"
+          type="button"
+          @click="emit('signup')"
+        >
+          Sign up
+        </button>
+      </div>
       <p v-if="leaveError && hosted && !hosted.account" class="alert" role="alert">
         {{ leaveError }}
       </p>
@@ -407,27 +419,17 @@ watch(
         >
           <FileCode2 /> <span class="truncate">EPIC5 scripts</span>
         </button>
-        <template v-else>
-          <button
-            v-if="hosted.signup && !hosted.account"
-            class="button primary grow"
-            type="button"
-            @click="emit('signup')"
-          >
-            Sign up
-          </button>
-          <button
-            type="button"
-            :class="hosted.account || !hosted.signup ? 'scripts row grow' : 'icon'"
-            :disabled="leaving"
-            :aria-label="hosted.account ? 'Sign out options' : 'Leave'"
-            :title="hosted.account ? 'Sign out options' : 'Leave'"
-            @click="emit('leave')"
-          >
-            <LogOut /><span v-if="hosted.account" class="truncate">Sign out</span
-            ><span v-else-if="!hosted.signup">Leave</span>
-          </button>
-        </template>
+        <button
+          v-else
+          type="button"
+          class="scripts row grow"
+          :disabled="leaving"
+          :aria-label="hosted.account ? 'Sign out options' : 'Leave'"
+          :title="hosted.account ? 'Sign out options' : 'Leave'"
+          @click="emit('leave')"
+        >
+          <LogOut /><span class="truncate">{{ hosted.account ? 'Sign out' : 'Leave' }}</span>
+        </button>
         <button
           v-if="draftKeys.size"
           type="button"

@@ -66,7 +66,7 @@ if (dialog.showModal) {
 
 const copy = document.querySelector('.copy')
 const label = copy.querySelector('span')
-const code = document.querySelector('code')
+const code = document.querySelector('.terminal code')
 let timer
 copy.hidden = false
 copy.addEventListener('click', async () => {

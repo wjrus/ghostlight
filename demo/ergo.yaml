@@ -1,0 +1,72 @@
+network:
+  name: Ghostlight
+datastore:
+  path: data/ergo/ircd.db
+lock-file: data/ergo/ircd.lock
+logging:
+  - method: stderr
+    type: "server internal"
+    level: error
+accounts:
+  authentication-enabled: false
+  registration:
+    enabled: false
+  nick-reservation:
+    enabled: false
+  default-user-modes: +i
+channels:
+  default-modes: +nt
+  max-channels-per-client: 30
+  registration:
+    enabled: false
+history:
+  enabled: false
+limits:
+  nicklen: 30
+  identlen: 30
+  realnamelen: 100
+  channellen: 64
+  awaylen: 400
+  kicklen: 400
+  topiclen: 400
+  whowas-entries: 32
+  chan-list-modes: 64
+  registration-messages: 32
+fakelag:
+  enabled: true
+  window: 1s
+  burst-limit: 10
+  messages-per-window: 2
+  cooldown: 2s
+server:
+  name: irc.stage.test
+  motd: data/ergo/motd
+  listeners:
+    "0.0.0.0:6697":
+      tls:
+        cert: data/cert.pem
+        key: data/key.pem
+  casemapping: ascii
+  enforce-utf8: true
+  lookup-hostnames: false
+  check-ident: false
+  max-sendq: 200k
+  ip-cloaking:
+    enabled: true
+    netname: stage
+    cidr-len-ipv4: 32
+    cidr-len-ipv6: 64
+    num-bits: 64
+  ip-limits:
+    count: true
+    max-concurrent-connections: 32
+    throttle: true
+    window: 1m
+    max-connections-per-window: 32
+    cidr-len-ipv4: 32
+    cidr-len-ipv6: 64
+    exempted: ["127.0.0.1"]
+  webirc:
+    - hosts: ["172.30.66.10"]
+      accept-hostname: false
+      # ergo_start appends the ephemeral password hash here.

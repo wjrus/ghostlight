@@ -120,10 +120,11 @@ The adapter dispatches a bounded set of IRC commands including WHOIS,
 WHOWAS and LIST directly, without evaluating visitors’ input as EPIC5
 scripts. The owner’s runner rejects Stage client IDs.
 
-Signup keeps the same interpreter and changes the live nickname using
-a validated `NICK` command. A saved client runs independently of its
-browser session. The gateway owns authentication, client address
-verification and TLS to the local UnrealIRCd. Public clients can only
+Guests and members can use `/nick`. The gateway sends a validated
+`NICK` command directly and saves a change once the server confirms it.
+Signup keeps the same interpreter. A saved client runs independently of
+its browser session. The gateway owns authentication, client address
+verification and TLS to the selected local IRC server. Public clients can only
 use that network. The owner’s fixed Local IRC profile uses a private
 Unix socket to reach the same WEBIRC gateway. Other owner profiles
 continue to use the public-address dialer.

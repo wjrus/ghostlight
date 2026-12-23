@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
 import { legacyNamespace } from '../compat.ts'
-import { displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
+import { ircDaemons, displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
 import { hosting } from './hosting.ts'
 import { Auth } from './auth.ts'
@@ -64,6 +64,27 @@ export function createWeb(database: Database, options: Options) {
     events.readingChanged()
   })
   const { uploads, pastes } = options
+  // Forward a change once for the private owner's local profile. Recording
+  // this metadata must never replace a bridge or block access to other IRC
+  // networks if the session service is temporarily unavailable.
+  let lastAddress = ''
+  async function observeAddress(session: string, address: string) {
+    if (
+      !options.hostingSocket ||
+      address === lastAddress ||
+      !session ||
+      !auth.active(session) ||
+      !database.sql.get`SELECT 1 FROM networks WHERE id='stage'`
+    )
+      return
+    try {
+      const reply = await sessions.request('/webirc-address', session, { address })
+      reply.resume()
+      if (reply.statusCode === 200) lastAddress = address
+    } catch {
+      // Retry on the next request. Keep the previous verified address.
+    }
+  }
   let uploading = false
   let pruning = false
   let closing = false
@@ -209,6 +230,13 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     const session = auth.sessionHash(request)
+    const ip = request.headers['x-real-ip']
+    const verified = secure
+      ? typeof ip === 'string' && !ip.includes('%') && isIP(ip)
+        ? ip
+        : undefined
+      : request.socket.remoteAddress
+    if (options.hostingSocket && verified) await observeAddress(session, verified)
     if (get && path === '/api/session') return json(response, capabilities(auth.status(session)))
     const login = ['/api/login', '/api/setup', '/api/passkey-options', '/api/passkey'].includes(
       path,
@@ -216,9 +244,7 @@ export function createWeb(database: Database, options: Options) {
     if (!login || get) check(auth.active(session), 'Sign in to continue.', 401)
     // The TLS reverse proxy overwrites X-Real-IP and the published Docker
     // port is loopback-only. Ignore forwarded headers during local use.
-    const ip = request.headers['x-real-ip']
-    const address =
-      secure && typeof ip === 'string' && isIP(ip) ? ip : (request.socket.remoteAddress ?? 'local')
+    const address = verified ?? request.socket.remoteAddress ?? 'local'
     const device = deviceName(request.headers['user-agent'])
     if (path === '/api/backup' || path === '/api/restore') {
       const restoring = path === '/api/restore'
@@ -324,9 +350,11 @@ export function createWeb(database: Database, options: Options) {
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
     if (path === '/api/hosting' && options.hostingSocket) {
       const { enabled, signup } = body
+      const daemon = ircDaemons.find((id) => id === body.daemon)
+      check(body.daemon === undefined || daemon, 'Choose a supported IRC server.')
       check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid server settings.')
       await auth.reauthenticate(session, body.password, address)
-      return json(response, await hosting(options.hostingSocket, { enabled, signup }))
+      return json(response, await hosting(options.hostingSocket, { enabled, signup, daemon }))
     }
     if (path === '/api/activity') {
       auth.access.touch(session)
@@ -452,6 +480,7 @@ export function createWeb(database: Database, options: Options) {
       // Never trust a browser-supplied WEBIRC address, even on the owner API.
       // Only this owner's reverse proxy can set X-Real-IP on the HTTPS origin.
       body.webircAddress = address
+      lastAddress = ''
     }
     if (path === '/api/input') checkPresence(session, body)
     return forward(response, session, path, body)

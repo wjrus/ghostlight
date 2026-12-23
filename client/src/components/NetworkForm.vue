@@ -27,6 +27,7 @@ import {
 import CertificateTrust from './CertificateTrust.vue'
 import SecretField from './SecretField.vue'
 import { useStage } from '../useStage.ts'
+import Nickname from '../stage/Nickname.vue'
 
 const props = defineProps<{ network?: Network; initial?: boolean; local?: boolean }>()
 const hosted = useStage()
@@ -240,9 +241,10 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       <p v-if="network.error" class="small danger" role="alert">{{ network.error }}</p>
     </div>
     <template v-if="builtIn">
+      <Nickname v-if="network" :network="network" />
       <p class="note">
-        This IRC server is managed by your Ghostlight host. Connecting shares your IP address with
-        that server.
+        Your Ghostlight host manages this IRC server. If your IP address changes, the server sees
+        your previous address until IRC reconnects.
       </p>
       <div class="actions">
         <button type="button" class="button" @click="emit('close')">Done</button>
@@ -265,8 +267,8 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
     <template v-else>
       <div v-if="localProfile" class="note">
         <p v-if="network">Local IRC · {{ network.currentNick || network.nick }}</p>
-        Manage UnrealIRCd in Settings → Files &amp; system → Start a server. Ghostlight saves your
-        IP address for this IRC connection.
+        Manage local IRC in Settings → Files &amp; system → Start a server. Ghostlight saves your IP
+        address for this IRC connection.
       </div>
       <div v-else class="server-fields">
         <label class="field">

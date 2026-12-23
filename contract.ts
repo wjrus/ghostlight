@@ -14,9 +14,10 @@ export { ircPorts, validChannel, validHost, validNick, validScriptName } from '.
 // A first-run link may contain #setup=CODE. Consume and clear that fragment.
 
 export interface Session {
+  // Present for the owner of an instance with local IRC hosting configured.
+  hosting?: boolean
   // Present on a public server, even before joining. identity is an opaque
   // workspace identifier used to reject stale tabs, never a bearer token.
-  hosting?: boolean
   stage?: {
     networkId: string
     localOnly: boolean
@@ -28,6 +29,19 @@ export interface Session {
   authenticated: boolean
   needsSetup: boolean
   idle?: { minutes: number; remainingMs: number }
+}
+
+// Owner-only GET /api/hosting and POST /api/hosting
+// {enabled,signup,daemon,password} -> Hosting. Stop before changing daemons.
+export const ircDaemons = ['unrealircd', 'inspircd', 'ergo'] as const
+export type IrcDaemon = (typeof ircDaemons)[number]
+
+export interface Hosting {
+  enabled: boolean
+  signup: boolean
+  daemon: IrcDaemon
+  url: string
+  clients: number
 }
 
 // GET /api/security, POST /api/security {password, revoke | revokeOthers |

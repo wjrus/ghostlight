@@ -85,14 +85,16 @@ type Panel =
   | { type: 'member'; nick: string; id: string }
   | { type: 'room' | 'split' | 'catchup' | 'search' | 'notes' | 'summary' | 'statistics' }
   | { type: 'scripts' | 'switch' | 'themes' | 'previews' | 'drafts' }
-  | { type: 'signup' | 'logout' }
+  | { type: 'login' | 'signup' | 'logout' }
 
-defineProps<{ hosting?: boolean }>()
+const props = defineProps<{ hosting?: boolean; promptAccount?: 'signup' | 'login' }>()
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const hosted = useStage()
 const leaving = ref(false)
 const leaveError = ref('')
-const panel = shallowRef<Panel>()
+const panel = shallowRef<Panel | undefined>(
+  props.promptAccount && !hosted.value?.account ? { type: props.promptAccount } : undefined,
+)
 const { shortcuts, hint } = provideShortcuts()
 const { confirmation, ask } = provideConfirm()
 const confirmationText = useId()
@@ -575,8 +577,9 @@ function focusHeading() {
 }
 
 function onSession(next: Session) {
+  const sameWorkspace = next.stage?.identity === hosted.value?.identity
   emit('session', next)
-  if (next.authenticated) {
+  if (next.authenticated && sameWorkspace) {
     reconnect()
     if (!hosted.value) void refreshPush()
   }
@@ -832,6 +835,7 @@ function mention(nick: string) {
         @themes="show({ type: 'themes' })"
         @settings="show({ type: 'settings' })"
         @signup="show({ type: 'signup' })"
+        @login="show({ type: 'login' })"
         @leave="leave"
         :leaving="leaving"
         :leave-error="leaveError"
@@ -845,9 +849,12 @@ function mention(nick: string) {
       <PaneResize v-if="!narrow" pane="sidebar" :split="split" v-model="options.sidebar" />
     </div>
     <div ref="stage" class="stage" :inert="!!drawer">
-      <div v-if="hosted?.signup && !hosted.account && narrow && !focused" class="guest row">
+      <div v-if="hosted && !hosted.account && narrow && !focused" class="guest row">
         <span class="grow truncate">Guest · {{ network?.currentNick || network?.nick }}</span>
-        <button class="quiet" type="button" @click="show({ type: 'signup' })">Sign up</button>
+        <button class="quiet" type="button" @click="show({ type: 'login' })">Sign in</button>
+        <button v-if="hosted.signup" class="quiet" type="button" @click="show({ type: 'signup' })">
+          Sign up
+        </button>
       </div>
       <div v-if="readingProblem && !panel" class="connection row" role="alert">
         <span class="grow">{{ readingProblem }}</span><button
@@ -1199,8 +1206,9 @@ function mention(nick: string) {
       @close="close"
     />
     <Account
-      v-else-if="panel?.type === 'signup'"
-      mode="signup"
+      v-else-if="panel?.type === 'signup' || panel?.type === 'login'"
+      :mode="panel.type"
+      :nick="network?.currentNick"
       @session="onSession"
       @close="close"
     />
@@ -1228,6 +1236,7 @@ function mention(nick: string) {
       v-else-if="panel?.type === 'settings'"
       :hosting="hosting && !hosted"
       @signup="show({ type: 'signup' })"
+      @login="show({ type: 'login' })"
       @leave="leave"
       :leaving="leaving"
       :leave-error="leaveError"

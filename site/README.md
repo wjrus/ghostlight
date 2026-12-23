@@ -2,9 +2,11 @@
 
 The landing page at [ghostlight.chat](https://ghostlight.chat/) shares an origin
 with the public Ghostlight client. **Join as a guest** opens `/chat`.
-**Sign in** opens `/chat?signin=1`. Visitors can sign up from chat and use the
+**Sign in** opens `/chat?signin=1`. **Sign up** opens `/chat?signup=1`. Visitors can also sign up from chat and use the
 local IRC network. **Start a server** leads to the self-hosting instructions
-and the [optional UnrealIRCd setup](../demo/README.md).
+and the [local IRC server options](../demo/README.md).
+
+The homepage and chat entrance share [brand.css](brand.css), including the navigation, buttons, typography and stage artwork. The chat client scopes these styles to the entrance so workspace themes stay independent.
 
 The page uses static HTML, CSS, JavaScript, local fonts and
 [screenshots with sample conversations](../docs/README.md). Loading it makes

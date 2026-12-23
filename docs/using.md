@@ -19,7 +19,7 @@ Ghostlight runs one EPIC5 session for all your IRC networks. Each network has it
 
 **Add network** lists existing connections under **Saved profiles**. Choose a profile to edit or connect it in place. Saved passwords stay on the server. Choose **Custom network** to add a different connection.
 
-With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Start UnrealIRCd under **Settings → Files & system → Start a server**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections.
+With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Choose UnrealIRCd, InspIRCd or Ergo under **Settings → Files & system → Start a server**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections.
 
 1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
 2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. Ghostlight defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
@@ -91,6 +91,8 @@ Select a channel name to open it or review joining it. Search and **Message acti
 When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings → Appearance**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
 
 ### Nickname and away settings
+
+Type `/quit` followed by a space to browse signoffs. Selecting one fills the draft so you can edit it before sending. Use `/quit` on its own for a random farewell, or type your own message after the command. Ghostlight sends one IRC quit reason when you disconnect. A saved session stays online when you simply close a tab or sign out. An EPIC5 alias or custom quit message takes precedence on your own networks.
 
 Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, Ghostlight saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
 

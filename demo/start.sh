@@ -2,14 +2,39 @@
 set -eu
 umask 077
 
-enabled() {
-  [ "${HOSTING:-}" != 1 ] || [ -f /run/signal/active ]
+# The owner controls a marker in a private tmpfs. Older gateways used "1"
+# to start the only available server, UnrealIRCd.
+requested() {
+  if [ "${HOSTING:-}" = 1 ]; then
+    selection=$(cat /run/signal/active 2>/dev/null || :)
+  else
+    selection=${IRCD:-unrealircd}
+  fi
+  case "$selection" in
+    1) selection=unrealircd ;;
+    ''|unrealircd|inspircd|ergo) ;;
+    *) echo 'Unsupported IRC server' >&2; exit 1 ;;
+  esac
 }
 
-# In managed mode the gateway itself controls whether the daemon runs.
-# Waiting for its first enable request is a healthy state.
+. ./inspircd.sh
+. ./ergo.sh
+
+healthy() {
+  case "$daemon" in
+    unrealircd) bin/unrealircdctl status ;;
+    inspircd) inspircd_health ;;
+    ergo) ergo_health ;;
+    *) return 1 ;;
+  esac
+}
+
 if [ "${1:-}" = health ]; then
-  if enabled; then exec bin/unrealircdctl status; fi
+  requested
+  daemon=$(cat /run/stage/ready 2>/dev/null || :)
+  [ "$daemon" = "$selection" ] || exit 1
+  # When hosting is disabled, the supervisor runs without a listening daemon.
+  [ -z "$daemon" ] || healthy
   exit 0
 fi
 
@@ -25,15 +50,33 @@ publish() {
 }
 
 start() {
+  daemon=$selection
   issue
-  bin/unrealircdctl gencloak | sed -n '/^set {/,$p' > data/cloak.conf
   openssl rand -hex 32 > /run/stage/webirc.new
-  printf '@define $WEBIRC_PASSWORD "%s"\n' "$(cat /run/stage/webirc.new)" > data/unrealircd.conf
-  cat conf/unrealircd.conf >> data/unrealircd.conf
+  case "$daemon" in
+    unrealircd)
+      bin/unrealircdctl gencloak | sed -n '/^set {/,$p' > data/cloak.conf
+      printf '@define $WEBIRC_PASSWORD "%s"\n' "$(cat /run/stage/webirc.new)" > data/unrealircd.conf
+      cat conf/unrealircd.conf >> data/unrealircd.conf
+      bin/unrealircd -F -f /opt/unrealircd/data/unrealircd.conf &
+      pid=$!
+      ;;
+    inspircd) inspircd_start ;;
+    ergo) ergo_start ;;
+  esac
+  attempts=0
+  until healthy >/dev/null 2>&1; do
+    attempts=$((attempts+1))
+    if [ "$attempts" -ge 12 ] || ! kill -0 "$pid" 2>/dev/null; then
+      echo 'IRC server did not start' >&2
+      exit 1
+    fi
+    sleep 1
+  done
   mv /run/stage/webirc.new /run/stage/webirc
   publish data/cert.pem
-  bin/unrealircd -F -f /opt/unrealircd/data/unrealircd.conf &
-  pid=$!
+  printf '%s\n' "$daemon" > /run/stage/ready.new
+  mv /run/stage/ready.new /run/stage/ready
   check_in=3600
 }
 
@@ -44,7 +87,9 @@ stop() {
     pid=''
   fi
   rm -f /run/stage/webirc /run/stage/webirc.new /run/stage/cert.pem /run/stage/cert.pem.new \
-    data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf
+    data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf \
+    data/inspircd/inspircd.conf data/ergo/ircd.yaml /run/stage/ready.new /run/stage/ready
+  daemon=''
 }
 
 pid=''
@@ -53,23 +98,29 @@ trap stop EXIT
 trap 'exit 0' INT TERM
 stop
 while :; do
-  if ! enabled; then
+  requested
+  if [ "$selection" != "$daemon" ]; then
     if [ -n "$pid" ]; then stop; fi
-  elif [ -z "$pid" ]; then
-    start
-  elif ! kill -0 "$pid" 2>/dev/null; then
-    echo "UnrealIRCd exited unexpectedly" >&2
-    exit 1
-  elif [ "$check_in" -le 0 ]; then
-    # Renew a week early. Trust both certificates during the reload so new
-    # TLS handshakes keep working without interrupting connected clients.
-    if ! openssl x509 -in data/cert.pem -noout -checkend 604800 >/dev/null; then
-      issue
-      publish /run/stage/cert.pem data/cert.pem
-      bin/unrealircdctl reloadtls
-      publish data/cert.pem
+    if [ -n "$selection" ]; then start; fi
+  elif [ -n "$pid" ]; then
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo 'IRC server exited unexpectedly' >&2
+      exit 1
     fi
-    check_in=3600
+    if [ "$check_in" -le 0 ]; then
+      # Keep both certificates trusted until the new one is in service.
+      if ! openssl x509 -in data/cert.pem -noout -checkend 604800 >/dev/null; then
+        issue
+        publish /run/stage/cert.pem data/cert.pem
+        case "$daemon" in
+          unrealircd) bin/unrealircdctl reloadtls ;;
+          inspircd) inspircd_reload ;;
+          ergo) ergo_reload ;;
+        esac
+        publish data/cert.pem
+      fi
+      check_in=3600
+    fi
   fi
   sleep 1
   if [ -n "$pid" ]; then check_in=$((check_in - 1)); fi

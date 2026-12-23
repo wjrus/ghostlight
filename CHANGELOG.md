@@ -6,15 +6,23 @@
 
 ### Added
 
-- **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a private UnrealIRCd server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving or changing addresses ends the session.
-- **[Server hosting](demo/README.md).** On managed installations, open **Settings → Files & system → Start a server** to run the local UnrealIRCd and control signups. The website opens the regular Ghostlight workspace with settings, themes, search and commands including `/whois`. Signing up keeps the live session. Saved clients stay online after sign-out and restore rooms and recent messages after restarts. Choose **Disconnect & sign out** to pause.
+- **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a local IRC server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving ends the session immediately.
+- **[Server hosting](demo/README.md).** On managed installations, open **Settings → Files & system → Start a server** to choose UnrealIRCd (default), InspIRCd or Ergo and control signups. Stop local IRC and save before switching servers. The website opens the regular Ghostlight workspace with settings, themes, search and commands including `/whois`. Signing up keeps the live session. Saved clients stay online after sign-out and restore rooms and recent messages after restarts. Choose **Disconnect & sign out** to pause.
+- **Public website.** The homepage and chat entrance share the stage artwork and navigation. Enter a guest nickname, roll the dice for a suggestion or join with an automatic name. Try interactive IRC examples before connecting.
+- **Signoffs.** Type `/quit` and a space to choose from 16 editable farewells, supply your own message or leave it blank for a random one. Signing out of a persistent session keeps it online.
 - **[Network profiles](docs/using.md#try-it).** Add network lists existing connections as saved profiles. Hosting owners get a default Local IRC profile for `#stage` alongside their other networks.
 
 ### Changed
 
-- **Public IRC access.** Guests and saved public accounts can use only the local server. Old external profiles stay offline. Rebuild the public services and preserve both `accounts` and `keys` volumes. Enabling managed hosting on the owner installation replaces `web` and `irc` and reconnects IRC.
+- **Nicknames and sign-in.** Guests and members can change nicknames with `/nick` without reconnecting. A nickname change leaves your public sign-in name alone. Create a public account from the sign-in dialog or the chat entrance. You can also sign in to a saved account directly from guest chat.
+- **Roaming.** Changing IP addresses keeps guest and saved sessions connected. The next WEBIRC connection uses the latest verified address, including for the owner’s Local IRC profile.
+- **Public IRC access.** Guests and saved public accounts can use only the local server. Old external profiles stay offline. Rebuild the public services together. This ends guest sessions and reconnects active accounts. Preserve both `accounts` and `keys` volumes. Enabling managed hosting on the owner installation replaces `web` and `irc` and reconnects IRC.
 
 - **[Shared EPIC5 interpreter](docs/engine.md).** One process now handles the owner's networks. Select a network for commands when loading a script. Aliases, hooks and settings apply across networks. Review [autoload scripts](docs/scripts.md) for commands that should run on each connection. Replacing `irc` and `engine` on upgrade will reconnect all networks. A process failure affects every connection it hosts.
+
+### Fixed
+
+- **WHOIS.** The reply card labels user modes, connection details and secure connections, including TLS information when the server supplies it.
 
 ## [0.1.0-beta.8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) — 2026-12-22
 

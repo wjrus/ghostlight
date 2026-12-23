@@ -35,7 +35,7 @@ WORKDIR /app
 # Large history indexes can spill to disk. The root filesystem is read-only.
 ENV SQLITE_TMPDIR=/data
 RUN install -d -o node -g node -m 0700 /data /keys /run/ghostlight /run/lab /run/sessions /run/hosting
-COPY package.json compat.ts irc-rules.ts protocol.ts themes.ts ./
+COPY package.json compat.ts irc-rules.ts protocol.ts themes.ts signoffs.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
 COPY server/local-irc.ts server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/epic-colors.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 COPY licenses/ licenses/
@@ -53,7 +53,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY server/ server/
 COPY --from=server-deps /build/node_modules/ node_modules/
-COPY compat.ts contract.ts themes.ts previews.ts roster.ts ./
+COPY compat.ts contract.ts themes.ts signoffs.ts previews.ts roster.ts ./
 COPY demo/*.ts demo/
 COPY test/ test/
 COPY engine/verify.mjs engine/
@@ -65,7 +65,8 @@ FROM ${NODE_IMAGE} AS client-build
 WORKDIR /build/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY compat.ts contract.ts irc-rules.ts themes.ts previews.ts roster.ts /build/
+COPY compat.ts contract.ts irc-rules.ts themes.ts signoffs.ts previews.ts roster.ts /build/
+COPY site/brand.css /build/site/
 COPY client/ ./
 RUN npm run build
 
@@ -103,7 +104,7 @@ USER root
 RUN install -d -o node -g node -m 0700 /keys && mv public/index.html public/chat.html \
     && sed -i 's|"start_url": "/"|"start_url": "/chat"|' public/manifest.webmanifest
 COPY --from=stage-site /build/site/dist/ public/
-COPY themes.ts protocol.ts ./
+COPY themes.ts signoffs.ts protocol.ts ./
 COPY server/ server/
 COPY demo/*.ts demo/
 USER node

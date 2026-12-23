@@ -231,7 +231,7 @@ const char *web_lookup_target(int numeric, const char *nick)
         break;
     case 275: case 276: case 301: case 307: case 310:
     case 311: case 313: case 317: case 318: case 319: case 320:
-    case 330: case 335: case 338: case 378: case 379: case 401: case 671:
+    case 330: case 335: case 338: case 350: case 378: case 379: case 401: case 671:
         type = "whois";
         break;
     default:

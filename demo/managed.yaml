@@ -29,7 +29,7 @@ volumes:
   hosting:
     external: true
     name: ${HOSTING_VOLUME:?Specify the owner hosting volume}
-  # UnrealIRCd must see the enable marker without access to hosting.sock.
+  # The IRC supervisor receives a daemon selection without access to hosting.sock.
   signal:
     driver: local
     driver_opts:

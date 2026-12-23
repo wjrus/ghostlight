@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,5 +44,5 @@ jobs:
         run: |
           npm run site:build
           node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts test/hosting-browser.ts
-      - name: Verify isolated public IRC and WEBIRC
+      - name: Verify all three IRC servers, WEBIRC and managed switching
         run: scripts/verify-stage

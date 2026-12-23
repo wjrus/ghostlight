@@ -128,6 +128,10 @@ const options = computed(() =>
     : suggestions(props.draft.text, caret.value, !!attached.value, props.epic, !!hosted.value),
 )
 const currentOption = computed(() => options.value[selected.value])
+const menuLabel = computed(() => {
+  if (options.value[0]?.signoff) return 'Signoff suggestions'
+  return options.value[0]?.emoji ? 'Emoji suggestions' : 'Command suggestions'
+})
 watch(
   currentOption,
   (item) => {
@@ -527,35 +531,34 @@ defineExpose({ focus, insertNick, insert })
     <p v-if="cycle.length" class="small" role="status">
       Tab cycles through matches. Press Escape then Tab to leave.
     </p>
-    <div
-      v-if="options.length"
-      :id="menuId"
-      ref="menu"
-      class="suggestions"
-      role="listbox"
-      :aria-label="options[0]?.emoji ? 'Emoji suggestions' : 'Command suggestions'"
-    >
-      <button
-        v-for="(item, index) in options"
-        :id="menuId + '-' + index"
-        :key="item.name"
-        class="row"
-        type="button"
-        role="option"
-        tabindex="-1"
-        :aria-selected="index === selected"
-        :class="{ active: index === selected }"
-        @click="choose(item)"
-        @pointerdown.prevent
-      >
-        <span v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</span>
-        <code :class="{ 'grow truncate': item.emoji }">{{ item.name }}</code>
-        <template v-if="!item.emoji">
-          <span class="args">{{ item.args }}</span>
-          <span class="small">{{ item.detail }}</span>
-        </template>
-        <CornerDownLeft />
-      </button>
+    <div v-if="options.length" :key="menuLabel" class="suggestions">
+      <p v-if="options[0]?.signoff" class="small signoff-hint">
+        Pick a signoff to edit, or send <code>/quit</code> for a random one.
+      </p>
+      <div :id="menuId" ref="menu" role="listbox" :aria-label="menuLabel">
+        <button
+          v-for="(item, index) in options"
+          :id="menuId + '-' + index"
+          :key="item.name"
+          class="row"
+          type="button"
+          role="option"
+          tabindex="-1"
+          :aria-selected="index === selected"
+          :class="{ active: index === selected }"
+          @click="choose(item)"
+          @pointerdown.prevent
+        >
+          <span v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</span>
+          <span v-if="item.signoff" class="grow">{{ item.name }}</span>
+          <code v-else :class="{ 'grow truncate': item.emoji }">{{ item.name }}</code>
+          <template v-if="!item.emoji && !item.signoff">
+            <span class="args">{{ item.args }}</span>
+            <span class="small">{{ item.detail }}</span>
+          </template>
+          <CornerDownLeft />
+        </button>
+      </div>
     </div>
     <div class="compose-box" :class="{ dragging }">
       <ComposerImage v-if="attached" :draft="draft" @select="refocus" @remove="removeImage" />
@@ -813,7 +816,12 @@ textarea::placeholder {
 .suggestions button:not(.active) .lucide {
   visibility: hidden;
 }
-.suggestions .small {
+.signoff-hint {
+  margin: 0;
+  padding: 6px 10px 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.suggestions button .small {
   margin-left: auto;
   text-align: right;
   text-wrap: balance;

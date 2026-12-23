@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { connect } from 'node:tls'
+import { validNick } from '../irc-rules.ts'
 import { open, seal } from '../server/seal.ts'
 import { createSite } from '../server/http-site.ts'
 import { serveLocal } from '../server/local-irc.ts'
@@ -13,8 +14,9 @@ import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
 import type { Dial } from '../server/transport.ts'
 import { deviceName } from '../server/access.ts'
-import type { Session } from '../contract.ts'
-import { check } from '../server/validation.ts'
+import { ircDaemons, type IrcDaemon, type Session } from '../contract.ts'
+import { signalDaemon, waitForDaemon } from './daemon.ts'
+import { check, HttpError } from '../server/validation.ts'
 
 const host = 'irc.stage.test'
 const port = 6697
@@ -101,6 +103,8 @@ interface Options {
   stageDial?: typeof stageDial
   control?: string
   signal?: string
+  runtime?: string
+  daemon?: IrcDaemon
 }
 
 function storageKey(path: string, keyPath: string) {
@@ -131,6 +135,12 @@ export function createStage(
     return JSON.parse(open(key, 'stage:' + name.toLowerCase(), Buffer.from(raw, 'base64')))
   }
   const clients = new Set<Client>()
+  function inUse(name: string, except?: Client) {
+    return [...clients].some(
+      (peer) =>
+        peer !== except && peer.stage.snapshot().currentNick.toLowerCase() === name.toLowerCase(),
+    )
+  }
   const sessions = new Map<string, Client>()
   const expiry = new Map<Client, NodeJS.Timeout>()
   const pending = new Set<Promise<unknown>>()
@@ -138,13 +148,25 @@ export function createStage(
   const cookieName = secure ? '__Host-ghostlight-stage' : 'ghostlight-stage'
   const cookie = new RegExp('(?:^|; *)' + cookieName + '=([a-f0-9]{64})(?:;|$)')
   const flags = '; Path=/; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '')
-  const settings = accounts.settings() ?? { enabled: !options.control, signup: !options.control }
+  const control = options.control
+  const signal = options.signal ?? control
+  const settings = accounts.settings() ?? {
+    enabled: !control,
+    signup: !control,
+    daemon: options.daemon ?? 'unrealircd',
+  }
+  if (!control && options.daemon) settings.daemon = options.daemon
+  async function select(daemon?: IrcDaemon) {
+    if (control && signal) signalDaemon(signal, daemon)
+    if (options.runtime) await waitForDaemon(options.runtime, daemon)
+  }
   const state = (client?: Client, hash = ''): Session => ({
     authenticated: !!client,
     needsSetup: false,
     idle: client?.web.auth.access.remaining(hash) || undefined,
     stage: {
-      ...settings,
+      enabled: settings.enabled,
+      signup: settings.signup,
       localOnly: true,
       networkId: 'stage',
       identity: client?.identity,
@@ -197,10 +219,16 @@ export function createStage(
     res.setHeader('Set-Cookie', cookieName + '=' + token + flags)
     return json(res, state(client, hash))
   }
+  function checkStartRate() {
+    const now = Date.now()
+    while (starts.length && now - starts[0] >= 60000) starts.shift()
+    check(starts.length < 24, 'Please wait a moment before joining again.', 429)
+    return now
+  }
   let starting = 0
   let changing = false
   let shuttingDown = false
-  async function start(ip: string, account?: string, profile?: Snapshot) {
+  async function start(ip: string, account?: string, profile?: Snapshot, guestNick?: string) {
     check(clients.size + starting < capacity, 'The stage is full. Try again shortly.', 429)
     starting++
     try {
@@ -213,6 +241,8 @@ export function createStage(
         ip,
         account,
         state: profile,
+        guestNick,
+        allowNick: (name, owner) => accounts.allowNick(name, owner),
         database,
         origin,
         stageDial: (address) => (options.stageDial ?? stageDial)(address, secure),
@@ -270,7 +300,7 @@ export function createStage(
     'personal',
     'reading',
   ])
-  const ready = resume()
+  const ready = select(settings.enabled ? settings.daemon : undefined).then(resume)
   const site = createSite(
     { origin, publicDir },
     () => ready,
@@ -285,36 +315,96 @@ export function createStage(
       const token = cookie.exec(req.headers.cookie ?? '')?.[1] ?? ''
       const hash = createHash('sha256').update(token).digest('hex')
       let client = sessions.get(hash)
-      if (client && (client.ip !== ip || !client.store.active(hash))) {
+      if (client && !client.store.active(hash)) {
         if (client.account) release(client)
         else await stop(client)
         client = undefined
       }
       const path = url.pathname.slice('/api/'.length)
       check(url.pathname.startsWith('/api/'), 'Not found.', 404)
-      if (!post && path === 'session') return json(res, state(client, hash))
+      if (!post && path === 'session') {
+        client?.rememberAddress(ip)
+        return json(res, state(client, hash))
+      }
       check(settings.enabled, 'The server is closed.', 403)
+      if (post && path === 'register') {
+        // Register directly from the entrance. No temporary IRC connection
+        // or browser-supplied workspace is needed. Check capacity again at
+        // commit time, after password hashing.
+        check(
+          !client && !req.headers['x-ghostlight-identity'],
+          'Sign up from your guest chat.',
+          409,
+        )
+        check(settings.signup, 'Signups are paused.', 403)
+        const body = await bodyOf(req, 4096)
+        const available = () => {
+          active()
+          check(settings.enabled && settings.signup, 'Signups are paused.', 403)
+          check(clients.size + starting < capacity, 'The stage is full. Try again shortly.', 429)
+        }
+        available()
+        checkStartRate()
+        const { name } = await track(
+          accounts.register(ip, body.name, body.password, (name) => {
+            available()
+            check(!inUse(name), 'That nickname is in use.', 409)
+            checkStartRate()
+            return encode(name, { ip })
+          }),
+        )
+        starts.push(Date.now())
+        const member = await track(start(ip, name))
+        active()
+        save(member)
+        return assign(member, res, 'Account created')
+      }
       if (post && (path === 'guest' || path === 'login')) {
         const body = await bodyOf(req, 4096)
         active()
-        check(!client, 'You are already signed in.', 409)
+        check(!client || (path === 'login' && !client.account), 'You are already signed in.', 409)
+        const verifyGuest = () => {
+          if (!client) return
+          check(
+            sessions.get(hash) === client &&
+              !client.account &&
+              client.store.active(hash) &&
+              req.headers['x-ghostlight-identity'] === client.identity,
+            'This workspace has changed. Reload to continue.',
+            401,
+          )
+        }
+        verifyGuest()
         if (path === 'guest') {
-          const now = Date.now()
-          while (starts.length && now - starts[0] >= 60000) starts.shift()
-          check(starts.length < 24, 'Please wait a moment before joining again.', 429)
+          const now = checkStartRate()
+          const nick = body.nick
+          if (nick !== undefined) {
+            check(typeof nick === 'string' && validNick(nick), 'Choose a valid IRC nickname.')
+            check(
+              accounts.allowNick(nick),
+              'That nickname is reserved. Try another or sign in.',
+              409,
+            )
+            check(!inUse(nick), 'That nickname is in use. Try another.', 409)
+          }
           starts.push(now)
-          const guest = await track(start(ip))
+          const guest = await track(start(ip, undefined, undefined, nick))
           active()
           return assign(guest, res, 'Signed in')
         }
         const { name, snapshot } = await accounts.login(ip, body.name, body.password)
         active()
         check(settings.enabled, 'The server is closed.', 403)
+        verifyGuest()
         let current = [...clients].find((peer) => peer.account === name)
         if (!current) current = await track(start(ip, name, decode(name, snapshot)))
         active()
-        current.move(ip)
+        verifyGuest()
+        current.rememberAddress(ip)
         save(current)
+        // Discard guest data only after a successful login. Never merge
+        // guest chats or preferences into somebody's existing account.
+        if (client) void stop(client)
         return assign(current, res, 'Signed in')
       }
 
@@ -322,6 +412,7 @@ export function createStage(
       const identity =
         path === 'events' ? url.searchParams.get('identity') : req.headers['x-ghostlight-identity']
       check(identity === client.identity, 'This workspace has changed. Reload to continue.', 401)
+      client.rememberAddress(ip)
       url.searchParams.delete('identity')
       const valid = () => {
         active()
@@ -347,11 +438,12 @@ export function createStage(
             ip,
             body.name,
             body.password,
-            () => {
+            (name) => {
               valid()
+              check(!inUse(name, client), 'That nickname is in use.', 409)
               check(settings.signup, 'Signups are paused.', 403)
               check(client.stage.snapshot().status === 'online', 'Wait for IRC to connect.', 409)
-              return encode(String(body.name), client.snapshot(true))
+              return encode(name, client.snapshot(true))
             },
             (name) => workspace(client, name),
           )
@@ -395,10 +487,8 @@ export function createStage(
     }
   }, 2000).unref()
 
-  // Only the private owner services mount this socket. Web can update two
-  // switches and IRC can attach to the fixed local endpoint. Neither sends
-  // credentials, browser cookies or connections to any other network.
-  const control = options.control
+  // Only the private owner services mount this socket. The browser can
+  // choose a supported daemon but cannot specify a command or destination.
   let disconnectOwner: (() => void) | undefined
   const admin =
     control &&
@@ -407,20 +497,28 @@ export function createStage(
         await ready
         check(req.url === '/hosting' && !changing && !shuttingDown, 'Unavailable.', 503)
         if (req.method === 'POST') {
-          const { enabled, signup } = await bodyOf(req, 1024)
+          const { enabled, signup, daemon: requested = settings.daemon } = await bodyOf(req, 1024)
+          const daemon = ircDaemons.find((id) => id === requested)
+          check(daemon, 'Invalid server selection.')
+          check(daemon === settings.daemon || !settings.enabled, 'Stop the server first.', 409)
           check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid settings.')
           check(!changing && !shuttingDown, 'Busy.', 409)
           changing = true
           try {
             const changed = settings.enabled !== enabled
-            accounts.configure(enabled, signup)
-            Object.assign(settings, { enabled, signup })
+            try {
+              if (changed && enabled) await select(daemon)
+              accounts.configure(enabled, signup, daemon)
+            } catch (error) {
+              if (changed && enabled) await select()
+              throw error
+            }
+            Object.assign(settings, { enabled, signup, daemon })
             if (changed && !enabled) {
               disconnectOwner?.()
               await Promise.all([...clients].map((client) => stop(client)))
-              rmSync((options.signal ?? control) + '/active', { force: true })
+              await select()
             } else if (changed) {
-              writeFileSync((options.signal ?? control) + '/active', '1')
               await resume()
             }
           } finally {
@@ -428,13 +526,15 @@ export function createStage(
           }
         } else check(req.method === 'GET', 'Unsupported request.', 405)
         json(res, { ...settings, clients: clients.size, url: new URL('/chat', origin).href })
-      } catch {
-        json(res, { error: 'Hosting unavailable.' }, 503)
+      } catch (error) {
+        json(
+          res,
+          { error: 'Hosting unavailable.' },
+          error instanceof HttpError ? error.status : 503,
+        )
       }
     })
   if (control && admin) {
-    if (settings.enabled) writeFileSync((options.signal ?? control) + '/active', '1')
-    else rmSync((options.signal ?? control) + '/active', { force: true })
     rmSync(control + '/hosting.sock', { force: true })
     disconnectOwner = serveLocal(
       admin,
@@ -462,6 +562,8 @@ export function createStage(
 
 if (import.meta.main) {
   process.umask(0o077)
+  const daemon = ircDaemons.find((id) => id === (process.env.IRCD ?? 'unrealircd'))
+  check(daemon, 'Unsupported IRC daemon.')
   const stage = createStage(
     process.env.ORIGIN ?? 'http://127.0.0.1:8788',
     'public',
@@ -470,6 +572,8 @@ if (import.meta.main) {
       path: '/data/stage.sqlite',
       keyPath: '/keys/stage.key',
       signal: '/run/signal',
+      runtime: '/run/stage',
+      daemon,
       control: process.env.HOSTING === '1' ? '/run/hosting' : undefined,
     },
   )

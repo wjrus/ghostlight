@@ -25,6 +25,22 @@ function fixture(t: TestContext) {
   return { accounts, path, reopen }
 }
 
+test('Existing hosts keep UnrealIRCd and both hosting switches until the owner changes them', (t) => {
+  const { path, accounts, reopen } = fixture(t)
+  const previous = new Database(path)
+  try {
+    previous.sql.run`INSERT INTO stage_settings VALUES (1,1,0)`
+    assert.deepEqual(accounts.settings(), { enabled: true, signup: false, daemon: 'unrealircd' })
+    accounts.configure(false, true, 'inspircd')
+    const saved = reopen()
+    assert.deepEqual(saved.settings(), { enabled: false, signup: true, daemon: 'inspircd' })
+    previous.sql.run`UPDATE stage_daemon SET name='unknown' WHERE id=1`
+    assert.throws(() => saved.settings(), { status: 503 })
+  } finally {
+    previous.close()
+  }
+})
+
 test('Stage registration takes a live snapshot and keeps account names unique across restarts', async (t) => {
   const { accounts, path, reopen } = fixture(t)
   const name = 'Alice_1-Test'
@@ -45,6 +61,10 @@ test('Stage registration takes a live snapshot and keeps account names unique ac
     db.close()
   }
   const saved = reopen()
+  assert.equal(saved.allowNick(name.toLowerCase()), false)
+  assert.equal(saved.allowNick(name, 'Other'), false)
+  assert.equal(saved.allowNick(name.toLowerCase(), name), true)
+  assert.equal(saved.allowNick('FreeNick'), true)
   assert.deepEqual(await saved.login(other, name.toLowerCase(), password), { name, snapshot })
   const login = saved.login(ip, name, password)
   snapshot = JSON.stringify({ channels: ['#stage', '#radio'], messages: ['hello', 'hi'] })

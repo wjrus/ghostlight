@@ -2,6 +2,38 @@
 
 import assert from 'node:assert/strict'
 import type { Page, Route } from 'playwright-core'
+import { signoffs } from '../signoffs.ts'
+
+async function exerciseSignoffs(page: Page) {
+  const box = page.getByLabel('Compose as Alice')
+  const menu = page.getByRole('listbox', { name: 'Signoff suggestions' })
+  const path = '**/api/input'
+  const sent: string[] = []
+  const intercept = (route: Route) => {
+    sent.push(route.request().postDataJSON().text)
+    return route.fulfill({ json: { ok: true } })
+  }
+  await page.route(path, intercept)
+  try {
+    await box.fill('/qui')
+    await box.press('Tab')
+    await menu.waitFor()
+    assert.equal(await menu.getByRole('option', { selected: true }).count(), 0)
+    await box.press('ArrowDown')
+    await box.press('Enter')
+    assert.equal(await box.inputValue(), '/quit ' + signoffs[0])
+    await box.fill('/quit ')
+    await menu.getByRole('option').last().click()
+    assert.equal(await box.inputValue(), '/quit ' + signoffs.at(-1))
+    assert.deepEqual(sent, [])
+    const custom = '/quit Goodnight, everyone!'
+    await box.fill(custom)
+    await Promise.all([page.waitForResponse(path), box.press('Enter')])
+    assert.deepEqual(sent, [custom])
+  } finally {
+    await page.unroute(path, intercept)
+  }
+}
 
 async function exercisePendingSend(tab: Page, url: string) {
   tab.setDefaultTimeout(7500)
@@ -185,6 +217,7 @@ export async function exerciseComposer(page: Page, capture: (name: string) => Pr
     await log.focus()
     await switchTabs()
     assert.ok(await log.evaluate((node) => node === document.activeElement))
+    await exerciseSignoffs(page)
     await box.fill('hello :hear')
     await menu.waitFor()
     assert.ok(await menu.evaluate((node) => node.scrollWidth <= node.clientWidth))

@@ -44,6 +44,7 @@ test('static site works on phones and desktops with and without scripting', asyn
   const routes = new Map([
     ['Join as a guest', '/chat'],
     ['Sign in', '/chat?signin=1'],
+    ['Create a public account', '/chat?signup=1'],
   ])
   for (const javaScriptEnabled of [true, false]) {
     const page = await browser.newPage({ javaScriptEnabled, reducedMotion: 'reduce' })
@@ -85,6 +86,7 @@ test('static site works on phones and desktops with and without scripting', asyn
     }
     await page.setViewportSize({ width: 390, height: 844 })
     for (const [name, path] of routes) {
+      if (path.endsWith('signup=1')) await page.getByText('How do I stay connected?').click()
       await page.getByRole('link', { name, exact: true }).click()
       assert.equal(page.url(), origin + path)
       await page.goto(origin)
@@ -95,7 +97,21 @@ test('static site works on phones and desktops with and without scripting', asyn
       await page.getByRole('link', { name: /UnrealIRCd/ }).getAttribute('href'),
       'https://github.com/wjrus/ghostlight/blob/main/demo/README.md',
     )
-    const commands = await page.locator('code').innerText()
+    const commands = await page.locator('.terminal code').innerText()
+    const answers = page.locator('#questions')
+    for (const summary of await answers.locator('summary').all()) {
+      const open = await summary.evaluate((node) => node.parentElement!.hasAttribute('open'))
+      await summary.click()
+      assert.equal(
+        await summary.evaluate((node) => node.parentElement!.hasAttribute('open')),
+        !open,
+      )
+    }
+    assert.equal(
+      await answers.getByRole('link', { name: 'Open #stage' }).getAttribute('href'),
+      '/chat',
+    )
+    await page.goto(origin)
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
     assert.ok(readme.includes(commands))
     for (const width of [320, 390, 688, 720, 1024, 1440, 1920]) {

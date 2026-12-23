@@ -11,6 +11,7 @@ import type {
   BackupTimes,
   CertificateInfo,
   History,
+  Hosting,
   Network,
   ReadingList,
   Personal,
@@ -24,13 +25,6 @@ import type {
   SystemHealth,
   UploadInfo,
 } from '../../contract.ts'
-
-export interface Hosting {
-  enabled: boolean
-  signup: boolean
-  url: string
-  clients: number
-}
 
 type Get = {
   hosting: Hosting
@@ -54,7 +48,15 @@ type Get = {
 }
 
 type Post = Record<
-  'setup' | 'guest' | 'signup' | 'login' | 'logout' | 'password' | 'activity' | 'passkey',
+  | 'setup'
+  | 'guest'
+  | 'signup'
+  | 'register'
+  | 'login'
+  | 'logout'
+  | 'password'
+  | 'activity'
+  | 'passkey',
   Session
 > & {
   hosting: Hosting

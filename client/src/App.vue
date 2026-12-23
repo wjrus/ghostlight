@@ -20,6 +20,7 @@ function takeSetupCode() {
 
 const setupCode = ref(takeSetupCode())
 const session = ref<Session>()
+const promptAccount = ref<'login' | 'signup'>()
 provideStage(session)
 const failure = ref('')
 const navigation = performance.getEntriesByType('navigation')[0]
@@ -28,6 +29,7 @@ if (!navigation || !('type' in navigation) || navigation.type !== 'reload') clea
 function accept(next: Session) {
   const identity = next.stage?.identity
   setRequestIdentity(identity)
+  promptAccount.value = undefined
   if (next.stage) {
     // Same-tab reload recovery is for the same workspace only. Another tab
     // can replace the HttpOnly cookie while this tab is closed.
@@ -44,9 +46,15 @@ function accept(next: Session) {
     } catch {
       clearReloadDrafts()
     }
-    if (next.authenticated && new URLSearchParams(location.search).has('signin')) {
-      const url = new URL(location.href)
+    const url = new URL(location.href)
+    if (next.authenticated && (url.searchParams.has('signin') || url.searchParams.has('signup'))) {
+      if (!session.value && !next.stage.account) {
+        if (next.stage.signup && url.searchParams.get('signup') === '1')
+          promptAccount.value = 'signup'
+        else if (url.searchParams.get('signin') === '1') promptAccount.value = 'login'
+      }
       url.searchParams.delete('signin')
+      url.searchParams.delete('signup')
       history.replaceState(history.state, '', url)
     }
   }
@@ -102,6 +110,7 @@ void check()
     v-if="session?.authenticated"
     :key="session.stage?.identity"
     :hosting="session.hosting"
+    :prompt-account="promptAccount"
     @session="accept"
     @expired="expired"
   />

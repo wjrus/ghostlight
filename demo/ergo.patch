@@ -1,0 +1,24 @@
+--- a/irc/client.go
++++ b/irc/client.go
+@@ -727 +727,8 @@
+-		// special-cased handling of PROXY protocol, see `handleProxyCommand` for details:
++		// Ghostlight: only an authenticated WEBIRC gateway may register
++		// clients. Reject even PROXY before the upstream command parser.
++		if session.proxiedIP == nil && !strings.HasPrefix(line, "WEBIRC ") {
++			client.Quit("WEBIRC required", session, nil)
++			break
++		}
++
++		// special-cased handling of PROXY protocol, see `handleProxyCommand` for details:
+--- a/irc/services.go
++++ b/irc/services.go
+@@ -340 +340,8 @@
+-	for serviceName, service := range ErgoServices {
++	// Ghostlight owns accounts. Keep service names unavailable for
++	// impersonation without registering any IRC service bots or commands.
++	for _, service := range ErgoServices {
++		restrictedNicknames = append(restrictedNicknames, service.Name)
++	}
++	clear(ErgoServices)
++
++	for serviceName, service := range ErgoServices {

@@ -1,27 +1,57 @@
 #!/usr/bin/env bash
-# The account tests create durable credentials. Keep every socket, database,
-# key and TLS identity in a temporary project away from the operator's Stage.
+# Give each server a clean workspace. No fixture shares a port, control socket,
+# credentials or persistent data with the operator's Stage.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
+daemons=(unrealircd inspircd ergo)
+if (( $# > 0 )); then
+  if (( $# != 1 )) || [[ ! $1 =~ ^(unrealircd|inspircd|ergo)$ ]]; then
+    echo "Usage: scripts/verify-stage [unrealircd|inspircd|ergo]" >&2
+    exit 2
+  fi
+  daemons=("$1")
+fi
 mkdir -p .work
 fixture=$(mktemp -d "$PWD/.work/stage-check.XXXXXXXX")
 export COMPOSE_PROJECT_NAME="ghostlight-stage-check-$(openssl rand -hex 8)"
-export STAGE_TEST_PORT
+export STAGE_TEST_PORT GHOSTLIGHT_IRCD
 STAGE_TEST_PORT=$(node -e "const s=require('node:net').createServer(); s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 compose=(docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$fixture/compose.yaml")
+ownerVolume=''
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans
-  rm -f -- "$fixture"/{.dockerignore,Dockerfile,compose.yaml,start.sh,unrealircd.conf}
+  if [[ -n "$ownerVolume" ]]; then docker volume rm "$ownerVolume" >/dev/null; fi
+  rm -f -- "$fixture"/{.dockerignore,Dockerfile,compose.yaml,start.sh,unrealircd.conf,inspircd.conf,inspircd.sh,ergo.patch,ergo.sh,ergo.yaml}
   rmdir "$fixture"
 }
-cp demo/.dockerignore demo/Dockerfile demo/start.sh "$fixture/"
-# Keep the single permitted gateway address consistent in the server and
-# network configuration while allowing the real demo to continue running.
+trap cleanup EXIT
+cp demo/{.dockerignore,Dockerfile,start.sh,inspircd.sh,ergo.sh,ergo.patch} "$fixture/"
+# Keep each daemon's trusted gateway address consistent with the test network.
 subnet="172.30.$((67 + RANDOM % 180))"
 sed -e "s/172\.30\.66\./$subnet./g" -e "s/8788/$STAGE_TEST_PORT/g" \
     -e 's|context: \.\.$|context: ../..|' demo/compose.yaml > "$fixture/compose.yaml"
-sed "s/172\.30\.66\./$subnet./g" demo/unrealircd.conf > "$fixture/unrealircd.conf"
-trap cleanup EXIT
-"${compose[@]}" up --build --wait --detach
-"${compose[@]}" exec -T gateway node --input-type=module < demo/verify-webirc.mjs
-node --test test/stage-browser.ts
+for config in unrealircd.conf inspircd.conf ergo.yaml; do
+  sed "s/172\.30\.66\./$subnet./g" "demo/$config" > "$fixture/$config"
+done
+
+GHOSTLIGHT_IRCD=${daemons[0]}
+"${compose[@]}" build
+for GHOSTLIGHT_IRCD in "${daemons[@]}"; do
+  printf '\nVerifying standalone Stage with %s\n' "$GHOSTLIGHT_IRCD"
+  "${compose[@]}" up --no-build --wait --detach
+  "${compose[@]}" exec -T gateway node --input-type=module < demo/verify-webirc.mjs
+  node --test test/stage-browser.ts
+  "${compose[@]}" down --volumes
+done
+
+if (( $# == 0 )); then
+  # Use the real managed overlay with a new, disposable owner socket volume.
+  printf '\nVerifying managed IRC server changes\n'
+  ownerVolume=$(docker volume create)
+  export HOSTING_VOLUME="$ownerVolume" STAGE_PORT="$STAGE_TEST_PORT" TRUSTED_PROXY=''
+  export ORIGIN="http://127.0.0.1:$STAGE_TEST_PORT" GHOSTLIGHT_IRCD=unrealircd
+  compose+=(-f "$PWD/demo/managed.yaml")
+  "${compose[@]}" up --no-build --wait --detach
+  "${compose[@]}" exec -T -e "STAGE_SWITCH_TEST=$COMPOSE_PROJECT_NAME" gateway \
+    node --input-type=module < demo/verify-webirc.mjs
+fi

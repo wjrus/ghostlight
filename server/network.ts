@@ -259,6 +259,12 @@ export class NetworkSession {
     times.push(now)
   }
 
+  rememberAddress(address: string) {
+    if (this.id !== 'stage' || !this.#options.hostingSocket || !this.#config.autoConnect) return
+    if (this.#config.webircAddress !== address)
+      this.#observed({ ...this.#config, webircAddress: address })
+  }
+
   connect(enabled: boolean, browserAddress?: unknown) {
     if (enabled && (this.#status === 'online' || this.#status === 'connecting')) return
     if (this.#options.guestId && !enabled && !this.#config.autoConnect) return
@@ -535,11 +541,11 @@ export class NetworkSession {
     return this.#bridge
   }
 
-  // Only the registration path can bind a public account name. Never
-  // interpret a public client's nick or command arguments as EPIC source.
+  // Signup sets the initial account nickname. Ordinary /nick requests
+  // below only persist after the server confirms the change.
   claimNick(name: string) {
     check(this.#options.guestId && validNick(name), 'Invalid nickname.')
-    this.#online().claimNick(name)
+    if (name !== this.#irc.nick) this.#online().claimNick(name)
     this.#save({ ...this.#config, nick: name })
     this.#updates.changed()
   }
@@ -588,7 +594,15 @@ export class NetworkSession {
     }
     if (command && command.action !== 'input') {
       if (command.action === 'query') this.query(command.target)
-      else this.channel(command.action, command.target)
+      else if (command.action === 'quit') {
+        // Stage reasons are literal IRC trailing parameters, never EPIC input.
+        this.#online().stop(command.reason)
+        this.#closed('', true)
+      } else if (command.action === 'nick') {
+        this.#limit(this.#changes, 12, 10_000)
+        check(this.#options.allowStageNick?.(command.target), 'That nickname is reserved.', 409)
+        this.#online().claimNick(command.target)
+      } else this.channel(command.action, command.target)
     } else {
       const bridge = this.#online()
       if (command) {
@@ -721,6 +735,11 @@ export class Networks {
     const network = this.#sessions.get(string(value, 'network id'))
     check(network, 'Network not found.', 404)
     return network
+  }
+
+  rememberAddress(value: unknown) {
+    check(typeof value === 'string' && !value.includes('%') && isIP(value), 'Invalid address.')
+    this.#sessions.get('stage')?.rememberAddress(value)
   }
 
   local(body: Record<string, unknown>): Network {

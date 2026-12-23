@@ -94,7 +94,10 @@ function stageMode(mode: string, value: string) {
 export function stageCommand(
   target: string,
   text: string,
-): { action: 'join' | 'part' | 'query'; target: string } | { action: 'input'; chat?: string } {
+):
+  | { action: 'join' | 'part' | 'query' | 'nick'; target: string }
+  | { action: 'quit'; reason: string }
+  | { action: 'input'; chat?: string } {
   stageLine(target, text)
   if (!text.startsWith('/')) return { action: 'input', chat: target }
   const match = /^\/{1,2}([a-zA-Z]+)(?: +(.*))?$/s.exec(text)
@@ -109,12 +112,15 @@ export function stageCommand(
   const publicRoom = (name: string) =>
     check(name.toLowerCase() !== '#stage', 'Only the host can moderate #stage.', 403)
   switch (command) {
+    case 'quit':
+      return { action: 'quit', reason: args }
     case 'join':
     case 'part': {
       const room = args || (command === 'part' ? target : '')
       check(stageRoom(room), usage)
       return { action: command, target: room }
     }
+    case 'nick':
     case 'query':
       check(validNick(args), usage)
       return { action: command, target: args }

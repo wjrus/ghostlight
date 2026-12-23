@@ -191,6 +191,10 @@ export async function startSessions(store: Store, socketPath: string, options: B
     }
     const body = await bodyOf(request, bodyLimit(path))
     requireSession()
+    if (path === '/webirc-address' && options.hostingSocket) {
+      networks.rememberAddress(body.address)
+      return json(response, { ok: true })
+    }
     if (path === '/api/trial') {
       const result = await trial(body)
       requireSession()

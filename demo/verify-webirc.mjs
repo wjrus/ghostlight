@@ -2,17 +2,89 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { BlockList, isIPv6 } from 'node:net'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { connect } from 'node:tls'
 import { createStage, registration } from './demo/gateway.ts'
+import { localDial } from './server/local-irc.ts'
 
 const host = 'irc.stage.test'
+const target = { host, port: 6697, tls: true }
+
+// This changes hosting settings. Only scripts/verify-stage gives the test
+// process a disposable private control socket and the fixture's project ID.
+async function verifySwitches() {
+  assert.match(process.env.STAGE_SWITCH_TEST, /^ghostlight-stage-check-[a-f0-9]{16}$/)
+  assert.equal(process.env.HOSTING, '1')
+  const socketPath = '/run/hosting/hosting.sock'
+  const dial = localDial(socketPath, '192.0.2.41')
+  async function hosting(body, expected = 200) {
+    const req = request({
+      socketPath,
+      method: body ? 'POST' : 'GET',
+      path: '/hosting',
+      signal: AbortSignal.timeout(20000),
+      headers: { 'Content-Type': 'application/json' },
+    })
+    req.end(body && JSON.stringify({ signup: true, ...body }))
+    const [response] = await once(req, 'response')
+    assert.equal(response.statusCode, expected)
+    return new Response(response).json()
+  }
+  assert.equal((await hosting()).enabled, false)
+  await hosting({ enabled: true, daemon: 'unknown' }, 400)
+  const daemons = ['unrealircd', 'inspircd', 'ergo']
+  let previous
+  for (const [index, daemon] of daemons.entries()) {
+    const current = await hosting({ enabled: true, daemon })
+    assert.ok(current.enabled && current.daemon === daemon)
+    assert.equal(readFileSync('/run/stage/ready', 'utf8').trim(), daemon)
+    const cert = readFileSync('/run/stage/cert.pem')
+    assert.ok(!previous?.equals(cert), 'The new server must issue a fresh certificate')
+    previous = cert
+    const socket = await dial(target, AbortSignal.timeout(10000))
+    const ended = once(socket, 'close')
+    const lines = createInterface({ input: socket })
+    socket.write('NICK SwitchProbe\r\nUSER stage 0 * :Local demo\r\n')
+    let version
+    for await (const line of lines) {
+      if (line.startsWith('PING ')) socket.write('PONG ' + line.slice(5) + '\r\n')
+      if (line.startsWith(':' + host + ' 004 SwitchProbe ')) {
+        version = line.split(' ')[4]
+        break
+      }
+    }
+    assert.ok(
+      version?.toLowerCase().includes(daemon),
+      'Unexpected 004 for ' + daemon + ': ' + version,
+    )
+    const other = daemons[(index + 1) % daemons.length]
+    await hosting({ enabled: true, daemon: other }, 409)
+    assert.equal((await hosting()).daemon, daemon)
+    assert.equal(socket.destroyed, false)
+    await hosting({ enabled: false, daemon })
+    await ended
+    await assert.rejects(dial(target, AbortSignal.timeout(2000)))
+    assert.equal(existsSync('/run/signal/active'), false)
+    console.log('Verified owner connection and shutdown for ' + daemon)
+  }
+  // Restart the default daemon and run the same WEBIRC tests once more.
+  await hosting({ enabled: true, daemon: 'unrealircd' })
+}
+
+if (process.env.STAGE_SWITCH_TEST) await verifySwitches()
+const daemon = readFileSync('/run/stage/ready', 'utf8').trim()
+assert.equal(daemon, process.env.IRCD ?? 'unrealircd')
 const ca = readFileSync('/run/stage/cert.pem')
 const password = readFileSync('/run/stage/webirc', 'utf8').trim()
+const badPassword = {
+  unrealircd: /Invalid password/i,
+  inspircd: /don't match any configured WebIRC hosts/i,
+  ergo: /incorrect password given/i,
+}
 
 async function register(t, address, credential) {
   const nick = 'Probe' + randomBytes(4).toString('hex')
@@ -27,19 +99,20 @@ async function register(t, address, credential) {
     if (line.startsWith('PING ')) socket.write('PONG ' + line.slice(5) + '\r\n')
     if (line.startsWith('ERROR ')) {
       if (!credential) return 'rejected'
-      if (line.includes('Invalid password')) return 'wrong password'
+      if (badPassword[daemon].test(line)) return 'wrong password'
       throw new Error('Unexpected registration failure')
     }
     if (line.startsWith(`:${host} 001 ${nick} `)) {
       assert.ok(credential && credential === password, 'Unapproved client registered')
       socket.write(`WHOIS ${nick}\r\n`)
     }
-    if (line.startsWith(`:${host} 378 ${nick} ${nick} `)) {
-      // UnrealIRCd may expand compressed IPv6 literals in WHOIS.
+    const code = daemon === 'unrealircd' ? '378' : '338'
+    if (line.startsWith(`:${host} ${code} ${nick} ${nick} `)) {
+      // Compare addresses numerically. Servers render IPv6 differently.
       const family = isIPv6(address) ? 'ipv6' : 'ipv4'
       const expected = new BlockList()
       expected.addAddress(address, family)
-      assert.ok(expected.check(line.split(' ').at(-1), family))
+      assert.ok(expected.check(line.split(' ').at(code === '378' ? -1 : 5), family))
       return 'verified address'
     }
     if (line.includes(' 318 ')) break
@@ -59,12 +132,12 @@ test('WEBIRC forwards the client IP over authenticated TLS', { timeout: 10000 },
   assert.equal(await register(t, '192.0.2.11', password), 'verified address')
 })
 
-test('UnrealIRCd sees the original IPv6 address', { timeout: 10000 }, async (t) => {
+test('The IRC server sees the original IPv6 address', { timeout: 10000 }, async (t) => {
   assert.equal(await register(t, '2001:db8::11', password), 'verified address')
 })
 
 test(
-  'a changed visitor address ends the old stream and requires a fresh guest',
+  'a guest changing address keeps the same IRC connection and browser stream',
   { timeout: 15000 },
   async (t) => {
     // Simulate an HTTPS terminator on loopback. Keep this test gateway private
@@ -128,7 +201,7 @@ test(
         },
         { timeout: 5000 },
       )
-      return { nick, ended }
+      return { nick, ended, stream, connectedAt: (await api('state')).networks[0].connectedAt }
     }
     const original = await join()
     // Exercise EPIC, the real IRCd, and routing back to the requesting chat.
@@ -148,12 +221,17 @@ test(
       { timeout: 5000 },
     )
     ip = '192.0.2.21'
-    await api('input', { ...chat, text: 'Must be rejected' }, 401)
+    const session = await api('session')
+    assert.equal(session.stage.identity, identity)
+    assert.ok(session.authenticated)
+    await api('input', { ...chat, text: 'Still connected' })
+    const current = (await api('state')).networks[0]
+    assert.equal(current.currentNick, original.nick)
+    assert.equal(current.connectedAt, original.connectedAt)
+    assert.equal(current.status, 'online')
+    assert.equal(original.stream.readableEnded, false)
+    await api('logout', {})
     await original.ended
     await api('events', undefined, 401)
-    const replacement = await join()
-    assert.notEqual(replacement.nick, original.nick)
-    await api('logout', {})
-    await replacement.ended
   },
 )

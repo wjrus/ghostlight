@@ -73,6 +73,7 @@ const emit = defineEmits<{
   open: [page?: SettingsPage]
   session: [session: Session]
   signup: []
+  login: []
   leave: []
   retry: []
   discard: []
@@ -421,14 +422,23 @@ async function submit(logout: boolean) {
         <div v-if="hosted && !hosted.account" class="group">
           <h3 class="eyebrow">Guest session</h3>
           <p v-if="hosted.signup" class="note">
-            Sign up to choose a nickname and keep your chats and settings when you leave.
+            Sign up to keep your chats and settings when you leave. Already have an account? Sign
+            in.
           </p>
           <p v-else class="note">
             This server has paused new signups. Your guest session is temporary.
           </p>
-          <button v-if="hosted.signup" class="button primary" type="button" @click="emit('signup')">
-            Sign up
-          </button>
+          <div class="actions">
+            <button class="button" type="button" @click="emit('login')">Sign in</button>
+            <button
+              v-if="hosted.signup"
+              class="button primary"
+              type="button"
+              @click="emit('signup')"
+            >
+              Sign up
+            </button>
+          </div>
         </div>
         <div v-else class="group">
           <h3 class="eyebrow">Sign-in &amp; devices</h3>

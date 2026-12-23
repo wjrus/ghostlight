@@ -1,201 +1,443 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { ArrowRight, Radio } from '@lucide/vue'
-import type { Session } from '../../../contract.ts'
+import { computed, ref } from 'vue'
+import { ArrowRight, Dices, Radio, ShieldCheck, Shuffle } from '@lucide/vue'
+import { validNick, type Session } from '../../../contract.ts'
+import { signoffs } from '../../../signoffs.ts'
 import { post, errorText } from '../api.ts'
 import { useStage } from '../useStage.ts'
 import Account from './Account.vue'
 
 const emit = defineEmits<{ session: [value: Session] }>()
 const hosted = useStage()
-const signin = ref(new URLSearchParams(location.search).get('signin') === '1')
+const params = new URLSearchParams(location.search)
+const account = ref<'login' | 'signup' | undefined>(
+  hosted.value?.signup && params.get('signup') === '1'
+    ? 'signup'
+    : params.get('signin') === '1'
+      ? 'login'
+      : undefined,
+)
 const busy = ref(false)
 const error = ref('')
-
+const nick = ref('')
+const first = ['Velvet', 'Moonlit', 'Lucky', 'Midnight', 'Pocket', 'Quiet', 'Silver', 'Dusty']
+const last = ['Echo', 'Comet', 'Moth', 'Sparrow', 'Owl', 'Phantom', 'Cricket', 'Lynx']
+function roll() {
+  const pick = (values: string[]) => values[Math.floor(Math.random() * values.length)]!
+  const next = pick(first) + pick(last)
+  nick.value = next === nick.value ? next + 'Encore' : next
+  error.value = ''
+}
 async function join() {
   if (busy.value) return
+  if (nick.value && !validNick(nick.value)) {
+    error.value = 'Try a nickname without spaces, starting with a letter and up to 30 characters.'
+    return
+  }
   busy.value = true
   error.value = ''
   try {
-    emit('session', await post('guest'))
+    emit('session', await post('guest', { nick: nick.value || undefined }))
   } catch (reason) {
     error.value = errorText(reason)
   } finally {
     busy.value = false
   }
 }
+
+const selected = ref(0)
+const farewell = ref(0)
+const examples = computed(() => [
+  ['nick', 'VelvetEcho', 'Change your nickname without leaving the conversation.'],
+  ['join', '#backstage', 'Join another channel or create it if it doesn’t exist yet.'],
+  [
+    'me',
+    'takes a bow',
+    'Send an action. People in the room will see your nickname followed by “takes a bow”.',
+  ],
+  ['whois', 'VelvetEcho', 'Look up a nickname. The reply appears in your current chat.'],
+  [
+    'quit',
+    signoffs[farewell.value],
+    'Disconnect with a parting line. Leave off the message for a surprise.',
+  ],
+])
+const example = computed(() => examples.value[selected.value]!)
 </script>
 
 <template>
-  <main class="entrance">
-    <div class="landing">
-      <div class="brand row">
-        <img src="/ghostlight.svg" alt="" width="40" height="40" />Ghostlight
-      </div>
-      <section v-if="!hosted?.enabled">
-        <p class="eyebrow row"><Radio aria-hidden="true" /> Public IRC</p>
-        <h1>Stage is<br /><span>closed.</span></h1>
-        <p class="intro">
-          The host has turned off public IRC. You can join again when the server reopens.
-        </p>
-        <a class="button join" href="https://ghostlight.chat/" rel="noreferrer"
-          >Visit Ghostlight <ArrowRight aria-hidden="true"
-        /></a>
-      </section>
-      <section v-else>
-        <p class="eyebrow row"><Radio aria-hidden="true" /> Live IRC</p>
-        <h1>Step onto<br /><span>#stage.</span></h1>
-        <p class="intro">
-          Join as a guest with a temporary nickname.
-          <template v-if="hosted.signup">
-            Sign up from chat to keep your rooms and recent messages.</template
-          >
-          <template v-else>
-            New signups are paused. Already have an account? Sign in below.</template
-          >
-        </p>
-        <div class="consent" id="terms">
-          <p>
-            Joining shares your IP address with the Stage IRC server. Everyone in a public channel
-            can read what you send.
-          </p>
-          <p>
-            Your guest session ends if you leave, your IP address changes, or all tabs stay closed
-            for 30 seconds.
-          </p>
-        </div>
-        <div class="row entry-actions">
+  <div class="entrance">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="opening">
+      <header class="wrap">
+        <a class="brand" href="/"
+          ><img src="/ghostlight.svg" width="44" height="44" alt="" />Ghostlight</a
+        >
+        <nav aria-label="Main">
+          <a href="/#tour">Tour</a>
+          <a href="/#features">Features</a>
+          <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
+          <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+              <path
+                d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.54v-2.08c-3.05.67-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.7.08-.68.08-.68 1.1.08 1.68 1.15 1.68 1.15.98 1.7 2.57 1.2 3.2.92.1-.72.39-1.2.7-1.48-2.44-.28-5-1.23-5-5.49 0-1.2.43-2.2 1.13-2.98-.1-.28-.49-1.41.11-2.94 0 0 .92-.3 3.03 1.14 1.75-.5 3.74-.5 5.5 0 2.1-1.44 3.02-1.14 3.02-1.14.6 1.53.22 2.66.11 2.94.71.78 1.14 1.78 1.14 2.98 0 4.27-2.58 5.2-5.03 5.48.4.35.75 1.02.75 2.06v3.04c0 .3.2.65.76.54A11.1 11.1 0 0 0 23 12.1C23 6 18.08 1 12 1Z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
           <button
-            class="button primary join"
+            v-if="hosted?.enabled"
+            type="button"
+            class="sign-in"
             :disabled="busy"
-            aria-describedby="terms"
-            @click="join"
+            @click="account = 'login'"
           >
-            {{ busy ? 'Joining…' : 'Join #stage' }}
-            <ArrowRight aria-hidden="true" />
+            Sign in
           </button>
-          <button class="button join" :disabled="busy" @click="signin = true">Sign in</button>
-        </div>
-        <p v-if="error" class="alert" role="alert">{{ error }}</p>
-      </section>
+        </nav>
+      </header>
     </div>
-  </main>
-  <Account
-    v-if="hosted?.enabled && signin"
-    mode="login"
-    @session="emit('session', $event)"
-    @close="signin = false"
-  />
+    <main id="main">
+      <section class="hero" aria-labelledby="headline">
+        <div class="stage" aria-hidden="true"></div>
+        <div class="wrap">
+          <p class="eyebrow"><Radio aria-hidden="true" /> Ghostlight IRC</p>
+          <template v-if="!hosted?.enabled">
+            <h1 id="headline">Stage is<br /><em>closed.</em></h1>
+            <p class="intro">
+              The host has turned off public IRC. You can join again when the server reopens.
+            </p>
+            <div class="actions">
+              <a class="cta primary" href="/"
+                >Back to Ghostlight <ArrowRight aria-hidden="true"
+              /></a>
+            </div>
+          </template>
+          <template v-else>
+            <h1 id="headline">Step onto<br /><em>#stage.</em></h1>
+            <p class="intro">
+              Join as a guest. Pick a nickname or roll the dice.
+              <template v-if="hosted.signup"
+                ><button
+                  class="register"
+                  type="button"
+                  :disabled="busy"
+                  @click="account = 'signup'"
+                >
+                  Sign up
+                </button>
+                to stay connected between visits.</template
+              >
+              <template v-else
+                >New signups are paused. Existing members can still sign in.</template
+              >
+            </p>
+            <form @submit.prevent="join">
+              <div class="actions">
+                <div class="nickname">
+                  <input
+                    v-model.trim="nick"
+                    aria-label="Guest nickname"
+                    placeholder="Nickname (optional)"
+                    autocomplete="off"
+                    maxlength="30"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    :disabled="busy"
+                    @input="error = ''"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Suggest a nickname"
+                    title="Suggest a nickname"
+                    :disabled="busy"
+                    @click="roll"
+                  >
+                    <Dices aria-hidden="true" />
+                  </button>
+                </div>
+                <button class="cta primary" :disabled="busy" aria-describedby="terms">
+                  {{ busy ? 'Joining…' : 'Join #stage' }} <ArrowRight aria-hidden="true" />
+                </button>
+              </div>
+              <p v-if="error" class="alert" role="alert">{{ error }}</p>
+              <div class="terms" id="terms">
+                <ShieldCheck aria-hidden="true" />
+                <p>
+                  This channel is public. Joining shares your IP address with the IRC server. Guest
+                  sessions end 30 seconds after the last tab closes.
+                  <a href="/#questions">Learn more</a>
+                </p>
+              </div>
+            </form>
+          </template>
+        </div>
+      </section>
+      <section class="guide wrap" aria-labelledby="guide-heading">
+        <div>
+          <h2 id="guide-heading">A few IRC commands</h2>
+          <div class="commands" role="group" aria-label="Command examples">
+            <button
+              v-for="([name], index) in examples"
+              :key="name"
+              type="button"
+              :aria-pressed="index === selected"
+              @click="selected = index"
+            >
+              /{{ name }}
+            </button>
+          </div>
+        </div>
+        <div class="sample" aria-live="polite" aria-atomic="true">
+          <div class="line">
+            <code
+              ><span>/{{ example[0] }}</span> {{ example[1] }}</code
+            >
+            <button
+              v-if="example[0] === 'quit'"
+              type="button"
+              title="Another signoff"
+              aria-label="Another signoff"
+              @click="farewell = (farewell + 1) % signoffs.length"
+            >
+              <Shuffle aria-hidden="true" />
+            </button>
+          </div>
+          <p>{{ example[2] }}</p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div>
+        <a class="brand" href="/"
+          ><img src="/ghostlight.svg" width="34" height="34" alt="" />Ghostlight</a
+        >
+        <p>A ghost light is the lamp left burning on an empty stage.</p>
+      </div>
+      <nav aria-label="More resources">
+        <a href="/#questions">Questions</a>
+        <a href="/#install">Start a server</a>
+        <a href="https://www.epicsol.org/">EPIC</a>
+        <a href="https://github.com/wjrus/ghostlight">GitHub</a>
+      </nav>
+    </footer>
+    <Account
+      v-if="hosted?.enabled && account"
+      :mode="account"
+      :nick="nick"
+      @session="emit('session', $event)"
+      @close="account = undefined"
+    />
+  </div>
 </template>
 
+<style scoped src="../../../site/brand.css"></style>
 <style scoped>
-.brand {
-  font-size: 1.7rem;
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  color: var(--paper);
+:global(html:has(.entrance)) {
+  font-size: 100%;
+  background: #0e0f17;
 }
 .entrance {
   --amber: #ffbf61;
   --night: #0e0f17;
   --paper: #fcf8ef;
+  --muted: #bdc0cf;
+  --ink: var(--paper);
   --mint: var(--amber);
   --accent-hover: #ffcf85;
   --mint-dark: #211609;
+  --panel: #191a24;
+  --input: #10111a;
+  --edge: #454755;
+  --line: #303441;
+  --text: #e0dee2;
+  -webkit-font-smoothing: auto;
+  overflow-wrap: anywhere;
   min-height: 100dvh;
-  display: grid;
-  background:
-    linear-gradient(90deg, var(--night) 8%, #0e0f17ea 30%, transparent 65%),
-    url('/stage.webp') no-repeat left calc(50% + min(15vw, 14rem)) center /
-      clamp(60rem, 85vw, 86rem) var(--night);
-}
-.landing {
-  width: min(84%, 73rem);
-  margin-inline: auto;
-  padding: max(2rem, env(safe-area-inset-top)) 0 var(--bottom);
-  display: grid;
-  grid-template-rows: auto 1fr;
-}
-.landing section {
-  align-self: center;
-  max-width: min(30rem, 48%);
-  padding-block: 3.5rem;
-  text-wrap: pretty;
-}
-.landing .eyebrow {
-  color: var(--amber);
-  font-size: 0.95rem;
-}
-.landing h1 {
-  font-size: clamp(4.1rem, 7vw, 6.25rem);
   color: var(--paper);
-  line-height: 1.03;
-  letter-spacing: -0.05em;
-  margin: 1.1rem 0 1.5rem;
+  background: var(--night);
+  line-height: normal;
 }
-.landing h1 span {
-  color: var(--amber);
-}
-.intro {
-  font-size: clamp(1.15rem, 1.5vw, 1.35rem);
-  color: #d2d5de;
-}
-.consent {
-  color: #bdc0cf;
-  line-height: 1.55;
-  margin-block: 1.45rem;
-}
-.consent p + p {
-  margin-top: 0.6rem;
-}
-.join {
-  font-size: 1.11rem;
-  padding: 0.87rem 1.55rem;
-  min-height: 52px;
-  gap: 1.15rem;
-}
-.entry-actions {
-  flex-wrap: wrap;
-}
-.entry-actions + p {
-  margin-top: 1rem;
-}
-.landing a.join {
-  margin-top: 1.5rem;
+a {
+  color: inherit;
   text-decoration: none;
 }
-@media (max-width: 800px) {
-  .entrance {
-    background:
-      linear-gradient(90deg, #0e0f17c9, transparent 74%),
-      linear-gradient(transparent 9rem, #0e0f1755 16rem, var(--night) 26rem),
-      url('/stage.webp') no-repeat left calc(85% + 10.2rem) top -13.5rem / 52rem var(--night);
+img {
+  display: block;
+  height: auto;
+}
+:focus-visible {
+  outline: 3px solid #7ff1d5;
+  outline-offset: 4px;
+}
+form {
+  max-width: min(32rem, 52%);
+}
+.nickname {
+  display: flex;
+  align-items: center;
+  background: #14151fea;
+  border: 1px solid #848190;
+  border-radius: 0.63rem;
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.nickname:focus-within {
+  border-color: var(--amber);
+}
+.nickname input {
+  width: 100%;
+  padding: 0.9rem 0 0.9rem 1rem;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  min-height: 3.125rem;
+}
+.nickname input::placeholder {
+  color: var(--muted);
+}
+.nickname button,
+.line button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--amber);
+  border-radius: 0.46rem;
+  margin-right: 0.22rem;
+}
+.nickname svg,
+.cta svg {
+  width: 1.31rem;
+  height: 1.31rem;
+}
+.nickname button:hover,
+.line button:hover,
+.commands button:hover {
+  background: #ffbf6114;
+}
+.terms {
+  display: flex;
+  gap: 0.58rem;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 1.18rem;
+  font-size: 0.935rem;
+  text-wrap: pretty;
+}
+.terms svg {
+  margin-top: 0.13rem;
+}
+.register {
+  color: var(--amber);
+  font-weight: 500;
+}
+.register:hover,
+.terms a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.terms a:hover {
+  color: var(--amber);
+}
+.alert {
+  margin-top: 0.8rem;
+}
+.guide {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.88fr 1.12fr;
+  align-items: center;
+  gap: 2rem;
+  border-block: 1px solid var(--line);
+  padding-block: 2.85rem;
+}
+h2 {
+  font-size: clamp(1.6rem, 2.25vw, 2.15rem);
+  letter-spacing: -0.04em;
+  margin-bottom: 1rem;
+}
+.commands,
+.line {
+  display: flex;
+  align-items: center;
+}
+.commands {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.commands button {
+  font: 0.96rem var(--mono);
+  padding: 0.48rem 0.66rem;
+  color: var(--muted);
+  border: 1px solid #444652;
+  border-radius: 0.46rem;
+}
+.commands button[aria-pressed='true'] {
+  color: var(--amber);
+  border-color: #ffbf6177;
+  background: #ffbf6112;
+}
+.sample {
+  min-width: 0;
+}
+.line {
+  justify-content: space-between;
+  min-height: 3.3rem;
+  padding-left: 1.14rem;
+  background: #171923;
+  border: 1px solid #393b47;
+  border-radius: 0.58rem;
+}
+.line code {
+  padding: 0.7rem 0.85rem 0.7rem 0;
+  line-height: 1.5;
+}
+.line span {
+  color: var(--amber);
+}
+.sample p {
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 0.85rem;
+}
+@media (max-width: 65rem) {
+  .guide {
+    grid-template-columns: 1fr;
+    gap: 1.4rem;
   }
-  .landing {
-    width: min(88%, 34rem);
-    padding-top: max(1.3rem, env(safe-area-inset-top));
-  }
-  .landing section {
-    max-width: none;
-    padding-block: clamp(6rem, 19dvh, 12rem) 1.5rem;
-  }
-  .landing h1 {
-    font-size: clamp(3rem, 13vw, 4.75rem);
-    margin-block: 0.6rem 1rem;
-  }
-  .consent {
-    margin-block: 1rem;
-  }
-
-  .entry-actions .join {
-    padding: 10px 16px;
-    min-height: 46px;
+  form {
+    max-width: min(30rem, 61%);
   }
 }
-@media (max-width: 365px) {
-  .entry-actions .join {
-    font-size: 1rem;
-    padding: 10px 12px;
+@media (max-width: 53rem) {
+  .cta {
+    padding-inline: 1rem;
+  }
+  .nickname {
+    flex-basis: 13rem;
+  }
+}
+@media (max-width: 43rem) {
+  form {
+    max-width: 29rem;
+  }
+  .nickname {
+    flex-basis: 12.75rem;
+  }
+  .cta {
+    flex: 1 0 auto;
+  }
+  .guide {
+    padding-block: 2rem;
+  }
+  .commands {
+    gap: 0.45rem;
+  }
+  .commands button {
+    font-size: 0.875rem;
+    padding: 0.52rem 0.45rem;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { createStage } from '../demo/gateway.ts'
 import { checkAccessibility } from './accessibility.ts'
@@ -32,9 +32,10 @@ async function managed(t: TestContext) {
   return { page, button, dialog, password, publicOrigin, control, store }
 }
 
-test('Owner settings start the local server, pause signups and close public IRC', async (t) => {
+test('Owner settings start and stop public IRC before switching daemons', async (t) => {
   const { page, button, dialog, password, publicOrigin, control } = await managed(t)
-  const enable = dialog.getByRole('checkbox', { name: 'Enable local UnrealIRCd' })
+  const daemon = dialog.getByRole('combobox', { name: 'IRC daemon' })
+  const enable = dialog.getByRole('checkbox', { name: 'Enable local IRC' })
   const signup = dialog.getByRole('checkbox', { name: 'Allow public signups' })
   const secret = dialog.getByLabel('Password', { exact: true })
   async function open() {
@@ -50,24 +51,38 @@ test('Owner settings start the local server, pause signups and close public IRC'
   }
   await open()
   assert.ok(!(await enable.isChecked()) && (await signup.isDisabled()))
+  assert.equal(await daemon.inputValue(), 'unrealircd')
+  assert.deepEqual(await daemon.locator('option').allTextContents(), [
+    'UnrealIRCd',
+    'InspIRCd',
+    'Ergo',
+  ])
   assert.equal(await dialog.getByRole('link').getAttribute('href'), publicOrigin + '/chat')
   await checkAccessibility(page, 'Owner server settings')
 
+  await daemon.selectOption('inspircd')
   await enable.check()
   await signup.check()
   await secret.fill('incorrect password')
   await button('Save changes').click()
   await dialog.getByRole('alert').waitFor()
+  assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
   assert.ok(!existsSync(control + '/active'))
   await save()
-  assert.ok(existsSync(control + '/active'))
+  assert.ok(await daemon.isDisabled())
+  assert.equal(readFileSync(control + '/active', 'utf8').trim(), 'inspircd')
   await page.reload()
   await open()
+  assert.equal(await daemon.inputValue(), 'inspircd')
   assert.ok((await enable.isChecked()) && (await signup.isChecked()))
   await signup.uncheck()
   await save()
   assert.ok(existsSync(control + '/active'))
+  await signup.check()
+  await save()
   await enable.uncheck()
+  // An unsaved change to the switch must not unlock the running daemon.
+  assert.ok(await daemon.isDisabled())
   await dialog
     .getByRole('alert')
     .filter({ hasText: /disconnects all clients/ })
@@ -76,6 +91,38 @@ test('Owner settings start the local server, pause signups and close public IRC'
   await checkAccessibility(page, 'Stopping public IRC on mobile')
   await save()
   assert.ok(!existsSync(control + '/active'))
+  assert.ok(await daemon.isEnabled())
+  assert.ok(await signup.isChecked())
+  await daemon.selectOption('ergo')
+  await save()
+  assert.ok(!existsSync(control + '/active'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await open()
+  assert.equal(await daemon.inputValue(), 'ergo')
+  assert.ok(await signup.isChecked())
+  await enable.check()
+  await save()
+  assert.equal(readFileSync(control + '/active', 'utf8').trim(), 'ergo')
+})
+
+test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', async (t) => {
+  const { page, button, dialog, password, publicOrigin } = await managed(t)
+  await page.route('**/api/hosting', (route) =>
+    route.fulfill({
+      json: { enabled: false, signup: false, clients: 0, url: publicOrigin + '/chat' },
+    }),
+  )
+  await openSettingsSection(page, 'Files & system')
+  await button('Start a server').click()
+  const daemon = dialog.getByRole('combobox', { name: 'IRC daemon' })
+  assert.equal(await daemon.inputValue(), 'unrealircd')
+  await daemon.selectOption('ergo')
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
+  await button('Save changes').click()
+  await dialog.getByRole('alert').filter({ hasText: 'did not confirm' }).waitFor()
+  assert.equal(await daemon.inputValue(), 'unrealircd')
+  assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
 })
 
 test('Local IRC is the default profile and saved profiles keep their IDs and secrets', async (t) => {

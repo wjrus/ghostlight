@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { ircDaemons, type IrcDaemon } from '../contract.ts'
 import { Database } from '../server/database.ts'
 import { passwordHash, verifyPassword } from '../server/password.ts'
 import { check, string } from '../server/validation.ts'
@@ -46,6 +47,9 @@ export class Accounts {
         name TEXT COLLATE NOCASE PRIMARY KEY NOT NULL REFERENCES stage_accounts(name),
         data BLOB NOT NULL CHECK(length(data) <= 6000000)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_daemon (
+        id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS stage_settings (
         id INTEGER PRIMARY KEY CHECK(id=1),
         enabled INTEGER NOT NULL, signup INTEGER NOT NULL
@@ -55,12 +59,19 @@ export class Accounts {
 
   settings() {
     const row = this.#store.sql.get`SELECT enabled, signup FROM stage_settings WHERE id=1`
-    return row && { enabled: !!row.enabled, signup: !!row.signup }
+    if (!row) return
+    const name = this.#store.sql.get`SELECT name FROM stage_daemon WHERE id=1`?.name ?? 'unrealircd'
+    const daemon = ircDaemons.find((candidate) => candidate === name)
+    check(daemon, 'Unknown IRC server configuration.', 503)
+    return { enabled: !!row.enabled, signup: !!row.signup, daemon }
   }
 
-  configure(enabled: boolean, signup: boolean) {
-    this.#store.sql
-      .run`INSERT OR REPLACE INTO stage_settings VALUES(1,${Number(enabled)},${Number(signup)})`
+  configure(enabled: boolean, signup: boolean, daemon: IrcDaemon) {
+    this.#store.transaction(() => {
+      this.#store.sql
+        .run`INSERT OR REPLACE INTO stage_settings VALUES(1,${Number(enabled)},${Number(signup)})`
+      this.#store.sql.run`INSERT OR REPLACE INTO stage_daemon VALUES(1,${daemon})`
+    })
   }
 
   workspace(name: string) {
@@ -69,6 +80,13 @@ export class Accounts {
 
   #write(name: string, data: Buffer) {
     this.#store.sql.run`INSERT OR REPLACE INTO stage_workspaces(name,data) VALUES(${name},${data})`
+  }
+
+  allowNick(name: string, account?: string) {
+    if (account?.toLowerCase() === name.toLowerCase()) return true
+    return (
+      !reserved.test(name) && !this.#store.sql.get`SELECT 1 FROM stage_accounts WHERE name=${name}`
+    )
   }
 
   hash(name: string) {
@@ -125,7 +143,7 @@ export class Accounts {
     ip: string,
     value: unknown,
     password: unknown,
-    snapshot: () => string,
+    snapshot: (name: string) => string,
     workspace?: (name: string) => Buffer,
   ) {
     return this.authenticate(ip, async () => {
@@ -139,7 +157,7 @@ export class Accounts {
           409,
         )
         // Recheck the live guest after scrypt, just before committing.
-        const state = bounded(snapshot())
+        const state = bounded(snapshot(name))
         const result = sql.run`
           INSERT INTO stage_accounts (name, password, active, snapshot) VALUES (${name}, ${hash}, 1, ${state})
           ON CONFLICT(name) DO NOTHING`

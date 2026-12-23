@@ -1,5 +1,7 @@
+import { randomInt } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
 import { validNick } from '../irc-rules.ts'
+import { signoffs } from '../signoffs.ts'
 import type { EpicRuntime, ScriptFile } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
 import { IdentWindow } from './ident-window.ts'
@@ -15,12 +17,21 @@ import {
 } from '../protocol.ts'
 import { isEpicDisplay, parseIrcLine, type EpicDisplay } from './irc.ts'
 import { ConnectionFailure, dial, Registration, type Dial } from './transport.ts'
-import { check, object } from './validation.ts'
+import { check, object, string } from './validation.ts'
+
+// Reconnecting creates a new bridge. Remember only the previous public phrase.
+let previousSignoff = ''
+function signoff() {
+  const choices = signoffs.filter((text) => text !== previousSignoff)
+  previousSignoff = choices[randomInt(choices.length)]
+  return previousSignoff
+}
 
 export interface BridgeOptions {
   engineSocket?: string
   hostingSocket?: string
   guestId?: string
+  allowStageNick?: (name: string) => boolean
   identSocket?: string
   dial?: Dial
   inspectCertificate?: Inspector
@@ -56,6 +67,7 @@ export class Bridge {
   #started = false
   #ready = false
   #registered = false
+  #bareQuit = false
   #closed = false
   #deadline?: NodeJS.Timeout
   #lastTraffic = 0
@@ -248,8 +260,14 @@ export class Bridge {
     const bytes = wireBytes(frame.data, 16_384)
     const text = bytes.toString()
     if (!this.#registration.allowOutgoing(text)) return
-    this.#sendIRC(bytes)
-    if (this.#events.outgoing(text)) this.#fail('', true)
+    // Let EPIC handle the original /quit first. An input hook may cancel it,
+    // an alias may replace it, or QUIT_MESSAGE may supply a custom reason.
+    const stock =
+      this.#bareQuit &&
+      (text === 'QUIT :ircII EPIC5-3.0.3 -- Are we there yet?' || /^QUIT : +$/.test(text))
+    const quit = stock ? 'QUIT :' + signoff() : undefined
+    this.#sendIRC(quit ?? bytes)
+    if (this.#events.outgoing(quit ?? text)) this.#fail('', true)
   }
 
   #fromServer(bytes: Buffer) {
@@ -293,8 +311,11 @@ export class Bridge {
       409,
     )
     try {
-      if (command.type === 'input' && /^\/{1,2}list(?:\s|$)/i.test(command.text))
-        this.#directory = { expires: Date.now() + 120000, received: 0, shown: 0, limited: false }
+      if (command.type === 'input') {
+        this.#bareQuit = /^\/{1,2}quit *$/i.test(command.text)
+        if (/^\/{1,2}list(?:\s|$)/i.test(command.text))
+          this.#directory = { expires: Date.now() + 120000, received: 0, shown: 0, limited: false }
+      }
       send(this.#worker, command)
       if (command.type === 'put') this.#metadata.put(command.script)
       if (command.type === 'delete' && this.#metadata.remove(command.name)) this.#publishRuntime()
@@ -304,7 +325,7 @@ export class Bridge {
     }
   }
 
-  // A Stage signup changes the live nickname without interpreting input
+  // Both /nick and Stage signup change the live nickname without interpreting input
   // as script source or disconnecting the guest's existing chats.
   claimNick(nick: string) {
     check(this.#options.guestId && this.#registered && validNick(nick), 'Invalid nickname.')
@@ -331,8 +352,9 @@ export class Bridge {
     this.#events.closed(reason, permanent)
   }
 
-  stop(quit = true) {
+  stop(reason: string | false = '') {
     if (this.#closed) return
+    if (reason) string(reason, 'quit reason', 400)
     this.#closed = true
     this.#ident.close()
     clearTimeout(this.#deadline)
@@ -342,7 +364,9 @@ export class Bridge {
     const server = this.#server
     if (!server) this.#abort.abort()
     else if (server.writable) {
-      server.end(quit && this.#registered ? 'QUIT :Disconnected\r\n' : '')
+      server.end(
+        reason !== false && this.#registered ? 'QUIT :' + (reason || signoff()) + '\r\n' : '',
+      )
       const timeout = setTimeout(() => server.destroy(), 1500).unref()
       server.once('close', () => clearTimeout(timeout))
     } else server.destroy()

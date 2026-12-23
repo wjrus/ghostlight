@@ -5,6 +5,7 @@
 !contract.ts
 !roster.ts
 !irc-rules.ts
+!signoffs.ts
 !previews.ts
 !themes.ts
 !protocol.ts
@@ -38,6 +39,7 @@ demo/*
 site/*
 !site/index.html
 !site/site.css
+!site/brand.css
 !site/site.js
 !scripts/
 scripts/*

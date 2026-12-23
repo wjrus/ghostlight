@@ -6,6 +6,7 @@ import { fold } from '../chat.ts'
 import { defaults, delays, issue, localAway, nickList } from '../presence.ts'
 import { usePresenceControls } from '../usePresence.ts'
 import { useStage } from '../useStage.ts'
+import Nickname from '../stage/Nickname.vue'
 
 const props = defineProps<{ network: Network }>()
 const hosted = useStage()
@@ -57,7 +58,7 @@ async function action(text: string) {
 </script>
 <template>
   <details class="presence">
-    <summary><AtSign /> {{ hosted ? 'Away settings' : 'Nickname and away settings' }}</summary>
+    <summary><AtSign /> Nickname and away settings</summary>
     <div class="stack">
       <div class="row">
         <span class="grow">{{ network.currentNick }} · {{ network.name }}</span>
@@ -65,7 +66,8 @@ async function action(text: string) {
           observed ? 'Away' : 'Present'
         }}</span>
       </div>
-      <template v-if="!hosted">
+      <Nickname v-if="hosted" :network="network" />
+      <template v-else>
         <label class="field"
           ><span>Preferred nicknames</span>
           <input

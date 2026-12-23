@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
@@ -11,6 +11,7 @@ import type { Session, State } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
 import { startEngine } from '../runner/main.ts'
+import { signoffs } from '../signoffs.ts'
 import { seal } from '../server/seal.ts'
 import type { Dial } from '../server/transport.ts'
 import { api, fixture, network, origin } from './fixture.ts'
@@ -167,6 +168,10 @@ test(
     stage.send(':bob!user@example.org PRIVMSG Quinn :after sign-out')
     const next = (await call('login', profile)).cookie
     await t.waitFor(async () => assert.match(await history(next), /after sign-out/))
+    assert.equal(
+      stage.received.some((line) => line.startsWith('QUIT')),
+      false,
+    )
     const replacement = password()
     const changed = await call(
       'password',
@@ -199,6 +204,41 @@ test(
   },
 )
 
+test('Stage /quit sends one literal line, keeps the workspace and supports reconnecting', async (t) => {
+  const { stage, guest, call, wait, history } = await setup(t)
+  const cookie = await guest()
+  const { networkId } = room
+  const origin = { networkId, target: '#stage' }
+  const input = (text: string, sendId?: string) =>
+    call('input', { ...origin, text, sendId }, cookie)
+  const quits = () => stage.received.filter((line) => line.startsWith('QUIT'))
+  const reconnect = async () => {
+    const offline = ((await call('state', undefined, cookie)).json as State).networks[0]
+    assert.equal(offline.status, 'offline')
+    assert.equal(offline.autoConnect, false)
+    await call('connect', { networkId }, cookie)
+    await wait(cookie)
+    assert.match(await history(cookie, origin), /Saved rehearsal/)
+  }
+  await input('Saved rehearsal')
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :Saved rehearsal')))
+  const reason = 'See you $N ; /quote PRIVMSG Bob :literal 👋'
+  const id = randomUUID()
+  await input('/quit ' + reason, id)
+  await input('/quit ' + reason, id)
+  await t.waitFor(() => assert.deepEqual(quits(), ['QUIT :' + reason]))
+  await reconnect()
+  assert.ok(!stage.received.some((line) => line.startsWith('PRIVMSG Bob ')))
+  await input('//QUIT')
+  await t.waitFor(() => assert.equal(quits().length, 2))
+  await reconnect()
+  await call('logout', {}, cookie)
+  await t.waitFor(() => assert.equal(quits().length, 3))
+  for (const line of quits().slice(1)) assert.ok(signoffs.includes(line.slice('QUIT :'.length)))
+  assert.notEqual(quits()[1], quits()[2])
+  await call('state', undefined, cookie, 401)
+})
+
 test('Public workspaces reject owner APIs, arbitrary networks and stale tabs, including after signup', async (t) => {
   const { call, guest, stage, history, identities } = await setup(t)
   const visitor = await guest()
@@ -223,7 +263,7 @@ test('Public workspaces reject owner APIs, arbitrary networks and stale tabs, in
       await call(route, network, cookie, 403)
     }
     await call('input', { ...dm, text: '/server irc.example.org' }, cookie, 400)
-    await call('input', { ...dm, text: '/nick Carol' }, cookie, 400)
+    await call('input', { ...dm, text: '/nick Carol; /quit' }, cookie, 400)
     for (const text of ['/mode #STAGE +i', '//kick #stage bob', '/topic -#Stage']) {
       await call('input', { ...dm, text }, cookie, 403)
     }
@@ -238,21 +278,163 @@ test('Public workspaces reject owner APIs, arbitrary networks and stale tabs, in
   assert.equal(stage.received.filter((s) => s.startsWith('WEBIRC ')).length, 2)
 })
 
-test('An address change requires authentication and rebinds only the local WEBIRC connection', async (t) => {
-  const { call, guest, stage, watch, move, wait } = await setup(t)
+test('Direct signup creates one persistent client with the verified address and no guest session', async (t) => {
+  const { call, stage, wait, restart, guest } = await setup(t)
+  const profile = { name: 'NewMember', password: password() }
+  await call('register', { ...profile, name: 'Admin' }, '', 400)
+  await call('register', profile, '', 409, 'stale')
+  assert.equal(stage.received.length, 0)
+  const { cookie, json } = await call('register', { ...profile, ip: '192.0.2.90' })
+  assert.equal((json as Session).stage?.account, profile.name)
+  assert.equal((await wait(cookie)).networks[0].currentNick, profile.name)
+  assert.deepEqual(
+    stage.received.filter((line) => line.startsWith('NICK ')),
+    ['NICK NewMember'],
+  )
+  assert.ok(
+    stage.received
+      .find((line) => line.startsWith('WEBIRC '))
+      ?.endsWith('192.0.2.5 192.0.2.5 :secure'),
+  )
+  await call('register', profile, cookie, 409)
+  await call('register', profile, '', 409)
+  await call('guest', { nick: 'newmember' }, '', 409)
+  await call('register', profile, await guest(), 409)
+  await restart()
+  const next = await call('login', profile)
+  assert.equal((await wait(next.cookie)).networks[0].currentNick, profile.name)
+})
+
+test('An optional guest nickname is checked before IRC registration', async (t) => {
+  const { call, wait, stage } = await setup(t)
+  await call('guest', { nick: 'bad\r\nQUIT' }, '', 400)
+  await call('guest', { nick: 'Admin' }, '', 409)
+  const { cookie } = await call('guest', { nick: 'Foxlight' })
+  assert.equal((await wait(cookie)).networks[0].currentNick, 'Foxlight')
+  await call('guest', { nick: 'foxlight' }, '', 409)
+  assert.deepEqual(
+    stage.received.filter((s) => s.startsWith('NICK ')),
+    ['NICK Foxlight'],
+  )
+})
+
+test('Guests and members change nicknames without changing accounts or reconnecting', async (t) => {
+  const { call, guest, stage, wait, restart } = await setup(t)
   const visitor = await guest()
-  const profile = { name: 'Rowan', password: password() }
+  const first = (await wait(visitor)).networks[0]
+  const nick = (cookie: string, name: string, status = 200) =>
+    call('input', { networkId: 'stage', target: '#stage', text: '/nick ' + name }, cookie, status)
+  const checkNick = async (cookie: string, name: string) =>
+    t.waitFor(async () => {
+      const current = ((await call('state', undefined, cookie)).json as State).networks[0]
+      assert.equal(current.currentNick, name)
+      assert.equal(current.nick, name)
+      return current
+    })
+  const profile = { name: 'Hello', password: password() }
+  await nick(visitor, 'admin', 409)
+  await nick(visitor, 'Ghost1234abcd', 409)
+  await nick(visitor, 'hello; /quit', 400)
+  const confirmation = stage.holdNextNick()
+  await nick(visitor, profile.name)
+  const accept = await confirmation
+  await checkNick(visitor, first.currentNick)
+  accept()
+  assert.equal((await checkNick(visitor, profile.name)).connectedAt, first.connectedAt)
+  const other = await guest()
+  await call('signup', { ...profile, name: 'hello' }, other, 409)
   const { cookie } = await call('signup', profile, visitor)
-  const closed = await watch(cookie)
-  move('2001:db8::20')
-  await call('input', { ...dm, text: 'stale address' }, cookie, 401)
+  await nick(cookie, 'Radio')
+  await checkNick(cookie, 'Radio')
+  await nick(cookie, 'Taken')
+  await t.waitFor(() => assert.ok(stage.received.includes('NICK Taken')))
+  await nick(other, 'hEllO', 409)
+  assert.equal((await checkNick(cookie, 'Radio')).connectedAt, first.connectedAt)
+  assert.equal(stage.received.filter((line) => line === 'NICK Hello').length, 1)
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 2)
+  await restart()
+  const resumed = (await call('login', profile)).cookie
+  await wait(resumed)
+  await checkNick(resumed, 'Radio')
+  await nick(resumed, 'Hello')
+  await checkNick(resumed, 'Hello')
+})
+
+test('Sign in from a guest discards only that guest and only after successful authentication', async (t) => {
+  const { call, guest, watch, wait, history, identities } = await setup(t)
+  const profile = { name: 'Member', password: password() }
+  const member = (await call('signup', profile, await guest())).cookie
+  const original = (await wait(member)).networks[0]
+  await call('logout', {}, member)
+  const visitor = await guest()
+  const closed = await watch(visitor)
+  await call('query', dm, visitor)
+  await call('input', { ...dm, text: 'Guest only' }, visitor)
+  await t.waitFor(async () => assert.match(await history(visitor), /Guest only/))
+  await call('login', profile, visitor, 401, 'stale')
+  await call('login', { ...profile, password: password() }, visitor, 401)
+  assert.match(await history(visitor), /Guest only/)
+  const { cookie } = await call('login', profile, visitor)
+  assert.notEqual(identities.get(cookie), identities.get(visitor))
   await closed()
-  assert.equal(stage.received.filter((s) => s.startsWith('WEBIRC ')).length, 1)
-  const resumed = await call('login', profile)
-  await wait(resumed.cookie)
-  const registrations = stage.received.filter((s) => s.startsWith('WEBIRC '))
-  assert.equal(registrations.length, 2)
-  assert.ok(registrations[1].endsWith('2001:db8::20 2001:db8::20 :secure'))
+  await call('state', undefined, visitor, 401)
+  await call('state', undefined, cookie, 401, identities.get(visitor))
+  assert.doesNotMatch(await history(cookie), /Guest only/)
+  assert.equal((await wait(cookie)).networks[0].connectedAt, original.connectedAt)
+  await call('login', profile, cookie, 409)
+})
+
+test('A roaming guest keeps the session and the next natural registration uses the last verified address', async (t) => {
+  const { call, guest, stage, move, wait, watch } = await setup(t)
+  const cookie = await guest()
+  const closed = await watch(cookie)
+  const initial = (await wait(cookie)).networks[0]
+  move('2001:db8::20')
+  await call('activity', { ip: '192.0.2.90' }, cookie)
+  await call('input', { ...dm, target: '#stage', text: 'Still here' }, cookie)
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :Still here')))
+  const current = (await wait(cookie)).networks[0]
+  assert.equal(current.currentNick, initial.currentNick)
+  assert.equal(current.connectedAt, initial.connectedAt)
+  const registrations = () => stage.received.filter((s) => s.startsWith('WEBIRC '))
+  assert.equal(registrations().length, 1)
+  assert.ok(registrations()[0].endsWith('192.0.2.5 192.0.2.5 :secure'))
+  // A stale tab cannot replace the address, even when it has the new cookie.
+  move('192.0.2.91')
+  await call('activity', {}, cookie, 401, 'old-workspace')
+  stage.drop()
+  await t.waitFor(() => assert.equal(registrations().length, 2), { timeout: 8000 })
+  assert.ok(registrations()[1].endsWith('2001:db8::20 2001:db8::20 :secure'))
+  await wait(cookie)
+  assert.equal(
+    stage.received.some((line) => line.startsWith('QUIT')),
+    false,
+  )
+  await call('logout', {}, cookie)
+  await closed()
+})
+
+test('A saved client stays on IRC through roaming and a new login, and remembers the latest address on restart', async (t) => {
+  const { call, guest, stage, move, wait, watch, restart } = await setup(t)
+  const profile = { name: 'Rowan', password: password() }
+  const { cookie } = await call('signup', profile, await guest())
+  const closed = await watch(cookie)
+  const original = (await wait(cookie)).networks[0]
+  move('192.0.2.40')
+  assert.ok(((await call('session', undefined, cookie)).json as Session).authenticated)
+  assert.equal((await wait(cookie)).networks[0].connectedAt, original.connectedAt)
+  move('2001:db8::30')
+  const replacement = await call('login', profile)
+  await closed()
+  await call('state', undefined, cookie, 401)
+  assert.equal((await wait(replacement.cookie)).networks[0].connectedAt, original.connectedAt)
+  const registrations = () => stage.received.filter((s) => s.startsWith('WEBIRC '))
+  assert.equal(registrations().length, 1)
+  move('2001:db8::45')
+  await call('session', undefined, replacement.cookie)
+  await restart()
+  await t.waitFor(() => assert.equal(registrations().length, 2))
+  assert.ok(registrations()[1].endsWith('2001:db8::45 2001:db8::45 :secure'))
 })
 
 test('Only the private owner can open the server, pause signup and stop public clients', async (t) => {
@@ -272,13 +454,26 @@ test('Only the private owner can open the server, pause signup and stop public c
   )
   await call('guest', {}, '', 403)
   const status = await owner.http('hosting', open, credentials)
-  assert.deepEqual(status.json, { enabled: true, signup: true, clients: 0, url: origin + '/chat' })
+  assert.deepEqual(status.json, {
+    enabled: true,
+    signup: true,
+    daemon: 'unrealircd',
+    clients: 0,
+    url: origin + '/chat',
+  })
+  assert.equal(
+    (await owner.http('hosting', { ...open, daemon: 'unknown' }, credentials)).status,
+    400,
+  )
+  assert.equal((await owner.http('hosting', { ...open, daemon: 'ergo' }, credentials)).status, 409)
+  assert.equal(readFileSync(directory + '/active', 'utf8').trim(), 'unrealircd')
   assert.ok(existsSync(directory + '/active'))
   const cookie = await guest()
   const closed = await watch(cookie)
   await call('hosting', open, cookie, 403)
   assert.equal((await owner.http('hosting', { ...open, signup: false }, credentials)).status, 200)
   await call('signup', { name: 'Sky', password: password() }, cookie, 403)
+  await call('register', { name: 'Sky', password: password() }, '', 403)
   assert.equal(
     (await owner.http('hosting', { ...open, enabled: false, signup: false }, credentials)).status,
     200,
@@ -288,6 +483,14 @@ test('Only the private owner can open the server, pause signup and stop public c
   await restart()
   await call('guest', {}, '', 403)
   assert.equal((await owner.http('network', network, credentials)).status, 200)
+  const change = await owner.http('hosting', { ...open, daemon: 'inspircd' }, credentials)
+  assert.equal(change.status, 200)
+  assert.equal(readFileSync(directory + '/active', 'utf8').trim(), 'inspircd')
+  await restart()
+  assert.equal(readFileSync(directory + '/active', 'utf8').trim(), 'inspircd')
+  assert.equal((await owner.http('hosting', { ...open, enabled: false }, credentials)).status, 200)
+  assert.equal((await owner.http('hosting', { ...open, daemon: 'ergo' }, credentials)).status, 200)
+  assert.equal(readFileSync(directory + '/active', 'utf8').trim(), 'ergo')
 })
 
 test('Legacy accounts import local history without dialing saved external networks', async (t) => {
@@ -370,6 +573,20 @@ test('The owner local profile travels over WEBIRC without changing external prof
   assert.equal(networks[1].id, 'stage')
   assert.equal(networks[1].host, 'irc.stage.test')
   assert.equal(networks[1].hasSaslPassword, false)
+  const browserIp = '2001:db8::41'
+  const moved = await owner.http('activity', {}, cookie, { 'X-Real-IP': browserIp })
+  assert.equal(moved.status, 200)
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 1)
+  stage.drop()
+  await t.waitFor(
+    () => assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 2),
+    { timeout: 8000 },
+  )
+  assert.ok(
+    stage.received
+      .filter((line) => line.startsWith('WEBIRC '))[1]
+      .endsWith(browserIp + ' ' + browserIp + ' :secure'),
+  )
   const guest = await call('guest', {})
   await call('local', profile, guest.cookie, 403)
 })

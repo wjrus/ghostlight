@@ -184,6 +184,9 @@ test(
         '*** Nova is user@cloak.example.org (Nova Example)',
         '*** on channels: @#radio +#music #fixture',
         '*** Nova has been idle 17 minutes, signed on at Thu Jan 01 12:34:56 2026',
+        '*** Nova is using modes +ixz',
+        '*** Nova is connecting from *@192.0.2.58 192.0.2.58',
+        '*** Nova is using a Secure Connection [TLSv1.3/TLS_AES_256_GCM_SHA384]',
         '*** nova End of /WHOIS list.',
       ])
         store.append({
@@ -268,13 +271,21 @@ test(
       'Channels',
       'Idle',
       'Signed on',
+      'Modes',
+      'IP',
+      'Security',
+    ])
+    assert.deepEqual((await replies.locator('dd').allTextContents()).slice(-3), [
+      '+ixz',
+      '192.0.2.58',
+      'Secure connection [TLSv1.3/TLS_AES_256_GCM_SHA384]',
     ])
     assert.equal(await replies.locator('time').count(), 1)
     const columns = await replies
       .locator('dd')
       .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().left))
     assert.equal(new Set(columns).size, 1, 'WHOIS values share a column across messages')
-    assert.equal(await replies.getByRole('button', { name: 'Message actions' }).count(), 4)
+    assert.equal(await replies.getByRole('button', { name: 'Message actions' }).count(), 7)
     assert.equal(await button('@#radio').getAttribute('title'), 'Open #radio')
     assert.ok(await log.evaluate((el) => el.scrollHeight <= el.clientHeight))
     await button('Hide WHOIS output').press('Enter')

@@ -25,6 +25,7 @@
     <link rel="preload" as="font" type="font/woff2" href="plex-sans.woff2" crossorigin />
     <link rel="preload" as="image" href="stage.webp" />
     <link rel="stylesheet" href="site.css" />
+    <link rel="stylesheet" href="brand.css" />
     <script src="site.js" defer></script>
   </head>
   <body>
@@ -64,17 +65,17 @@
           </p>
           <h1 id="headline">Close the tab.<br /><em>Stay on IRC.</em></h1>
           <p class="intro">
-            Say hello in #stage on our IRC network. Sign up in chat to keep your nickname and stay
-            connected between visits.
+            Try Ghostlight in #stage, our public IRC channel. Sign up to stay connected between
+            visits or host your own networks with Docker.
           </p>
           <div class="actions">
-            <a class="button primary" href="/chat">
+            <a class="cta primary" href="/chat">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />
               </svg>
               Join as a guest
             </a>
-            <a class="button" href="#install">Start a server</a>
+            <a class="cta" href="#install">Start a server</a>
           </div>
         </div>
       </section>
@@ -226,12 +227,12 @@
             <p>
               To host your own community,
               <a href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md"
-                >add the built-in UnrealIRCd server</a
+                >choose UnrealIRCd, InspIRCd or Ergo</a
               >. Turn on guest access and public signups in Settings. Guests and members can chat
               only on your local IRC network.
             </p>
             <a
-              class="button primary"
+              class="cta primary"
               href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md"
               >Installation guide</a
             >
@@ -283,6 +284,53 @@ docker compose exec web node server/owner.ts --create</code></pre>
           </div>
         </div>
       </section>
+      <section class="questions wrap" id="questions" aria-labelledby="questions-heading">
+        <div>
+          <p class="eyebrow">Public IRC</p>
+          <h2 id="questions-heading">Before you<br />join #stage.</h2>
+          <a class="cta primary" href="/chat"
+            >Open #stage
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </a>
+        </div>
+        <div class="answers">
+          <details open>
+            <summary>Do I need an account?</summary>
+            <p>
+              No. Choose a nickname, roll the dice for a suggestion or jump straight in. Type
+              <code>/nick</code> followed by a new name to change it. Leaving ends your guest
+              session. If you close all your tabs, you have 30 seconds to come back.
+            </p>
+          </details>
+          <details>
+            <summary>How do I stay connected?</summary>
+            <p>
+              <a href="/chat?signup=1">Create a public account</a> here or choose
+              <strong>Sign up</strong> in chat. Your current rooms, recent messages and settings
+              carry over. You’ll keep receiving messages while signed out.
+              <a href="/chat?signin=1">Return to your account</a> or choose
+              <strong>Disconnect &amp; sign out</strong> in chat to go offline.
+            </p>
+          </details>
+          <details>
+            <summary>Who can see my messages and IP address?</summary>
+            <p>
+              Everyone in a public channel can read and save what you send. The IRC server receives
+              your IP address when you connect. If you change networks, your session stays open and
+              the server gets your latest address the next time IRC connects.
+            </p>
+          </details>
+          <details>
+            <summary>Can I connect to other IRC networks?</summary>
+            <p>
+              Guests and members of this site share one local IRC network.
+              <a href="#install">Run your own Ghostlight</a> to connect to other networks, load
+              EPIC5 scripts or host your own community. A private owner login is separate from a
+              public chat account.
+            </p>
+          </details>
+        </div>
+      </section>
     </main>
     <footer class="wrap">
       <div>
@@ -292,6 +340,7 @@ docker compose exec web node server/owner.ts --create</code></pre>
         <p>A ghost light is the lamp left burning on an empty stage.</p>
       </div>
       <nav aria-label="More resources">
+        <a href="#questions">Questions</a>
         <a href="https://www.epicsol.org/">EPIC</a>
         <a href="https://github.com/wjrus/ghostlight/blob/main/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/wjrus/ghostlight/blob/main/docs/licenses.md">Licenses</a>

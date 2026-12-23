@@ -400,6 +400,7 @@ test(
       ':irc.example.org 401 alice missing :No such nick/channel',
       ':irc.example.org 318 alice missing :End of WHOIS',
       ':irc.example.org 330 alice Bob account :is logged in as',
+      ':irc.example.org 350 alice Dan * * :is connected via the ghostlight WebIRC gateway',
       ':irc.example.org 318 alice Dan :End of WHOIS',
       ':irc.example.org 671 alice Bob :is using a secure connection',
       ':irc.example.org 318 alice Bob :End of WHOIS',
@@ -410,7 +411,7 @@ test(
     await display.until((row) => row.message === 'done')
     assert.deepEqual(
       display.seen.slice(start).map((row) => row.lookup?.id ?? '-'),
-      ['1', '2', '1', '2', '2', '1', '-', '3', '3', '1', '2', '1', '1', '-', '-', '-'],
+      ['1', '2', '1', '2', '2', '1', '-', '3', '3', '1', '2', '2', '1', '1', '-', '-', '-'],
     )
     assert.deepEqual(
       display.seen.slice(start, -1).map((row) => [row.target, row.text.trimEnd()]),
@@ -425,6 +426,7 @@ test(
         ['carol', '*** missing: No such nick/channel'],
         ['carol', '*** missing End of WHOIS'],
         ['#one', '*** Bob is logged in as account'],
+        ['carol', '*** Dan * * is connected via the ghostlight WebIRC gateway'],
         ['carol', '*** Dan End of WHOIS'],
         ['#one', '*** Bob is using a secure connection'],
         ['#one', '*** Bob End of WHOIS'],
