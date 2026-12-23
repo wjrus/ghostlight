@@ -20,11 +20,7 @@ defineProps<{
 <template>
   <a
     class="guide"
-    :href="
-      topic === 'first-run'
-        ? 'https://ghostlight.chat/explainers.html#first-run'
-        : 'https://ghostlight.chat/guides.html#' + topic
-    "
+    :href="'https://ghostlight.chat/guides.html#' + topic"
     target="_blank"
     rel="noreferrer"
   >

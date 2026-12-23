@@ -6,16 +6,12 @@ with the public Ghostlight client. **Join as a guest** opens `/chat`.
 can also sign up from chat and use the local IRC network.
 **Install Ghostlight** leads to the private client instructions.
 
-The [one-page explainers](https://ghostlight.chat/explainers.html) describe
-what to expect in each situation. Edit [the stories](explainers.ts) to update
-the directory and individual `/explainers/<id>.html` pages. Keep IDs stable.
-The first-run screen links to `/explainers.html#first-run`. Each story has a
-short example, answers to common questions and a link to the matching guide.
-
-The [task guides](guides.html) live at `/guides.html`. Keep their fragment IDs
-stable so links from the homepage and private client open the right steps.
-They cover public chat, private workspaces and hosting. Link to the GitHub
-reference for deployment configuration and advanced scripting.
+[Guides](guides.html) brings together step-by-step instructions and printable
+one-page explainers. The first-run screen links to `/guides.html#first-run`.
+Edit [the stories](explainers.ts) to update the list at `/guides.html#explainers`
+and the individual `/explainers/<id>.html` pages. Each story links back to its
+guide. Keep story and guide IDs stable so existing links still work.
+Link to the GitHub reference for deployment configuration and advanced scripting.
 
 The homepage and chat entrance share [brand.css](brand.css), including the navigation, buttons, typography and stage artwork. The chat client scopes these styles to the entrance so workspace themes stay independent.
 
@@ -56,8 +52,9 @@ updates. Keep `demo/managed.yaml` for a managed server. Rebuild the gateway
 when changing targets. This ends guest sessions and requires members to
 sign in again.
 
-The combined build serves the landing page at `/`, the explainer directory
-at `/explainers.html`, individual pages under `/explainers/`, guides at
-`/guides.html` and the chat client at `/chat`. When using a reverse proxy, forward
+The combined build serves the landing page at `/`, guides at `/guides.html`,
+individual explainers under `/explainers/` and the chat client at `/chat`.
+The old `/explainers.html` page redirects to `/guides.html#explainers` for
+bookmarks and older clients. When using a reverse proxy, forward
 these routes, their assets and the API to the same server. Keep the query
 string on `/chat` so direct sign-in links work.

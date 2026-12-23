@@ -4,7 +4,7 @@ nav a[aria-current] {
   text-underline-offset: 0.4em;
 }
 .guide-heading {
-  padding-block: clamp(2.8rem, 6vw, 5rem);
+  padding-block: clamp(2.5rem, 5vw, 4rem) clamp(1.6rem, 3vw, 2.75rem);
   border-bottom: 1px solid var(--line);
 }
 .guide-heading h1 {
@@ -12,9 +12,49 @@ nav a[aria-current] {
   margin: 0 0 0.9rem;
 }
 .guide-heading p {
+  max-width: 65ch;
   font-size: clamp(1.12rem, 1.6vw, 1.3rem);
   line-height: 1.5;
   color: var(--muted);
+}
+#first-run,
+#explainers {
+  scroll-margin-top: 16rem;
+}
+.explainer-list {
+  margin-top: 1.15rem;
+}
+.explainer-list summary {
+  width: fit-content;
+  padding-block: 0.5rem;
+  cursor: pointer;
+  color: var(--paper);
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+.explainer-list summary::marker,
+.explainer-list summary:hover {
+  color: var(--amber);
+}
+.directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1.5rem;
+  padding-top: 1.5rem;
+}
+.directory h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.12rem;
+  letter-spacing: -0.015em;
+}
+.directory ul {
+  padding: 0;
+  list-style: none;
+}
+.directory a {
+  display: inline-block;
+  padding-block: 0.4rem;
+  line-height: 1.4;
 }
 .guide-layout {
   display: grid;
@@ -112,12 +152,14 @@ nav a[aria-current] {
   font-size: 1rem;
   user-select: all;
 }
+.guide-heading a,
 .guides a {
   color: #ffca80;
   text-decoration: underline;
   text-underline-offset: 0.2em;
   text-decoration-color: #ffcc8666;
 }
+.guide-heading a:hover,
 .guides a:hover {
   text-decoration-color: currentColor;
 }
@@ -155,11 +197,6 @@ nav a[aria-current] {
     border-bottom: 1px solid var(--line);
     padding-bottom: 1.75rem;
   }
-}
-.guide-heading a {
-  color: #ffca80;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
 }
 .companion {
   display: flex;

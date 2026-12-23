@@ -11,6 +11,7 @@
 
 ### Changed
 
+- The [Guides page](https://ghostlight.chat/guides.html) now includes all 12 printable explainers alongside the step-by-step instructions. Existing bookmarks still work.
 - Server hosting, Friends and public moderation now use your signed-in owner session without asking for the password again. Account security and portable backups still require confirmation.
 - Upgrade the private installation and managed public stack together. The upgrade reconnects IRC, ends guest sessions and signs members out. Later edits to the server identity keep IRC connections open.
 

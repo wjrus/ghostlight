@@ -26,7 +26,6 @@
       >
       <nav aria-label="Main">
         <a href="/#tour">Tour</a>
-        <a href="/explainers.html">Explainers</a>
         <a href="#main" aria-current="page">Guides</a>
         <a class="sign-in" href="/chat?signin=1">Sign in</a>
       </nav>
@@ -34,10 +33,17 @@
     <main class="wrap" id="main">
       <div class="guide-heading">
         <h1>Ghostlight <em>guides</em></h1>
-        <p>
-          Follow the steps below, or start with a
-          <a href="/explainers.html">one-page explainer</a> to see how it works.
+        <p id="first-run">
+          At first sign-in, you can <a href="/explainers/join.html">join an IRC network</a> or
+          <a href="/explainers/host.html">host a community</a>. Moving your workspace?
+          <a href="/explainers/restore.html">Restore a backup</a> before adding networks.
         </p>
+        <details class="explainer-list">
+          <summary>Browse all one-page explainers</summary>
+          <div class="directory" id="explainers">
+            <!-- explainer directory -->
+          </div>
+        </details>
       </div>
       <div class="guide-layout">
         <nav id="topics" aria-label="Guide topics">

@@ -40,24 +40,38 @@ const stories = sections.flatMap((section) => section.stories)
 
 async function checkExplainers(page: Page, javaScriptEnabled: boolean) {
   const main = page.getByRole('navigation', { name: 'Main' })
-  await main.getByRole('link', { name: 'Explainers' }).press('Enter')
-  assert.equal(page.url(), origin + '/explainers.html')
+  const oldLink = page.getByRole('link', { name: 'Explainers', exact: true })
+  assert.equal(await oldLink.count(), 0)
+  await main.getByRole('link', { name: 'Guides' }).press('Enter')
+  assert.equal(page.url(), origin + '/guides.html')
+  assert.equal(await oldLink.count(), 0)
+  assert.equal(await page.locator('h1').count(), 1)
+  const browse = page.locator('.explainer-list summary')
+  await browse.press('Enter')
+  await page.locator('#explainers').waitFor()
   assert.equal(await page.locator('.directory li').count(), stories.length)
   assert.deepEqual(
     await page
       .locator('#first-run a')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-    ['/explainers/restore.html', '/explainers/join.html', '/explainers/host.html'],
+    ['/explainers/join.html', '/explainers/host.html', '/explainers/restore.html'],
   )
   if (javaScriptEnabled) {
     await checkReflow(page)
-    await checkAccessibility(page, 'Explainer directory')
     mkdirSync('test-results', { recursive: true })
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      await checkAccessibility(page, 'Guides with explainers at ' + width)
+      await page.screenshot({ path: 'test-results/site-directory-' + width + '.png' })
+    }
   }
   for (const { id, guide, title } of stories) {
     const path = '/explainers/' + id + '.html'
-    await page.locator('.directory li a[href="' + path + '"]').press('Enter')
+    const link = page.locator('.directory li a[href="' + path + '"]')
+    if (id === stories[0].id) await link.press('Enter')
+    else await link.click()
     assert.equal(page.url(), origin + path)
+    assert.equal(await oldLink.count(), 0)
     assert.equal(await page.locator('h1').textContent(), title)
     assert.equal(
       await page.locator('link[rel="canonical"]').getAttribute('href'),
@@ -83,8 +97,16 @@ async function checkExplainers(page: Page, javaScriptEnabled: boolean) {
     await companion.click()
     assert.equal(page.url(), origin + path)
     await page.getByRole('link', { name: 'All explainers' }).click()
-    assert.equal(page.url(), origin + '/explainers.html')
+    assert.equal(page.url(), origin + '/guides.html#explainers')
+    await page.locator('.explainer-list[open] #explainers').waitFor()
   }
+  for (const path of ['/explainers.html', '/explainers.html#first-run']) {
+    await page.goto(origin + path)
+    await page.waitForURL(origin + '/guides.html#explainers')
+    await page.locator('.explainer-list[open] #explainers').waitFor()
+  }
+  await page.goto(origin + '/guides.html#first-run')
+  await page.locator('#first-run').waitFor()
   await page.goto(origin)
 }
 
@@ -127,7 +149,6 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
         [
           '/chat',
           '/chat?signin=1',
-          '/explainers.html',
           ...stories.map((story) => '/explainers/' + story.id + '.html'),
         ].includes(url.pathname + url.search),
         href,
@@ -238,10 +259,7 @@ test('static site works on phones and desktops with and without scripting', asyn
     for (const link of links) {
       if (link.startsWith('#')) assert.equal(await page.locator(link).count(), 1)
       else if (link.startsWith('/'))
-        assert.ok(
-          [...routes.values(), '/guides.html', '/explainers.html'].includes(link.split('#')[0]),
-          link,
-        )
+        assert.ok([...routes.values(), '/guides.html'].includes(link.split('#')[0]), link)
       else if (!link.includes('://')) assert.ok(assets.has('/' + link), link)
     }
     await page.setViewportSize({ width: 390, height: 844 })

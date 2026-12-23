@@ -1,16 +1,10 @@
-nav a[aria-current] {
-  color: var(--amber);
-  text-decoration: underline;
-  text-underline-offset: 0.4em;
-}
 main {
   padding-block: clamp(2.6rem, 6vw, 5rem);
   border-bottom: 1px solid var(--line);
 }
-.directory h1,
 .story h1 {
   font-size: clamp(2.45rem, 5.2vw, 4.2rem);
-  margin: 0 0 1.15rem;
+  margin: 0.9rem 0 1.15rem;
 }
 .lead {
   color: #d8d9e3;
@@ -18,77 +12,24 @@ main {
   line-height: 1.5;
   font-size: clamp(1.18rem, 2vw, 1.4rem);
 }
-.directory section {
-  display: grid;
-  grid-template-columns: minmax(12rem, 28%) minmax(0, 42rem);
-  gap: 6%;
-  border-top: 1px solid var(--line);
-  margin-top: 3rem;
-  padding-top: 2.35rem;
-}
-.directory h2,
 .story h2 {
   margin: 0;
   font-size: clamp(1.4rem, 2.3vw, 1.8rem);
   letter-spacing: -0.035em;
   line-height: 1.18;
 }
-.directory h2 {
-  color: var(--amber);
-}
-#first-run p {
-  color: var(--muted);
-  font-size: 1.18rem;
-  line-height: 1.65;
-}
-#first-run a {
-  color: var(--paper);
-  text-decoration: underline;
-  text-decoration-color: var(--amber);
-  text-underline-offset: 0.2em;
-}
-.directory ul {
-  padding: 0;
-  list-style: none;
-}
-.directory li + li {
-  margin-top: 1.75rem;
-}
-.directory li a {
-  display: grid;
-  align-items: baseline;
-  grid-template-columns: 2rem minmax(0, 1fr) auto;
-  font-size: 1.38rem;
-  line-height: 1.23;
-  gap: 0.6rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.directory li a:hover,
 .follow a:not(.cta):hover {
   color: var(--amber);
 }
-.number,
-.directory li a span:last-child {
-  font: 1rem/1.45 var(--mono);
-  color: var(--amber);
-}
-.directory li p,
 .story section p {
   margin-top: 0.5rem;
   color: var(--muted);
   font-size: 1.125rem;
   line-height: 1.6;
 }
-.directory li p {
-  margin-inline-start: 2.6rem;
-}
 .story {
   max-width: 47rem;
   margin: auto;
-}
-.story h1 {
-  margin-top: 0.9rem;
 }
 .story dl {
   margin-block: 2rem;
@@ -128,12 +69,6 @@ main {
 }
 .print-address {
   display: none;
-}
-@media (max-width: 50rem) {
-  .directory section {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.45rem;
-  }
 }
 @media (max-width: 38rem) {
   .story dl div {
@@ -213,8 +148,7 @@ main {
   .story h2 {
     font-size: 15pt;
   }
-  .story section p,
-  .directory li p {
+  .story section p {
     margin-top: 0.25rem;
     font-size: 12pt;
     line-height: 1.42;
@@ -242,8 +176,5 @@ main {
   .print-address {
     display: block;
     font-family: var(--mono);
-  }
-  .directory li {
-    break-inside: avoid;
   }
 }

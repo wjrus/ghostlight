@@ -6,7 +6,7 @@ Ghostlight is a self-hosted IRC client that stays connected across devices. Run 
 
 Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
 
-[Website](https://ghostlight.chat/) · [One-page explainers](https://ghostlight.chat/explainers.html) · [Step-by-step guides](https://ghostlight.chat/guides.html) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md) · [Printable explainers (PDF)](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/ghostlight-explainers.pdf)
+[Website](https://ghostlight.chat/) · [Guides](https://ghostlight.chat/guides.html) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md) · [Printable explainers (PDF)](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/ghostlight-explainers.pdf)
 
 ![Ghostlight on desktop with an inline sunset photo, a highlighted mention, a channel list and a live roster](docs/chat.png)
 
@@ -61,7 +61,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
-When you first sign in, [compare the three options](https://ghostlight.chat/explainers.html#first-run) or go straight to [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore before adding any networks.
+When you first sign in, [compare the three options](https://ghostlight.chat/guides.html#first-run) or go straight to [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore before adding any networks.
 
 The default installation serves your private client. Adding the optional public server gives visitors a chat entrance. Neither installation hosts the Ghostlight project website.
 
