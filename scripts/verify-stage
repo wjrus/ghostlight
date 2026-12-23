@@ -14,7 +14,7 @@ fi
 mkdir -p .work
 fixture=$(mktemp -d "$PWD/.work/stage-check.XXXXXXXX")
 export COMPOSE_PROJECT_NAME="ghostlight-stage-check-$(openssl rand -hex 8)"
-export STAGE_TEST_PORT GHOSTLIGHT_IRCD
+export STAGE_TEST_PORT GHOSTLIGHT_IRCD GHOSTLIGHT_SERVER_NAME=irc.localhost
 STAGE_TEST_PORT=$(node -e "const s=require('node:net').createServer(); s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 compose=(docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$fixture/compose.yaml")
 ownerVolume=''
@@ -45,16 +45,18 @@ for GHOSTLIGHT_IRCD in "${daemons[@]}"; do
 done
 
 if (( $# == 0 )); then
+  unset GHOSTLIGHT_SERVER_NAME
   scripts/verify-friends "$COMPOSE_PROJECT_NAME-unrealircd" "$COMPOSE_PROJECT_NAME-gateway"
 
   # Use the real managed overlay with a new, disposable owner socket volume.
   printf '\nVerifying managed IRC server changes\n'
   ownerVolume=$(docker volume create)
+  export GHOSTLIGHT_SERVER_NAME=chat.example.org
   export HOSTING_VOLUME="$ownerVolume" STAGE_PORT="$STAGE_TEST_PORT" TRUSTED_PROXY=''
   export ORIGIN="http://127.0.0.1:$STAGE_TEST_PORT" GHOSTLIGHT_IRCD=unrealircd
   compose+=(-f "$PWD/demo/managed.yaml")
   "${compose[@]}" up --no-build --wait --detach
-  "${compose[@]}" exec -T -e "STAGE_SWITCH_TEST=$COMPOSE_PROJECT_NAME" gateway \
+  "${compose[@]}" exec -T -e "STAGE_SWITCH_TEST=$COMPOSE_PROJECT_NAME" -e "EXPECTED_SERVER_NAME=$GHOSTLIGHT_SERVER_NAME" gateway \
     node --input-type=module < demo/verify-webirc.mjs
 
   # A managed server also defaults to chat only. Test the explicit website

@@ -10,6 +10,7 @@ inspircd_start() {
     oper_hash=$(printf '%s' "$(cat /run/stage/oper.new)" | openssl dgst -sha256 -r)
   fi
   {
+    printf '<define name="serverName" value="%s">\n' "$server_name"
     printf '<define name="webircHash" value="%s">\n' "${inspircd_hash%% *}"
     printf '<define name="cloakKey" value="%s">\n' "$inspircd_cloak"
     cat inspircd.conf

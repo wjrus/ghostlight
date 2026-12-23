@@ -53,8 +53,38 @@ publish() {
   mv /run/stage/cert.pem.new /run/stage/cert.pem
 }
 
-# Only the IRC server reads the link keys. The gateway needs the server
-# name to verify the owner login replies over its existing private TLS path.
+# This name is advertised over IRC. TLS still uses the private service alias.
+# Validate the complete input, including any extra lines, before interpolating
+# it into a daemon configuration. Match the DNS rules in irc-rules.ts.
+configured_name() {
+  if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ]; then
+    cat /run/friends/server-name
+  else
+    printf '%s\n' "${GHOSTLIGHT_SERVER_NAME:-irc.localhost}"
+  fi
+}
+
+read_server_name() {
+  if ! server_name=$(configured_name | LC_ALL=C awk -F. '
+    NR != 1 || NF < 2 || length($0) > 63 || $NF !~ /^[a-z][a-z0-9-]*[a-z0-9]$/ { exit 1 }
+    $0 == "irc.stage.test" || $0 == "services.stage.test" { exit 1 }
+    {
+      for (i = 1; i <= NF; i++)
+        if ($i !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
+      print
+    }
+    END { if (NR != 1) exit 1 }
+  '); then
+    echo 'Choose a lowercase IRC server DNS name of at most 63 characters.' >&2
+    exit 1
+  fi
+  if [ -n "${GHOSTLIGHT_SERVER_NAME:-}" ] && [ "$GHOSTLIGHT_SERVER_NAME" != "$server_name" ]; then
+    echo 'GHOSTLIGHT_SERVER_NAME conflicts with the linked IRC server name.' >&2
+    exit 1
+  fi
+}
+
+# Only the IRC server reads the link keys.
 friends() {
   for file in links.conf cert.pem key.pem server-name; do
     if [ ! -r "/run/friends/$file" ] || [ ! -s "/run/friends/$file" ]; then
@@ -62,22 +92,52 @@ friends() {
       exit 1
     fi
   done
-  if ! LC_ALL=C awk -F. '
-    NR != 1 || NF < 2 || length($0) > 63 { exit 1 }
-    {
-      for (i = 1; i <= NF; i++)
-        if ($i !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1
-      print
-    }
-  ' /run/friends/server-name > /run/stage/server-name.new; then
-    echo 'Invalid linked IRC server name' >&2
-    exit 1
+  links=/run/friends/links.conf
+  if [ -f /run/friends/auto ]; then
+    # Keep a private snapshot in tmpfs so a rejected rehash cannot replace
+    # the configuration UnrealIRCd will read on its next reload.
+    restart_token=$(cat /run/friends/restart)
+    [ -n "$restart_token" ] || { echo 'Empty friends restart token' >&2; exit 1; }
+    cat "$links" > data/links.conf
+    links_seen=$(cksum < data/links.conf)
+    links=/opt/unrealircd/data/links.conf
   fi
-  printf '@define $GHOSTLIGHT_FRIENDS "1"\ninclude "/run/friends/links.conf";\n' >> data/unrealircd.conf
+  printf '@define $GHOSTLIGHT_FRIENDS "1"\ninclude "%s";\n' "$links" >> data/unrealircd.conf
+}
+
+refresh_links() {
+  # The publisher replaces links.conf before changing the token. Rehash
+  # alone cannot evict an already linked peer or rotate active cloaks.
+  [ -s /run/friends/links.conf ] && [ -s /run/friends/restart ] || return 0
+  token=$(cat /run/friends/restart) || return 0
+  if [ "$token" != "$restart_token" ]; then
+    stop
+    start
+    return
+  fi
+  stamp=$(cksum < /run/friends/links.conf) || return 0
+  [ "$stamp" != "$links_seen" ] || return 0
+  # Retry a failed control request once a minute, or immediately on edits.
+  if [ "$stamp" = "$failed_stamp" ] && [ $((check_in % 60)) -ne 0 ]; then return 0; fi
+  cat /run/friends/links.conf > data/links.new || return 0
+  [ "$stamp" = "$(cksum < data/links.new)" ] || return 0
+  cp data/links.conf data/links.previous || return 0
+  mv data/links.new data/links.conf || return 0
+  if bin/unrealircdctl rehash >/dev/null 2>&1; then
+    links_seen=$stamp
+    failed_stamp=''
+    rm -f data/links.previous
+  else
+    mv data/links.previous data/links.conf
+    failed_stamp=$stamp
+    echo 'Failed to reload IRC links. Restored previous configuration.' >&2
+  fi
 }
 
 start() {
   daemon=$selection
+  read_server_name
+  printf '%s\n' "$server_name" > /run/stage/server-name.new
   issue
   openssl rand -hex 32 > /run/stage/webirc.new
   # Only managed hosting has a private owner socket. Rotate independently
@@ -91,6 +151,7 @@ start() {
   case "$daemon" in
     unrealircd)
       printf '@define $WEBIRC_PASSWORD "%s"\n' "$(cat /run/stage/webirc.new)" > data/unrealircd.conf
+      printf '@define $GHOSTLIGHT_SERVER_NAME "%s"\n' "$server_name" >> data/unrealircd.conf
       if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ]; then
         friends
       else
@@ -121,7 +182,7 @@ start() {
   mv /run/stage/webirc.new /run/stage/webirc
   if [ "${HOSTING:-}" = 1 ]; then mv /run/stage/oper.new /run/stage/oper; fi
   publish data/cert.pem
-  if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ]; then mv /run/stage/server-name.new /run/stage/server-name; fi
+  mv /run/stage/server-name.new /run/stage/server-name
   printf '%s\n' "$daemon" > /run/stage/ready.new
   mv /run/stage/ready.new /run/stage/ready
   check_in=3600
@@ -137,8 +198,11 @@ stop() {
     /run/stage/oper /run/stage/oper.new \
     /run/stage/server-name /run/stage/server-name.new \
     data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf \
+    data/links.conf data/links.new data/links.previous \
     data/inspircd/inspircd.conf data/ergo/ircd.yaml /run/stage/ready.new /run/stage/ready
   daemon=''
+  links_seen=''
+  failed_stamp=''
 }
 
 pid=''
@@ -155,6 +219,9 @@ while :; do
     if ! kill -0 "$pid" 2>/dev/null; then
       echo 'IRC server exited unexpectedly' >&2
       exit 1
+    fi
+    if [ -n "$links_seen" ] && [ $((check_in % 5)) -eq 0 ]; then
+      refresh_links
     fi
     if [ "$check_in" -le 0 ]; then
       # Keep both certificates trusted until the new one is in service.

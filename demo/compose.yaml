@@ -20,6 +20,8 @@ services:
     build: .
     environment:
       IRCD: ${GHOSTLIGHT_IRCD:-unrealircd}
+      # Empty selects irc.localhost, or the generated identity for linked servers.
+      GHOSTLIGHT_SERVER_NAME: "${GHOSTLIGHT_SERVER_NAME:-}"
     networks:
       irc:
         aliases: [irc.stage.test]

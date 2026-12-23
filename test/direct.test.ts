@@ -2,26 +2,37 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect as tcp, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { test, type TestContext } from 'node:test'
 import { connect, getCACertificates, setDefaultCACertificates } from 'node:tls'
 import type { Hosting, Moderation, Session } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
+import { Database } from '../server/database.ts'
+import { localDial } from '../server/local-irc.ts'
 import { api, origin } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
 
 const loopback = '127.0.0.1'
 const peer = { 'X-Real-IP': loopback }
 
-async function fixture(t: TestContext, friends = false) {
+async function fixture(
+  t: TestContext,
+  { friends = false, managed = true, overlay = true, runtime = false } = {},
+) {
   const directory = mkdtempSync('/tmp/ghostlight-direct-')
   const path = directory + '/accounts.sqlite'
   const keyPath = directory + '/stage.key'
   writeFileSync(keyPath, randomBytes(32), { mode: 0o600 })
+  if (runtime) {
+    writeFileSync(directory + '/ready', 'unrealircd\n')
+    const accounts = new Accounts(path)
+    accounts.configure(true, true, 'unrealircd')
+    accounts.close()
+  }
   if (friends) {
     const accounts = new Accounts(path)
     await accounts.register(loopback, 'Member', randomBytes(16).toString('hex'), () => '')
@@ -54,33 +65,39 @@ async function fixture(t: TestContext, friends = false) {
   const ca = readFileSync(directory + '/fullchain.pem')
   const previous = getCACertificates('default')
   const daemon = await syntheticIRC()
-  const gateway = createStage(origin, undefined, loopback, {
-    control: directory,
-    direct: directory,
-    friends,
-    path,
-    keyPath,
-    stageDial: (ip, secure) => async (destination, signal) => {
-      assert.deepEqual(destination, { host: 'irc.stage.test', port: 6697, tls: true })
-      const socket = await daemon.dial({ ...destination, host: 'irc.example.org' }, signal)
-      socket.write(registration(ip, '0'.repeat(64), secure))
-      return socket
-    },
-  })
+  const start = () =>
+    createStage(origin, undefined, loopback, {
+      control: managed ? directory : undefined,
+      runtime: runtime ? directory : undefined,
+      direct: overlay ? directory : undefined,
+      directHost: 'irc.example.org',
+      directPort: 16697,
+      friends,
+      path,
+      keyPath,
+      stageDial: (ip, secure) => async (destination, signal) => {
+        assert.deepEqual(destination, { host: 'irc.stage.test', port: 6697, tls: true })
+        const socket = await daemon.dial({ ...destination, host: 'irc.example.org' }, signal)
+        socket.write(registration(ip, '0'.repeat(64), secure))
+        return socket
+      },
+    })
+  let gateway = start()
   t.after(async () => {
     await gateway.close()
     daemon.stop()
     setDefaultCACertificates(previous)
     rmSync(directory, { recursive: true, force: true })
   })
-  await gateway.ready
-  assert.ok(gateway.direct)
-  for (const server of [gateway.server, gateway.direct]) {
-    server.listen(0, loopback)
-    await once(server, 'listening')
+  async function listen() {
+    await gateway.ready
+    gateway.server.listen(0, loopback)
+    await once(gateway.server, 'listening')
   }
-  const port = (gateway.direct.address() as AddressInfo).port
+  await listen()
+  const address = () => gateway.direct?.address() as AddressInfo | null | undefined
   async function open(nick?: string) {
+    const { port } = address()!
     const socket = connect({ host: loopback, port, ca, servername: 'irc.example.org' })
     socket.on('error', () => socket.destroy())
     const log: string[] = []
@@ -99,6 +116,7 @@ async function fixture(t: TestContext, friends = false) {
   }
   async function control<T>(route: string, change?: object, status = 200) {
     const req = request({
+      agent: false,
       socketPath: directory + '/hosting.sock',
       method: change ? 'POST' : 'GET',
       path: '/' + route,
@@ -110,15 +128,20 @@ async function fixture(t: TestContext, friends = false) {
     return new Response(response).json() as Promise<T>
   }
   return {
+    directory,
+    address,
     open,
     daemon,
-    call: api(gateway.server),
-    hosting: (enabled?: boolean, daemon = 'unrealircd', status = 200) =>
-      control<Hosting>(
-        'hosting',
-        enabled === undefined ? undefined : { enabled, signup: true, daemon },
-        status,
-      ),
+    restart: async () => {
+      await gateway.close()
+      gateway = start()
+      await listen()
+    },
+    get call() {
+      return api(gateway.server)
+    },
+    hosting: (change?: object, status = 200) =>
+      control<Hosting>('hosting', change && { enabled: true, signup: true, ...change }, status),
     panel: (change?: object, status = 200) => control<Moderation>('moderation', change, status),
   }
 }
@@ -138,15 +161,128 @@ test('native TLS is opt-in and linking requires UnrealIRCd at startup', async ()
   )
 })
 
+test('a standalone TLS overlay enables native guests without an owner socket', async (t) => {
+  const { open } = await fixture(t, { managed: false })
+  const guest = await open('Visitor')
+  guest.socket.destroy()
+})
+
+test('a managed gateway cannot enable direct IRC without the TLS overlay', async (t) => {
+  const { hosting, address } = await fixture(t, { overlay: false })
+  await hosting({ direct: true }, 503)
+  assert.equal((await hosting()).enabled, false)
+  assert.equal((await hosting({})).directAvailable, undefined)
+  assert.equal(address(), undefined)
+})
+
+test('the hosting panel reports the daemon name independently of its public TLS endpoint', async (t) => {
+  const { hosting, directory } = await fixture(t, { runtime: true })
+  assert.equal((await hosting()).serverName, undefined)
+  writeFileSync(directory + '/server-name', 'local.example.org\n')
+  const status = await hosting()
+  assert.equal(status.serverName, 'local.example.org')
+  assert.equal(status.directHost, 'irc.example.org')
+})
+
+test('a failed settings write closes the new listener and rolls back the whole change', async (t) => {
+  const { hosting, directory, address, restart } = await fixture(t)
+  const initial = await hosting({})
+  const db = new Database(directory + '/accounts.sqlite')
+  try {
+    db.db.exec(
+      "CREATE TRIGGER fail_write BEFORE INSERT ON stage_direct BEGIN SELECT RAISE(ABORT, 'synthetic error'); END;",
+    )
+    await hosting({ direct: true, signup: false }, 503)
+    assert.equal(address(), null)
+    assert.deepEqual(await hosting(), initial)
+    await restart()
+    assert.deepEqual(await hosting(), initial)
+  } finally {
+    db.close()
+  }
+})
+
+test('the owner switch persists across restarts and never opens on failed TLS setup', async (t) => {
+  const { hosting, address, open, directory, restart } = await fixture(t)
+  const initial = await hosting({})
+  assert.equal(initial.directAvailable, true)
+  assert.equal(initial.directHost, 'irc.example.org')
+  assert.equal(initial.directPort, 16697)
+  assert.equal(initial.direct, false)
+  assert.equal(address(), null)
+  await hosting({ direct: 'true' }, 400)
+  const cert = directory + '/fullchain.pem'
+  renameSync(cert, cert + '.old')
+  await hosting({ direct: true, signup: false }, 503)
+  assert.deepEqual(await hosting(), initial)
+  assert.equal(address(), null)
+  renameSync(cert + '.old', cert)
+  assert.equal((await hosting({ direct: true })).direct, true)
+  // A client which predates the switch can still change other settings.
+  assert.equal((await hosting({ signup: false })).direct, true)
+  await restart()
+  assert.equal((await hosting()).direct, true)
+  const guest = await open('Visitor')
+  await hosting({ enabled: false })
+  await guest.closed()
+  assert.equal(address(), null)
+  await hosting({})
+  assert.ok(address())
+  await hosting({ direct: false })
+  await restart()
+  assert.equal((await hosting()).direct, false)
+  assert.equal(address(), null)
+})
+
+test('disabling native guests closes pending TLS and leaves owner and browser sessions alone', async (t) => {
+  const { hosting, open, address, call, directory, daemon } = await fixture(t)
+  const previous = process.env.STAGE_ENGINE_SOCKET
+  process.env.STAGE_ENGINE_SOCKET = directory + '/unused-engine.sock'
+  t.after(() => {
+    if (previous) process.env.STAGE_ENGINE_SOCKET = previous
+    else delete process.env.STAGE_ENGINE_SOCKET
+  })
+  await hosting({ direct: true })
+  const owner = await localDial(directory + '/hosting.sock', '192.0.2.8')(
+    { host: 'irc.stage.test', port: 6697, tls: true },
+    AbortSignal.timeout(5000),
+  )
+  t.after(() => owner.destroy())
+  owner.write('NICK OwnerTest\r\nUSER owner 0 * :Owner\r\n')
+  await t.waitFor(() => assert.ok(daemon.received.includes('NICK OwnerTest')))
+  const browser = await call('guest', { nick: 'Browser' }, '', peer)
+  assert.equal(browser.status, 200)
+  const identity = (browser.json as Session).stage!.identity!
+  const headers = { ...peer, 'X-Ghostlight-Identity': identity }
+  assert.equal((await call('hosting', { direct: false }, browser.cookie, headers)).status, 403)
+  const guest = await open('Native')
+  const { port } = address()!
+  const pending = tcp(port, loopback)
+  pending.on('error', () => pending.destroy())
+  await once(pending, 'connect')
+  const stopped = await hosting({ direct: false })
+  assert.equal(stopped.direct, false)
+  assert.equal(stopped.clients, 1)
+  assert.equal(address(), null)
+  await guest.closed()
+  await t.waitFor(() => assert.ok(pending.destroyed))
+  await assert.rejects(once(tcp(port, loopback), 'connect'), { code: 'ECONNREFUSED' })
+  const session = await call('session', undefined, browser.cookie, headers)
+  assert.equal((session.json as Session).stage?.identity, identity)
+  assert.ok(!session.raw.includes('directHost'))
+  owner.write('JOIN #after\r\n')
+  await t.waitFor(() => assert.ok(daemon.received.includes('JOIN #after')))
+})
+
 test(
   'native guests use verified WEBIRC, reserve nicks and cannot inject IRC controls',
   { timeout: 20000 },
   async (t) => {
-    const { open, daemon, hosting, call, panel } = await fixture(t, true)
-    await (await open()).closed()
+    const { open, daemon, hosting, call, panel, address } = await fixture(t, { friends: true })
+    assert.equal(address(), null)
     assert.equal(daemon.lineCount(), 0)
-    await hosting(true, 'inspircd', 409)
-    const settings = await hosting(true)
+    await hosting({ daemon: 'inspircd' }, 409)
+    const settings = await hosting({ direct: true })
     assert.ok(settings.direct && settings.friends)
     assert.equal(
       ((await call('session', undefined, '', peer)).json as Session).stage?.friends,
@@ -199,7 +335,7 @@ test(
     daemon.send(':NewNick!guest@example.org NICK :Member')
     await guest.closed()
     const reconnect = await open('Back')
-    await hosting(false)
+    await hosting({ enabled: false })
     await reconnect.closed()
   },
 )
@@ -209,7 +345,7 @@ test(
   { timeout: 20000 },
   async (t) => {
     const { open, hosting, panel, call } = await fixture(t)
-    await hosting(true)
+    await hosting({ direct: true })
     const first = await open('Visitor')
     const second = await open('Other')
     const roster = await panel()
@@ -236,7 +372,7 @@ test(
 
 test('native connections share browser seat and start budgets', { timeout: 20000 }, async (t) => {
   const { open, hosting, call } = await fixture(t)
-  await hosting(true)
+  await hosting({ direct: true })
   const guests = await Promise.all(Array.from({ length: 16 }, (_, i) => open('Guest' + i)))
   assert.equal((await hosting()).clients, 16)
   await (await open()).closed()

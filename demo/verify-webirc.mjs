@@ -11,7 +11,9 @@ import { connect } from 'node:tls'
 import { createStage, registration } from './demo/gateway.ts'
 import { localDial } from './server/local-irc.ts'
 
+// The internal TLS address stays fixed while the public SID and name can change.
 const host = 'irc.stage.test'
+const serverName = process.env.EXPECTED_SERVER_NAME ?? 'irc.localhost'
 const target = { host, port: 6697, tls: true }
 
 function probe(socket, secret, webirc = '') {
@@ -38,10 +40,13 @@ async function publicProbe(address, ca, secret) {
   const lines = probe(socket, secret, registration(address, password, false))
   let denied = false
   for await (const line of lines) {
-    assert.ok(!line.startsWith(':' + host + ' 381 '), 'Public connection became an IRC operator')
-    if (line.startsWith(':' + host + ' 001 SwitchProbe '))
+    assert.ok(
+      !line.startsWith(':' + serverName + ' 381 '),
+      'Public connection became an IRC operator',
+    )
+    if (line.startsWith(':' + serverName + ' 001 SwitchProbe '))
       socket.write('KILL SwitchProbe :privilege check\r\n')
-    if (line.startsWith(':' + host + ' 481 SwitchProbe ')) {
+    if (line.startsWith(':' + serverName + ' 481 SwitchProbe ')) {
       denied = true
       socket.write('NICK PublicProbe\r\n')
     }
@@ -79,6 +84,7 @@ async function verifySwitches() {
   for (const [index, daemon] of daemons.entries()) {
     const current = await hosting({ enabled: true, daemon })
     assert.ok(current.enabled && current.daemon === daemon)
+    assert.equal(current.serverName, serverName)
     assert.equal(readFileSync('/run/stage/ready', 'utf8').trim(), daemon)
     const cert = readFileSync('/run/stage/cert.pem')
     assert.ok(!previous?.equals(cert), 'The new server must issue a fresh certificate')
@@ -94,8 +100,8 @@ async function verifySwitches() {
     let version
     let operator = false
     for await (const line of lines) {
-      if (line.startsWith(':' + host + ' 004 SwitchProbe ')) version = line.split(' ')[4]
-      if (line.startsWith(':' + host + ' 381 SwitchProbe ')) {
+      if (line.startsWith(':' + serverName + ' 004 SwitchProbe ')) version = line.split(' ')[4]
+      if (line.startsWith(':' + serverName + ' 381 SwitchProbe ')) {
         operator = true
         break
       }
@@ -128,6 +134,7 @@ if (process.env.STAGE_SWITCH_TEST) await verifySwitches()
 else assert.equal(existsSync('/run/stage/oper'), false)
 const daemon = readFileSync('/run/stage/ready', 'utf8').trim()
 assert.equal(daemon, process.env.IRCD ?? 'unrealircd')
+assert.equal(readFileSync('/run/stage/server-name', 'utf8').trim(), serverName)
 const ca = readFileSync('/run/stage/cert.pem')
 const password = readFileSync('/run/stage/webirc', 'utf8').trim()
 const badPassword = {
@@ -152,12 +159,12 @@ async function register(t, address, credential) {
       if (badPassword[daemon].test(line)) return 'wrong password'
       throw new Error('Unexpected registration failure')
     }
-    if (line.startsWith(`:${host} 001 ${nick} `)) {
+    if (line.startsWith(`:${serverName} 001 ${nick} `)) {
       assert.ok(credential && credential === password, 'Unapproved client registered')
       socket.write(`WHOIS ${nick}\r\n`)
     }
     const code = daemon === 'unrealircd' ? '378' : '338'
-    if (line.startsWith(`:${host} ${code} ${nick} ${nick} `)) {
+    if (line.startsWith(`:${serverName} ${code} ${nick} ${nick} `)) {
       // Compare addresses numerically. Servers render IPv6 differently.
       const family = isIPv6(address) ? 'ipv6' : 'ipv4'
       const expected = new BlockList()

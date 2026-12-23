@@ -1,0 +1,15 @@
+# Optional dual-stack overlay after direct.yaml. Use an IPv6-enabled bridge
+# so the gateway sees each native guest's real address for moderation.
+services:
+  gateway:
+    environment:
+      DIRECT_IPV6: "1"
+    ports:
+      - target: 6697
+        published: "${GHOSTLIGHT_IRC_PORT:-6697}"
+        host_ip: "${GHOSTLIGHT_IRC_BIND6:?Specify the IPv6 bind address for native IRC}"
+        protocol: tcp
+
+networks:
+  web:
+    enable_ipv6: true

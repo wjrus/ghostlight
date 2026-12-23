@@ -31,6 +31,7 @@ Start with [Docker Compose](install.md) if you have one computer with a terminal
 - [Custom aliases, live loading and script controls](scripts.md)
 - [What the EPIC5 adapter does](engine.md)
 - [Managed deployment, health checks, backup and rollback](operations.md)
+- [Link IRC servers, vote on new members and welcome native IRC guests](../demo/friends.md)
 - [Optional ident for Linux](ident.md)
 - [Architecture, limits and verification](development.md)
 - [Security, maintainability and accessibility audit](audit.md)

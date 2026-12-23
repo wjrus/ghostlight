@@ -373,12 +373,16 @@ export function createWeb(database: Database, options: Options) {
       return json(response, result)
     }
     if (path === '/api/hosting' && options.hostingSocket) {
-      const { enabled, signup } = body
+      const { enabled, signup, direct } = body
       const daemon = ircDaemons.find((id) => id === body.daemon)
       check(body.daemon === undefined || daemon, 'Choose a supported IRC server.')
       check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid server settings.')
+      check(direct === undefined || typeof direct === 'boolean', 'Invalid direct IRC setting.')
       await auth.reauthenticate(session, body.password, address)
-      return json(response, await hosting(options.hostingSocket, { enabled, signup, daemon }))
+      return json(
+        response,
+        await hosting(options.hostingSocket, { enabled, signup, daemon, direct }),
+      )
     }
     if (path === '/api/activity') {
       auth.access.touch(session)

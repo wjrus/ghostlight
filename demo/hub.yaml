@@ -1,4 +1,5 @@
-# Apply after friends.yaml on the hub only. The WEBIRC listener stays private.
+# Apply after friends.yaml on all automatic peers or a manual hub.
+# The WEBIRC listener stays private.
 services:
   unrealircd:
     ports:

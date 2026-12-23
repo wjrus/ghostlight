@@ -1,19 +1,20 @@
 // scripts/verify-friends creates two fresh installations and private test CAs.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { connect } from 'node:tls'
 import { parseIrcLine } from '../server/irc.ts'
 
+const fixture = process.env.FRIENDS_FIXTURE
+assert.match(fixture ?? '', /^\/tmp\/ghostlight-friends\.[A-Za-z0-9]{8}\/(manual|auto)$/)
+
 async function client(t: TestContext, role: 'hub' | 'leaf', nick: string) {
-  const fixture = process.env.FRIENDS_FIXTURE
-  assert.match(fixture ?? '', /^\/tmp\/ghostlight-friends\.[A-Za-z0-9]{8}$/)
   const address = readFileSync(fixture + '/' + role + '.port', 'utf8').trim()
   assert.match(address, /^127\.0\.0\.1:[1-9][0-9]{0,4}$/)
-  const servername = role + '.example.test'
+  const servername = role + '.example.org'
   const socket = connect({
     host: '127.0.0.1',
     port: Number(address.split(':')[1]),
@@ -55,24 +56,34 @@ async function client(t: TestContext, role: 'hub' | 'leaf', nick: string) {
   return { send, receive }
 }
 
-test('native guests share one linked IRC network', { timeout: 100_000 }, async (t) => {
+const auto = fixture?.endsWith('/auto')
+const mode = auto ? 'automatic' : 'manual'
+test('native guests share one ' + mode + ' IRC network', { timeout: 100_000 }, async (t) => {
   const hub = await client(t, 'hub', 'Alice')
   const leaf = await client(t, 'leaf', 'Bob')
-  // Registration may finish before UnrealIRCd's first autoconnect attempt.
-  const linked = new Set<string>()
-  for (let attempt = 0; attempt < 35; attempt++) {
-    linked.clear()
+  async function servers() {
+    const result = new Set<string>()
     hub.send('LINKS')
     for (;;) {
       const reply = await hub.receive('364', '365')
       assert.equal(reply.params[0], 'Alice')
-      if (reply.command === '365') break
-      linked.add(reply.params[1])
+      if (reply.command === '365') return result
+      result.add(reply.params[1])
     }
-    if (linked.has('leaf.example.test')) break
-    await sleep(2000)
   }
-  assert.deepEqual(linked, new Set(['hub.example.test', 'leaf.example.test']))
+  let linked = await servers()
+  if (auto) {
+    // Both guests are online before the first route becomes available.
+    // Rehash must establish the link without disconnecting either one.
+    assert.deepEqual(linked, new Set(['hub.example.org']))
+    renameSync(fixture + '/leaf/links.next', fixture + '/leaf/links.conf')
+  }
+  // Registration may finish before UnrealIRCd's first autoconnect attempt.
+  for (let attempt = 0; attempt < 35 && !linked.has('leaf.example.org'); attempt++) {
+    await sleep(2000)
+    linked = await servers()
+  }
+  assert.deepEqual(linked, new Set(['hub.example.org', 'leaf.example.org']))
 
   hub.send('JOIN #friends')
   assert.match((await hub.receive('JOIN')).prefix, /^Alice!/)

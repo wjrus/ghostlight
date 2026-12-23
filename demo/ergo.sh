@@ -7,7 +7,7 @@ ergo_start() {
   grep -Eq '^[a-f0-9]{64}$' /run/stage/webirc.new || return 1
   ergo_hash=$(bin/ergo genpasswd --quiet < /run/stage/webirc.new) || return 1
   {
-    cat conf/ergo.yaml
+    sed "s/@SERVER_NAME@/$server_name/" conf/ergo.yaml
     printf '      password: "%s"\n' "$ergo_hash"
     if [ "${HOSTING:-}" = 1 ]; then
       printf 'opers:\n  owner:\n    class: stage-admin\n    password: "%s"\n' "$oper_hash"

@@ -57,6 +57,9 @@ export class Accounts {
         id INTEGER PRIMARY KEY CHECK(id=1),
         enabled INTEGER NOT NULL, signup INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_direct (
+        id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS stage_bans (
         id TEXT PRIMARY KEY NOT NULL,
         account TEXT COLLATE NOCASE UNIQUE REFERENCES stage_accounts(name),
@@ -142,14 +145,16 @@ export class Accounts {
     const name = this.#store.sql.get`SELECT name FROM stage_daemon WHERE id=1`?.name ?? 'unrealircd'
     const daemon = ircDaemons.find((candidate) => candidate === name)
     check(daemon, 'Unknown IRC server configuration.', 503)
-    return { enabled: !!row.enabled, signup: !!row.signup, daemon }
+    const direct = this.#store.sql.get`SELECT enabled FROM stage_direct WHERE id=1`?.enabled === 1
+    return { enabled: !!row.enabled, signup: !!row.signup, daemon, direct }
   }
 
-  configure(enabled: boolean, signup: boolean, daemon: IrcDaemon) {
+  configure(enabled: boolean, signup: boolean, daemon: IrcDaemon, direct = false) {
     this.#store.transaction(() => {
       this.#store.sql
         .run`INSERT OR REPLACE INTO stage_settings VALUES(1,${Number(enabled)},${Number(signup)})`
       this.#store.sql.run`INSERT OR REPLACE INTO stage_daemon VALUES(1,${daemon})`
+      this.#store.sql.run`INSERT OR REPLACE INTO stage_direct VALUES(1,${Number(direct)})`
     })
   }
 

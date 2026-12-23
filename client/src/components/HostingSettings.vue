@@ -15,15 +15,21 @@ const current = ref<Hosting>()
 const daemon = ref<IrcDaemon>('unrealircd')
 const enabled = ref(false)
 const signup = ref(false)
+const direct = ref(false)
 const password = ref('')
 const busy = ref(false)
 const failure = ref('')
 const saved = ref(false)
+const directEndpoint = computed(() => {
+  const port = current.value?.directPort ?? 6697
+  return current.value?.directHost ? current.value.directHost + ':' + port : 'TLS port ' + port
+})
 const changed = computed(
   () =>
     current.value &&
     (current.value.enabled !== enabled.value ||
       current.value.signup !== signup.value ||
+      (current.value.directAvailable && !!current.value.direct !== direct.value) ||
       current.value.daemon !== daemon.value),
 )
 
@@ -38,6 +44,7 @@ async function update(save: boolean) {
           daemon: daemon.value,
           enabled: enabled.value,
           signup: signup.value,
+          ...(current.value?.directAvailable && { direct: direct.value }),
           password: password.value,
         })
       : await get('hosting')
@@ -46,11 +53,18 @@ async function update(save: boolean) {
     if (save && confirmed !== daemon.value) {
       failure.value =
         'The server did not confirm the selected IRC daemon. Review the saved settings.'
+    } else if (
+      save &&
+      current.value?.directAvailable &&
+      (!status.directAvailable || !!status.direct !== direct.value)
+    ) {
+      failure.value = 'The server did not confirm direct IRC access. Review the saved settings.'
     }
     current.value = { ...status, daemon: confirmed }
     daemon.value = confirmed
     enabled.value = status.enabled
     signup.value = status.signup
+    direct.value = status.directAvailable === true && status.direct === true
     saved.value = save && !failure.value
   } catch (error) {
     failure.value = errorText(error)
@@ -70,6 +84,7 @@ onMounted(() => update(false))
         <div class="row grow summary">
           <strong>{{ current.enabled ? 'Public IRC enabled' : 'Public IRC disabled' }}</strong>
           <span v-if="current.enabled" class="small">{{ current.clients }} connected</span>
+          <span v-if="current.serverName" class="small">Server name {{ current.serverName }}</span>
           <a
             v-if="/^https?:\/\//.test(current.url)"
             class="row"
@@ -112,9 +127,6 @@ onMounted(() => update(false))
         Server linking is configured. Use /links on Local IRC to see connected servers. Their
         operators can see user IP addresses and moderate shared channels.
       </p>
-      <p v-if="current.direct" class="small">
-        Direct TLS access is configured. IRC clients join as guests while local IRC is enabled.
-      </p>
       <div>
         <label class="check">
           <input type="checkbox" v-model="enabled" :disabled="busy" />
@@ -129,9 +141,39 @@ onMounted(() => update(false))
         </label>
         <p class="small">Pausing signups keeps existing accounts and guest access.</p>
       </div>
+      <div>
+        <label class="check">
+          <input
+            type="checkbox"
+            v-model="direct"
+            :disabled="busy || !enabled || !current.directAvailable"
+            :aria-describedby="picker + '-direct'"
+          />
+          Allow direct IRC over TLS
+        </label>
+        <p :id="picker + '-direct'" class="small">
+          <template v-if="current.directAvailable">
+            <strong>{{ directEndpoint }}</strong> · No account required. Guests can join 8 channels
+            and send 5 messages every 5 seconds, up to 400 bytes each.
+          </template>
+          <template v-else-if="current.direct && current.directAvailable === undefined">
+            Direct TLS access is configured. Update the public server to manage it here.
+          </template>
+          <template v-else>
+            Configure a TLS certificate and publish the IRC port with demo/direct.yaml first.
+          </template>
+        </p>
+      </div>
       <p v-if="current.enabled && !enabled" role="alert" class="alert">
         Turning off public IRC disconnects all clients on this server. Saved accounts and signup
         settings are preserved.
+      </p>
+      <p
+        v-else-if="current.enabled && current.directAvailable && current.direct && !direct"
+        role="alert"
+        class="alert"
+      >
+        Turning off direct IRC disconnects native IRC guests. Browser sessions stay connected.
       </p>
       <SecretField
         v-model="password"
@@ -160,6 +202,7 @@ onMounted(() => update(false))
 <style scoped>
 .controls {
   gap: 13px;
+  overflow-wrap: anywhere;
 }
 .summary {
   flex-wrap: wrap;
@@ -168,6 +211,5 @@ onMounted(() => update(false))
 .summary a {
   font-size: 14px;
   gap: 5px;
-  overflow-wrap: anywhere;
 }
 </style>

@@ -2,9 +2,9 @@
 
 [Community hosting](README.md) · [Installation](../docs/install.md)
 
-Start with a working Ghostlight community. These two options are independent.
-You can link browser-only communities, welcome native IRC guests on a single
-server, or do both. Neither option opens a port on a default installation.
+Start with a working Ghostlight community. You can [link servers](#link-servers-with-friends),
+welcome [native IRC guests](#direct-tls-guests) or do both. Both options
+are off by default. Browser-only communities can link too.
 
 Keep your existing Compose project name, environment, overlays and volumes.
 Add the files below to the **public** project, after `demo/compose.yaml` and
@@ -29,12 +29,30 @@ audience you intend to serve.
 
 ```sh
 export GHOSTLIGHT_IRC_BIND=192.0.2.10
+export GHOSTLIGHT_IRC_HOST=irc.example.org
 export GHOSTLIGHT_IRC_PORT=6697
 export GHOSTLIGHT_IRC_TLS_DIR=/srv/ghostlight-irc-tls
 docker compose --env-file /dev/null -p ghostlight-stage \
   -f demo/compose.yaml -f demo/direct.yaml up --build --detach --wait
 ```
 
+The standalone overlay starts the listener immediately. With managed
+hosting, also include `demo/managed.yaml` before `demo/direct.yaml`.
+Direct access starts **off** on managed installations, including upgrades.
+Open **Settings → Server hosting**, enable local IRC, check **Allow direct
+IRC over TLS** and save with the owner password. The switch becomes
+available after the gateway loads the TLS certificate and key. Turning it
+off closes the listener and disconnects native IRC guests. Browser sessions
+stay online. Stopping local IRC pauses the listener until you resume hosting.
+
+Use a DNS record that reaches the gateway directly, bypassing HTTP proxies.
+`GHOSTLIGHT_IRC_HOST` is the connection address displayed in Settings.
+The gateway checks that the certificate covers this hostname. It may differ
+from the advertised IRC name in `GHOSTLIGHT_SERVER_NAME`.
+If the name also has an IPv6 address, set `GHOSTLIGHT_IRC_BIND6` to that
+host address and append `-f demo/direct-ipv6.yaml` after the direct overlay.
+This enables IPv6 on the public bridge. Recreating that network interrupts
+public access. Check both address families before advertising the service.
 Connect to the certificate hostname on port 6697 with TLS verification on.
 Leave SASL and the server password blank. Pick a free nickname and join
 `#stage`. The listener checks for a renewed certificate pair every minute.
@@ -58,16 +76,18 @@ client addresses makes everyone share an address ban.
 
 ## Link servers with friends
 
-One UnrealIRCd server acts as the **hub**. Up to eight others, called
-**leaves**, each dial that hub. Only the hub needs an incoming server port.
-Choose UnrealIRCd before adding the overlay. Managed hosts must stop local
-IRC and save the daemon choice first if they use a different server.
+For a new network, use **automatic links**. Every server can relay IRC
+traffic. Choose a trusted first host to coordinate applications and votes
+over HTTPS. Its owner maintains the membership history and shared cloak keys.
+Owners run local commands to join and vote without exchanging files.
+Existing [manual hub and leaf](#manual-hub-and-leaf-links) networks can
+keep their current setup.
 
 **Only link operators you trust with your users.** This forms one IRC
 network. Live nicknames, channels, private messages and operator actions
 can cross servers. Other operators can see IP addresses and issue network
 bans. Tell existing members before linking, including people with saved
-sessions that reconnect automatically. A new leaf joins the whole network.
+sessions that reconnect automatically. A new server joins the whole network.
 Agree on membership and moderation with everyone before adding one.
 
 Ghostlight accounts, passwords, saved workspaces and browser sessions stay
@@ -76,12 +96,14 @@ already be using the nick a member wants. A nickname alone does not prove
 someone's identity. An address ban in Public accounts applies to arrivals at
 that gateway. Operators should coordinate network-wide action separately.
 
-### Pair two installations
+### Before linking
+
+Choose UnrealIRCd on every host. Managed hosts running a different daemon
+must stop local IRC and save the daemon choice before adding the overlay.
 
 Use Node 24.12+ in the Node 24 line and OpenSSL 3 or newer on the Docker
 hosts. Each owner runs the commands from their own checkout. Choose unique
 lowercase DNS names and three-character server IDs starting with a digit.
-The hub name must resolve to its reachable address from every leaf.
 
 Create each identity once. `GHOSTLIGHT_FRIENDS_DIR` must name a new directory
 outside the checkout. Run the helper as the account whose files the
@@ -89,6 +111,158 @@ container can read as UID 1000. The helper creates a private directory
 with mode 0700 and files with mode 0600. Never publish or commit this
 directory. Keep an encrypted backup, including the private key, cloak keys
 and configuration. The owner web application and public gateway never mount it.
+
+### Set up automatic links
+
+Each server needs a link address that resolves directly to a public IPv4
+address. By default this is the server name. If your IRC name is also a
+proxied website, set `GHOSTLIGHT_LINK_HOST=irc.example.org` when running
+`init peer` to use a separate DNS-only address. The requested address
+is part of the signed identity and is shown to voters. The coordinator
+API still uses the server name over HTTPS.
+Allow TCP 6900 **between all peers** in both directions. Restrict
+incoming connections to their source addresses where possible. This TLS
+port accepts only IRC server links. Keep the daemon's client listener
+private. The coordinator also needs HTTPS on port 443 at the same name.
+Keep system clocks synchronized for signed requests.
+
+On the first host, create the network. Replace the sample names and
+addresses throughout.
+
+```sh
+export GHOSTLIGHT_FRIENDS_DIR="$HOME/ghostlight-friends"
+node scripts/friends.ts init peer west.example.org 1AA
+```
+
+On each other host, give the coordinator's name as the last argument.
+
+```sh
+export GHOSTLIGHT_FRIENDS_DIR="$HOME/ghostlight-friends"
+node scripts/friends.ts init peer east.example.org 2BB west.example.org
+```
+
+On **every** host, add both overlays to the public project. The standalone
+example below uses an address assigned to that host. For managed hosting,
+keep your existing environment and insert `-f demo/managed.yaml` immediately
+after `-f demo/compose.yaml`. Enable local IRC in **Settings → Server hosting**.
+
+```sh
+export GHOSTLIGHT_HUB_BIND=192.0.2.10
+export GHOSTLIGHT_HUB_PORT=6900
+docker compose --env-file /dev/null -p ghostlight-stage \
+  -f demo/compose.yaml -f demo/friends.yaml -f demo/hub.yaml up --build --detach --wait
+```
+
+On the coordinator, add this location to the HTTPS server block in nginx
+on the same host. Use a trusted certificate for the coordinator name.
+Check the configuration with `nginx -t` before reloading. Keep the upstream
+port on loopback and exclude the endpoint from caching and body logging.
+
+```nginx
+location = /.well-known/ghostlight-friends {
+    client_max_body_size 64k;
+    access_log off;
+    proxy_set_header Host $host;
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_pass http://127.0.0.1:8790;
+}
+```
+
+Run the watcher continuously on **each** host, starting with the coordinator.
+Use a process supervisor with the same user, repository working directory
+and `GHOSTLIGHT_FRIENDS_DIR` as above. Set that variable for each new shell
+you use for operator commands too.
+
+```sh
+node scripts/friends.ts watch
+```
+
+### Request membership and vote
+
+On the joining host, submit a signed request. Anyone who knows the
+coordinator name can apply. A signature alone doesn't verify who owns
+the server name.
+
+```sh
+node scripts/friends.ts request
+node scripts/friends.ts status
+```
+
+On each existing server, run `status`. Compare the applicant's name, server
+ID, optional link address and public key fingerprint with the owner over a trusted channel. Replace
+`PROPOSAL` with the displayed proposal ID. Use `no` to oppose the change.
+
+```sh
+node scripts/friends.ts status
+node scripts/friends.ts vote PROPOSAL yes
+```
+
+Each existing server gets one vote. The applicant's request records their
+consent. The first owner approves the second server. After that, a strict
+majority of **all current servers** must agree. Offline servers still count
+toward the total.
+Both founders must approve a third server. Two of three can approve a
+fourth. A tie never passes. Proposals expire after 24 hours. When membership
+changes, review any remaining proposals again. They get new IDs and votes
+start over.
+
+Each peer checks the signed approvals before applying a new membership.
+The coordinator encrypts the shared cloak keys for each member's public
+key. Private keys stay on their original hosts. **Membership changes restart
+UnrealIRCd and disconnect local users** as each watcher applies the update.
+Schedule the deciding vote accordingly.
+
+### Check routing and remove a server
+
+The watcher polls about every 30 seconds. Run `node scripts/friends.ts sync`
+for an immediate refresh. Check `node scripts/friends.ts status` for proposed
+routes and `/links` in Local IRC for live connections. Confirm channel chat
+and a private message between consenting test users on different servers.
+
+Up to nine members can participate. Each measures TLS connection times to
+the other members about every five minutes. Peers use these measurements
+to choose a tree with low total link cost and alternate connections for
+splits. Route updates preserve healthy links, so live connections may
+differ from the preferred tree. The coordinator can relay traffic like any
+other peer. If its API goes offline, existing peers keep their last applied
+configuration. Restore the coordinator to resume voting and updates.
+
+If synchronization keeps failing, run `sync` in the foreground for the
+diagnostic. An interrupted write can leave `.voting` or `.updating` in the
+private directory. Stop the watcher and verify no helper process is still
+running before removing a stale lock. Run `sync` again and restart the watcher.
+
+To remove a member other than the coordinator, propose the change on any
+member and vote on the resulting ID using the same procedure as above.
+Proposing a removal does not cast a vote.
+
+```sh
+node scripts/friends.ts propose-remove east.example.org
+node scripts/friends.ts status
+```
+
+The same majority applies, so a two-server network needs both votes.
+Removal rotates the cloak keys. Check that every remaining host has synced
+and verify `/links`. An offline watcher can leave an old link authorized.
+For immediate isolation, block the departing server at the firewall and
+disconnect active links on each affected host.
+
+To leave independently, stop the watcher, omit both linking overlays and
+recreate the public services. Close the link port and remove the HTTPS
+location if you hosted it. Keep the account and key volumes. To change
+coordinators or move from manual links, agree on a maintenance window,
+back up the old directories and start a new network with fresh directories.
+
+## Manual hub and leaf links
+
+This older mode uses files and a fixed hub. Only the hub needs an incoming
+server port. Up to eight leaves dial the hub, whose owner approves them
+individually. These networks have no watcher or majority votes.
+Follow [Before linking](#before-linking) and make sure every leaf can
+resolve and reach the hub.
+
+### Pair two installations
 
 On the hub host run
 

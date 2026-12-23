@@ -25,15 +25,27 @@ function fixture(t: TestContext) {
   return { accounts, path, reopen }
 }
 
-test('Existing hosts keep UnrealIRCd and both hosting switches until the owner changes them', (t) => {
+test('Existing hosts keep their settings and default to direct IRC disabled', (t) => {
   const { path, accounts, reopen } = fixture(t)
   const previous = new Database(path)
   try {
     previous.sql.run`INSERT INTO stage_settings VALUES (1,1,0)`
-    assert.deepEqual(accounts.settings(), { enabled: true, signup: false, daemon: 'unrealircd' })
-    accounts.configure(false, true, 'inspircd')
+    assert.deepEqual(accounts.settings(), {
+      enabled: true,
+      signup: false,
+      daemon: 'unrealircd',
+      direct: false,
+    })
+    accounts.configure(false, true, 'inspircd', true)
     const saved = reopen()
-    assert.deepEqual(saved.settings(), { enabled: false, signup: true, daemon: 'inspircd' })
+    assert.deepEqual(saved.settings(), {
+      enabled: false,
+      signup: true,
+      daemon: 'inspircd',
+      direct: true,
+    })
+    saved.configure(true, true, 'ergo', false)
+    assert.equal(saved.settings()?.direct, false)
     previous.sql.run`UPDATE stage_daemon SET name='unknown' WHERE id=1`
     assert.throws(() => saved.settings(), { status: 503 })
   } finally {

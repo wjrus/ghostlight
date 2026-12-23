@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Moderation } from '../contract.ts'
@@ -7,11 +8,41 @@ import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
 import { openSettingsSection } from './settings.ts'
 
-async function managed(t: TestContext) {
-  // Exercise the real control socket. No public listener, IRC daemon or network is needed.
+async function managed(t: TestContext, provisioned = false) {
+  // Exercise the real control socket. The optional TLS listener uses loopback only.
   const control = mkdtempSync('/tmp/ghostlight-hosting-')
   const publicOrigin = 'https://ghostlight.example.org'
-  const stage = createStage(publicOrigin, undefined, '127.0.0.1', { control })
+  const directHost = 'irc.example.org'
+  if (provisioned) {
+    execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:P-256',
+        '-nodes',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=' + directHost,
+        '-addext',
+        'subjectAltName=DNS:' + directHost,
+        '-keyout',
+        control + '/privkey.pem',
+        '-out',
+        control + '/fullchain.pem',
+      ],
+      { stdio: 'ignore' },
+    )
+  }
+  const stage = createStage(publicOrigin, undefined, '127.0.0.1', {
+    control,
+    directListen: { host: '127.0.0.1', port: 0 },
+    ...(provisioned && { direct: control, directHost, directPort: 7000 }),
+  })
   t.after(async () => {
     await stage.close()
     rmSync(control, { recursive: true, force: true })
@@ -30,7 +61,7 @@ async function managed(t: TestContext) {
   await page.getByLabel('New password', { exact: true }).fill(password)
   await page.getByLabel('Confirm password', { exact: true }).fill(password)
   await button('Create password').click()
-  return { page, button, dialog, password, publicOrigin, control, store }
+  return { page, button, dialog, password, publicOrigin, control, store, listener: stage.direct }
 }
 
 test('Owner settings start and stop public IRC before switching daemons', async (t) => {
@@ -62,6 +93,9 @@ test('Owner settings start and stop public IRC before switching daemons', async 
 
   await daemon.selectOption('inspircd')
   await enable.check()
+  const direct = dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' })
+  assert.ok((await direct.isDisabled()) && !(await direct.isChecked()))
+  await dialog.getByText(/Configure a TLS certificate/).waitFor()
   await signup.check()
   await secret.fill('incorrect password')
   await button('Save changes').click()
@@ -104,6 +138,50 @@ test('Owner settings start and stop public IRC before switching daemons', async 
   await enable.check()
   await save()
   assert.equal(readFileSync(control + '/active', 'utf8').trim(), 'ergo')
+})
+
+test('The owner can enable and revoke direct IRC independently of public signups', async (t) => {
+  const { page, button, dialog, password, listener } = await managed(t, true)
+  assert.ok(listener)
+  const enable = dialog.getByRole('checkbox', { name: 'Enable local IRC' })
+  const signup = dialog.getByRole('checkbox', { name: 'Allow public signups' })
+  const direct = dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' })
+  async function save() {
+    await dialog.getByLabel('Password', { exact: true }).fill(password)
+    await button('Save changes').click()
+    await dialog.getByText('Server settings saved.').waitFor()
+  }
+  await openSettingsSection(page, 'Server hosting')
+  await dialog.getByText('irc.example.org:7000').waitFor()
+  assert.equal(listener.address(), null)
+  assert.ok((await direct.isDisabled()) && !(await direct.isChecked()))
+  await enable.check()
+  await signup.check()
+  await direct.press('Space')
+  assert.ok(await direct.isChecked())
+  assert.equal(listener.address(), null)
+  await save()
+  assert.ok(listener.address())
+
+  await page.reload()
+  await openSettingsSection(page, 'Server hosting')
+  await direct.waitFor()
+  assert.ok((await direct.isChecked()) && (await signup.isChecked()))
+  await checkAccessibility(page, 'Direct IRC settings')
+  mkdirSync('test-results', { recursive: true })
+  await page.screenshot({ path: 'test-results/direct-irc.png' })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await direct.uncheck()
+  await dialog
+    .getByRole('alert')
+    .filter({ hasText: /disconnects native IRC guests/ })
+    .waitFor()
+  await button('Save changes').scrollIntoViewIfNeeded()
+  await checkAccessibility(page, 'Disabling direct IRC on mobile')
+  await page.screenshot({ path: 'test-results/direct-irc-phone.png' })
+  await save()
+  assert.equal(listener.address(), null)
+  assert.ok((await enable.isChecked()) && (await signup.isChecked()) && !(await direct.isChecked()))
 })
 
 test('The owner can find public sessions and confirm server kicks, bans and unbans', async (t) => {
@@ -262,15 +340,47 @@ test('Linked hosting shows operator trust, guest access and locks the IRC daemon
         url: publicOrigin + '/chat',
         friends: true,
         direct: true,
+        serverName: 'west.example.org',
         daemon: 'unrealircd',
       },
     }),
   )
   await openSettingsSection(page, 'Server hosting')
   await dialog.getByText(/Direct TLS access is configured/).waitFor()
+  await dialog.getByText(/Server name west.example.org/).waitFor()
+  assert.ok(await dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' }).isDisabled())
   await dialog.getByText(/operators can see user IP addresses/).waitFor()
   assert.ok(await dialog.getByRole('combobox', { name: 'IRC daemon' }).isDisabled())
   await checkAccessibility(page, 'Linked server controls')
+})
+
+test('The owner sees no success message for an unconfirmed direct IRC change', async (t) => {
+  const { page, button, dialog, password, publicOrigin } = await managed(t)
+  await page.route('**/api/hosting', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        signup: false,
+        clients: 0,
+        url: publicOrigin + '/chat',
+        directAvailable: true,
+        directHost: 'irc.example.org',
+        daemon: 'unrealircd',
+      },
+    }),
+  )
+  await openSettingsSection(page, 'Server hosting')
+  await dialog.getByText('irc.example.org:6697').waitFor()
+  const direct = dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' })
+  await direct.check()
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
+  await button('Save changes').click()
+  await dialog
+    .getByRole('alert')
+    .filter({ hasText: /did not confirm direct IRC/ })
+    .waitFor()
+  assert.ok(!(await direct.isChecked()))
+  assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
 })
 
 test('Local IRC is the default profile and saved profiles keep their IDs and secrets', async (t) => {

@@ -43,7 +43,7 @@ fakelag:
   messages-per-window: 2
   cooldown: 2s
 server:
-  name: irc.stage.test
+  name: "@SERVER_NAME@"
   motd: data/ergo/motd
   listeners:
     "0.0.0.0:6697":

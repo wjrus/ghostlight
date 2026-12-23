@@ -65,13 +65,17 @@ export interface ModerationChange {
 }
 
 // Owner-only GET /api/hosting and POST /api/hosting
-// {enabled,signup,daemon,password} -> Hosting. Stop before changing daemons.
+// {enabled,signup,daemon,direct?,password} -> Hosting. Stop before changing daemons.
 export const ircDaemons = ['unrealircd', 'inspircd', 'ergo'] as const
 export type IrcDaemon = (typeof ircDaemons)[number]
 
 export interface Hosting {
   enabled: boolean
   direct?: boolean
+  directAvailable?: boolean
+  directHost?: string
+  directPort?: number
+  serverName?: string
   friends?: boolean
   signup: boolean
   daemon: IrcDaemon

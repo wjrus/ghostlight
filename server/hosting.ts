@@ -5,7 +5,7 @@ import {
   type Moderation,
   type ModerationChange,
 } from '../contract.ts'
-import { validNick } from '../irc-rules.ts'
+import { validHost, validNick } from '../irc-rules.ts'
 import { SessionClient } from './session-client.ts'
 import { check, object, integer, string } from './validation.ts'
 import { publicOrigin } from './origin.ts'
@@ -46,7 +46,7 @@ async function control(
 
 export async function hosting(
   socket: string,
-  change?: { enabled: boolean; signup: boolean; daemon?: IrcDaemon },
+  change?: { enabled: boolean; signup: boolean; daemon?: IrcDaemon; direct?: boolean },
 ): Promise<Hosting> {
   const data = await control(socket, '/hosting', change)
   const { enabled, signup, clients, url } = data
@@ -66,6 +66,18 @@ export async function hosting(
   )
   const origin = publicOrigin(new URL(url).origin)
   check(url === new URL('/chat', origin).href, 'Invalid public chat address.', 503)
+  const { serverName, directHost, directPort } = data
+  check(
+    (serverName === undefined || (typeof serverName === 'string' && validHost(serverName))) &&
+      (directHost === undefined || (typeof directHost === 'string' && validHost(directHost))) &&
+      (directPort === undefined ||
+        (typeof directPort === 'number' &&
+          Number.isInteger(directPort) &&
+          directPort >= 1 &&
+          directPort <= 65535)),
+    'Invalid IRC endpoint.',
+    503,
+  )
   return {
     enabled,
     signup,
@@ -73,7 +85,10 @@ export async function hosting(
     url,
     daemon,
     ...(data.friends === true && { friends: true }),
-    ...(data.direct === true && { direct: true }),
+    ...(serverName && { serverName }),
+    ...(data.directAvailable === true
+      ? { directAvailable: true, direct: data.direct === true, directHost, directPort }
+      : data.direct === true && { direct: true }),
   }
 }
 

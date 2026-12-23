@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { connect } from 'node:tls'
-import { validNick } from '../irc-rules.ts'
+import { validHost, validNick } from '../irc-rules.ts'
 import { open, seal } from '../server/seal.ts'
 import { createSite } from '../server/http-site.ts'
 import { serveLocal } from '../server/local-irc.ts'
@@ -23,6 +23,21 @@ import { check, HttpError } from '../server/validation.ts'
 const host = 'irc.stage.test'
 const port = 6697
 const capacity = 16
+
+function advertisedName(runtime: string) {
+  try {
+    const name = readFileSync(runtime + '/server-name', 'utf8').trim()
+    check(
+      name.length <= 63 && name === name.toLowerCase() && validHost(name),
+      'Invalid server name.',
+      503,
+    )
+    return name
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw error
+  }
+}
 
 function address(text: unknown) {
   check(
@@ -109,6 +124,9 @@ interface Options {
   runtime?: string
   daemon?: IrcDaemon
   direct?: string
+  directHost?: string
+  directPort?: number
+  directListen?: { host: string; port: number }
   friends?: boolean
 }
 
@@ -173,6 +191,7 @@ export function createStage(
     enabled: !control,
     signup: !control,
     daemon: options.daemon ?? 'unrealircd',
+    direct: false,
   }
   if (!control && options.daemon) settings.daemon = options.daemon
   if (options.friends && settings.daemon !== 'unrealircd') {
@@ -361,27 +380,59 @@ export function createStage(
   // Load the optional public certificate before starting the daemon or
   // resuming any saved accounts. A bad mount must never open a plaintext port.
   let direct: ReturnType<typeof directServer> | undefined
+  const directHost = options.directHost || undefined
+  const directPort = options.directPort ?? port
   if (options.direct) {
     try {
-      direct = directServer(options.direct, {
-        guests,
-        admit(peer) {
-          const ip = address(peer)
-          check(settings.enabled && !shuttingDown && !changing, 'The server is closed.')
-          check(!panel.blocked(ip), 'Access denied.')
-          check(seats() + starting < capacity, 'The stage is full.')
-          starts.push(checkStartRate())
-          return ip
+      check(!directHost || validHost(directHost), 'Invalid direct IRC hostname.')
+      check(
+        !control || (Number.isInteger(directPort) && directPort > 0 && directPort <= 65535),
+        'Invalid direct IRC port.',
+      )
+      direct = directServer(
+        options.direct,
+        {
+          guests,
+          admit(peer) {
+            const ip = address(peer)
+            check(
+              settings.enabled && settings.direct && !shuttingDown && !changing,
+              'The server is closed.',
+            )
+            check(!panel.blocked(ip), 'Access denied.')
+            check(seats() + starting < capacity, 'The stage is full.')
+            starts.push(checkStartRate())
+            return ip
+          },
+          dial: (ip) => (options.stageDial ?? stageDial)(ip, true),
+          available: (name, peer) => accounts.allowNick(name) && !inUse(name, peer),
         },
-        dial: (ip) => (options.stageDial ?? stageDial)(ip, true),
-        available: (name, peer) => accounts.allowNick(name) && !inUse(name, peer),
-      })
+        options.directListen ?? { host: '127.0.0.1', port: 0 },
+        directHost,
+      )
     } catch {
-      accounts.close()
-      throw new Error('Check the direct IRC certificate and private key.')
+      if (!control) {
+        accounts.close()
+        throw new Error('Check the direct IRC certificate and private key.')
+      }
+      console.error('Direct IRC unavailable. Check the TLS files, hostname and port.')
     }
   }
-  const ready = select(settings.enabled ? settings.daemon : undefined).then(resume)
+  // The standalone overlay opts in. Managed installations additionally
+  // require the owner's saved choice, including on upgrade.
+  settings.direct = !!direct && (!control || settings.direct)
+  const ready = select(settings.enabled ? settings.daemon : undefined).then(async () => {
+    await resume()
+    if (!shuttingDown && settings.enabled && settings.direct) {
+      try {
+        await direct?.start()
+      } catch (error) {
+        if (!control) throw error
+        settings.direct = false
+        console.error('Direct IRC unavailable. Check the listener and TLS files.')
+      }
+    }
+  })
   const site = createSite(
     { origin, publicDir },
     () => ready,
@@ -590,7 +641,12 @@ export function createStage(
         }
         check(req.url === '/hosting' && !changing && !shuttingDown, 'Unavailable.', 503)
         if (req.method === 'POST') {
-          const { enabled, signup, daemon: requested = settings.daemon } = await bodyOf(req, 1024)
+          const {
+            enabled,
+            signup,
+            direct: native = settings.direct,
+            daemon: requested = settings.daemon,
+          } = await bodyOf(req, 1024)
           const daemon = ircDaemons.find((id) => id === requested)
           check(daemon, 'Invalid server selection.')
           check(
@@ -599,22 +655,34 @@ export function createStage(
             409,
           )
           check(daemon === settings.daemon || !settings.enabled, 'Stop the server first.', 409)
-          check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid settings.')
+          check(
+            typeof enabled === 'boolean' &&
+              typeof signup === 'boolean' &&
+              typeof native === 'boolean',
+            'Invalid settings.',
+          )
+          check(!native || direct, 'Direct IRC is unavailable.', 503)
           check(!changing && !shuttingDown, 'Busy.', 409)
           changing = true
           try {
             const changed = settings.enabled !== enabled
+            const opening = enabled && native && (!settings.enabled || !settings.direct)
+            // Confirm the TLS listener can bind before committing. While the
+            // change is in flight the gateway admits no new guests.
             try {
               if (changed && enabled) await select(daemon)
-              accounts.configure(enabled, signup, daemon)
+              if (opening) await direct?.start()
+              check(!shuttingDown, 'Unavailable.', 503)
+              accounts.configure(enabled, signup, daemon, native)
             } catch (error) {
+              if (opening) direct?.close()
               if (changed && enabled) await select()
               throw error
             }
-            Object.assign(settings, { enabled, signup, daemon })
+            Object.assign(settings, { enabled, signup, daemon, direct: native })
+            if (!enabled || !native) direct?.close()
             if (changed && !enabled) {
               disconnectOwner?.()
-              for (const guest of guests) guest.close()
               await Promise.all([...clients].map((client) => stop(client)))
               await select()
             } else if (changed) {
@@ -627,7 +695,12 @@ export function createStage(
         json(res, {
           ...settings,
           friends: options.friends || undefined,
-          direct: !!direct || undefined,
+          directAvailable: !!direct || undefined,
+          direct: direct ? settings.direct : undefined,
+          directHost: direct && directHost,
+          directPort: direct && directPort,
+          serverName:
+            settings.enabled && options.runtime ? advertisedName(options.runtime) : undefined,
           clients: seats(),
           url: new URL('/chat', origin).href,
         })
@@ -640,15 +713,15 @@ export function createStage(
       }
     })
   if (control && admin) {
+    const { runtime, friends } = options
     rmSync(control + '/hosting.sock', { force: true })
     disconnectOwner = serveLocal(
       admin,
       () => settings.enabled && !shuttingDown,
       (ip) => (options.stageDial ?? stageDial)(address(ip), secure),
-      options.runtime ? () => readFileSync(options.runtime + '/oper', 'utf8').trim() : undefined,
-      options.friends && options.runtime
-        ? () => readFileSync(options.runtime + '/server-name', 'utf8').trim()
-        : undefined,
+      runtime ? () => readFileSync(runtime + '/oper', 'utf8').trim() : undefined,
+      // Legacy standalone servers advertised the private TLS hostname.
+      runtime ? () => advertisedName(runtime) ?? (friends ? '' : host) : undefined,
     )
     admin.listen(control + '/hosting.sock')
   }
@@ -661,7 +734,6 @@ export function createStage(
       clearInterval(flush)
       disconnectOwner?.()
       direct?.close()
-      for (const guest of guests) guest.close()
       if (admin) admin.close()
       const closing = site.close()
       await Promise.allSettled([ready, ...pending])
@@ -688,12 +760,14 @@ if (import.meta.main) {
       daemon,
       ownerLogin: process.env.OWNER_SIGN_IN === '1',
       direct: process.env.DIRECT_TLS_DIR,
+      directHost: process.env.DIRECT_HOST,
+      directPort: Number(process.env.DIRECT_PORT ?? port),
+      directListen: { host: process.env.DIRECT_IPV6 === '1' ? '::' : '0.0.0.0', port },
       friends: process.env.GHOSTLIGHT_FRIENDS === '1',
       control: process.env.HOSTING === '1' ? '/run/hosting' : undefined,
     },
   )
   await stage.ready
-  stage.direct?.listen(6697, '0.0.0.0')
   stage.server.listen(8080, '0.0.0.0')
   process.once('SIGTERM', () => void stage.close())
   process.once('SIGINT', () => void stage.close())

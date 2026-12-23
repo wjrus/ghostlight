@@ -1,5 +1,5 @@
 # Apply after compose.yaml and, for managed hosting, managed.yaml.
-# The daemon can dial its hub. Only the hub overlay publishes a link port.
+# Add hub.yaml on every automatic peer and on the hub in a manual network.
 services:
   unrealircd:
     environment:

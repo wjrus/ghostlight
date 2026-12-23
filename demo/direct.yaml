@@ -4,6 +4,8 @@ services:
   gateway:
     environment:
       DIRECT_TLS_DIR: /run/direct-tls
+      DIRECT_HOST: ${GHOSTLIGHT_IRC_HOST:-}
+      DIRECT_PORT: "${GHOSTLIGHT_IRC_PORT:-6697}"
     ports:
       - target: 6697
         published: "${GHOSTLIGHT_IRC_PORT:-6697}"

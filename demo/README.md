@@ -12,7 +12,8 @@ Each visitor gets an isolated EPIC5 process. Your private Ghostlight keeps its o
 scripts, history and access to other IRC networks.
 
 For regular IRC clients, enable [direct TLS guests](friends.md#direct-tls-guests).
-To share a real IRC network with other owners, see [Link servers with friends](friends.md#link-servers-with-friends).
+To share a real IRC network with other owners, [link servers with friends](friends.md#link-servers-with-friends).
+Every peer can relay traffic. Existing members vote on new servers.
 Both features are optional and independent.
 
 ## Start a server from your settings
@@ -49,7 +50,16 @@ to install the containers once.
    connect. Your other networks and EPIC5 scripts stay in your private
    workspace. You can save the profile while public IRC is off.
 
-On a fresh managed installation, both switches start off. Pausing signups
+For a public installation, set `GHOSTLIGHT_SERVER_NAME=chat.example.org`
+in the public Compose environment before starting the stack. Use your
+own lowercase DNS name, up to 63 characters. This is the IRC identity
+shown in `/whois`, `/links` and Server hosting. Local development defaults
+to `irc.localhost`. Linked servers use the name in their generated identity.
+If you also set the variable on a linked server, the two must agree.
+Changing the name recreates the IRC daemon and disconnects local users.
+The private TLS address stays the same.
+
+On a fresh managed installation, all switches start off. Pausing signups
 keeps guests and existing members online. Turning off the server disconnects
 everyone on the public instance and ends guest sessions. Saved accounts
 remain available. The public gateway stays up so you can enable IRC again.

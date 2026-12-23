@@ -1,5 +1,6 @@
 import { isUtf8 } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, X509Certificate } from 'node:crypto'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { createServer } from 'node:tls'
@@ -172,11 +173,26 @@ function relay(client: Socket, irc: Socket, guest: DirectGuest, access: Access) 
   lines(client, 511, receive, guest.close)
 }
 
-export function directServer(directory: string, access: Access) {
+export function directServer(
+  directory: string,
+  access: Access,
+  listen: { host: string; port: number },
+  publicHost?: string,
+) {
   function credentials() {
+    const cert = readFileSync(directory + '/fullchain.pem')
+    const leaf = new X509Certificate(cert)
+    const now = Date.now()
+    check(
+      leaf.validFromDate.getTime() <= now &&
+        now < leaf.validToDate.getTime() &&
+        (!publicHost || leaf.checkHost(publicHost)),
+      'Check the direct IRC certificate.',
+      503,
+    )
     return {
       minVersion: 'TLSv1.2' as const,
-      cert: readFileSync(directory + '/fullchain.pem'),
+      cert,
       key: readFileSync(directory + '/privkey.pem'),
     }
   }
@@ -215,18 +231,39 @@ export function directServer(directory: string, access: Access) {
     }
   })
   server.maxConnections = 32
+  // Also close TCP clients still negotiating TLS, before they reserve a seat.
+  const sockets = new Set<Socket>()
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+  })
   // Directory mounts follow atomic certificate replacements. Until the pair
   // is complete, retain the previous identity and retry on the next interval.
-  const reload = setInterval(() => {
-    try {
-      const next = credentials()
-      if (current.cert.equals(next.cert) && current.key.equals(next.key)) return
-      server.setSecureContext(next)
-      current = next
-    } catch {
-      console.error('Failed to reload direct IRC certificate.')
-    }
-  }, 60_000).unref()
-  server.once('close', () => clearInterval(reload))
-  return server
+  function refresh() {
+    const next = credentials()
+    if (current.cert.equals(next.cert) && current.key.equals(next.key)) return
+    server.setSecureContext(next)
+    current = next
+  }
+  let reload: NodeJS.Timeout | undefined
+  async function start() {
+    if (server.listening) return
+    refresh()
+    server.listen(listen)
+    await once(server, 'listening')
+    reload = setInterval(() => {
+      try {
+        refresh()
+      } catch {
+        console.error('Failed to reload direct IRC certificate.')
+      }
+    }, 60_000).unref()
+  }
+  function close() {
+    clearInterval(reload)
+    if (server.listening) server.close()
+    for (const guest of access.guests) guest.close()
+    for (const socket of sockets) socket.destroy()
+  }
+  return { start, close, address: () => server.address() }
 }
