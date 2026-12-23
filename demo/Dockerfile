@@ -52,16 +52,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && install -d -m 0700 -o 1000 -g 1000 /run/signal
 WORKDIR /opt/unrealircd
 COPY --from=build --chown=1000:1000 /opt/unrealircd/ ./
-COPY unrealircd.conf conf/
+COPY --chmod=644 unrealircd.conf conf/
 COPY --from=inspircd-build /opt/inspircd/bin/inspircd /opt/inspircd/bin/inspircd
 COPY --from=inspircd-build /opt/inspircd/modules /opt/inspircd/modules
 COPY --from=inspircd-build /build/docs/LICENSE.txt /opt/inspircd/LICENSE.txt
-COPY inspircd.sh inspircd.conf ./
+COPY --chmod=644 inspircd.sh inspircd.conf ./
 
 COPY --from=ergo-build /ergo ./bin/ergo
 COPY --from=ergo-build /licenses/ /usr/share/doc/ergo/
-COPY ergo.yaml conf/
-COPY ergo.sh ./
-COPY start.sh ./
+COPY --chmod=644 ergo.yaml conf/
+COPY --chmod=644 ergo.sh ./
+COPY --chmod=644 start.sh ./
 USER 1000:1000
 CMD ["sh", "./start.sh"]

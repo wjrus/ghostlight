@@ -38,6 +38,8 @@ demo/*
 !site/
 site/*
 !site/index.html
+!site/guides.html
+!site/guides.css
 !site/site.css
 !site/brand.css
 !site/site.js

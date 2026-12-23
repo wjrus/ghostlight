@@ -21,6 +21,19 @@ export function defaultNetworkName(host: string) {
   return host.trim().toLowerCase().slice(0, 48)
 }
 
+// Keep malformed addresses intact so validation can explain the problem.
+// A pasted port must never change TLS or certificate verification.
+export function networkAddress(raw: string, port: number) {
+  const host = raw.trim().toLowerCase()
+  const colon = host.indexOf(':')
+  if (colon > 0 && validHost(host.slice(0, colon))) {
+    const suffix = host.slice(colon + 1)
+    const selected = ircPorts.find((value) => String(value) === suffix)
+    if (selected) return { host: host.slice(0, colon), port: selected }
+  }
+  return { host, port }
+}
+
 export function networkDraft(network?: Network): NetworkDraft {
   return {
     name: network && network.name !== defaultNetworkName(network.host) ? network.name : '',
@@ -43,7 +56,7 @@ export function networkDraft(network?: Network): NetworkDraft {
 }
 
 export function networkInput(form: NetworkDraft, previous?: Network): NetworkInput {
-  const host = form.host.trim().toLowerCase()
+  const { host, port } = networkAddress(form.host, form.port)
   const nick = form.nick.trim()
   return {
     name: form.name.trim() || defaultNetworkName(host),
@@ -52,7 +65,7 @@ export function networkInput(form: NetworkDraft, previous?: Network): NetworkInp
     tls: form.tls,
     tlsFingerprint: form.tlsFingerprint ?? '',
     skipCertificateVerification: form.skipCertificateVerification,
-    port: form.port,
+    port,
     username: form.username.trim() || nick.replace(/[^A-Za-z0-9_-]/g, '_'),
     realname: form.realname.trim() || nick,
     autoConnect: form.autoConnect,
@@ -98,48 +111,96 @@ export function networkEdit(original: NetworkInput, input: NetworkInput) {
   return 'rename'
 }
 
-export function profileIssue(input: Pick<NetworkInput, 'nick' | 'channels'>): string | undefined {
+export interface NetworkIssue {
+  field:
+    | 'host'
+    | 'port'
+    | 'tls'
+    | 'nick'
+    | 'channels'
+    | 'username'
+    | 'saslUsername'
+    | 'saslPassword'
+    | 'serverPassword'
+  message: string
+}
+
+export function profileIssue(
+  input: Pick<NetworkInput, 'nick' | 'channels'>,
+): NetworkIssue | undefined {
   if (!validNick(input.nick))
-    return 'Choose a nickname of up to 30 characters, starting with a letter or IRC symbol.'
-  if (input.channels.length > 30 || !input.channels.every(validChannel))
-    return 'Enter up to 30 valid channel names, separated by commas or spaces.'
+    return {
+      field: 'nick',
+      message: /\s/.test(input.nick)
+        ? 'Choose a nickname without spaces, such as BlueFox or Blue_Fox.'
+        : 'Try a nickname like BlueFox. Start with a letter or IRC symbol and use up to 30 characters.',
+    }
+  if (input.channels.length > 30) return { field: 'channels', message: 'Choose up to 30 channels.' }
+  if (!input.channels.every(validChannel))
+    return {
+      field: 'channels',
+      message: 'Use channel names like #music, without colons and up to 100 bytes each.',
+    }
   if (new Set(input.channels.map((value) => value.toLowerCase())).size !== input.channels.length)
-    return 'Remove duplicate channels.'
+    return { field: 'channels', message: 'Remove duplicate channels.' }
   return undefined
 }
 
-export function networkIssue(input: NetworkInput, previous?: Network): string | undefined {
-  if (!validHost(input.host)) return 'Enter an IRC server hostname such as irc.example.org.'
-  if (!ircPorts.includes(input.port)) return 'Choose a supported IRC port.'
-  if (!input.tls && input.tlsFingerprint) return 'Use TLS or remove the trusted certificate.'
+export function networkIssue(input: NetworkInput, previous?: Network): NetworkIssue | undefined {
+  if (!validHost(input.host)) {
+    const colon = input.host.indexOf(':')
+    return {
+      field: 'host',
+      message:
+        colon > 0 && validHost(input.host.slice(0, colon))
+          ? 'Unsupported port. Remove the port from the address and choose one from the Port menu.'
+          : 'Enter the IRC hostname, such as irc.example.org. Leave out https:// and any path.',
+    }
+  }
+  if (!ircPorts.includes(input.port))
+    return { field: 'port', message: 'Choose a supported IRC port.' }
+  if (!input.tls && input.tlsFingerprint)
+    return { field: 'tls', message: 'Use TLS or remove the trusted certificate.' }
   if (input.skipCertificateVerification && (!input.tls || input.tlsFingerprint))
-    return 'Unverified TLS requires TLS and no trusted certificate.'
+    return { field: 'tls', message: 'Unverified TLS requires TLS and no trusted certificate.' }
   const issue = profileIssue(input)
   if (issue) return issue
   if (input.serverPassword && /\s/.test(input.serverPassword))
-    return 'Server passwords cannot contain spaces.'
+    return { field: 'serverPassword', message: 'Server passwords cannot contain spaces.' }
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(input.username))
-    return 'Your username can contain letters, digits, underscores and hyphens.'
+    return {
+      field: 'username',
+      message: 'Your username can contain letters, digits, underscores and hyphens.',
+    }
   if (input.saslUsername && !/^[!-~]{1,128}$/.test(input.saslUsername))
-    return 'Use a SASL account name without spaces or non-ASCII characters.'
+    return {
+      field: 'saslUsername',
+      message: 'Use a SASL account name without spaces or non-ASCII characters.',
+    }
   if (
     !input.tls &&
     (input.serverPassword !== '' || input.saslPassword !== '' || input.saslUsername)
   )
-    return 'Use TLS or clear all credentials before saving.'
+    return { field: 'tls', message: 'Use TLS or clear all credentials before saving.' }
   if (previous && (input.serverPassword === undefined || input.saslPassword === undefined)) {
+    const field = input.saslPassword === undefined ? 'saslPassword' : 'serverPassword'
     if (previous.host !== input.host || previous.port !== input.port)
-      return 'Re-enter or clear saved passwords before changing servers.'
+      return { field, message: 'Re-enter or clear saved passwords before changing servers.' }
     if (input.skipCertificateVerification && !previous.skipCertificateVerification)
-      return 'Re-enter or clear saved passwords before turning off certificate verification.'
+      return {
+        field,
+        message: 'Re-enter or clear saved passwords before turning off certificate verification.',
+      }
   }
   if (Boolean(input.saslUsername) !== (input.saslPassword !== ''))
-    return 'Enter both the SASL account and password, or clear both.'
-  if (
-    [input.serverPassword, input.saslPassword].some(
-      (value) => value && new TextEncoder().encode(value).length > 256,
-    )
-  )
-    return 'Passwords must fit within 256 UTF-8 bytes.'
+    return {
+      field: input.saslUsername ? 'saslPassword' : 'saslUsername',
+      message: 'Enter both the SASL account and password, or clear both.',
+    }
+  for (const field of ['serverPassword', 'saslPassword'] as const) {
+    const password = input[field]
+    if (password && new TextEncoder().encode(password).length > 256)
+      return { field, message: 'Passwords must fit within 256 UTF-8 bytes.' }
+  }
   return undefined
 }

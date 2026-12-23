@@ -2,9 +2,14 @@
 
 The landing page at [ghostlight.chat](https://ghostlight.chat/) shares an origin
 with the public Ghostlight client. **Join as a guest** opens `/chat`.
-**Sign in** opens `/chat?signin=1`. **Sign up** opens `/chat?signup=1`. Visitors can also sign up from chat and use the
-local IRC network. **Start a server** leads to the self-hosting instructions
-and the [local IRC server options](../demo/README.md).
+**Sign in** opens `/chat?signin=1`. **Sign up** opens `/chat?signup=1`. Visitors
+can also sign up from chat and use the local IRC network.
+**Install Ghostlight** leads to the private client instructions.
+
+The [task guides](guides.html) live at `/guides.html`. Keep their fragment IDs
+stable so links from the homepage and private client open the right steps.
+They cover public chat, private workspaces and hosting. Link to the GitHub
+reference for deployment configuration and advanced scripting.
 
 The homepage and chat entrance share [brand.css](brand.css), including the navigation, buttons, typography and stage artwork. The chat client scopes these styles to the entrance so workspace themes stay independent.
 
@@ -21,7 +26,7 @@ and preview the landing page on its own.
 npm run site:preview
 ```
 
-This static preview only serves the landing assets. To exercise guest chat
+This static preview serves the homepage, guides and assets. To exercise guest chat
 and sign-in alongside the website, use the combined build below.
 
 After editing the page or shared screenshots, rebuild and run the Chrome
@@ -35,7 +40,7 @@ node --test test/site-browser.ts
 
 ## Serving the page
 
-The [build script](../scripts/build-site.ts) writes the landing page, assets
+The [build script](../scripts/build-site.ts) writes the homepage, guides, assets
 and licenses to `site/dist/`. Normal self-hosted installations leave these
 files out. Only the project website needs the `stage-with-site` gateway.
 Append `-f demo/website.yaml` after the other Compose files in the
@@ -44,7 +49,7 @@ updates. Keep `demo/managed.yaml` for a managed server. Rebuild the gateway
 when changing targets. This ends guest sessions and requires members to
 sign in again.
 
-The combined build serves the landing page at
-`/` and the chat client at `/chat`. When using a reverse proxy, forward
-both routes, their assets and the API to the same server. Keep the query
+The combined build serves the landing page at `/`, the guides at
+`/guides.html` and the chat client at `/chat`. When using a reverse proxy, forward
+these routes, their assets and the API to the same server. Keep the query
 string on `/chat` so direct sign-in links work.

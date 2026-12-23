@@ -6,6 +6,8 @@
 
 ### Added
 
+- **First run.** New owners can join an IRC network, host a community or restore an encrypted backup. A private installation explains the optional Docker services. Managed hosts can enable Local IRC and choose a nickname without leaving setup.
+- **[Ghostlight guides](https://ghostlight.chat/guides.html).** The homepage, chat entrance and client link to walkthroughs for chat, phones, installation, backups, sharing, EPIC5, hosting, direct IRC and Friends. Publish the website build alongside the client to enable the links. Community gateways still serve chat alone by default.
 - **[Friends](demo/friends.md#manage-friends-in-settings).** Managed UnrealIRCd owners can enable linking, send or withdraw requests, vote and check live links in **Settings → Friends**. Add `demo/linking.yaml` to the public stack, rebuild the public services and update the owner installation. Back up the new link volumes. Linking starts off. Switching it or changing membership restarts Local IRC and disconnects local users. Every server can relay traffic. After the first pair, additions require a strict majority of existing servers. Command-line links remain supported.
 - **[Direct IRC](demo/friends.md#direct-tls-guests).** Accept native TLS guests on any supported daemon. Managed hosts can switch access on or off in Server hosting after provisioning the optional TLS overlay. It starts off. Set `GHOSTLIGHT_SERVER_NAME` to advertise your own name in IRC replies. Rebuild the public stack and update the owner installation for these controls. This reconnects Local IRC and ends guest sessions. Keep the account and key volumes.
 - **[Community sign-in](demo/README.md#one-domain-for-everyone).** Owners and members can sign in on one domain. Use the shared proxy configuration and enable `OWNER_SIGN_IN=1` on the managed gateway. An optional `COMMUNITY_ORIGIN` keeps an existing owner address and its passkeys working. New passkeys on dual-domain installations show the site name alongside the device.
@@ -30,6 +32,9 @@
 
 ### Fixed
 
+- **Owner setup and connections.** The setup screen offers the terminal command and checks for a new owner. The terminal prints the sign-in address. A wrong local browser address now points to the configured one. The network form accepts supported ports in pasted addresses, keeps TLS settings and shows errors beside the field. Joining a room returns desktop focus to the composer.
+- **Community access.** Local IRC checks hosting before connecting. Disabled servers still allow an offline profile, missing services have setup guidance and guests can check again when the server reopens.
+- **Docker builds.** Runtime files are readable by the unprivileged services even when the source checkout has restricted permissions. Rebuild the owner and optional public images to apply this fix. Replacing the IRC and engine services reconnects networks and restarting the gateway ends guest sessions. Keep existing volumes.
 - **IRC server links.** UnrealIRCd can reload friend routes on ARM64 without running out of temporary space. Recreate the public IRC server with the updated Compose file. This reconnects Local IRC and disconnects guests.
 - **Ergo.** Simultaneous joins no longer leave people out of the initial channel list. Rebuild the managed IRC server image to apply the patch. Replacing that container reconnects local IRC.
 - **Shared client updates.** The [nginx example](deploy/nginx-community.conf.example) serves chat and owner sign-in from one frontend. Apply the new `/chat` routes to keep both workspaces in sync during browser updates.

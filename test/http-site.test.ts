@@ -9,13 +9,17 @@ import { text } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
 import { createSite } from '../server/http-site.ts'
 
-async function site(t: TestContext, files: Record<string, string>) {
+async function site(
+  t: TestContext,
+  files: Record<string, string>,
+  origin = 'https://irc.example.org',
+) {
   const publicDir = mkdtempSync(join(tmpdir(), 'ghostlight-site-'))
   t.after(() => rmSync(publicDir, { recursive: true, force: true }))
   for (const [name, body] of Object.entries(files)) writeFileSync(join(publicDir, name), body)
-  const host = 'irc.example.org'
+  const host = new URL(origin).host
   const { server, close } = createSite(
-    { origin: 'https://' + host, publicDir },
+    { origin, publicDir },
     () => {},
     async () => assert.fail('Unexpected API request'),
   )
@@ -23,13 +27,49 @@ async function site(t: TestContext, files: Record<string, string>) {
   await once(server, 'listening')
   t.after(close)
   const { port } = server.address() as AddressInfo
-  return async (path: string, method = 'GET', requestedHost = host) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers: { Host: requestedHost } })
+  return async (path: string, method = 'GET', requestedHost = host, accept = 'text/html') => {
+    const req = request({
+      host: '127.0.0.1',
+      port,
+      path,
+      method,
+      headers: { Host: requestedHost, Accept: accept },
+    })
     req.end()
     const [res] = await once(req, 'response')
     return { status: res.statusCode, headers: res.headers, body: await text(res) }
   }
 }
+
+test('wrong local homepage gives browsers the configured address without authorizing an alias', async (t) => {
+  for (const [origin, alias, file] of [
+    ['http://localhost:8787', '127.0.0.1:8787', 'index.html'],
+    ['http://127.0.0.1:8788', 'localhost:8788', 'chat.html'],
+  ]) {
+    const get = await site(t, { [file]: 'client build' }, origin)
+    const help = await get('/', 'GET', alias)
+    assert.equal(help.status, 403)
+    assert.equal(help.headers.location, undefined)
+    assert.equal(help.headers['cache-control'], 'no-store')
+    assert.match(help.headers['content-type'], /^text\/html/)
+    assert.ok(help.body.includes(`href="${origin}/"`))
+    assert.ok(!help.body.includes('client build'))
+    for (const response of [
+      await get('/api/session', 'GET', alias),
+      await get('/', 'POST', alias),
+      await get('/', 'GET', alias, 'application/json'),
+      await get('/', 'GET', 'localhost:9999'),
+      await get('/', 'GET', 'other.example.org'),
+    ]) {
+      assert.equal(response.status, 403)
+      assert.deepEqual(JSON.parse(response.body), { error: 'Unexpected host.' })
+    }
+  }
+  const remote = await site(t, { 'index.html': 'private' })
+  const response = await remote('/', 'GET', '127.0.0.1')
+  assert.equal(response.status, 403)
+  assert.deepEqual(JSON.parse(response.body), { error: 'Unexpected host.' })
+})
 
 test('public IRC without a website redirects only the homepage to the chat client', async (t) => {
   const get = await site(t, { 'chat.html': 'chat' })

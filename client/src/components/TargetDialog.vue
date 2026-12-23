@@ -13,7 +13,7 @@ const props = defineProps<{
   initial?: string
   openTarget: (target: string) => Promise<void>
 }>()
-const emit = defineEmits<{ close: []; browse: [] }>()
+const emit = defineEmits<{ close: []; browse: []; opened: [] }>()
 const entry = ref(props.initial ?? '')
 const busy = ref(false)
 const problem = ref('')
@@ -28,7 +28,7 @@ async function confirm() {
   busy.value = true
   try {
     await props.openTarget(target)
-    emit('close')
+    emit('opened')
   } catch (error) {
     problem.value = errorText(error)
   } finally {

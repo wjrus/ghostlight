@@ -54,6 +54,7 @@ import ChannelPreviews from './ChannelPreviews.vue'
 import Members from './Members.vue'
 import Modal from './Modal.vue'
 import NetworkForm from './NetworkForm.vue'
+import FirstRun from './FirstRun.vue'
 import NetworkProfiles from './NetworkProfiles.vue'
 import { canRunAction, type SwitchAction } from '../quick-switch.ts'
 import { shortcutFor, type ShortcutTarget } from '../shortcuts.ts'
@@ -77,7 +78,7 @@ import Wordmark from './Wordmark.vue'
 
 type Panel =
   | { type: 'admin'; id: string; target?: string; nick?: string }
-  | { type: 'settings'; page?: SettingsPage; restore?: boolean }
+  | { type: 'settings'; page?: SettingsPage; restore?: boolean; hosting?: boolean }
   | { type: 'watches'; view?: WatchView }
   | { type: 'network'; id?: string }
   | { type: 'target'; id: string; query: boolean; initial?: string }
@@ -556,6 +557,15 @@ function settingsPage(page?: SettingsPage) {
   show({ type: 'settings', page })
 }
 
+function manageHosting() {
+  show({ type: 'settings', hosting: true })
+}
+
+function continueHosting() {
+  if (networks.value.length) edit()
+  else close()
+}
+
 function close() {
   preview.value = undefined
   drawer.value = undefined
@@ -634,6 +644,30 @@ function requestTarget(name: string) {
   const value = panel.value
   if (value?.type !== 'target') return Promise.resolve()
   return openTarget({ networkId: value.id, target: name }, value.query)
+}
+
+async function openedTarget() {
+  close()
+  await nextTick()
+  if (narrow.value) return
+  // A JOIN can arrive after the dialog has returned focus to its opener.
+  // Leave focus alone if the user moved on while waiting for the room.
+  const destination = pending.value
+  if (!destination) return focusEntry()
+  const opener = document.activeElement
+  watch(
+    pending,
+    () => {
+      if (
+        active.value &&
+        chatKey(active.value) === chatKey(destination) &&
+        document.activeElement === opener &&
+        !narrow.value
+      )
+        focusEntry()
+    },
+    { once: true, flush: 'post' },
+  )
 }
 
 function member(nick: string) {
@@ -934,6 +968,8 @@ function mention(nick: string) {
         @remind="remind"
         :network="network"
         :chat="chat"
+        :manage-local="hosting && !hosted && network.id === 'stage'"
+        @manage="manageHosting"
         :draft="draft"
         :connected="connected"
         :revision="revision"
@@ -997,16 +1033,14 @@ function mention(nick: string) {
           <div>
             <div class="landscape"></div>
             <div class="setup-form">
-              <h1 tabindex="-1">Connect to IRC</h1>
-              <p class="note">Ghostlight stays connected when you close this tab.</p>
-              <NetworkProfiles initial :hosting="hosting" :networks="networks" @saved="saved" />
-              <button
-                class="quiet"
-                type="button"
-                @click="show({ type: 'settings', page: 'backup', restore: true })"
-              >
-                Restore backup
-              </button>
+              <FirstRun
+                :networks="networks"
+                :hosting="hosting"
+                :paused="panel?.type === 'settings'"
+                @saved="saved"
+                @manage="manageHosting"
+                @restore="show({ type: 'settings', page: 'backup', restore: true })"
+              />
             </div>
           </div>
         </div>
@@ -1244,6 +1278,8 @@ function mention(nick: string) {
       :leave-error="leaveError"
       :page="panel.page"
       :restore="panel.restore"
+      :open-hosting="panel.hosting"
+      @continue-hosting="continueHosting"
       :connected="connected"
       @open="settingsPage"
       v-model:channel-mode="channelMode"
@@ -1297,6 +1333,7 @@ function mention(nick: string) {
         v-else
         :hosting="hosting"
         :networks="networks"
+        @manage="manageHosting"
         @close="close"
         @saved="saved"
       />
@@ -1339,6 +1376,7 @@ function mention(nick: string) {
       :online="connected && modalNetwork.status === 'online'"
       @browse="show({ type: 'admin', id: modalNetwork.id })"
       :open-target="requestTarget"
+      @opened="openedTarget"
       @close="close"
     />
     <Modal
@@ -1614,12 +1652,20 @@ function mention(nick: string) {
   height: clamp(76px, 100dvh - 744px, 165px);
   background: #11131e url('/stage.webp') center 43% / cover;
 }
+/* Keep the connection action in reach on a laptop or phone. */
+@media (max-height: 960px) {
+  .setup > div:has(form) .landscape {
+    display: none;
+  }
+  .setup > div:has(form) .setup-form {
+    padding-block: 14px;
+  }
+  .setup:has(form) {
+    padding-block: 8px;
+  }
+}
 .setup-form {
   padding: 26px 35px 32px;
-}
-.note {
-  font-size: 15px;
-  margin: 5px 0 21px;
 }
 @media (max-height: 810px) {
   .setup {

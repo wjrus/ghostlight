@@ -42,6 +42,18 @@ function headers(response: ServerResponse) {
   response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
 }
 
+// A browser may open the loopback IP shown by Docker instead of localhost
+// (or vice versa). Keep the 403 and offer only the configured local URL.
+function wrongLoopbackAddress(request: IncomingMessage, origin: URL) {
+  if (request.method !== 'GET' || request.url !== '/') return false
+  if (!request.headers.accept?.includes('text/html')) return false
+  const alias = new URL(origin)
+  if (origin.hostname === 'localhost') alias.hostname = '127.0.0.1'
+  else if (origin.hostname === '127.0.0.1') alias.hostname = 'localhost'
+  else return false
+  return request.headers.host === alias.host
+}
+
 export type Handler = (
   request: IncomingMessage,
   response: ServerResponse,
@@ -82,6 +94,19 @@ export function createSite(
     if (get && path === '/healthz') {
       await health()
       return json(response, { ok: true })
+    }
+    if (wrongLoopbackAddress(request, origin)) {
+      response.writeHead(403, { 'Content-Type': types['.html'] })
+      response.end(`<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Open Ghostlight at its local address</title>
+<main><h1>Open Ghostlight at its local address</h1>
+<p>Your browser treats localhost and 127.0.0.1 as separate sites.
+Use the address configured for this installation to keep your sign-in working.</p>
+<p><a href="${origin.origin}/">Open ${origin.origin}</a></p></main></html>`)
+      return
     }
     check(
       request.headers.host === origin.host && url.origin === origin.origin,

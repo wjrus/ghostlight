@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Documentation](README.md) · [Troubleshooting](#troubleshooting)
 
-One installation serves one owner on any number of devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps.
+For a guided first install, start with [Install Ghostlight](https://ghostlight.chat/guides.html#install). One installation serves one owner on any number of devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps.
 
 ## What you need
 
@@ -30,7 +30,7 @@ The last command creates the owner once. Use a private interactive terminal and 
 - **On this computer**, open [localhost:8787](http://localhost:8787) and sign in.
 - **On another computer**, [forward the port through SSH](#connect-over-ssh) or [configure HTTPS](#use-https).
 
-If the browser was open before setup, reload it. You’re ready to [connect to IRC](using.md#try-it).
+If the setup page is already open, select **Check again**. After signing in, choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). The standard installation runs a private client. Hosting guests requires the [managed public services](../demo/README.md#start-a-server-from-your-settings).
 
 ## Connect over SSH
 
@@ -125,7 +125,7 @@ For changes confined to the web app and browser in a four-service installation, 
 | --- | --- |
 | Port in use | Set `WEB_PORT=8877` in `.env` before startup. Use `http://localhost:8877` and the same port on both sides of any SSH tunnel. |
 | Unexpected host or origin | Visit the exact configured address. `127.0.0.1` and `localhost` are different hosts. After changing `ORIGIN`, recreate `web`. |
-| Asked for a code | On Beta 3 and later run the terminal owner command and reload, or use a [private setup file](#create-a-private-setup-file). |
+| Asked for a code | Choose **Set up in the terminal**, run the owner command and select **Check again**. On earlier builds, reload after running the command. You can also create a [private setup file](#create-a-private-setup-file). |
 | Chat loads but stops updating | Check that the proxy streams events and the provider keeps the machine awake. |
 | Cannot connect to IRC | Check outbound access and [IRC certificate settings](using.md#irc-server-certificates). |
 | A service is unhealthy | Run `docker compose ps` and check `/healthz` for `{"ok":true}`. Look at recent service logs privately. Remove identifying information before sharing errors. |

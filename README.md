@@ -4,7 +4,7 @@
 
 Ghostlight is a self-hosted IRC client for one person, across all your devices. One [EPIC5](https://git.epicsol.org/epic5.git/) interpreter on your server manages all your IRC networks. Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
 
-[Website](https://ghostlight.chat/) · **[Get started](docs/install.md)** · [Try your first alias](docs/using.md#try-it) · [Documentation](docs/README.md) · [What’s new](CHANGELOG.md)
+[Website](https://ghostlight.chat/) · **[Guides](https://ghostlight.chat/guides.html)** · [Try your first alias](https://ghostlight.chat/guides.html#scripts) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md)
 
 ![Ghostlight on desktop with an inline sunset photo, a highlighted mention, a channel list and a live roster](docs/chat.png)
 
@@ -55,15 +55,15 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
+When you first sign in, choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore before adding any networks.
+
 The default installation serves your private client. Adding the optional public server gives visitors a chat entrance. Neither installation hosts the Ghostlight project website.
 
 Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 
 ## Try an alias in `#lab`
 
-1. On a connected network, open **EPIC5 scripts** and choose **Try an example**.
-2. Select **Test draft**, enter `/webhello` under **Optional test inputs** and choose **Run in lab**. A fresh EPIC5 interpreter prints its version in a [test channel](docs/using.md#explore-and-test-a-draft) with no external network access.
-3. Close the test dialog and choose **Save & load**. Type `/webhello` in chat. Only you see the greeting.
+[Try your first EPIC5 script](https://ghostlight.chat/guides.html#scripts) in an isolated interpreter, then load it in your private workspace. See the [script reference](docs/scripts.md) for autoload, revisions and compatibility.
 
 ## Built on EPIC5
 

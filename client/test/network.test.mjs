@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { ircPorts } from '../../contract.ts'
 import {
   networkBaseline,
   networkDraft,
@@ -27,6 +28,65 @@ test('first connection uses TLS with explicit defaults and a nickname-derived id
   assert.equal(input.realname, 'demo')
   assert.deepEqual(input.channels, ['#lobby', '#chat'])
   assert.equal(networkIssue(input), undefined)
+})
+
+test('pasted addresses select only supported ports and preserve the TLS choice', () => {
+  for (const port of ircPorts) {
+    const input = networkInput({ ...example, host: ' IRC.Example.org:' + port + ' ' })
+    assert.equal(input.name, example.host)
+    assert.equal(input.host, example.host)
+    assert.equal(input.port, port)
+    assert.equal(input.tls, true)
+    assert.equal(input.skipCertificateVerification, false)
+    assert.equal(networkIssue(input), undefined)
+  }
+  assert.equal(networkInput({ ...example, host: 'irc.example.org:6667', tls: false }).tls, false)
+  assert.equal(networkInput({ ...example, port: 7000 }).port, 7000)
+  const previous = { ...networkInput(example), hasServerPassword: true }
+  const edited = networkInput({ ...networkDraft(previous), host: 'irc.example.org:7000' }, previous)
+  assert.equal(networkIssue(edited, previous).field, 'serverPassword')
+})
+
+test('bad addresses cannot fall back to a valid host or port', () => {
+  for (const suffix of [
+    '',
+    '80',
+    '4430',
+    '66970',
+    '6697.0',
+    '6697:443',
+    '+6697',
+    ' 6697',
+    '6697/path',
+  ]) {
+    const input = networkInput({ ...example, host: example.host + ':' + suffix })
+    assert.equal(networkIssue(input).field, 'host')
+    assert.match(networkIssue(input).message, /Unsupported port/)
+  }
+  for (const host of [
+    '127.0.0.1:6697',
+    'localhost:443',
+    '[::1]:6697',
+    'https://irc.example.org',
+    'irc.example.org/path:6697',
+    'bob@irc.example.org:6697',
+  ]) {
+    const issue = networkIssue(networkInput({ ...example, host }))
+    assert.equal(issue.field, 'host')
+    assert.match(issue.message, /hostname/)
+  }
+})
+
+test('validation identifies the field to correct and explains spaces in nicknames', () => {
+  const check = (changes) => networkIssue(networkInput({ ...example, ...changes }))
+  assert.equal(check({ nick: 'Blue Fox' }).field, 'nick')
+  assert.match(check({ nick: 'Blue Fox' }).message, /without spaces/)
+  assert.equal(check({ channels: '#music, music' }).field, 'channels')
+  assert.equal(check({ username: 'Blue Fox' }).field, 'username')
+  assert.equal(check({ saslUsername: 'demo' }).field, 'saslPassword')
+  assert.equal(check({ saslPassword: 'example' }).field, 'saslUsername')
+  assert.equal(check({ serverPassword: 'invalid space' }).field, 'serverPassword')
+  assert.equal(check({ tls: false, serverPassword: 'example' }).field, 'tls')
 })
 
 test('default sidebar names follow host edits while a custom name lasts until cleared', () => {
@@ -85,7 +145,7 @@ test('certificate verification is per network and cannot conflict with a pin or 
   assert.equal(form.skipCertificateVerification, false)
   assert.equal(networkInput(form).tlsFingerprint, pinned.tlsFingerprint)
   form.skipCertificateVerification = true
-  assert.match(networkIssue(networkInput(form)), /TLS/)
+  assert.match(networkIssue(networkInput(form)).message, /TLS/)
   form.tlsFingerprint = ''
   const unverified = networkInput(form, pinned)
   assert.equal(unverified.tlsFingerprint, '')
@@ -106,7 +166,7 @@ test('turning off verification requires a fresh decision for every saved credent
   const form = { ...networkDraft(previous), skipCertificateVerification: true }
   for (const change of [{}, { clearPassword: true }, { clearSasl: true }]) {
     const input = networkInput({ ...form, ...change }, previous)
-    assert.match(networkIssue(input, previous), /Re-enter or clear saved passwords/)
+    assert.match(networkIssue(input, previous).message, /Re-enter or clear saved passwords/)
   }
   const cleared = networkInput({ ...form, clearPassword: true, clearSasl: true }, previous)
   assert.equal(networkIssue(cleared, previous), undefined)
@@ -123,7 +183,7 @@ test('turning off verification requires a fresh decision for every saved credent
     undefined,
   )
   assert.match(
-    networkIssue({ ...edit, host: 'other.example.org' }, alreadyUnverified),
+    networkIssue({ ...edit, host: 'other.example.org' }, alreadyUnverified).message,
     /changing servers/,
   )
 })
@@ -141,11 +201,11 @@ test('editing an existing network preserves secrets by omission until explicitly
   assert.doesNotMatch(JSON.stringify(unchanged), /saslPassword|serverPassword/)
   for (const changed of [{ host: 'other.example.org' }, { port: 6698 }]) {
     assert.match(
-      networkIssue(networkInput({ ...form, ...changed }, previous), previous),
+      networkIssue(networkInput({ ...form, ...changed }, previous), previous).message,
       /Re-enter/,
     )
   }
-  assert.match(networkIssue({ ...unchanged, tls: false }, previous), /TLS/)
+  assert.match(networkIssue({ ...unchanged, tls: false }, previous).message, /TLS/)
   const cleared = networkInput(
     { ...form, clearSasl: true, clearPassword: true, tls: false },
     previous,

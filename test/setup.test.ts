@@ -53,7 +53,11 @@ test('interactive creation rejects extra arguments and redirected input or outpu
   }
   const { input, output } = terminal()
   output.isTTY = false
-  await assert.rejects(createOwner(app.store, input, output), /interactive terminal/)
+  await assert.rejects(createOwner(app.store, input, output, origin), /interactive terminal/)
+  assert.equal(output.text, '')
+  assert.equal(input.isRaw, false)
+  output.isTTY = true
+  await assert.rejects(createOwner(app.store, input, output, origin + '/path'), /ORIGIN/)
   assert.equal(output.text, '')
   assert.equal(input.isRaw, false)
 })
@@ -62,13 +66,14 @@ test('creating the owner clears the setup link, records the event and leaves sig
   const app = await fixture()
   t.after(app.stop)
   const { input, output } = terminal()
-  const creation = createOwner(app.store, input, output)
+  const creation = createOwner(app.store, input, output, origin)
   assert.ok(input.isRaw)
   input.write(app.password + '\r' + app.password + '\r')
   await creation
   assert.equal(input.isRaw, false)
   assert.ok(!output.text.includes(app.password))
   assert.match(output.text, /New owner password.*\nConfirm password.*\nOwner account created/)
+  assert.ok(output.text.endsWith('Sign in at ' + origin + '\n'))
   assert.equal(app.store.sql.get`SELECT setup_hash FROM owner`?.setup_hash, null)
   assert.equal(app.store.sql.get`SELECT count(*) AS n FROM sessions`?.n, 0)
   const log = app.store.sql.all`SELECT event,device FROM access_log`
@@ -79,7 +84,10 @@ test('creating the owner clears the setup link, records the event and leaves sig
   assert.equal((await app.http('setup', { code: app.code, password: app.password })).status, 409)
   assert.equal((await app.http('login', { password: app.password })).status, 200)
   const retry = terminal()
-  await assert.rejects(createOwner(app.store, retry.input, retry.output), /already completed/)
+  await assert.rejects(
+    createOwner(app.store, retry.input, retry.output, origin),
+    /already completed/,
+  )
   assert.equal(retry.output.text, '')
 })
 
@@ -94,7 +102,7 @@ test('cancellation, incomplete input, mismatches and weak passwords restore echo
     [undefined, /cancelled/],
   ] as const) {
     const { input, output } = terminal()
-    const creation = createOwner(app.store, input, output)
+    const creation = createOwner(app.store, input, output, origin)
     if (keys) input.write(keys)
     else input.end(app.password + '\r' + app.password)
     await assert.rejects(creation, expected)
@@ -108,7 +116,7 @@ test('browser setup winning during a terminal prompt keeps its password and sess
   const app = await fixture()
   t.after(app.stop)
   const { input, output } = terminal()
-  const creation = createOwner(app.store, input, output)
+  const creation = createOwner(app.store, input, output, origin)
   const cookie = await app.login()
   const other = app.password + '-other'
   input.write(other + '\r' + other + '\r')
@@ -127,7 +135,7 @@ test('a failed access log write rolls back terminal setup', async (t) => {
   app.store.db.exec(`CREATE TRIGGER fail BEFORE INSERT ON access_log
     BEGIN SELECT RAISE(ABORT, 'Synthetic write failure'); END`)
   const { input, output } = terminal()
-  const creation = createOwner(app.store, input, output)
+  const creation = createOwner(app.store, input, output, origin)
   input.write(app.password + '\r' + app.password + '\r')
   await assert.rejects(creation, /Synthetic write failure/)
   app.store.db.exec('DROP TRIGGER fail')

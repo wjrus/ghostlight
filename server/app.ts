@@ -533,6 +533,16 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     if (path === '/api/local' || (path === '/api/connect' && body.networkId === 'stage')) {
+      // Hosting can change in another tab while the owner is choosing a nick.
+      // Still allow an offline profile without starting a reconnect loop.
+      if (options.hostingSocket && (path === '/api/connect' || body.autoConnect === true)) {
+        const current = await hosting(options.hostingSocket)
+        check(
+          current.enabled,
+          'Local IRC is off. Enable it in Settings → Server hosting first.',
+          409,
+        )
+      }
       // Never trust a browser-supplied WEBIRC address, even on the owner API.
       // Only this owner's reverse proxy can set X-Real-IP on the HTTPS origin.
       body.webircAddress = address

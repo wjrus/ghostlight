@@ -43,7 +43,7 @@ npm audit --audit-level=high && npm --prefix client audit --audit-level=high
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
 npm run site:build
-node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts
+node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts test/hosting-browser.ts test/community-browser.ts test/network-form-browser.ts
 scripts/verify-compose
 scripts/verify-deploy
 scripts/verify-engine --browser

@@ -556,6 +556,14 @@ test('The owner local profile travels over WEBIRC without changing external prof
     await once(runner, 'close')
   })
   const cookie = await owner.login()
+  const closed = await owner.http(
+    'local',
+    { nick: 'Director', channels: ['#stage'], autoConnect: true },
+    cookie,
+  )
+  assert.equal(closed.status, 409)
+  assert.match(closed.raw, /Enable it in Settings/)
+  assert.equal(owner.store.networks().length, 0)
   const status = await owner.http(
     'hosting',
     { enabled: true, signup: true, password: owner.password },

@@ -88,7 +88,10 @@ test('Owner settings start and stop public IRC before switching daemons', async 
     'InspIRCd',
     'Ergo',
   ])
-  assert.equal(await dialog.getByRole('link').getAttribute('href'), publicOrigin + '/chat')
+  assert.equal(
+    await dialog.getByRole('link', { name: publicOrigin + '/chat' }).getAttribute('href'),
+    publicOrigin + '/chat',
+  )
   await checkAccessibility(page, 'Owner server settings')
 
   await daemon.selectOption('inspircd')
@@ -187,7 +190,10 @@ test('The owner can enable and revoke direct IRC independently of public signups
 test('Friends explains missing host setup without offering an unusable action', async (t) => {
   const { page, button, dialog } = await managed(t)
   await openSettingsSection(page, 'Friends')
-  await dialog.getByText(/demo\/linking\.yaml/).waitFor()
+  assert.equal(
+    await dialog.getByRole('link', { name: 'Set up server linking' }).getAttribute('href'),
+    'https://ghostlight.chat/guides.html#friends',
+  )
   assert.equal(await button('Enable server linking').count(), 0)
   await checkAccessibility(page, 'Friends without linking')
 })
@@ -636,21 +642,49 @@ test('The owner sees no success message for an unconfirmed direct IRC change', a
   assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
 })
 
-test('Local IRC is the default profile and saved profiles keep their IDs and secrets', async (t) => {
+test('First run checks the server before connecting and returns from hosting settings', async (t) => {
+  const { page, button, dialog, password, store } = await managed(t)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('Join an IRC network').click()
+  await page.getByLabel('IRC server', { exact: true }).waitFor()
+  await button('Back to options').click()
+  await page.route('**/api/hosting', (route) => route.abort(), { times: 1 })
+  await button('Host a community').click()
+  await button('Check again').waitFor()
+  assert.equal(await page.getByLabel('Nickname').count(), 0)
+  await button('Check again').click()
+  await button('Open Server hosting').waitFor()
+  assert.equal(await page.getByLabel('Nickname').count(), 0)
+  await checkAccessibility(page, 'Host first-run with Local IRC off')
+  await button('Open Server hosting').click()
+  await dialog.getByLabel('Enable local IRC').check()
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
+  await button('Save changes').click()
+  await button('Choose a nickname').click()
+  await page.getByText(/Local IRC is enabled/).waitFor()
+  assert.equal(await page.getByLabel('Autojoin channels').inputValue(), '#stage')
+  assert.ok(await page.getByLabel('Connect now and after restarts').isChecked())
+  assert.equal(store.networks().length, 0)
+  await checkAccessibility(page, 'Local IRC ready for the owner')
+})
+
+test('Disabled Local IRC allows saving offline and saved profiles keep their IDs and secrets', async (t) => {
   const { page, button, dialog, store } = await managed(t)
   const initial = page.locator('.setup-form')
   const profile = dialog.getByRole('combobox', { name: 'Profile' })
   const connect = 'Connect now and after restarts'
-  assert.equal(await initial.getByLabel('Profile').inputValue(), 'stage')
+  await button('Host a community').click()
+  await button('Save a profile for later').click()
   assert.equal(await initial.getByLabel('Autojoin channels').inputValue(), '#stage')
   await initial.getByLabel('Nickname').fill('Owner')
-  await initial.getByLabel(connect).uncheck()
+  assert.equal(await initial.getByLabel(connect).count(), 0)
   await initial.getByRole('button', { name: 'Add network' }).click()
   await button('Edit Local IRC').waitFor()
   assert.deepEqual(
     store.networks().map(({ id }) => id),
     ['stage'],
   )
+  assert.equal(store.networks()[0]!.config.autoConnect, false)
 
   await button('Add network').click()
   assert.equal(await profile.inputValue(), 'stage')

@@ -24,7 +24,15 @@ async function control(
 ) {
   const client = new SessionClient(socket)
   try {
-    const reply = await client.request(path, '', change)
+    const reply = await client.request(path, '', change).catch((error: unknown) => {
+      if (path === '/friends') throw friendError(503)
+      if (error instanceof HttpError && error.status === 503)
+        throw new HttpError(
+          503,
+          'Can’t reach the public IRC gateway. Start the managed community services and check that both projects share the hosting volume.',
+        )
+      throw error
+    })
     if (reply.statusCode !== 200) {
       reply.resume()
       if (path === '/friends') throw friendError(reply.statusCode)

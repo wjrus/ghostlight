@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GuideLink from './GuideLink.vue'
 import { FileCode2, FilePlus2, History, Play, Save, Trash2, Upload } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -328,6 +329,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Modal title="EPIC5 scripts" size="large" @close="close" @keydown="keyboard">
+    <template #status><GuideLink topic="scripts">Script guide</GuideLink></template>
     <div class="editor-grid">
       <aside class="library" aria-label="Script library">
         <div class="new-file row">

@@ -20,7 +20,7 @@ async function checkReflow(page: Page) {
       await page.setViewportSize({ width, height: 800 })
       const overflow = await page
         .locator(
-          'html, header, header a, .window, .toolbar, .reply-example, .highlights, .terminal, pre',
+          'html, header, header a, .window, .toolbar, .reply-example, .highlights, .terminal, pre, #topics, .guides, article',
         )
         .evaluateAll((items) =>
           items
@@ -33,6 +33,89 @@ async function checkReflow(page: Page) {
       el.parentNode?.removeChild(el)
     })
   }
+}
+
+async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: string) {
+  const home = await page.locator('[id]').evaluateAll((elements) => elements.map((el) => el.id))
+  const links = await page
+    .locator('a[href^="/guides.html#"]')
+    .evaluateAll((items) => items.map((a) => a.getAttribute('href')!.split('#')[1]))
+  const topics = [
+    'chat',
+    'mobile',
+    'install',
+    'join',
+    'restore',
+    'media',
+    'scripts',
+    'host',
+    'direct',
+    'friends',
+  ]
+  assert.deepEqual(new Set(links), new Set(topics))
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Guides' }).click()
+  assert.equal(page.url(), origin + '/guides.html')
+  assert.equal((await page.locator('#install pre code').allTextContents()).join('\n'), commands)
+  const host = page.locator('#host details')
+  await host.locator('summary').press('Enter')
+  const reference = readFileSync(new URL('../demo/README.md', import.meta.url), 'utf8')
+  for (const command of await host.locator('pre code').allTextContents()) {
+    assert.ok(reference.replaceAll('\n   ', '\n').includes(command))
+  }
+  for (const href of await page.evaluate(() => Array.from(document.links, (link) => link.href))) {
+    const url = new URL(href)
+    if (url.origin !== origin) continue
+    if (url.pathname === '/') assert.ok(!url.hash || home.includes(url.hash.slice(1)), href)
+    else if (url.pathname === '/guides.html')
+      assert.equal(await page.locator(url.hash).count(), 1, href)
+    else assert.ok(['/chat', '/chat?signin=1'].includes(url.pathname + url.search), href)
+  }
+  const index = page.getByRole('navigation', { name: 'Guide topics' })
+  for (const id of topics) {
+    const link = index.locator('a[href="#' + id + '"]')
+    const guide = page.getByRole('article', { name: await link.innerText(), exact: true })
+    await link.press('Enter')
+    assert.equal(new URL(page.url()).hash, '#' + id)
+    assert.equal(await guide.getAttribute('id'), id)
+    assert.ok(
+      await guide.getByRole('heading').evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return top >= 0 && bottom <= innerHeight
+      }),
+      id,
+    )
+    await guide.getByRole('link', { name: 'All guides' }).click()
+    assert.equal(new URL(page.url()).hash, '#topics')
+  }
+  assert.equal(
+    await page.getByRole('link', { name: 'managed server setup' }).getAttribute('href'),
+    'https://github.com/wjrus/ghostlight/blob/main/demo/README.md#start-a-server-from-your-settings',
+  )
+  assert.equal(
+    await page.getByRole('link', { name: 'Friends host configuration' }).getAttribute('href'),
+    'https://github.com/wjrus/ghostlight/blob/main/demo/friends.md#manage-friends-in-settings',
+  )
+  if (javaScriptEnabled) {
+    await checkReflow(page)
+    mkdirSync('test-results', { recursive: true })
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(origin + '/guides.html')
+      if (width !== 390) await checkAccessibility(page, 'Guides at ' + width)
+      if (width !== 320) {
+        await page.screenshot({ path: 'test-results/site-guides-' + width + '.png' })
+        await page.goto(origin + '/guides.html#install')
+        await page.screenshot({ path: 'test-results/site-install-' + width + '.png' })
+      }
+    }
+  }
+  await page.getByRole('link', { name: 'Open the chat entrance' }).click()
+  assert.equal(page.url(), origin + '/chat')
+  await page.goto(origin)
+  await page.getByRole('link', { name: 'Installation guide' }).click()
+  assert.equal(page.url(), origin + '/guides.html#install')
+  await page.getByRole('link', { name: 'Other installation options' }).click()
+  assert.equal(page.url(), origin + '/#install')
 }
 
 test('static site works on phones and desktops with and without scripting', async (t) => {
@@ -86,7 +169,8 @@ test('static site works on phones and desktops with and without scripting', asyn
       .evaluateAll((items) => items.map((a) => a.getAttribute('href')!))
     for (const link of links) {
       if (link.startsWith('#')) assert.equal(await page.locator(link).count(), 1)
-      else if (link.startsWith('/')) assert.ok([...routes.values()].includes(link), link)
+      else if (link.startsWith('/'))
+        assert.ok([...routes.values(), '/guides.html'].includes(link.split('#')[0]), link)
       else if (!link.includes('://')) assert.ok(assets.has('/' + link), link)
     }
     await page.setViewportSize({ width: 390, height: 844 })
@@ -96,12 +180,8 @@ test('static site works on phones and desktops with and without scripting', asyn
       assert.equal(page.url(), origin + path)
       await page.goto(origin)
     }
-    const install = page.getByRole('link', { name: 'Start a server', exact: true })
+    const install = page.getByRole('link', { name: 'Install Ghostlight', exact: true })
     assert.equal(await install.getAttribute('href'), '#install')
-    assert.equal(
-      await page.getByRole('link', { name: /UnrealIRCd/ }).getAttribute('href'),
-      'https://github.com/wjrus/ghostlight/blob/main/demo/README.md',
-    )
     const commands = await page.locator('.terminal code').innerText()
     await page.getByRole('link', { name: 'Features', exact: true }).click()
     assert.equal(new URL(page.url()).hash, '#features')
@@ -118,7 +198,7 @@ test('static site works on phones and desktops with and without scripting', asyn
       await page
         .getByRole('link', { name: 'link servers with trusted friends' })
         .getAttribute('href'),
-      'https://github.com/wjrus/ghostlight/blob/main/demo/friends.md',
+      '/guides.html#friends',
     )
     const answers = page.locator('#questions')
     for (const summary of await answers.locator('summary').all()) {
@@ -133,6 +213,7 @@ test('static site works on phones and desktops with and without scripting', asyn
       await answers.getByRole('link', { name: 'Open #stage' }).getAttribute('href'),
       '/chat',
     )
+    await checkGuides(page, javaScriptEnabled, commands)
     await page.goto(origin)
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
     assert.ok(readme.includes(commands))

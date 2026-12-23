@@ -1,6 +1,6 @@
 # Friends and direct IRC
 
-[Community hosting](README.md) · [Installation](../docs/install.md)
+[Link servers and vote](https://ghostlight.chat/guides.html#friends) · [Welcome native IRC clients](https://ghostlight.chat/guides.html#direct) · [Community hosting](README.md) · [Installation](../docs/install.md)
 
 Start with a working Ghostlight community. You can [link servers](#link-servers-with-friends),
 welcome [native IRC guests](#direct-tls-guests) or do both. Both options

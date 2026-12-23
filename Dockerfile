@@ -25,6 +25,9 @@ COPY package.json irc-rules.ts protocol.ts ./
 COPY server/validation.ts server/
 COPY runner/ runner/
 COPY licenses/ licenses/
+# A checkout made with umask 077 is readable only by root after COPY.
+# Normalize the packaged code, leaving all state and socket paths private.
+RUN chmod -R a+rX package.json *.ts server runner licenses
 USER node
 CMD ["node", "runner/main.ts"]
 
@@ -39,6 +42,7 @@ COPY package.json compat.ts irc-rules.ts protocol.ts themes.ts signoffs.ts ./
 COPY server/trial.ts server/database.ts server/portable.ts server/json.ts server/session-main.ts server/session-server.ts server/session-events.ts server/
 COPY server/local-irc.ts server/network.ts server/bridge.ts server/ident-window.ts server/certificates.ts server/transport.ts server/irc.ts server/epic-colors.ts server/store.ts server/history-policy.ts server/seal.ts server/pending-history.ts server/epic-runtime.ts server/validation.ts server/preferences.ts server/
 COPY licenses/ licenses/
+RUN chmod -R a+rX package.json *.ts server licenses
 USER node
 CMD ["node", "server/session-main.ts"]
 
@@ -58,6 +62,7 @@ COPY demo/*.ts demo/
 COPY test/ test/
 COPY engine/verify.mjs engine/
 COPY epic/custom.epic epic/
+RUN chmod -R a+rX *.ts server demo test engine epic
 USER node
 CMD ["node", "--test", "engine/verify.mjs", "test/integration.ts"]
 
@@ -81,6 +86,7 @@ COPY server/hosting.ts server/access.ts server/passkeys.ts server/app.ts server/
 COPY server/http.ts server/http-site.ts server/irc.ts server/epic-colors.ts server/json.ts server/origin.ts server/raster.ts server/transport.ts server/validation.ts server/
 COPY server/frontend*.ts server/link-card.ts server/preview-fetch.ts server/previews.ts server/
 COPY licenses/ licenses/
+RUN chmod -R a+rX package.json *.ts server licenses public
 USER node
 EXPOSE 8080
 CMD ["node", "server/main.ts"]
@@ -98,16 +104,17 @@ RUN install -d -o node -g node -m 0700 /keys && mv public/index.html public/chat
 COPY themes.ts signoffs.ts protocol.ts ./
 COPY server/ server/
 COPY demo/*.ts demo/
+RUN chmod -R a+rX *.ts server demo
 USER node
 CMD ["node", "demo/gateway.ts"]
 
 # Only the project website adds the marketing homepage and screenshots.
 FROM client-build AS stage-site
 WORKDIR /build
-COPY site/index.html site/site.css site/site.js site/
+COPY site/index.html site/guides.html site/site.css site/guides.css site/site.js site/
 COPY scripts/build-site.ts scripts/
 COPY docs/chat.png docs/mobile.png docs/inbox.png docs/scripts.png docs/statistics.png docs/
-RUN node scripts/build-site.ts
+RUN node scripts/build-site.ts && chmod -R a+rX site/dist
 
 FROM stage AS stage-with-site
 COPY --from=stage-site /build/site/dist/ public/
@@ -121,6 +128,7 @@ WORKDIR /app
 COPY package.json contract.ts irc-rules.ts ./
 COPY server/hosting.ts server/session-client.ts server/validation.ts server/json.ts server/origin.ts server/transport.ts server/irc.ts server/epic-colors.ts server/
 COPY scripts/friend-*.ts scripts/
+RUN chmod -R a+rX package.json *.ts server scripts
 USER node
 CMD ["node", "scripts/friend-service.ts"]
 

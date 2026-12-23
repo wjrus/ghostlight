@@ -81,7 +81,7 @@ const example = computed(() => examples.value[selected.value]!)
           <template v-if="hosted?.website">
             <a href="/#tour">Tour</a>
             <a href="/#features">Features</a>
-            <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
+            <a href="/guides.html">Guides</a>
             <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
                 <path
@@ -123,8 +123,9 @@ const example = computed(() => examples.value[selected.value]!)
             <p class="intro">
               The host has turned off public IRC. You can join again when the server reopens.
             </p>
-            <div v-if="hosted?.website" class="actions">
-              <a class="cta primary" href="/"
+            <div class="actions">
+              <a class="cta primary" href="/chat">Check again</a>
+              <a v-if="hosted?.website" class="cta" href="/"
                 >Back to Ghostlight <ArrowRight aria-hidden="true"
               /></a>
             </div>
@@ -237,7 +238,7 @@ const example = computed(() => examples.value[selected.value]!)
       </div>
       <nav aria-label="More resources">
         <a href="/#questions">Questions</a>
-        <a href="/#install">Start a server</a>
+        <a href="/guides.html#install">Install Ghostlight</a>
         <a href="https://www.epicsol.org/">EPIC</a>
         <a href="https://github.com/wjrus/ghostlight">GitHub</a>
       </nav>

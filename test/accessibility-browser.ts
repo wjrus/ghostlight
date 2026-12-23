@@ -254,8 +254,17 @@ test(
     }
     await page.goto(origin)
     await page.getByRole('heading', { name: 'Set up Ghostlight' }).waitFor()
-    await page.locator('summary').click()
-    await checkBothWidths(page, 'Setup')
+    await checkBothWidths(page, 'Terminal setup')
+    await button('Use a setup code').press('Enter')
+    assert.ok(
+      await page
+        .getByLabel('Setup code', { exact: true })
+        .evaluate((el) => el === document.activeElement),
+    )
+    await checkBothWidths(page, 'Setup code')
+    await button('Set up in the terminal').press('Enter')
+    assert.ok(await button('Check again').evaluate((el) => el === document.activeElement))
+    await button('Use a setup code').press('Enter')
     await page.getByLabel('Setup code', { exact: true }).fill(setup)
     await page.getByLabel('New password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password', { exact: true }).fill(password)

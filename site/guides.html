@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ghostlight guides — Chat, self-host and link IRC servers</title>
+    <meta
+      name="description"
+      content="Join your first chat, install Ghostlight with Docker, connect to IRC, restore a backup, try EPIC5 scripts or host a community with friends."
+    />
+    <meta name="theme-color" content="#0e0f17" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://ghostlight.chat/guides.html" />
+    <link rel="icon" href="ghostlight.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="ghostlight-192.png" />
+    <link rel="preload" as="font" type="font/woff2" href="plex-sans.woff2" crossorigin />
+    <link rel="stylesheet" href="site.css" />
+    <link rel="stylesheet" href="brand.css" />
+    <link rel="stylesheet" href="guides.css" />
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to content</a>
+    <header class="wrap">
+      <a class="brand" href="/"
+        ><img src="ghostlight.svg" width="44" height="44" alt="" />Ghostlight</a
+      >
+      <nav aria-label="Main">
+        <a href="/#tour">Tour</a>
+        <a href="/#features">Features</a>
+        <a href="#main" aria-current="page">Guides</a>
+        <a class="sign-in" href="/chat?signin=1">Sign in</a>
+      </nav>
+    </header>
+    <main class="wrap" id="main">
+      <div class="guide-heading">
+        <h1>Ghostlight <em>guides</em></h1>
+        <p>Chat here in your browser or run Ghostlight on a machine of your own.</p>
+      </div>
+      <div class="guide-layout">
+        <nav id="topics" aria-label="Guide topics">
+          <div>
+            <p class="eyebrow">In chat</p>
+            <a href="#chat">Chat in #stage</a>
+            <a href="#mobile">Catch up on your phone</a>
+          </div>
+          <div>
+            <p class="eyebrow">Your own client</p>
+            <a href="#install">Install Ghostlight</a>
+            <a href="#join">Join an IRC network</a>
+            <a href="#restore">Restore a backup</a>
+            <a href="#media">Share photos and pastes</a>
+            <a href="#scripts">Try EPIC5 scripts</a>
+          </div>
+          <div>
+            <p class="eyebrow">Your own server</p>
+            <a href="#host">Host a community</a>
+            <a href="#direct">Welcome IRC clients</a>
+            <a href="#friends">Link servers with Friends</a>
+          </div>
+        </nav>
+        <div class="guides">
+          <article id="chat" aria-labelledby="chat-title">
+            <h2 id="chat-title">Chat in #stage</h2>
+            <p>
+              Our public IRC channel is open to guests. You can join from a browser without
+              installing anything.
+            </p>
+            <ol>
+              <li>
+                <a href="/chat">Open the chat entrance</a>. Pick a nickname, roll the dice for a
+                suggestion or leave it blank. Review the privacy notice and choose
+                <strong>Join #stage</strong>.
+              </li>
+              <li>
+                Read the room’s topic. Type a greeting and press <strong>Enter</strong>. Everyone in
+                the channel can read and save it. Keep personal information out of public chat.
+              </li>
+              <li>
+                To talk to one person, select their nickname and start a direct message. Check the
+                name at the top before sending. Select <strong>#stage</strong> to return.
+              </li>
+              <li>
+                When signups are open, choose <strong>Sign up</strong> in chat to keep your rooms
+                and recent messages. Save your password somewhere safe. There’s no email reset. Next
+                time, <a href="/chat?signin=1">sign in</a> to resume.
+              </li>
+            </ol>
+            <p>
+              As a guest, <strong>Leave</strong> ends your session immediately. If you close the
+              last tab, you have 30 seconds to return. A saved account stays on IRC until you choose
+              <strong>Disconnect &amp; sign out</strong>.
+            </p>
+            <p class="next">
+              <a href="#mobile">Catch up on your phone</a><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="mobile" aria-labelledby="mobile-title">
+            <h2 id="mobile-title">Catch up on your phone</h2>
+            <ol>
+              <li>
+                <a href="/chat?signin=1">Sign in to public chat</a> with your saved account. A new
+                sign-in replaces the previous browser session. If you run Ghostlight yourself, open
+                <a href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#use-https"
+                  >your own HTTPS address</a
+                >
+                instead. The private workspace supports several devices at once.
+              </li>
+              <li>
+                Use your browser’s install or home screen option for a shortcut. Ghostlight still
+                needs a connection to the server.
+              </li>
+              <li>
+                Tap the menu at the top left, then <strong>Catch up</strong>. Pick a mention or
+                direct message to read the surrounding lines. Tap <strong>Open chat</strong> to
+                reply or <strong>Done</strong> to dismiss the alert. The message stays in
+                <strong>All unread</strong> until you read it.
+              </li>
+              <li>
+                Open <strong>Settings → Notifications</strong> on each device. On your own
+                installation, supported HTTPS browsers offer
+                <strong>Background notifications</strong>. Enable them, allow browser notifications
+                and stay signed in. Signing out ends push alerts on that device.
+              </li>
+            </ol>
+            <p>
+              Prefer swiping? Turn on
+              <strong>Settings → Chat &amp; presence → Swipe between chats</strong>. Swipe left
+              across message text for the next chat or right for the previous one.
+            </p>
+            <p class="next">
+              <a href="#install">Run your own client</a><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="install" aria-labelledby="install-title">
+            <h2 id="install-title">Install Ghostlight</h2>
+            <p>
+              Start with one private workspace on a computer with Git and Docker Compose. An
+              always-on machine keeps you on IRC while your laptop sleeps. Already running
+              Ghostlight?
+              <a
+                href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#upgrading-an-existing-installation"
+                >Upgrade in place</a
+              >
+              to keep your data.
+            </p>
+            <ol>
+              <li>
+                Start Docker. In a private terminal, run <code>docker compose version</code> and
+                check for Compose v2 or newer.
+              </li>
+              <li>
+                Download the source and start the four services. The first build compiles EPIC5 and
+                may take a few minutes.
+                <pre><code>git clone https://github.com/wjrus/ghostlight.git
+cd ghostlight
+docker compose up --build --detach --wait</code></pre>
+              </li>
+              <li>
+                Once <code>docker compose ps</code> shows four healthy services, create the owner
+                account. Enter the same password of at least 12 characters twice. The terminal hides
+                what you type.
+                <pre><code>docker compose exec web node server/owner.ts --create</code></pre>
+              </li>
+              <li>
+                Open the address printed in the terminal. The default is
+                <a href="http://localhost:8787/">http://localhost:8787</a> on the same machine. If
+                the setup page was already open, select <strong>Check again</strong>. For a remote
+                machine, use
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#connect-over-ssh"
+                  >an SSH tunnel</a
+                >
+                or
+                <a href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#use-https"
+                  >set up HTTPS</a
+                >.
+              </li>
+            </ol>
+            <p>
+              Sign in with the owner password. Choose <a href="#join">Join an IRC network</a> to use
+              an existing server or <a href="#host">Host a community</a> to run one. Moving from
+              another installation? Choose <a href="#restore">Restore a backup</a> before adding
+              anything.
+            </p>
+            <p>
+              Leave Docker and the host running to stay on IRC. Check
+              <strong>Settings → System → System health</strong>
+              to see which networks are online and when you last exported a backup. Keep the same
+              project name and volumes when you upgrade. Deleting volumes can erase your data.
+            </p>
+            <p class="next">
+              <a href="/#install">Other installation options</a
+              ><a
+                href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#troubleshooting"
+                >Troubleshooting</a
+              ><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="join" aria-labelledby="join-title">
+            <h2 id="join-title">Join an IRC network</h2>
+            <p>
+              If someone sent you a name like <code>#music</code>, ask which IRC network it’s on.
+              Get the hostname and TLS port from that network’s connection page or your host. Use
+              your <a href="#install">private installation</a> to connect. Accounts on this website
+              use our community network.
+            </p>
+            <ol>
+              <li>
+                Choose <strong>Join an IRC network</strong> at first sign-in or the
+                <strong>Add network</strong> button beside Networks later. If you see a profile
+                menu, choose <strong>Custom network</strong>.
+              </li>
+              <li>
+                Enter the <strong>IRC server</strong> hostname your network publishes, without
+                <code>https://</code> or a path. You can paste an address with a port, such as
+                <code>irc.example.org:6697</code>. Use the network’s TLS port, usually
+                <code>6697</code>. Keep certificate verification on. The optional
+                <strong>Network name</strong> labels it in the sidebar.
+              </li>
+              <li>
+                Pick a nickname without spaces. If the network requires a login, open
+                <strong>Identity, SASL &amp; connection</strong> and use your IRC credentials there.
+                Keep your Ghostlight password private.
+              </li>
+              <li>
+                List the channels to join automatically, such as <code>#music, #help</code>, or
+                leave this blank. Choose <strong>Connect</strong>. Look for the first channel to
+                open or the network’s welcome message in its console.
+              </li>
+              <li>
+                To find a room, select <strong>Join channel → Browse channels</strong>. Or type
+                <code>/join #music</code> with your channel’s name. Once you see the member list,
+                you’re in.
+              </li>
+            </ol>
+            <p>
+              Close the tab to stay on IRC. Use <code>/quit</code> on that network to disconnect. If
+              a certificate check fails,
+              <a
+                href="https://github.com/wjrus/ghostlight/blob/main/docs/using.md#irc-server-certificates"
+                >verify the server’s identity</a
+              >
+              before trying again.
+            </p>
+            <p class="next">
+              <a href="#media">Share a photo</a><a href="#scripts">Try your first alias</a
+              ><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="restore" aria-labelledby="restore-title">
+            <h2 id="restore-title">Restore a backup</h2>
+            <p>
+              Use a portable <code>.ghostlight</code> file to move your own workspace to a new,
+              empty installation. A full recovery of files, credentials and keys needs a separate
+              <a
+                href="https://github.com/wjrus/ghostlight/blob/main/docs/operations.md#data-and-credentials"
+                >server backup</a
+              >.
+            </p>
+            <ol>
+              <li>
+                On the old installation, open
+                <strong>Settings → System → Backup and restore</strong>. Include message history if
+                you need it. Enter your current password and a separate passphrase of at least 16
+                characters. Choose <strong>Download backup</strong>. Store the passphrase
+                separately.
+              </li>
+              <li>
+                <a href="#install">Install Ghostlight</a> and create the new owner. Choose
+                <strong>Restore a backup</strong> at first sign-in or <strong>Restore</strong> in
+                Backup and restore. Select only a file you created and trust.
+              </li>
+              <li>
+                Enter the <strong>new installation’s owner password</strong> and the
+                <strong>original backup passphrase</strong>. Type <code>RESTORE</code> and choose
+                <strong>Restore backup</strong>.
+              </li>
+              <li>
+                Check your profiles, scripts and any imported history. Automatic connections and
+                script loading stay off. Review certificates, re-enter IRC credentials and
+                disconnect the old client before reconnecting with the same nickname.
+              </li>
+            </ol>
+            <p>
+              The archive excludes sensitive chat history, uploads, paste files, passkeys and
+              browser sessions. Keep the original installation until you’ve checked the new one.
+            </p>
+            <p class="next"><a href="#join">Connect to IRC</a><a href="#topics">All guides</a></p>
+          </article>
+
+          <article id="media" aria-labelledby="media-title">
+            <h2 id="media-title">Share photos and pastes</h2>
+            <p>
+              Uploads are available in your <a href="#install">private workspace</a>. Recipients
+              need a reachable HTTPS address. A link to your localhost works only on your own
+              computer.
+            </p>
+            <ol>
+              <li>
+                Open the chat and tap the paperclip, paste a screenshot or drag an image into the
+                message box. Add a caption, select a link lifetime and check for private details.
+              </li>
+              <li>
+                Choose <strong>Send</strong> to upload the image and share a link in chat. Anyone
+                with the link can see the image until it expires, even if you sent it in a direct
+                message.
+              </li>
+              <li>
+                For a long block of text, paste it into the message box and press
+                <strong>Enter</strong> to review. Remove any secrets before choosing
+                <strong>Create paste</strong>. Review the resulting link in the draft, then send it.
+              </li>
+              <li>
+                To take a link down early, open <strong>Settings → Shared files</strong>, choose
+                <strong>Uploaded media</strong> or <strong>Shared pastes</strong> and expire it.
+                Recipients may still have copies.
+              </li>
+            </ol>
+            <p>
+              To keep previews closed in a busy channel, select the link icon beside search and
+              choose <strong>Click to expand</strong>.
+            </p>
+            <p class="next">
+              <a href="#mobile">Catch up on your phone</a><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="scripts" aria-labelledby="scripts-title">
+            <h2 id="scripts-title">Try EPIC5 scripts</h2>
+            <p>
+              Start with a command that only prints a greeting to you. Use a
+              <a href="#join">connected network</a> in your private workspace. Live scripts can read
+              traffic across your networks and send commands as you. Only run code you trust.
+            </p>
+            <ol>
+              <li>
+                Open <strong>EPIC5 scripts → Try an example</strong>. Find the alias named
+                <code>webhello</code>.
+              </li>
+              <li>
+                Choose <strong>Test draft</strong>, enter <code>/webhello</code> in
+                <strong>Optional test inputs</strong> and select <strong>Run in lab</strong>. Look
+                for the EPIC5 version in the output. This runs in an isolated <code>#lab</code> with
+                no external network access.
+              </li>
+              <li>
+                Close the test, select an online network and choose
+                <strong>Save &amp; load</strong>. Check the load report. Close the editor and type
+                <code>/webhello</code> in chat to see the same greeting locally.
+              </li>
+              <li>
+                Enable <strong>Autoload</strong> and save to bring it back at startup. Your networks
+                normally share one EPIC5 interpreter, so one load makes the alias available across
+                them.
+              </li>
+            </ol>
+            <p>
+              Try <code>/who *</code> for the current channel roster or <code>/whois</code> followed
+              by a nickname. Use <code>/clear</code> for a fresh screen. Scroll up to see older
+              lines again.
+            </p>
+            <p>
+              Make the workspace your own in <strong>Settings → Appearance</strong>. Choose a theme
+              and adjust row spacing and timestamps under <strong>Workspace layouts</strong>. Open
+              <strong>Keyboard shortcuts</strong> in Settings to review the keys for moving between
+              chats.
+            </p>
+            <p class="next">
+              <a href="https://github.com/wjrus/ghostlight/blob/main/docs/scripts.md"
+                >Custom aliases and shortcuts</a
+              ><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="host" aria-labelledby="host-title">
+            <h2 id="host-title">Host a community</h2>
+            <p>
+              Give visitors their own <strong>#stage</strong> in a browser. They get separate
+              sessions on your local IRC network. Your private connections and scripts stay with
+              you.
+            </p>
+            <ol>
+              <li>
+                Start with a <a href="#install">source installation</a>. Choose
+                <strong>Host a community</strong> at first sign-in. Add the public services once.
+                Updating the owner installation for hosting reconnects its networks.
+                <details>
+                  <summary>Try it locally with the default Docker setup</summary>
+                  <p>
+                    These commands assume the default project name <code>ghostlight</code> and
+                    Docker Compose 2.24.4 or newer. In the folder with <code>compose.yaml</code>,
+                    create or edit <code>.env</code> and set <code>HOSTING=1</code> on its own line.
+                    Keep any other settings. Run these commands in a Mac or Linux terminal.
+                  </p>
+                  <pre><code>docker compose up --build --detach --wait --no-deps irc web</code></pre>
+                  <pre><code>HOSTING_VOLUME=ghostlight_hosting STAGE_PORT=8788 \
+ORIGIN=http://127.0.0.1:8788 TRUSTED_PROXY= \
+docker compose --env-file /dev/null -p ghostlight-stage \
+  -f demo/compose.yaml -f demo/managed.yaml up --build --detach --wait</code></pre>
+                  <p>
+                    Keep both Compose files in the second command for future updates. This opens the
+                    chat entrance on this computer only. It stays closed to guests until you enable
+                    Local IRC.
+                  </p>
+                </details>
+                For other project names and existing servers, follow the
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md#start-a-server-from-your-settings"
+                  >managed server setup</a
+                >.
+              </li>
+              <li>
+                Sign in again and choose <strong>Host a community → Open Server hosting</strong>.
+                Later, use <strong>Settings → Server hosting</strong>. Choose UnrealIRCd, InspIRCd
+                or Ergo. Pick UnrealIRCd if you plan to <a href="#friends">link servers</a>.
+              </li>
+              <li>
+                Check <strong>Enable local IRC</strong> for guest access. Check
+                <strong>Allow public signups</strong> if you also want persistent accounts. Enter
+                your owner password and choose <strong>Save changes</strong>.
+              </li>
+              <li>
+                Select <strong>Choose a nickname</strong> and connect to <strong>#stage</strong> as
+                the operator. If you skipped this step, use
+                <strong>Add network → Local IRC · #stage</strong>. Open the public chat address in a
+                private browser window to check that guests can join.
+              </li>
+              <li>
+                Set up
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md#addresses-tls-and-proxy-setup"
+                  >public HTTPS access</a
+                >
+                before inviting others. Share your public <code>/chat</code> address. If
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md#one-domain-for-everyone"
+                  >both roles use one domain</a
+                >, use <code>/owner</code> for your private sign-in.
+              </li>
+            </ol>
+            <p>
+              Use <strong>Chat options → Manage channel</strong> to set a topic or review channel
+              modes. Open <strong>Settings → Public accounts</strong> and choose
+              <strong>Guests</strong> or <strong>Accounts</strong> to find a nickname. A kick ends
+              that session. An address ban can disconnect everyone on the same Wi-Fi. Review the
+              name and scope before confirming with your owner password. Lift a ban under
+              <strong>Bans</strong>.
+            </p>
+            <p class="next">
+              <a href="#direct">Welcome IRC clients</a><a href="#friends">Link servers</a
+              ><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="direct" aria-labelledby="direct-title">
+            <h2 id="direct-title">Welcome IRC clients</h2>
+            <p>
+              Guests using a standalone IRC client can join your <a href="#host">community</a> over
+              TLS. Managed installations start with this option off. Server linking is independent.
+            </p>
+            <ol>
+              <li>
+                Follow the
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/demo/friends.md#direct-tls-guests"
+                  >direct TLS setup</a
+                >
+                for a DNS name that reaches your gateway directly, a matching certificate and the
+                public IRC port. Keep the daemon itself private.
+              </li>
+              <li>
+                With local IRC enabled, open <strong>Settings → Server hosting</strong>, check
+                <strong>Allow direct IRC over TLS</strong> and save with your owner password.
+              </li>
+              <li>
+                Give guests the hostname and port shown in Settings. Ask them to connect with TLS
+                verification on, leave SASL and the server password blank, pick a free nickname and
+                type <code>/join #stage</code>.
+              </li>
+            </ol>
+            <p>Turning this off disconnects direct guests. Browser sessions stay connected.</p>
+            <p class="next">
+              <a href="#host">Manage public chat</a><a href="#topics">All guides</a>
+            </p>
+          </article>
+
+          <article id="friends" aria-labelledby="friends-title">
+            <h2 id="friends-title">Link servers with Friends</h2>
+            <p>
+              <strong>Only link operators you trust with your users.</strong> You’ll share one IRC
+              network. Nicknames, channels, direct messages and operator actions can cross servers.
+              Other operators can see IP addresses and issue network bans. Accounts and passwords
+              stay on their original hosts.
+            </p>
+            <ol>
+              <li>
+                Agree on moderation, tell existing users and plan a maintenance window. Enabling
+                links or changing membership restarts Local IRC and disconnects local users.
+              </li>
+              <li>
+                Each owner needs a <a href="#host">managed community</a> on UnrealIRCd. Complete the
+                <a
+                  href="https://github.com/wjrus/ghostlight/blob/main/demo/friends.md#manage-friends-in-settings"
+                  >Friends host configuration</a
+                >
+                on each server, then select
+                <strong>Settings → Friends → Enable server linking</strong>.
+              </li>
+              <li>
+                Choose a trusted coordinator. That owner uses <strong>Copy name</strong> to share
+                the server name. A joining owner enters it in <strong>Friend’s server</strong> and
+                selects <strong>Send request</strong>.
+              </li>
+              <li>
+                Under <strong>Requests → Verify server</strong>, check the server ID, address and
+                public key fingerprint against <strong>Your server details</strong> on the
+                applicant’s host. Compare over a separate trusted channel. Vote no if anything
+                differs.
+              </li>
+              <li>
+                Select <strong>Vote yes</strong> or <strong>Vote no</strong>. The first owner
+                approves the second server. After that, more than half of all current servers must
+                agree, including offline members in the total. Both founders must approve a third
+                server.
+              </li>
+              <li>
+                Check <strong>Network servers</strong> for <strong>Linked</strong>. Give approved
+                peers time to connect, then check <code>/links</code> in Local IRC. Any member can
+                relay traffic, so a connection may go through another server.
+              </li>
+            </ol>
+            <p>
+              <strong>Disable linking</strong> preserves membership. To remove a server other than
+              the coordinator, expand its entry, choose <strong>Propose removal</strong> and vote
+              separately. The same majority applies.
+            </p>
+            <p class="next">
+              <a
+                href="https://github.com/wjrus/ghostlight/blob/main/demo/friends.md#check-routing-and-remove-a-server"
+                >Routing and removal reference</a
+              ><a href="#topics">All guides</a>
+            </p>
+          </article>
+        </div>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="/"
+        ><img src="ghostlight.svg" width="34" height="34" alt="" />Ghostlight</a
+      >
+      <nav aria-label="More resources">
+        <a href="/#questions">Public chat FAQ</a>
+        <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Technical docs</a>
+        <a href="https://github.com/wjrus/ghostlight">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

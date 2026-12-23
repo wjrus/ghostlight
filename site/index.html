@@ -6,7 +6,7 @@
     <title>Ghostlight — Self-hosted IRC powered by EPIC5</title>
     <meta
       name="description"
-      content="Close the tab. Stay on IRC. Try Ghostlight as a guest, sign up in chat or start your own server with EPIC5."
+      content="Close the tab. Stay on IRC. Chat as a guest, sign up or run your own persistent IRC client with EPIC5."
     />
     <meta name="theme-color" content="#0e0f17" />
     <meta name="referrer" content="no-referrer" />
@@ -38,7 +38,7 @@
         <nav aria-label="Main">
           <a href="#tour">Tour</a>
           <a href="#features">Features</a>
-          <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Docs</a>
+          <a href="/guides.html">Guides</a>
           <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
               <path
@@ -66,7 +66,7 @@
           <h1 id="headline">Close the tab.<br /><em>Stay on IRC.</em></h1>
           <p class="intro">
             Try Ghostlight in #stage, our public IRC channel. Sign up to stay connected between
-            visits or host your own networks with Docker.
+            visits or run your own IRC client with Docker.
           </p>
           <div class="actions">
             <a class="cta primary" href="/chat">
@@ -75,7 +75,7 @@
               </svg>
               Join as a guest
             </a>
-            <a class="cta" href="#install">Start a server</a>
+            <a class="cta" href="#install">Install Ghostlight</a>
           </div>
         </div>
       </section>
@@ -205,6 +205,7 @@
             <dd>
               One inbox collects mentions, highlights and direct messages. Mark an alert done on
               your phone and it clears on your desktop too.
+              <a href="/guides.html#mobile">Set up your phone</a>.
             </dd>
             <dt>Find last night’s sunset</dt>
             <dd>
@@ -224,10 +225,8 @@
               <code>/list</code> and <code>/links</code>.
             </p>
             <p>
-              On your own server, write
-              <a href="https://github.com/wjrus/ghostlight/blob/main/docs/scripts.md"
-                >EPIC5 aliases and hooks</a
-              >
+              In your own installation, write
+              <a href="/guides.html#scripts">EPIC5 aliases and hooks</a>
               in the browser. Test a draft in an isolated session, then load it across your networks
               without leaving a channel.
             </p>
@@ -266,8 +265,9 @@
             </svg>
             <h3>Choose what opens</h3>
             <p>
-              Share photos, play videos in chat or browse past links. Set previews to open
-              automatically, wait for a click or stay off in each conversation.
+              <a href="/guides.html#media">Share photos</a>, play videos in chat or browse past
+              links. Set previews to open automatically, wait for a click or stay off in each
+              conversation.
             </p>
           </div>
           <div>
@@ -290,8 +290,8 @@
             </svg>
             <h3>Host a community</h3>
             <p>
-              Keep your server private or welcome guests and open signups. As the owner, you can
-              kick users and manage bans from Settings.
+              <a href="/guides.html#host">Open your own #stage</a> to guests and decide whether they
+              can sign up. Manage accounts and bans from Settings.
             </p>
           </div>
         </div>
@@ -301,31 +301,22 @@
         <div class="wrap">
           <div>
             <p class="eyebrow">Self-hosting</p>
-            <h2 id="install-heading">Start a server.</h2>
+            <h2 id="install-heading">Run your own.</h2>
             <p>
-              Run Ghostlight on your computer, a home server or a VPS with Docker Compose. As the
-              owner, you can connect to other IRC networks and run your own EPIC5 scripts.
+              Install Ghostlight with Docker Compose on your computer, home server or VPS. You get a
+              private IRC client for one owner across all your devices.
             </p>
             <p>
-              To host your own community,
-              <a href="https://github.com/wjrus/ghostlight/blob/main/demo/README.md"
-                >choose UnrealIRCd, InspIRCd or Ergo</a
-              >. Guests and members get their own sessions on your IRC network, separate from your
-              private connections.
+              At first sign-in, <a href="/guides.html#join">join an IRC network</a>,
+              <a href="/guides.html#host">host a community</a> or
+              <a href="/guides.html#restore">restore a backup</a>.
             </p>
             <p>
-              Source builds support direct IRC connections over TLS on all three servers. With
-              UnrealIRCd, you can also
-              <a href="https://github.com/wjrus/ghostlight/blob/main/demo/friends.md"
-                >link servers with trusted friends</a
-              >
-              from the command line. Both options are off by default.
+              Community hosts can invite guests to chat in their browser, allow
+              <a href="/guides.html#direct">direct IRC over TLS</a> or
+              <a href="/guides.html#friends">link servers with trusted friends</a> in Settings.
             </p>
-            <a
-              class="cta primary"
-              href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md"
-              >Installation guide</a
-            >
+            <a class="cta primary" href="/guides.html#install">Installation guide</a>
           </div>
           <div>
             <div class="terminal">
@@ -347,7 +338,7 @@ docker compose up --build --detach --wait
 docker compose exec web node server/owner.ts --create</code></pre>
             </div>
             <p>
-              Choose your password in the terminal, then open
+              Enter a password of at least 12 characters twice in the terminal. Then open
               <a href="http://localhost:8787/">localhost:8787</a> on the same computer.
             </p>
             <ul aria-label="Other installation options">
@@ -387,9 +378,10 @@ docker compose exec web node server/owner.ts --create</code></pre>
           <details open>
             <summary>Do I need an account?</summary>
             <p>
-              No. Choose a nickname, roll the dice for a suggestion or jump straight in. Type
-              <code>/nick</code> followed by a new name to change it. Leaving ends your guest
-              session. If you close all your tabs, you have 30 seconds to come back.
+              No. <a href="/guides.html#chat">Try your first chat</a> with a nickname of your choice
+              or roll the dice for a suggestion. Type <code>/nick</code> followed by a new name to
+              change it. Leaving ends your guest session. If you close all your tabs, you have 30
+              seconds to come back.
             </p>
           </details>
           <details>
@@ -430,7 +422,9 @@ docker compose exec web node server/owner.ts --create</code></pre>
         <p>A ghost light is the lamp left burning on an empty stage.</p>
       </div>
       <nav aria-label="More resources">
+        <a href="/guides.html">Guides</a>
         <a href="#questions">Questions</a>
+        <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Technical docs</a>
         <a href="https://www.epicsol.org/">EPIC</a>
         <a href="https://github.com/wjrus/ghostlight/blob/main/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/wjrus/ghostlight/blob/main/docs/licenses.md">Licenses</a>

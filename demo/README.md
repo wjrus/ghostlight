@@ -1,5 +1,7 @@
 # Host a Ghostlight community
 
+See [Host a community](https://ghostlight.chat/guides.html#host) for the owner and guest walkthrough. This guide covers Docker, network configuration and operations.
+
 The public gateway redirects `/` to the IRC entrance at `/chat` and preserves
 sign-in and signup links. Both the standalone and managed servers leave out
 the Ghostlight project website by default.
@@ -41,12 +43,11 @@ to install the containers once.
      -f demo/compose.yaml -f demo/managed.yaml up --build --detach --wait
    ```
 
-3. In your private Ghostlight, open **Settings → Server hosting**. Choose an **IRC daemon** and check **Enable local IRC**.
+3. In your private Ghostlight, choose **Host a community → Open Server hosting** at first sign-in or **Settings → Server hosting** later. Choose an **IRC daemon** and check **Enable local IRC**.
    UnrealIRCd is the default. To let guests create
    persistent accounts, also check **Allow public signups**. Enter your
    owner password and choose **Save changes**. Open the public link to try it.
-4. To join the same room from your private workspace, choose **Add network**
-   and select the **Local IRC · #stage** profile. Choose a nickname and
+4. To join from your private workspace, select **Choose a nickname** during first run or **Add network → Local IRC · #stage** later. Choose a nickname and
    connect. Your other networks and EPIC5 scripts stay in your private
    workspace. You can save the profile while public IRC is off.
 

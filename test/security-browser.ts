@@ -1,10 +1,88 @@
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
+import { buffer } from 'node:stream/consumers'
 import { test } from 'node:test'
 import type { Page, Locator } from 'playwright-core'
 import { legacyNamespace } from '../compat.ts'
+import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
+import { network } from './fixture.ts'
 import { openSettingsSection } from './settings.ts'
+
+test('a new owner restores a downloaded backup from first run and stays offline', async (t) => {
+  const source = await browserFixture(t, (store) => {
+    store.saveNetwork('original', network)
+    store.saveScript({ name: 'welcome.epic', content: 'alias hi { echo hello }', autoload: true })
+  })
+  const target = await browserFixture(t)
+  const phrase = randomBytes(20).toString('hex')
+  async function start({ browser, origin, setup, password }: typeof source) {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(15000)
+    await page.goto(origin + '/#setup=' + setup)
+    await page.getByLabel('New password', { exact: true }).fill(password)
+    await page.getByLabel('Confirm password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Create password' }).click()
+    return page
+  }
+
+  const original = await start(source)
+  await openSettingsSection(original, 'System')
+  await original.getByRole('button', { name: 'Backup and restore' }).click()
+  await original.getByLabel('Current account password').fill(source.password)
+  await original.getByLabel('Backup passphrase', { exact: true }).fill(phrase)
+  await original.getByLabel('Repeat backup passphrase').fill(phrase)
+  const pending = original.waitForEvent('download')
+  await original.getByRole('button', { name: 'Download backup' }).click()
+  const download = await pending
+  const bytes = await buffer(await download.createReadStream())
+  await download.delete()
+  assert.equal(bytes.subarray(0, 11).toString(), 'GHOSTLIGHT1')
+  assert.ok(!bytes.includes(network.host))
+
+  const fresh = await start(target)
+  await fresh.setViewportSize({ width: 390, height: 844 })
+  const restore = fresh.getByRole('button', { name: 'Restore a backup', exact: true })
+  await restore.click()
+  await fresh.getByLabel('Encrypted backup').setInputFiles({
+    name: download.suggestedFilename(),
+    mimeType: 'application/octet-stream',
+    buffer: bytes,
+  })
+  await checkAccessibility(fresh, 'First-run restore on a phone')
+  const password = fresh.getByLabel('Current account password')
+  const passphrase = fresh.getByLabel('Backup passphrase')
+  const confirm = fresh.getByLabel('Type RESTORE to confirm')
+  const submit = fresh.getByRole('button', { name: 'Restore backup' })
+  // The new owner authorizes the restore. A failed attempt keeps the file for retry.
+  await password.fill(source.password)
+  await passphrase.fill(phrase)
+  assert.ok(await submit.isDisabled())
+  await confirm.fill('RESTORE')
+  await submit.click()
+  const alert = fresh.getByRole('alert').filter({ hasText: 'Incorrect password' })
+  await alert.waitFor()
+  assert.ok(await alert.evaluate((el) => el.getBoundingClientRect().top >= 0))
+  assert.equal(target.store.networks().length, 0)
+  await password.fill(target.password)
+  await passphrase.fill(phrase)
+  await confirm.fill('RESTORE')
+  await submit.click()
+  await fresh
+    .getByText('Backup restored. Review your networks and scripts before connecting.')
+    .waitFor()
+  await fresh.getByRole('button', { name: 'Done' }).click()
+  const offline = fresh.getByText('Disconnected from ' + network.name, { exact: true })
+  await offline.waitFor()
+  assert.equal(await restore.count(), 0)
+  const [restored] = target.store.networks()
+  assert.equal(restored.config.host, network.host)
+  assert.equal(restored.config.autoConnect, false)
+  assert.equal(target.store.script('welcome.epic').autoload, false)
+  await fresh.reload()
+  await offline.waitFor()
+})
 
 // Build the client first. Use Chrome's disposable virtual authenticator on
 // localhost, with no real account, network configuration or hardware prompt.
@@ -78,15 +156,50 @@ test(
         })
       }
     }, legacyNamespace)
-    const help = page.getByText('Setting up your own server?')
-    await help.click()
-    await page.getByText('docker compose exec web node server/owner.ts --create').waitFor()
+    const command = page.getByText('docker compose exec web node server/owner.ts --create')
+    await command.waitFor()
+    assert.equal(await page.locator('input').count(), 0)
+    const waiting = await browser.newPage()
+    const wrongAddress = await waiting.goto(origin.replace('localhost', '127.0.0.1'))
+    assert.equal(wrongAddress?.status(), 403)
+    await waiting.getByRole('link', { name: 'Open ' + origin }).click()
+    assert.equal(waiting.url(), origin + '/')
+    // Keep this temporary tab's copy action off the system clipboard.
+    await waiting.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          async writeText(value: string) {
+            if (document.body.dataset.copied) throw Error('Permission denied')
+            document.body.dataset.copied = value
+          },
+        },
+      })
+    })
+    await button(waiting, 'Copy command').click()
+    await waiting.getByRole('status').filter({ hasText: 'Command copied' }).waitFor()
+    assert.equal(
+      await waiting.evaluate(() => document.body.dataset.copied),
+      await command.innerText(),
+    )
+    await button(waiting, 'Copy command').click()
+    await waiting.getByRole('status').filter({ hasText: 'copy it manually' }).waitFor()
+    await button(waiting, 'Check again').click()
+    await waiting.getByRole('status').filter({ hasText: 'Still waiting' }).waitFor()
     await page.goto(origin + '/#setup=' + setup)
-    await help.waitFor({ state: 'detached' })
+    await command.waitFor({ state: 'detached' })
+    assert.equal(page.url(), origin + '/')
     await page.getByLabel('New password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password', { exact: true }).fill(password)
     await button(page, 'Create password').click()
     await openSettingsSection(page, 'Notifications')
+    await button(waiting, 'Check again').click()
+    await waiting.getByRole('heading', { name: 'Sign in' }).waitFor()
+    assert.ok(
+      await waiting
+        .getByLabel('Password', { exact: true })
+        .evaluate((el) => el === document.activeElement),
+    )
+    await waiting.close()
     await page.getByText('Sounds and quiet hours', { exact: true }).click()
     await t.waitFor(async () =>
       assert.equal(await page.getByLabel('Alert sound').inputValue(), 'drop'),

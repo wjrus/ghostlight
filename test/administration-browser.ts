@@ -31,6 +31,13 @@ export async function exerciseAdministration(
   page.on('request', record)
   try {
     await button('Join channel on Radio Room').click()
+    await dialog.getByLabel('Channel on Radio Room').fill('radio')
+    await click('Join channel')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(
+      await page.getByLabel('Compose as Alice').evaluate((el) => el === document.activeElement),
+    )
+    await button('Join channel on Radio Room').click()
     await click('Browse channels')
     assert.deepEqual(sent, [])
     await click('Request channels')

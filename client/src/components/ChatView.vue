@@ -43,6 +43,7 @@ const props = defineProps<{
   chat: Chat
   draft: Draft
   connected: boolean
+  manageLocal?: boolean
   revision: number
   readable: boolean
   narrow: boolean
@@ -64,6 +65,7 @@ const emit = defineEmits<{
   exitFocus: []
   members: []
   edit: []
+  manage: []
   previews: []
   mute: [value: boolean]
   member: [nick: string]
@@ -96,6 +98,7 @@ const unverified = computed(() => props.network.tls && props.network.skipCertifi
 const nick = computed(() => props.network.currentNick || props.network.nick)
 const subtitle = computed(() => {
   const network = props.network
+  if (isServer.value && network.id === 'stage') return 'Local IRC · ' + network.status
   if (isServer.value) return network.host + ':' + network.port + ' · ' + network.status
   return network.name + ' · ' + (channel.value ? 'No topic set' : 'Direct message')
 })
@@ -356,8 +359,19 @@ function clearScreen() {
               : 'Connecting…')
         }}
       </p>
+      <template v-if="manageLocal && network.error">
+        <button type="button" class="quiet" @click="emit('manage')">Server hosting</button>
+        <button
+          type="button"
+          class="quiet"
+          :disabled="busy || !connected"
+          @click="action('connect')"
+        >
+          Retry now
+        </button>
+      </template>
       <button
-        v-if="network.status === 'offline' && network.error"
+        v-else-if="network.status === 'offline' && network.error"
         type="button"
         class="quiet"
         @click="emit('edit')"

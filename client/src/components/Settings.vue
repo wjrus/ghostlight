@@ -40,6 +40,7 @@ import PastesManager from './PastesManager.vue'
 import BackupDialog from './BackupDialog.vue'
 import AccountSecurity from './AccountSecurity.vue'
 import HostingSettings from './HostingSettings.vue'
+import GuideLink from './GuideLink.vue'
 import FriendsSettings from './FriendsSettings.vue'
 import PublicAccounts from './PublicAccounts.vue'
 import SystemHealth from './SystemHealth.vue'
@@ -51,6 +52,7 @@ import SecretField from './SecretField.vue'
 
 const props = defineProps<{
   hosting?: boolean
+  openHosting?: boolean
   leaving?: boolean
   leaveError?: string
   page?: SettingsPage
@@ -77,6 +79,7 @@ const emit = defineEmits<{
   leave: []
   retry: []
   discard: []
+  continueHosting: []
 }>()
 const backup = ref<InstanceType<typeof BackupDialog>>()
 const locked = computed(() => !!backup.value?.busy)
@@ -188,7 +191,7 @@ async function submit(logout: boolean) {
     </template>
     <SettingsSections
       ref="sections"
-      :initial="page ? pages[page].section : 'appearance'"
+      :initial="page ? pages[page].section : openHosting && hosting ? 'hosting' : 'appearance'"
       :detail="!!page"
       :locked="locked"
       :hosting="hosting"
@@ -371,6 +374,9 @@ async function submit(logout: boolean) {
         </div>
         <p v-if="notificationError" role="alert" class="alert">{{ notificationError }}</p>
         <PushSettings v-if="!hosted" />
+        <GuideLink v-if="!hosted || hosted.website" topic="mobile"
+          >Use Ghostlight on your phone</GuideLink
+        >
         <h3 v-if="networks.length" class="eyebrow">Across devices</h3>
         <MutedSenders
           v-if="networks.length"
@@ -398,12 +404,17 @@ async function submit(logout: boolean) {
               <ChevronRight aria-hidden="true" />
             </button>
           </div>
+          <GuideLink topic="media">Share photos and pastes</GuideLink>
         </div>
       </template>
 
       <template #hosting="{ active }">
         <h3 class="eyebrow">Start a server</h3>
-        <HostingSettings v-if="active && hosting && !hosted" />
+        <HostingSettings
+          v-if="active && hosting && !hosted"
+          :setup="openHosting && !networks.some((item) => item.id === 'stage')"
+          @continue="emit('continueHosting')"
+        />
       </template>
 
       <template #friends="{ active }">
@@ -417,6 +428,8 @@ async function submit(logout: boolean) {
       <template #system>
         <div class="group">
           <h3 class="eyebrow">Maintenance</h3>
+          <GuideLink topic="install">Installation and maintenance guide</GuideLink>
+          <GuideLink v-if="!hosting" topic="host">Add community hosting</GuideLink>
           <div class="destinations">
             <button type="button" class="button" @click="open('backup', $event)">
               <Archive /><span class="grow">Backup and restore</span>

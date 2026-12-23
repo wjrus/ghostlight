@@ -66,7 +66,8 @@ function duration(start: number, end = now.value) {
     <div class="stack connection-info">
       <div class="row">
         <span :class="['status', network.status]"></span><strong>{{ network.status }}</strong
-        ><span class="small truncate">{{ network.host }} · {{ network.port }}</span>
+        ><span v-if="network.id === 'stage'" class="small">Local IRC</span>
+        <span v-else class="small truncate">{{ network.host }} · {{ network.port }}</span>
       </div>
       <dl>
         <template v-if="network.connectedAt"

@@ -4,6 +4,10 @@ import { ExternalLink, RefreshCw } from '@lucide/vue'
 import { ircDaemons, type Hosting, type IrcDaemon } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import SecretField from './SecretField.vue'
+import GuideLink from './GuideLink.vue'
+
+defineProps<{ setup?: boolean }>()
+const emit = defineEmits<{ continue: [] }>()
 
 const names: Record<IrcDaemon, string> = {
   unrealircd: 'UnrealIRCd',
@@ -161,6 +165,7 @@ onMounted(() => update(false))
           </template>
           <template v-else>
             Configure a TLS certificate and publish the IRC port with demo/direct.yaml first.
+            <GuideLink topic="direct">Direct IRC guide</GuideLink>
           </template>
         </p>
       </div>
@@ -187,6 +192,7 @@ onMounted(() => update(false))
     </div>
     <p v-else-if="busy" role="status">Checking server status…</p>
     <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
+    <GuideLink v-if="!busy && !current" topic="host">Set up community hosting</GuideLink>
     <div class="actions">
       <p v-if="saved && !changed" role="status" class="success grow">Server settings saved.</p>
       <button v-if="current" class="button primary" :disabled="busy || !changed">
@@ -196,6 +202,15 @@ onMounted(() => update(false))
         Try again
       </button>
     </div>
+    <button
+      v-if="setup && current?.enabled && !changed && !failure"
+      class="button primary"
+      type="button"
+      :disabled="busy"
+      @click="emit('continue')"
+    >
+      Choose a nickname
+    </button>
   </form>
 </template>
 

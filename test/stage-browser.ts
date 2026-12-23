@@ -109,7 +109,7 @@ test(
       interval: 1000,
     })
     mkdirSync('test-results', { recursive: true })
-    for (const asset of ['/site.css', '/site.js', '/chat.png']) {
+    for (const asset of ['/site.css', '/site.js', '/chat.png', '/guides.html', '/guides.css']) {
       assert.equal((await desktop.request.get(url + asset)).status(), 404)
     }
     for (const page of pages) {

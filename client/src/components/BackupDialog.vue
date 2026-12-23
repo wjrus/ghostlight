@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GuideLink from './GuideLink.vue'
 import { Download, Upload } from '@lucide/vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { MAX_BACKUP_BYTES, type BackupTimes } from '../../../contract.ts'
@@ -128,9 +129,10 @@ onMounted(refresh)
       </div>
       <template v-if="importing">
         <p class="small">
-          Only restore your own trusted file into an empty installation. Review scripts before using
-          them. Automatic connections and script loading stay off. Re-enter IRC credentials before
-          connecting.
+          Restore only a backup you trust into an empty installation. Use this installation’s owner
+          password and the passphrase you chose when creating the backup. Automatic connections and
+          script loading stay off. Review scripts and re-enter IRC credentials before connecting.
+          <GuideLink topic="restore">Restore guide</GuideLink>
         </p>
         <label class="field"
           ><span>Encrypted backup</span>

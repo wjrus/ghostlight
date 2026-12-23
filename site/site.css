@@ -477,14 +477,14 @@ code {
   flex-wrap: wrap;
   gap: 0.85rem 1.5rem;
 }
-.prompt a,
+.features a:not(.phones a),
 .install a:not(.cta) {
   color: #ffca80;
   text-decoration: underline;
   text-underline-offset: 0.2em;
   text-decoration-color: #ffcc8666;
 }
-.prompt a:hover,
+.features a:not(.phones a):hover,
 .install a:not(.cta):hover {
   text-decoration-color: currentColor;
 }

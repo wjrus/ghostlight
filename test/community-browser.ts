@@ -119,13 +119,14 @@ test('Community entrances show website links only when the public gateway hosts 
   await page.getByRole('link', { name: 'Back to Ghostlight' }).waitFor()
   stage.enabled = true
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.reload()
+  await page.getByRole('link', { name: 'Check again' }).click()
   await join.waitFor()
   for (const [name, href] of [
     ['Tour', '/#tour'],
     ['Features', '/#features'],
     ['Learn more', '/#questions'],
-    ['Start a server', '/#install'],
+    ['Guides', '/guides.html'],
+    ['Install Ghostlight', '/guides.html#install'],
   ]) {
     assert.equal(await page.getByRole('link', { name, exact: true }).getAttribute('href'), href)
   }

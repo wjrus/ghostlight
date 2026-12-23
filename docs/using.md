@@ -17,16 +17,11 @@ Ghostlight runs one EPIC5 session for all your IRC networks. Each network has it
 
 ## Try it
 
-**Add network** lists existing connections under **Saved profiles**. Choose a profile to edit or connect it in place. Saved passwords stay on the server. Choose **Custom network** to add a different connection.
+Choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore) on an empty owner account. Restore requires an empty installation. For public chat, see [Join #stage](https://ghostlight.chat/guides.html#chat). To explore the script editor, [try an alias in the lab](https://ghostlight.chat/guides.html#scripts).
 
-With [server hosting](../demo/README.md) enabled, **Local IRC** is the default profile. Choose UnrealIRCd, InspIRCd or Ergo under **Settings → Server hosting**, then select **Add network**, choose a nickname and connect to `#stage`. The local connection shares your private EPIC5 process with the rest of your networks. Public accounts cannot access those connections. The Local IRC owner automatically receives operator privileges when connecting. Use **Settings → Public accounts** for [server kicks, bans and unbans](../demo/README.md#manage-public-access).
+**Add network** lists existing connections under **Saved profiles**. Choose one to edit or connect it in place. Saved passwords stay on the server. **Custom network** accepts a hostname or a hostname and supported port. Pasting a port leaves TLS and verification settings unchanged. You can join channels later with `/join #room` or [browse the directory](#channel-directory-and-controls).
 
-1. If you created an owner password in the terminal during [installation](install.md), sign in with it. If you received a private setup file, open it and choose an owner password of at least 12 characters. The setup code works once. Delete the file after activation.
-2. Enter an IRC hostname and nickname. **Network name** sets the sidebar heading. Leave it blank to use the hostname. Ghostlight defaults to TLS on port 6697. Expand **Identity, SASL & connection** for a server password or SASL PLAIN.
-3. Add any **Autojoin channels** and connect. You can join a channel later with `/join #room` or [browse the directory](#channel-directory-and-controls).
-4. Open **EPIC5 scripts → Try an example → Save & load**. Close the editor and enter `/webhello` in a channel or the network console. EPIC5 should print `Hello from EPIC5-3.0.3!` locally. Only you see it.
-
-Try the same alias on another connected network. To keep it after EPIC5 restarts, enable **Autoload** on the script and save. See [Develop EPIC5 scripts](#develop-epic5-scripts) for importing, testing and loading your own files.
+With [managed hosting](../demo/README.md), **Local IRC** shares the private EPIC5 process with your other networks. Your owner profile receives operator privileges. Guests and public accounts cannot access your private networks. You can save an offline profile while Local IRC is off. See [public account moderation](../demo/README.md#manage-public-access) for server kicks and bans.
 
 **Settings** opens to **Appearance**. Choose a section from the sidebar on desktop or the menu at the top on phones. Open a tool such as **Shared files → Uploaded media** and use the back arrow or Escape to return one level. You can also switch sections directly. The × closes Settings.
 
@@ -152,9 +147,7 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 
 ## Install and choose alerts
 
-Use your browser’s install or home screen command to open Ghostlight as a standalone app. The app still needs a connection to the server.
-
-Open **Settings → Notifications** on each device to choose which alerts you want.
+[Set up a phone and catch up](https://ghostlight.chat/guides.html#mobile). Notification permissions and subscriptions are specific to each browser.
 
 - **Desktop notifications** work with open tabs. The tabs coordinate to avoid duplicates and suppress alerts while you’re following a conversation in a focused tab. Browsers without Web Locks can still show duplicates.
 - **Background notifications** work on supported HTTPS browsers using Apple, Google or Mozilla push services. Push takes precedence over desktop alerts. Its encrypted payload includes an activity type and message ID. Notifications omit names, channels and text. Open one to visit the message after signing in.
@@ -205,9 +198,7 @@ The update button warns if anything cannot be saved. This includes slash command
 
 ## Share an image
 
-1. In a channel or private chat, paste a screenshot with ⌘V or Ctrl+V, drag an image into the message box or use the paperclip. You can attach up to four PNG, JPEG or WebP files.
-2. Select each image to edit its caption, change the order or set the link lifetime to **1 hour**, **1 day**, **7 days** or **30 days** (default).
-3. Review the images. Press **Enter** or **Send** to upload, or press **Escape** or select **Remove image** to cancel. The preview stays in your browser until you send.
+See [Share photos and pastes](https://ghostlight.chat/guides.html#media) for the upload and expiration steps. Each message can include up to four PNG, JPEG or WebP images. Review and reorder them before sending. Press **Escape** or select **Remove image** to cancel. The preview stays in your browser until you send.
 
 The local editor can crop, draw, add arrows and highlight. Drag or tap the start and end points separately. With the keyboard, move with the arrow keys and press Space at each point. Hold Shift for larger steps or press Escape to cancel a pending edit. **Use opaque black pixels to redact sensitive details.** Highlighting leaves the text visible. Apply and review your edits before sending.
 
@@ -322,7 +313,7 @@ Ghostlight skips saved history, draft recovery, automatic previews, uploads, wat
 
 ### Backup and restore
 
-Open **Settings → System → Backup and restore** to download an encrypted `.ghostlight` file. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+[Create or restore an encrypted backup](https://ghostlight.chat/guides.html#restore) from **Settings → System → Backup and restore**. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
 
 The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. Ghostlight excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
 

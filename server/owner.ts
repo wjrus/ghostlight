@@ -5,6 +5,7 @@ import { Writable } from 'node:stream'
 import { Access } from './access.ts'
 import { passwordHash } from './auth.ts'
 import { Database, databasePath } from './database.ts'
+import { publicOrigin } from './origin.ts'
 import { makeSetup } from './setup.ts'
 
 const alreadySetup = 'An owner has already completed setup.'
@@ -66,8 +67,9 @@ async function promptPassword(input: Input, output: Output) {
   }
 }
 
-export async function createOwner(store: Database, input: Input, output: Output) {
+export async function createOwner(store: Database, input: Input, output: Output, origin: string) {
   requireTerminal(input, output)
+  const address = publicOrigin(origin).origin
   if (!store.sql.get`SELECT 1 FROM owner WHERE id=1 AND password IS NULL`)
     throw new Error(alreadySetup)
   const password = await passwordHash(await promptPassword(input, output))
@@ -79,7 +81,7 @@ export async function createOwner(store: Database, input: Input, output: Output)
     if (!result.changes) throw new Error(alreadySetup)
     new Access(store).record('Account created', 'Server terminal')
   })
-  output.write('Owner account created. Sign in to Ghostlight.\n')
+  output.write(`Owner account created. Sign in at ${address}\n`)
 }
 
 async function main() {
@@ -92,8 +94,12 @@ async function main() {
   if (!existsSync(file)) throw new Error('Start the IRC service before setting up the owner.')
   const store = new Database(file)
   try {
-    if (mode === '--create') await createOwner(store, process.stdin, process.stdout)
-    else if (mode === '--setup-html') writeSetup(store.db, process.env.ORIGIN ?? '', process.stdout)
+    const origin = process.env.ORIGIN ?? ''
+    if (mode === '--create') {
+      await createOwner(store, process.stdin, process.stdout, origin)
+      if (process.env.HOSTING === '1')
+        process.stdout.write('If this address also serves public chat, open /owner to sign in.\n')
+    } else if (mode === '--setup-html') writeSetup(store.db, origin, process.stdout)
     else registerSetup(store.db, readFileSync(0, 'utf8').trim())
   } finally {
     store.close()

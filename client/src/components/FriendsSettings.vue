@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GuideLink from './GuideLink.vue'
 import { Copy, RefreshCw, Send } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
 import { previewHost, type FriendChange, type Friends } from '../../../contract.ts'
@@ -208,8 +209,9 @@ onBeforeUnmount(() => {
           servers. Each server gets one vote on new members.
         </p>
         <p v-if="network.mode === 'unavailable'" class="small">
-          Choose UnrealIRCd in Server hosting. The host also needs a public server name and the
-          <code>demo/linking.yaml</code> configuration.
+          Choose UnrealIRCd in Server hosting, give your server a public name and install the
+          optional Friends service.
+          <GuideLink topic="friends">Set up server linking</GuideLink>
         </p>
         <p v-else-if="network.needsUnreal" class="small">
           Friends requires UnrealIRCd. In Server hosting, stop Local IRC and save before switching

@@ -10,26 +10,33 @@ import {
   Trash2,
   Unplug,
 } from '@lucide/vue'
-import { computed, reactive, ref, useId, watch } from 'vue'
-import { ircPorts, type Network } from '../../../contract.ts'
+import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
+import { ircPorts, validHost, type Network } from '../../../contract.ts'
 import ConnectionDetails from './ConnectionDetails.vue'
 import { errorText, post } from '../api.ts'
 import { useConfirm } from '../useConfirm.ts'
 import {
   defaultNetworkName,
+  networkAddress,
   networkBaseline,
   networkDraft,
   networkEdit,
   networkInput,
   networkIssue,
   profileIssue,
+  type NetworkIssue,
 } from '../network.ts'
 import CertificateTrust from './CertificateTrust.vue'
 import SecretField from './SecretField.vue'
 import { useStage } from '../useStage.ts'
 import Nickname from '../stage/Nickname.vue'
 
-const props = defineProps<{ network?: Network; initial?: boolean; local?: boolean }>()
+const props = defineProps<{
+  network?: Network
+  initial?: boolean
+  local?: boolean
+  offlineOnly?: boolean
+}>()
 const hosted = useStage()
 const builtIn = computed(() => !!hosted.value && hosted.value.networkId === props.network?.id)
 const localProfile = computed(() => !hosted.value && (props.local || props.network?.id === 'stage'))
@@ -39,20 +46,30 @@ const usernameHint = useId()
 const initialNetwork = props.network
 const baseline = networkBaseline(initialNetwork)
 const form = reactive(networkDraft(initialNetwork))
-if (localProfile.value && !initialNetwork) form.channels = '#stage'
+if (localProfile.value && !initialNetwork) {
+  form.channels = '#stage'
+  if (props.offlineOnly) form.autoConnect = false
+}
 const original = networkInput(form, initialNetwork)
 const edit = computed(
   () => initialNetwork && networkEdit(original, networkInput(form, initialNetwork)),
 )
 const busy = ref(false)
 const failure = ref('')
+const failureNotice = ref<HTMLParagraphElement>()
+const issue = ref<NetworkIssue>()
+const issueAttrs = { id: useId(), role: 'alert', class: 'danger' }
+const serverHint = useId()
+const channelsHint = useId()
+const editor = ref<HTMLFormElement>()
 const removing = ref(false)
 defineExpose({ busy, removing })
 const advanced = ref<HTMLDetailsElement>()
 const warningId = useId()
-const nameId = useId()
+const fieldId = useId()
 const { previousFingerprint, previousSkipCertificateVerification } = baseline
-const destination = computed(() => form.host.trim().toLowerCase() + ':' + form.port)
+const address = computed(() => networkAddress(form.host, form.port))
+const destination = computed(() => address.value.host + ':' + address.value.port)
 const initialDestination = destination.value
 const destinationChanged = computed(() => destination.value !== initialDestination)
 const trustChanged = computed(
@@ -72,6 +89,14 @@ watch([destination, () => form.tls], ([current, tls]) => {
   form.skipCertificateVerification = false
   form.tlsFingerprint = tls && current === initialDestination ? previousFingerprint : ''
 })
+
+watch(
+  failure,
+  (message) => {
+    if (message) failureNotice.value?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 
 function changeTrust(fingerprint: string) {
   form.tlsFingerprint = fingerprint
@@ -95,6 +120,27 @@ function togglePort() {
   else if (!form.tls && form.port === 6697) form.port = 6667
 }
 
+// Split a pasted address immediately. Wait for typed addresses to be complete
+// so a valid prefix (such as 443 in 4430) can't consume the rest of the input.
+function splitAddress(event: Event) {
+  if (
+    event instanceof InputEvent &&
+    event.inputType !== 'insertFromPaste' &&
+    !event.data?.includes(':')
+  )
+    return
+  if (form.host.includes(':') && !address.value.host.includes(':'))
+    Object.assign(form, address.value)
+}
+
+function validation(field: NetworkIssue['field'], hint?: string) {
+  const invalid = issue.value?.field === field
+  return {
+    'aria-invalid': invalid || undefined,
+    'aria-describedby': invalid ? issueAttrs.id : hint,
+  }
+}
+
 function showAdvanced() {
   if (advanced.value) advanced.value.open = true
 }
@@ -103,11 +149,18 @@ async function save() {
   if (busy.value || removing.value || builtIn.value) return
   const input = networkInput(form, initialNetwork)
   const renameOnly = initialNetwork && (localProfile.value || edit.value === 'rename')
-  failure.value = renameOnly
-    ? ''
-    : ((localProfile.value ? profileIssue(input) : networkIssue(input, initialNetwork)) ?? '')
-  if (failure.value) {
-    showAdvanced()
+  failure.value = ''
+  issue.value = renameOnly
+    ? undefined
+    : localProfile.value
+      ? profileIssue(input)
+      : networkIssue(input, initialNetwork)
+  if (issue.value) {
+    await nextTick()
+    const field = editor.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    if (field && advanced.value?.contains(field)) showAdvanced()
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView({ block: 'center' })
     return
   }
   busy.value = true
@@ -177,10 +230,13 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
 
 <template>
   <form
+    ref="editor"
     class="stack network-form"
+    :class="{ initial }"
     autocomplete="off"
+    novalidate
     @submit.prevent="save"
-    @invalid.capture="showAdvanced"
+    @input="issue = undefined"
   >
     <div v-if="network" class="network-status">
       <div class="row">
@@ -275,34 +331,42 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           <span>IRC server</span>
           <input
             v-model="form.host"
+            v-bind="validation('host', serverHint)"
             name="irc-host"
             required
-            maxlength="253"
             :autofocus="!initial"
             placeholder="irc.libera.chat"
             autocapitalize="none"
             autocorrect="off"
             spellcheck="false"
+            @input="splitAddress"
+            @change="splitAddress"
           />
         </label>
         <label class="field">
           <span>Port</span>
-          <select v-model="form.port">
+          <select v-model="form.port" v-bind="validation('port')">
             <option v-for="port in ircPorts" :key="port" :value="port">{{ port }}</option>
           </select>
         </label>
+        <small v-if="issue?.field === 'host' || issue?.field === 'port'" v-bind="issueAttrs">{{
+          issue.message
+        }}</small>
+        <small v-if="issue?.field !== 'host'" :id="serverHint"
+          >You can paste the port too, like irc.example.org:6697.</small
+        >
       </div>
       <div v-if="!localProfile || network" class="field">
-        <label :for="nameId" class="label">Network name</label>
+        <label :for="fieldId" class="label">Network name</label>
         <input
-          :id="nameId"
+          :id="fieldId"
           v-model="form.name"
           name="network-name"
           maxlength="48"
-          :aria-describedby="nameId + '-help'"
-          :placeholder="defaultNetworkName(form.host) || 'Libera Chat'"
+          :aria-describedby="fieldId + '-help'"
+          :placeholder="validHost(address.host) ? defaultNetworkName(address.host) : 'Libera Chat'"
         />
-        <small :id="nameId + '-help'">Leave blank to show the hostname in the sidebar.</small>
+        <small :id="fieldId + '-help'">Leave blank to show the hostname in the sidebar.</small>
       </div>
       <template v-if="!localProfile">
         <div v-if="!hosted" class="tls-options">
@@ -310,7 +374,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
             <input
               v-model="form.tls"
               type="checkbox"
-              :aria-describedby="!form.tls ? warningId : undefined"
+              v-bind="validation('tls', !form.tls ? warningId : undefined)"
               :disabled="Boolean(form.tlsFingerprint)"
               @change="togglePort"
             />
@@ -329,12 +393,13 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
             Verify server certificate
           </label>
         </div>
+        <small v-if="issue?.field === 'tls'" v-bind="issueAttrs">{{ issue.message }}</small>
         <p v-if="hosted" class="small">Public IRC servers with verified TLS only.</p>
         <CertificateTrust
           v-else-if="form.tls && !form.skipCertificateVerification"
           :key="destination"
-          :host="form.host.trim().toLowerCase()"
-          :port="form.port"
+          :host="address.host"
+          :port="address.port"
           :fingerprint="form.tlsFingerprint ?? ''"
           :changed="trustChanged"
           @change="changeTrust"
@@ -348,10 +413,12 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           before continuing.
         </p>
       </template>
-      <label v-if="!localProfile || !network" class="field">
-        <span>Nickname</span>
+      <div v-if="!localProfile || !network" class="field">
+        <label class="label" :for="fieldId + '-nick'">Nickname</label>
         <input
+          :id="fieldId + '-nick'"
           v-model="form.nick"
+          v-bind="validation('nick')"
           name="irc-nick"
           maxlength="30"
           required
@@ -360,18 +427,25 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           autocorrect="off"
           placeholder="Your IRC nickname"
         />
-      </label>
-      <label v-if="!localProfile || !network" class="field">
-        <span>Autojoin channels <small> · Optional</small></span>
+        <small v-if="issue?.field === 'nick'" v-bind="issueAttrs">{{ issue.message }}</small>
+      </div>
+      <div v-if="!localProfile || !network" class="field">
+        <label class="label" :for="fieldId + '-channels'"
+          >Autojoin channels <small> · Optional</small></label
+        >
         <input
+          :id="fieldId + '-channels'"
           v-model="form.channels"
+          v-bind="validation('channels', channelsHint)"
           name="channels"
           autocapitalize="none"
           spellcheck="false"
           autocorrect="off"
           placeholder="#channel, #another"
         />
-      </label>
+        <small v-if="issue?.field === 'channels'" v-bind="issueAttrs">{{ issue.message }}</small>
+        <small v-else :id="channelsHint">Separate names with spaces or commas.</small>
+      </div>
       <details v-if="!localProfile" ref="advanced" class="advanced">
         <summary><Settings2 /> Identity, SASL &amp; connection</summary>
         <div class="stack">
@@ -380,7 +454,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
               <span>Username</span>
               <input
                 v-model="form.username"
-                :aria-describedby="usernameHint"
+                v-bind="validation('username', usernameHint)"
                 maxlength="30"
                 :placeholder="form.nick || 'Same as nickname'"
                 autocapitalize="none"
@@ -396,7 +470,8 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
               />
             </label>
           </div>
-          <p class="small" :id="usernameHint">
+          <small v-if="issue?.field === 'username'" v-bind="issueAttrs">{{ issue.message }}</small>
+          <p v-else class="small" :id="usernameHint">
             Username is also your ident reply when the host supports ident. Leave it blank to use
             your nickname when saving.
           </p>
@@ -404,6 +479,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
             <span>SASL account</span>
             <input
               v-model="form.saslUsername"
+              v-bind="validation('saslUsername')"
               :disabled="form.clearSasl"
               maxlength="128"
               placeholder="Optional"
@@ -411,29 +487,42 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
               spellcheck="false"
             />
           </label>
+          <small v-if="issue?.field === 'saslUsername'" v-bind="issueAttrs">{{
+            issue.message
+          }}</small>
           <SecretField
             v-model="form.saslPassword"
+            v-bind="validation('saslPassword')"
             label="SASL password"
             :disabled="form.clearSasl"
             autocomplete="new-password"
             :placeholder="network?.hasSaslPassword ? savedPasswordHint : 'Optional'"
-          />
+          >
+            <small v-if="issue?.field === 'saslPassword'" v-bind="issueAttrs">{{
+              issue.message
+            }}</small>
+          </SecretField>
           <label v-if="network?.hasSaslPassword" class="check">
             <input v-model="form.clearSasl" type="checkbox" /> Clear saved SASL credentials
           </label>
           <SecretField
             v-model="form.serverPassword"
+            v-bind="validation('serverPassword')"
             label="Server password"
             :disabled="form.clearPassword"
             autocomplete="new-password"
             :placeholder="network?.hasServerPassword ? savedPasswordHint : 'Optional'"
-          />
+          >
+            <small v-if="issue?.field === 'serverPassword'" v-bind="issueAttrs">{{
+              issue.message
+            }}</small>
+          </SecretField>
           <label v-if="network?.hasServerPassword" class="check">
             <input v-model="form.clearPassword" type="checkbox" /> Clear saved server password
           </label>
         </div>
       </details>
-      <label v-if="!localProfile || !network" class="check">
+      <label v-if="!localProfile || (!network && !offlineOnly)" class="check">
         <input v-model="form.autoConnect" type="checkbox" /> Connect now and after restarts
       </label>
       <p
@@ -453,7 +542,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       >
         Saving disconnects this network.
       </p>
-      <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
+      <p v-if="failure" ref="failureNotice" class="alert" role="alert">{{ failure }}</p>
       <div class="actions">
         <button
           v-if="network"
@@ -483,7 +572,9 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
         </button>
       </div>
     </template>
-    <p v-if="(builtIn || removing) && failure" class="alert" role="alert">{{ failure }}</p>
+    <p v-if="(builtIn || removing) && failure" ref="failureNotice" class="alert" role="alert">
+      {{ failure }}
+    </p>
   </form>
 </template>
 
@@ -491,11 +582,22 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
 .network-form {
   gap: 16px;
 }
+.network-form.initial {
+  gap: 12px;
+}
+.initial .field,
+.initial .server-fields {
+  row-gap: 5px;
+}
 .server-fields,
 .identity {
   display: grid;
   gap: 13px;
   grid-template-columns: minmax(0, 1fr) 105px;
+}
+.server-fields > small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .identity {
   grid-template-columns: repeat(2, minmax(0, 1fr));
