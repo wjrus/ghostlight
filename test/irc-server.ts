@@ -67,7 +67,14 @@ export async function syntheticIRC(trust = true) {
     function numeric(code: string, text: string) {
       send(':irc.example.org ' + code + ' ' + nick + ' ' + text)
     }
-    createInterface({ input: socket, crlfDelay: Infinity }).on('line', (line) => {
+    const reader = createInterface({ input: socket, crlfDelay: Infinity })
+    // Clients can disconnect while JOIN replies are still in flight. Readline
+    // emits the socket error again even though the socket already handles it.
+    reader.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') throw error
+      reader.close()
+    })
+    reader.on('line', (line) => {
       linesReceived++
       const frame = parseIrcLine(line)
       if (!frame) return
@@ -168,6 +175,7 @@ export async function syntheticIRC(trust = true) {
         holdNick = resolve
       }),
     received,
+    connectionCount: () => clients.size,
     send,
     drop,
     stop: () => {
