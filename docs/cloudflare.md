@@ -4,6 +4,8 @@
 
 Use a hostname such as `irc.example.org` to reach your own server without opening inbound ports. The [Compose override](compose.cloudflare.yaml) adds two services. `cloudflared` connects out to Cloudflare and sends web requests to a private [Caddy gateway](Caddyfile.cloudflare). Ghostlight still connects directly to your IRC networks.
 
+This setup publishes the owner’s browser interface. [Direct TLS guests](../demo/friends.md#direct-tls-guests) and [IRC server links](../demo/friends.md#manage-friends-in-settings) use separate listeners on a community installation. Give those listeners DNS names that reach the host directly.
+
 Cloudflare terminates browser TLS and can read requests and responses, including your chats. If you want to keep traffic between your own devices and server, use [SSH](install.md#connect-over-ssh). A public tunnel exposes the sign-in page and any links you share.
 
 ## Prepare the server

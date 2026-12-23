@@ -2,9 +2,11 @@
 
 **Close the tab. Stay on IRC.**
 
-Ghostlight is a self-hosted IRC client for one person, across all your devices. One [EPIC5](https://git.epicsol.org/epic5.git/) interpreter on your server manages all your IRC networks. Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
+Ghostlight is a self-hosted IRC client that stays connected across devices. Run a private workspace for all your networks with one [EPIC5](https://git.epicsol.org/epic5.git/) interpreter. You can also host a community where each person gets a separate workspace on your local IRC server.
 
-[Website](https://ghostlight.chat/) · **[Guides](https://ghostlight.chat/guides.html)** · [Try your first alias](https://ghostlight.chat/guides.html#scripts) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md)
+Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
+
+[Website](https://ghostlight.chat/) · [One-page explainers](https://ghostlight.chat/explainers.html) · [Step-by-step guides](https://ghostlight.chat/guides.html) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md)
 
 ![Ghostlight on desktop with an inline sunset photo, a highlighted mention, a channel list and a live roster](docs/chat.png)
 
@@ -26,7 +28,11 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 
 ## What happens when you close the tab?
 
-Ghostlight stays in your channels after you sign out. Keep your server running to collect scrollback while you’re away. To leave a network, use **Disconnect** or type `/quit`.
+A **guest** can return for 30 seconds after closing the last tab. **Leave** ends the visit immediately. Sign up during your visit to keep your place.
+
+A **member** stays connected when signing out of one browser. **Disconnect & sign out** stops IRC and signs out every device.
+
+A **private owner** stays in all connected channels as long as the server keeps running. To leave one network, use **Disconnect** or type `/quit`.
 
 Open [Catch up](docs/using.md#catch-up-and-find-a-message) on your phone and tap a mention to read the lines around it. Mark it **Done** to dismiss the alert across devices. You’ll still find the message under **All unread** on your desktop.
 
@@ -55,7 +61,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |
 | A host that pulls prebuilt images | [GHCR availability and setup](docs/images.md) |
 
-When you first sign in, choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore before adding any networks.
+When you first sign in, [compare the three options](https://ghostlight.chat/explainers.html#first-run) or go straight to [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore before adding any networks.
 
 The default installation serves your private client. Adding the optional public server gives visitors a chat entrance. Neither installation hosts the Ghostlight project website.
 

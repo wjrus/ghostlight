@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright-core'
+import { sections } from '../site/explainers.ts'
 import { checkAccessibility, launchBrowser } from './accessibility.ts'
 
 const site = new URL('../site/dist/', import.meta.url)
@@ -20,7 +21,7 @@ async function checkReflow(page: Page) {
       await page.setViewportSize({ width, height: 800 })
       const overflow = await page
         .locator(
-          'html, header, header a, .window, .toolbar, .reply-example, .highlights, .terminal, pre, #topics, .guides, article',
+          'html, header, header a, .window, .toolbar, .reply-example, .highlights, .terminal, pre, #topics, .guides, .directory, .story dl, article',
         )
         .evaluateAll((items) =>
           items
@@ -33,6 +34,58 @@ async function checkReflow(page: Page) {
       el.parentNode?.removeChild(el)
     })
   }
+}
+
+const stories = sections.flatMap((section) => section.stories)
+
+async function checkExplainers(page: Page, javaScriptEnabled: boolean) {
+  const main = page.getByRole('navigation', { name: 'Main' })
+  await main.getByRole('link', { name: 'Explainers' }).press('Enter')
+  assert.equal(page.url(), origin + '/explainers.html')
+  assert.equal(await page.locator('.directory li').count(), stories.length)
+  assert.deepEqual(
+    await page
+      .locator('#first-run a')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    ['/explainers/restore.html', '/explainers/join.html', '/explainers/host.html'],
+  )
+  if (javaScriptEnabled) {
+    await checkReflow(page)
+    await checkAccessibility(page, 'Explainer directory')
+    mkdirSync('test-results', { recursive: true })
+  }
+  for (const { id, guide, title } of stories) {
+    const path = '/explainers/' + id + '.html'
+    await page.locator('.directory li a[href="' + path + '"]').press('Enter')
+    assert.equal(page.url(), origin + path)
+    assert.equal(await page.locator('h1').textContent(), title)
+    assert.equal(
+      await page.locator('link[rel="canonical"]').getAttribute('href'),
+      'https://ghostlight.chat' + path,
+    )
+    if (javaScriptEnabled) {
+      for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: 844 })
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id)
+        if (id === 'host') {
+          await checkAccessibility(page, title)
+          await page.screenshot({
+            path: 'test-results/site-explainer-' + width + '.png',
+            fullPage: true,
+          })
+        }
+      }
+      if (id === 'restore') await checkReflow(page)
+    }
+    await page.getByRole('link', { name: 'Open the step-by-step guide' }).click()
+    assert.equal(page.url(), origin + '/guides.html#' + guide)
+    const companion = page.locator('#' + guide + ' a[href="' + path + '"]')
+    await companion.click()
+    assert.equal(page.url(), origin + path)
+    await page.getByRole('link', { name: 'All explainers' }).click()
+    assert.equal(page.url(), origin + '/explainers.html')
+  }
+  await page.goto(origin)
 }
 
 async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: string) {
@@ -53,6 +106,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
     'friends',
   ]
   assert.deepEqual(new Set(links), new Set(topics))
+  assert.deepEqual(new Set(stories.map(({ guide }) => guide)), new Set(topics))
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Guides' }).click()
   assert.equal(page.url(), origin + '/guides.html')
   assert.equal((await page.locator('#install pre code').allTextContents()).join('\n'), commands)
@@ -68,7 +122,16 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
     if (url.pathname === '/') assert.ok(!url.hash || home.includes(url.hash.slice(1)), href)
     else if (url.pathname === '/guides.html')
       assert.equal(await page.locator(url.hash).count(), 1, href)
-    else assert.ok(['/chat', '/chat?signin=1'].includes(url.pathname + url.search), href)
+    else
+      assert.ok(
+        [
+          '/chat',
+          '/chat?signin=1',
+          '/explainers.html',
+          ...stories.map((story) => '/explainers/' + story.id + '.html'),
+        ].includes(url.pathname + url.search),
+        href,
+      )
   }
   const index = page.getByRole('navigation', { name: 'Guide topics' })
   for (const id of topics) {
@@ -122,7 +185,12 @@ test('static site works on phones and desktops with and without scripting', asyn
   // Keep Cloudflare from treating the IRC user and host as an email address.
   const userHost = 'hazel@fm.example'
   assert.ok(!readFileSync(new URL('index.html', site), 'utf8').includes(userHost))
-  const assets = new Map(readdirSync(site).map((file) => ['/' + file, new URL(file, site)]))
+  const assets = new Map(
+    readdirSync(site, { recursive: true, encoding: 'utf8' }).map((file) => [
+      '/' + file,
+      new URL(file, site),
+    ]),
+  )
   const browser = await launchBrowser()
   // macOS WebKit uses Option+Tab for links with default keyboard navigation.
   const tab =
@@ -170,7 +238,10 @@ test('static site works on phones and desktops with and without scripting', asyn
     for (const link of links) {
       if (link.startsWith('#')) assert.equal(await page.locator(link).count(), 1)
       else if (link.startsWith('/'))
-        assert.ok([...routes.values(), '/guides.html'].includes(link.split('#')[0]), link)
+        assert.ok(
+          [...routes.values(), '/guides.html', '/explainers.html'].includes(link.split('#')[0]),
+          link,
+        )
       else if (!link.includes('://')) assert.ok(assets.has('/' + link), link)
     }
     await page.setViewportSize({ width: 390, height: 844 })
@@ -215,6 +286,7 @@ test('static site works on phones and desktops with and without scripting', asyn
     )
     await checkGuides(page, javaScriptEnabled, commands)
     await page.goto(origin)
+    await checkExplainers(page, javaScriptEnabled)
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
     assert.ok(readme.includes(commands))
     for (const width of [320, 390, 688, 720, 1024, 1440, 1920]) {

@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-Ghostlight runs one EPIC5 session for all your IRC networks. Each network has its own connection, nickname and channels. Close the tab or sign out and those connections stay open. When you sign in again, you can read the messages that arrived while you were away. To leave just the current network, use **Disconnect** in its settings or type `/quit`.
+Ghostlight keeps IRC connected when you close the tab or sign out of a saved account. Sign in on another device to pick up the same conversations, including messages that arrived while you were away. To leave just the current network, use **Disconnect** in its settings or type `/quit`.
 
 ## In this guide
 
@@ -17,9 +17,19 @@ Ghostlight runs one EPIC5 session for all your IRC networks. Each network has it
 
 ## Try it
 
-Choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore) on an empty owner account. Restore requires an empty installation. For public chat, see [Join #stage](https://ghostlight.chat/guides.html#chat). To explore the script editor, [try an alias in the lab](https://ghostlight.chat/guides.html#scripts).
+| How you enter | What you can do |
+| --- | --- |
+| [Join #stage](https://ghostlight.chat/guides.html#chat) as a guest | Pick a nickname or leave it blank for an automatic one. **Leave** ends your session. If you close all your tabs, you have 30 seconds to return. |
+| **Sign up** or **Sign in → Public account** | Share one persistent local IRC connection, nickname, history and EPIC5 interpreter across devices. When registration is open, sign up from guest chat to keep that conversation. Signing in to an existing account discards the guest session. |
+| Sign in as the **Server owner** | Connect to your own choice of networks. Each has its own connection, nickname and channels. Your networks normally share one private EPIC5 interpreter. |
 
-**Add network** lists existing connections under **Saved profiles**. Choose one to edit or connect it in place. Saved passwords stay on the server. **Custom network** accepts a hostname or a hostname and supported port. Pasting a port leaves TLS and verification settings unchanged. You can join channels later with `/join #room` or [browse the directory](#channel-directory-and-controls).
+On a shared site, use `/chat` for public chat and `/owner` for the owner workspace. Separate installations may have a single sign-in option. A community account belongs to the site where you created it, even when [Friends](../demo/friends.md) connects several IRC servers.
+
+New owner accounts start with [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) and [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore requires an empty installation. Hosting requires the [optional community services](../demo/README.md#start-a-server-from-your-settings).
+
+On community servers, [image uploads, shared pastes, previews and background notifications](../demo/README.md#member-access) start enabled for registered members. The host can disable each feature. Guests have a limited set of chat commands. Members can [try an alias in the lab](https://ghostlight.chat/guides.html#scripts) when the server supports script isolation.
+
+In the owner workspace, **Add network** lists existing connections under **Saved profiles**. Choose one to edit or connect it in place. Saved passwords stay on the server. **Custom network** accepts a hostname or a hostname and supported port. Pasting a port leaves TLS and verification settings unchanged. You can join channels later with `/join #room` or [browse the directory](#channel-directory-and-controls).
 
 With [managed hosting](../demo/README.md), **Local IRC** shares the private EPIC5 process with your other networks. Your owner profile receives operator privileges. Guests and public accounts cannot access your private networks. You can save an offline profile while Local IRC is off. See [public account moderation](../demo/README.md#manage-public-access) for server kicks and bans.
 
@@ -54,9 +64,9 @@ On desktop, returning to the tab puts the cursor back in the message box if the 
 
 ## Organize a network
 
-Drag a network heading or its dotted handle to move the whole group, including channels and direct messages. You can also tap the handle for **Up** and **Down** buttons or focus it and use the arrow keys. The order syncs across devices. Reloading a tab returns to the chat you were viewing there, as long as it's still open.
+With multiple networks, drag a network heading or its dotted handle to move the whole group, including channels and direct messages. You can also tap the handle for **Up** and **Down** buttons or focus it and use the arrow keys. The order syncs across devices. Reloading a tab returns to the chat you were viewing there, as long as it's still open.
 
-Use the sliders beside a network heading to edit it, then select **Save changes**. Network names sync across browsers.
+Use the sliders beside a network heading to connect, disconnect or change your nickname. On a community account, this affects all your devices. Owners can also edit network profiles and select **Save changes**. Network names sync across browsers.
 
 | Change | Effect on IRC |
 | --- | --- |
@@ -68,7 +78,7 @@ Use the sliders beside a network heading to edit it, then select **Save changes*
 
 Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC5. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC5’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
 
-Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
+Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. On a community server, only the host can moderate `#stage`. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
 
 Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.
 
@@ -97,7 +107,7 @@ Automatic away depends on a running tab and confirmation from your own entry in 
 
 ### Ident username
 
-On a compatible Linux host, an operator can [enable ident](ident.md). Set **Network settings → Identity, SASL & connection → Username** and select **Save changes**. Leaving it blank uses your nickname at save time, with unsupported characters replaced by underscores. Changing the username reconnects only that network. The helper answers matching IPv4 queries during registration. If servers report a different internal port, the operator can [enable automatic port matching](ident.md#server-port-aliases) once for all networks.
+On a compatible Linux host, an operator can [enable ident](ident.md) for the owner’s external networks. Set **Network settings → Identity, SASL & connection → Username** and select **Save changes**. Leaving it blank uses your nickname at save time, with unsupported characters replaced by underscores. Changing the username reconnects only that network. The helper answers matching IPv4 queries during registration. If servers report a different internal port, the operator can [enable automatic port matching](ident.md#server-port-aliases) once for all networks.
 
 ## Catch up and find a message
 
@@ -141,7 +151,7 @@ Use **Search → Save search** to give a query a name in the sidebar. Its live v
 
 ### Notes, bookmarks and reminders
 
-Add a private note from **Chat options**, a person’s nickname or **Message actions**. Review notes on any device under **Catch up → Private notes**. Notes stay off IRC. A nickname note follows that nickname on its network, even if a different person uses it. A message note expires with the message. The server’s `notifications` volume holds the encryption key, including on local HTTP installations.
+Add a private note from **Chat options**, a person’s nickname or **Message actions**. Review notes on any device under **Catch up → Private notes**. Notes stay off IRC. A nickname note follows that nickname on its network, even if a different person uses it. A message note expires with the message. The owner’s `notifications` volume holds the owner’s note encryption key, including on local HTTP installations. Community accounts use separate keys in their encrypted workspaces.
 
 Open a line’s **Message actions** to quote an excerpt in your draft, bookmark the line or schedule a reminder. Review the quoted text before sending. **Saved** and **Reminders** in Catch up each hold up to 100 references across devices. These expire when the underlying history is removed. Dismiss or snooze due reminders at the top of chat.
 
@@ -150,7 +160,7 @@ Open a line’s **Message actions** to quote an excerpt in your draft, bookmark 
 [Set up a phone and catch up](https://ghostlight.chat/guides.html#mobile). Notification permissions and subscriptions are specific to each browser.
 
 - **Desktop notifications** work with open tabs. The tabs coordinate to avoid duplicates and suppress alerts while you’re following a conversation in a focused tab. Browsers without Web Locks can still show duplicates.
-- **Background notifications** work on supported HTTPS browsers using Apple, Google or Mozilla push services. Push takes precedence over desktop alerts. Its encrypted payload includes an activity type and message ID. Notifications omit names, channels and text. Open one to visit the message after signing in.
+- **Background notifications** work on supported HTTPS browsers using Apple, Google or Mozilla push services. Enable them in **Settings → Notifications** and grant browser permission on each device. Community accounts can subscribe up to four browsers. Push takes precedence over desktop alerts. Its encrypted payload includes an activity type and ID. Notifications omit names, channels and text. Open one to visit the activity after signing in.
 
 Signing out, changing your password or letting a session expire ends that browser’s push subscription. Enable it again after signing back in.
 
@@ -158,7 +168,7 @@ Signing out, changing your password or letting a session expire ends that browse
 
 In **Chat options**, choose alerts for that chat and up to 12 highlight phrases. Phrase matches ignore case and apply to new messages. You can snooze notifications for that chat across devices for an hour, until 9 tomorrow morning or until a local date and time. Unread counts continue.
 
-In **Settings → Notifications → Sounds and quiet hours**, choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
+Owners and members with access to background notifications can open **Settings → Notifications → Sounds and quiet hours**. Choose a tone, schedule a quiet period using local time, or snooze alerts just on this device. Tones start off and need an open tab you have interacted with. Quiet periods suppress desktop alerts and tones. Background push stays visible and requests silent delivery from the operating system. Browser settings remain local after sign-out.
 
 ## Mute a sender
 
@@ -168,13 +178,13 @@ New messages, mentions and notices from that nickname stay in chat and search wi
 
 ## Compose and review
 
-Type `/clear` and press **Enter** to start with a blank screen in the current chat. New messages fill the space from the top. Scroll up to see the earlier lines. This works offline and affects only this browser tab. It leaves saved history intact. Use `//clear` to run the EPIC5 command directly.
+Type `/clear` and press **Enter** to start with a blank screen in the current chat. New messages fill the space from the top. Scroll up to see the earlier lines. This works offline and affects only this browser tab. It leaves saved history intact. When scripting is available, use `//clear` to run the EPIC5 command directly.
 
 When you send a message or `/me` action, a faded line with a clock appears in the current tab. EPIC5’s local echo replaces it at normal brightness. This confirms what EPIC5 displayed. IRC doesn’t guarantee that other people received it. If sending fails, check the draft and any warning before trying again. Sensitive chats, service conversations, likely credentials and other commands skip the temporary line.
 
 Tab completes nicknames and commands. Recent participants appear first in nickname suggestions. To leave the message box without completing or to stop cycling through matches, press Escape then Tab or Shift+Tab. For emoji, type `:sm` in a message or image caption. Pick a suggestion with ↑/↓ and press Tab or Enter, or tap it. Escape keeps what you typed.
 
-In a chat, paste text or use Shift Enter to add another line. Enter opens a review for a multiline or oversized message. Check the exact lines before sending, combine them in your draft or choose **Create paste**.
+In a chat, paste text or use Shift Enter to add another line. If the review hasn’t opened already, Enter opens it for a multiline or oversized message. A short single line sends immediately. Check the exact lines before sending, combine them in your draft or choose **Create paste**.
 
 The review splits at the IRC byte limit, respects emoji sequences, skips blank lines and sends up to 12 plain messages one second apart. A split line starting with a slash cannot run as an EPIC5 command. Switching chats stops the remaining lines. Suspected credentials and pasted commands prompt for confirmation. Warnings cannot catch every secret.
 
@@ -267,25 +277,25 @@ For a look inspired by GoldenEye on the Nintendo 64, choose **Add GoldenEye** an
 
 With the supplied themes, Ghostlight adjusts low-contrast IRC text colors for readability while preserving the original messages. Check your own color combinations in both normal and highlighted rows when making a theme.
 
-If a theme makes it hard to use chat, open `/?theme=safe` on your instance. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
+If a theme makes it hard to use chat, open your workspace with `?theme=safe`. Use `/?theme=safe` on a private installation, `/chat?theme=safe` for community chat or `/owner?theme=safe` for the owner on a shared site. This uses Midnight on that page without deleting your library. Choose a readable theme and save to leave recovery mode. The theme editor itself always uses a separate, readable palette.
 
 ## Control sign-in and storage
 
 ### Devices and passkeys
 
-In **Settings → Account**, open **Account security** to review devices, recent activity, background notification subscriptions and passkeys. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running.
+In **Settings → Account**, open **Account security** to review devices, recent activity and background notification subscriptions. An older sign-in may appear as **Existing session** until you sign in again. Device names are hints based on the browser and operating system. Revoke a session to disconnect that browser and remove its push subscription. IRC keeps running.
 
-You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity.
+You can require sign-in after inactivity across your devices. The timeout starts out disabled. Incoming messages and background refreshes do not count as activity. Each sign-in lasts up to 30 days for owners or seven days for members. Restarting a community gateway ends its browser sessions.
 
-**Change password** and **Sign out** are both in **Settings → Account**. Signing out discards unsent drafts.
+In **Settings → Account**, use **Change password** to replace your password and sign out other devices. **Sign out** discards unsent drafts in this browser. Members choose **Sign out options → Sign out** to leave their other devices connected or **Disconnect & sign out** to stop IRC and sign out everywhere.
 
-On HTTPS or localhost, choose **Add passkey** and confirm your password. Follow your device’s prompt, then try **Sign in with a passkey**. Keep your password for recovery, security settings and backups. Changing the password ends existing sessions and keeps registered passkeys. Remove any passkey you no longer control.
+Owners using HTTPS or localhost can choose **Add passkey** under **Account security** and confirm their password. Follow your device’s prompt, then try **Sign in with a passkey**. Keep your password for recovery, security settings and backups. Changing the password ends existing sessions and keeps registered passkeys. Remove any passkey you no longer control.
 
 The recent security log records sign-ins and administrative actions with a coarse device label. It leaves out chat text, server names, credentials and addresses.
 
 ### History limits and deletion
 
-Open **Chat options → History & privacy** to set retention for one chat or its network. Choose 1, 7, 30, 90 or 365 days. The shorter age limit applies alongside the usual limit of about 100,000 lines per network. **A shorter limit can delete older history immediately.**
+Open **Chat options → History & privacy** to set retention for one chat or its network. Choose 1, 7, 30, 90 or 365 days. The shorter age limit applies alongside the rolling history limit of about 100,000 lines per network for owners or 1,000 across chats for community accounts. **A shorter limit can delete older history immediately.**
 
 To remove a single message, use **Message actions → Delete local copy**. To clear a conversation or delete lines before or from a specific date, use **Delete local history** in **History & privacy**. Date boundaries use local midnight.
 
@@ -299,7 +309,7 @@ Deleting local history removes associated bookmarks, reminders and message notes
 
 Permanent logging is off by default. Enabling it keeps the remaining searchable history and all new lines received while Ghostlight is connected, even with your browser closed. It cannot recover expired lines or traffic Ghostlight missed. Direct messages, server windows and sensitive chats are ineligible.
 
-**Permanent logs can grow indefinitely on disk.** They bypass the network’s age and message limits. Manual deletion and removing the network still delete history. Turning off permanent logging disables statistics and immediately reapplies normal limits, which can delete older lines.
+Permanent logs bypass the network’s age and message limits. **On a private installation, logs can grow indefinitely on disk.** A community account still has a [bounded workspace](../demo/README.md#storage-and-upgrades) and can run out of space. Manual deletion and removing the network still delete history. Turning off permanent logging disables statistics and immediately reapplies normal limits, which can delete older lines.
 
 The report shows activity over time, messages by hour, the busiest hour, the ten most active speakers and totals for messages and participants. The day ranges include today and use your device’s time zone. Longer **All time** reports group activity by month or year.
 
@@ -313,7 +323,7 @@ Ghostlight skips saved history, draft recovery, automatic previews, uploads, wat
 
 ### Backup and restore
 
-[Create or restore an encrypted backup](https://ghostlight.chat/guides.html#restore) from **Settings → System → Backup and restore**. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places.
+In the owner workspace, [create or restore an encrypted backup](https://ghostlight.chat/guides.html#restore) from **Settings → System → Backup and restore**. You can also restore encrypted backups made before the rename. Use your current password and a separate backup passphrase of at least 16 characters. Keep the passphrase and file in separate safe places. The host backs up [community accounts separately](../demo/README.md#storage-and-upgrades).
 
 The backup includes network profiles, current scripts, display settings, themes, notes, watches and saved searches. Select **Include message history and saved messages** to add retained conversations, including closed chats. Ghostlight excludes sensitive chat history. Scripts and notes may contain secrets. The encrypted file must fit within 8 MiB.
 
@@ -325,9 +335,9 @@ The archive excludes IRC credentials, certificate exceptions, uploads, paste fil
 
 ## Develop EPIC5 scripts
 
-Scripts can read traffic on all your networks, send commands as you and run programs inside the engine container. **Only load scripts you trust.**
+**Only load scripts you trust.** They can read your IRC traffic, send commands as you and keep running after you sign out. Private owner scripts can access all networks sharing the interpreter and run programs inside the engine container. [Hosted scripts](engine.md#stage-guests-and-accounts) run on one local network and cannot start programs or open additional sockets.
 
-Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. Try these definitions in a test network. `/webhello` prints a local message, `/wave` sends an action and the hook reports a connection locally.
+Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. The library holds up to 32 files totaling 1 MiB, with a 128 KiB limit per file. Paste these definitions into the editor. In **Test draft**, enter `/webhello` and `/wave Bob` on separate lines and choose **Run in lab**. The first command prints a local message and the second sends an action in the lab. The hook runs on future connections.
 
 ```irc
 alias webhello { echo Hello from $J! }
@@ -341,9 +351,9 @@ on -connect "*" { echo Connected to $0 on $1 }
 
 Enable **Autoload** and save to load the file once when EPIC5 starts with the first network. Scripts run in filename order. Use a `CONNECT` hook like the one above for work that should run every time a network connects. If the action belongs to only one server, check the server in your hook.
 
-Choosing **Reconnect this network** in network settings leaves other connections alone. Temporary aliases and settings survive while another network uses the shared interpreter. Disconnecting the last network ends that interpreter. If it crashes, all networks using it lose their connections. An [individually staged engine](operations.md#stage-an-individual-engine) has separate live definitions and runs its own autoload files.
+Where available, **Reconnect this network** in network settings leaves other connections alone. Temporary aliases and settings survive while another network uses the shared interpreter. Disconnecting the last network ends that interpreter. If it crashes, all networks using it lose their connections. An [individually staged engine](operations.md#stage-an-individual-engine) has separate live definitions and runs its own autoload files.
 
-**Revision history** keeps ten earlier encrypted copies per script. Restoring a revision opens a draft for review. Save and load it explicitly. Deleting a script also deletes its revision history.
+**Revision history** keeps up to ten earlier encrypted copies per script. Community accounts keep at most 512 KiB of encrypted revisions across files. Restoring a revision opens a draft for review. Save and load it explicitly. Deleting a script also deletes its revision history.
 
 ### Explore and test a draft
 
@@ -363,7 +373,7 @@ Chat, script output and server messages of the day can use ANSI and EPIC5 `Ctrl-
 
 ## IRC server certificates
 
-Leave **Use TLS** and **Verify server certificate** enabled when possible. A server can fail to resolve your hostname and still let you sign in. A certificate verification failure happens earlier, before EPIC5 sends a nickname or any saved credentials.
+For external networks in the owner workspace, leave **Use TLS** and **Verify server certificate** enabled when possible. A server can fail to resolve your hostname and still let you sign in. A certificate verification failure happens earlier, before EPIC5 sends a nickname or any saved credentials.
 
 ### Trust a specific certificate
 

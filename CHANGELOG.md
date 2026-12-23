@@ -6,6 +6,7 @@
 
 ### Added
 
+- **One-page explainers.** Browse guest, member, owner and operator stories separately from the step-by-step guides. Each page links to the matching instructions and fits on a printed sheet. Rebuild the optional website to publish them.
 - **Community accounts.** Sign in from multiple devices on one local IRC connection. Members can save and run EPIC5 aliases, hooks and timers, test drafts in a separate lab and autoload scripts. The public runners require Linux sandbox support for scripting. Guests keep the limited command set.
 - **Member access.** Image uploads, shared pastes, link previews and Web Push default to enabled for new and existing communities, with per-account limits. Owners can switch each off under **Settings → Server hosting**. Review [storage, proxy and upgrade steps](demo/README.md#storage-and-upgrades) and rebuild the public services including the new lab. Replacing the gateway ends browser sessions and reconnects local IRC. Update the owner services too, which reconnects owner networks.
 - **First run.** New owners can join an IRC network, host a community or restore an encrypted backup. A private installation explains the optional Docker services. Managed hosts can enable Local IRC and choose a nickname without leaving setup.
@@ -34,6 +35,7 @@
 
 ### Fixed
 
+- **History & privacy.** The dialog now shows the hosted workspace’s standard limit of about 1,000 lines across chats. Private clients still show about 100,000 per network. Retention itself is unchanged.
 - **Owner setup and connections.** The setup screen offers the terminal command and checks for a new owner. The terminal prints the sign-in address. A wrong local browser address now points to the configured one. The network form accepts supported ports in pasted addresses, keeps TLS settings and shows errors beside the field. Joining a room returns desktop focus to the composer.
 - **Community access.** Local IRC checks hosting before connecting. Disabled servers still allow an offline profile, missing services have setup guidance and guests can check again when the server reopens.
 - **Docker builds.** Runtime files are readable by the unprivileged services even when the source checkout has restricted permissions. Rebuild the owner and optional public images to apply this fix. Replacing the IRC and engine services reconnects networks and restarting the gateway ends guest sessions. Keep existing volumes.

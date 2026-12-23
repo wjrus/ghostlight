@@ -9,8 +9,9 @@ are off by default. Browser-only communities can link too.
 Keep your existing Compose project name, environment, overlays and volumes.
 Add the files below to the **public** project, after `demo/compose.yaml` and
 `demo/managed.yaml` if used. Use the same files on future updates and when
-stopping the project. Rebuild the gateway, daemon and shared browser client
-together. Updating the owner installation for this version reconnects IRC.
+stopping the project. Keep the gateway, daemon, engine, draft lab and
+shared browser client on the same revision as the owner installation.
+Replacing the owner’s IRC or engine service reconnects private networks.
 Restarting the public stack ends guest sessions and requires members to sign
 in again. Back up [accounts and keys](README.md#storage-and-upgrades) first.
 
@@ -41,7 +42,9 @@ hosting, also include `demo/managed.yaml` before `demo/direct.yaml`.
 Direct access starts **off** on managed installations, including upgrades.
 Open **Settings → Server hosting**, enable local IRC, check **Allow direct
 IRC over TLS** and save with the owner password. The switch becomes
-available after the gateway loads the TLS certificate and key. Turning it
+available after the gateway loads the TLS certificate and key. If the
+switch stays unavailable after initial setup, check the hostname, port,
+certificate files and permissions, then recreate the gateway. Turning it
 off closes the listener and disconnects native IRC guests. Browser sessions
 stay online. Stopping local IRC pauses the listener until you resume hosting.
 
@@ -53,7 +56,8 @@ If the name also has an IPv6 address, set `GHOSTLIGHT_IRC_BIND6` to that
 host address and append `-f demo/direct-ipv6.yaml` after the direct overlay.
 This enables IPv6 on the public bridge. Recreating that network interrupts
 public access. Check both address families before advertising the service.
-Connect to the certificate hostname on port 6697 with TLS verification on.
+Connect to the certificate hostname on the published port (default 6697)
+with TLS verification on.
 Leave SASL and the server password blank. Pick a free nickname and join
 `#stage`. The listener checks for a renewed certificate pair every minute.
 If loading it fails, the current certificate stays in use. Use a direct TCP
@@ -69,7 +73,7 @@ client addresses makes everyone share an address ban.
 - The gateway handles TLS and authenticates the client to the private daemon
   with WEBIRC. Never publish the daemon's client port. Native guests share
   the 16 seats and 24 starts per minute with web users.
-- Managed owners can see them under **Public accounts → Guests** with the
+- Managed owners can see them under **Settings → Public accounts → Guests** with the
   **IRC client** label. Kicks and address bans apply at the gateway. Turning
   off local IRC disconnects them and prevents new sessions. Remove the
   overlay and recreate the gateway to close the listener completely.
@@ -105,7 +109,8 @@ used. This replaces the command-line setup below. Don't combine it with
 `demo/friends.yaml` or `demo/hub.yaml`.
 
 - Set `GHOSTLIGHT_SERVER_NAME` to your lowercase public name, for example
-  `chat.example.org`, and `ORIGIN` to `https://chat.example.org`. Forward
+  `chat.example.org`, and `ORIGIN` to exactly `https://chat.example.org`
+  with no trailing slash, port or path. Forward
   HTTPS POSTs to `/.well-known/ghostlight-friends` on the public gateway.
   The [community proxy](../deploy/nginx-community.conf.example) already
   does this. Keep request bodies out of proxy logs.
@@ -113,6 +118,8 @@ used. This replaces the command-line setup below. Don't combine it with
   to a DNS name that resolves directly to it, bypassing HTTP proxies.
   They default to `GHOSTLIGHT_IRC_BIND` and `GHOSTLIGHT_IRC_HOST` if set.
   Without a separate link hostname the server name must resolve directly.
+  Both names must be lowercase, at most 63 characters each. Choose them
+  before enabling linking. The generated identity stores both names.
   Allow TCP 6900 between peers in both directions. This port accepts only
   server links. Direct guest IRC is independent.
 - Update the owner installation and rebuild the public project with
@@ -120,21 +127,35 @@ used. This replaces the command-line setup below. Don't combine it with
   `link-runtime` volumes together, encrypted. They contain the server
   identity, keys and membership records. Keep them across upgrades.
 
-Open **Settings → Friends** on each server and enable linking. The first
-owner shares the coordinator name with **Copy name**. The other owner
-enters it under **Friend’s server** and sends a request. Compare the
-fingerprint under **Verify server** with **Your server details** on the
-applicant's host over a trusted channel before voting. The first owner
-approves the second. Later additions require more than half of all current
-servers, including offline members.
+**Toggling linking or changing membership restarts Local IRC and
+disconnects local users.** Agree on a time for the deciding vote.
 
-**Linked** means the local IRC daemon sees that server, including through
-another member. An approved server may take a little while to connect.
-Disabling links preserves membership. Toggling linking or changing
-membership restarts Local IRC and disconnects local users. Existing
-command-line installations continue to use the steps below.
+1. On each server, open **Settings → Friends → Enable server linking**.
+   Confirm changes with the owner password. The first owner uses **Copy name**
+   to share the coordinator’s name with the next owner.
+2. On the joining server, enter that name under **Friend’s server** and
+   choose **Send request**. This form appears when your server is alone
+   and has no outstanding proposals. Use **Cancel request** while waiting
+   or **Reset request** after a request closes.
+3. On each existing server, open **Requests → Verify server**. Check the
+   server name, ID, link address and fingerprint with the applicant over a
+   trusted channel. They can open **Your server details** to compare.
+   Choose **Vote yes** or **Vote no**. The first owner can approve the
+   second. Later changes require a strict majority of all current servers,
+   including offline members. Both founders must approve a third server.
+4. Check **Network servers**. **Linked** means the local daemon sees the
+   server, possibly through another member. Preferred and backup routes
+   describe the plan. Check live connections with **Refresh friends** or
+   `/links` on Local IRC. The service checks for updates every 30 seconds.
+
+To remove a server other than the coordinator, expand its entry, choose
+**Propose removal** and vote separately under **Requests**. **Disable linking**
+pauses linking on your own server and preserves membership.
 
 ### Before linking
+
+The rest of this guide covers command-line installations. The managed
+Friends service creates its own identity and handles updates automatically.
 
 Choose UnrealIRCd on every host. Managed hosts running a different daemon
 must stop local IRC and save the daemon choice before adding the overlay.

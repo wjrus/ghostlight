@@ -156,3 +156,21 @@ nav a[aria-current] {
     padding-bottom: 1.75rem;
   }
 }
+.guide-heading a {
+  color: #ffca80;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.companion {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+  margin-block: 0.85rem 1.45rem;
+  font-size: 1rem;
+}
+.companion span {
+  font: 0.82rem/1.5 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

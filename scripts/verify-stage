@@ -67,6 +67,8 @@ const response = await fetch(process.env.ORIGIN, { redirect: 'manual' })
 assert.equal(response.status, 302)
 assert.equal(response.headers.get('location'), '/chat')
 assert.equal((await fetch(process.env.ORIGIN + '/guides.html')).status, 404)
+assert.equal((await fetch(process.env.ORIGIN + '/explainers.html')).status, 404)
+assert.equal((await fetch(process.env.ORIGIN + '/explainers/host.html')).status, 404)
 NODE
   compose+=(-f "$PWD/demo/website.yaml")
   "${compose[@]}" build gateway
@@ -78,6 +80,9 @@ assert.match(await (await get('/')).text(), /src="site\.js"/)
 assert.ok((await get('/site.js')).ok)
 assert.match(await (await get('/guides.html')).text(), /id="host"/)
 assert.ok((await get('/guides.css')).ok)
+assert.match(await (await get('/explainers.html')).text(), /href="\/explainers\/host\.html"/)
+assert.match(await (await get('/explainers/host.html')).text(), /href="\/guides\.html#host"/)
+assert.ok((await get('/explainers.css')).ok)
 assert.match(await (await get('/chat')).text(), /name="ghostlight-build"/)
 assert.equal((await (await get('/api/session')).json()).stage.website, true)
 NODE

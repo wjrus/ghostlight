@@ -3,7 +3,9 @@ import { computed, ref } from 'vue'
 import type { Chat, Message, Network } from '../../../contract.ts'
 import { errorText, post } from '../api.ts'
 import { plainText } from '../chat.ts'
+import { useStage } from '../useStage.ts'
 import Modal from './Modal.vue'
+const hosted = useStage()
 const props = defineProps<{ network: Network; chat: Chat; message?: Message }>()
 const emit = defineEmits<{ close: [] }>()
 const networkDays = ref(props.network.history?.days ?? 0)
@@ -115,9 +117,10 @@ async function save() {
               {{ n }} {{ n === 1 ? 'day' : 'days' }}
             </option>
           </select>
-          <span class="small"
-            >The shorter time applies. Each network also keeps at most about 100,000 lines.</span
-          >
+          <span class="small">
+            The shorter time applies. The standard limit is about
+            {{ hosted ? '1,000 lines across your chats' : '100,000 lines per network' }}.
+          </span>
         </label>
         <template v-if="chat.kind !== 'server'">
           <label class="check"

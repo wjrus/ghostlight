@@ -94,8 +94,9 @@ port, while EPIC5’s socket address and native TLS status describe the relay.
   Display text and inbound IRC lines cannot register tools.
 - The runner discards stdout and stderr. Its startup file loads `builtins`
   and the selected autoload scripts once per process. A `CONNECT` hook
-  handles work for each new connection. Both stock and saved scripts are
-  on `IRCPATH`.
+  handles work for each new connection. The runner sets `IRCPATH` to the
+  stock library, loads the stock builtins, then sets `LOAD_PATH` to search
+  saved scripts first and the stock library second.
   Saved scripts can include long aliases and an unterminated final line.
   For example, saving these lines as `hello.epic`, running `/load hello.epic`
   and then `/webhello` displays the current interpreter version locally.
@@ -109,7 +110,7 @@ echo Loaded /webhello
 
 A second instance of the runner runs in the networkless `lab` container. The IRC service can reach its private control socket at `/run/lab/engine.sock`. A draft test never uses the live control socket. It sends a synthetic welcome and join to a fresh EPIC5 process, loads only the draft and captures a bounded sample of display and outgoing lines. Closing the control connection retires the process group. The runner cannot reach saved scripts, storage keys or IRC sockets.
 
-The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](scripts.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the owner to review generated commands before sending.
+The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](scripts.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the user to review generated commands before sending.
 
 ## Stage guests and accounts
 
@@ -129,8 +130,11 @@ before loading scripts. Scripts can read their own library and stock scripts.
 Shell execution, filesystem writes and new network sockets are unavailable.
 Script testing has its own control volume. The private owner and public
 runners reject each other’s session types. A failed capability check leaves
-the limited chat commands available. Check the public engine and lab with
-`/opt/epic/bin/epic5 --check-member-sandbox` inside each container.
+the limited chat commands available. If the editor is missing after signup,
+run `/opt/epic/bin/epic5 --check-member-sandbox` inside each public runner.
+Exit status zero means the check passed. The gateway probes both sockets
+at startup. After correcting a runner problem, [restart the public gateway](../demo/README.md#storage-and-upgrades)
+to repeat the probes. This interrupts community IRC sessions.
 
 The gateway validates outgoing IRC commands after alias expansion and hooks.
 It enforces nickname reservations, room membership, lobby protections and

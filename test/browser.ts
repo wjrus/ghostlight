@@ -299,6 +299,10 @@ test(
     await label('Confirm password').fill(password)
     await button('Create password').click()
     await shown('Welcome to Ghostlight')
+    assert.equal(
+      await page.getByRole('link', { name: 'Which option should I choose?' }).getAttribute('href'),
+      'https://ghostlight.chat/explainers.html#first-run',
+    )
     await capture('first-run')
     const desktop = page.viewportSize()!
     await page.setViewportSize({ width: 390, height: 844 })

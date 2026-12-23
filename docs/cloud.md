@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-Use your provider’s HTTPS hostname and certificate. You can skip buying a domain or running your own reverse proxy.
+Use your provider’s HTTPS hostname and certificate for the private owner workspace. You can skip buying a domain or running your own reverse proxy. [Community hosting](../demo/README.md) requires a separate public project and routing.
 
 ## Check the plan
 

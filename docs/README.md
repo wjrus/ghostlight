@@ -2,14 +2,22 @@
 
 [Project overview](../README.md) · [Changelog](../CHANGELOG.md) · [Releases](https://github.com/wjrus/ghostlight/releases)
 
-Start with the [Ghostlight guides](https://ghostlight.chat/guides.html) for step-by-step walkthroughs. This directory covers configuration, limits, troubleshooting and operations.
+Choose a [one-page explainer](https://ghostlight.chat/explainers.html) to see how a feature works and what to expect. Follow a [guide](https://ghostlight.chat/guides.html) when you’re ready to try it. The references below cover configuration, limits, troubleshooting and operations.
 
-| I want to… | Walkthrough |
-| --- | --- |
-| Try IRC without installing anything | [Join #stage](https://ghostlight.chat/guides.html#chat) · [Catch up on a phone](https://ghostlight.chat/guides.html#mobile) |
-| Run my own persistent client | [Install](https://ghostlight.chat/guides.html#install) · [Connect to IRC](https://ghostlight.chat/guides.html#join) · [Restore a backup](https://ghostlight.chat/guides.html#restore) |
-| Get more out of chat | [Share images and pastes](https://ghostlight.chat/guides.html#media) · [Test an EPIC5 script](https://ghostlight.chat/guides.html#scripts) |
-| Welcome others | [Host a community](https://ghostlight.chat/guides.html#host) · [Accept direct TLS connections](https://ghostlight.chat/guides.html#direct) · [Link servers and vote](https://ghostlight.chat/guides.html#friends) |
+| I want to… | One-page explainer | Step-by-step guide |
+| --- | --- | --- |
+| Try IRC as a guest | [A first visit to #stage](https://ghostlight.chat/explainers/chat.html) | [Join a room](https://ghostlight.chat/guides.html#chat) |
+| Keep my chat open across visits | [A community account](https://ghostlight.chat/explainers/account.html) | [Sign up](https://ghostlight.chat/guides.html#chat) |
+| Catch up on another device | [From desktop to phone](https://ghostlight.chat/explainers/mobile.html) | [Use a phone](https://ghostlight.chat/guides.html#mobile) |
+| Run a private workspace | [An always-on client](https://ghostlight.chat/explainers/install.html) | [Install Ghostlight](https://ghostlight.chat/guides.html#install) |
+| Connect to an existing network | [Networks and rooms](https://ghostlight.chat/explainers/join.html) | [Join IRC](https://ghostlight.chat/guides.html#join) |
+| Move my workspace | [What a backup contains](https://ghostlight.chat/explainers/restore.html) | [Restore a backup](https://ghostlight.chat/guides.html#restore) |
+| Share a photo or a long message | [Uploads and pastes](https://ghostlight.chat/explainers/media.html) | [Share in chat](https://ghostlight.chat/guides.html#media) |
+| Create a shortcut | [How EPIC5 scripts work](https://ghostlight.chat/explainers/scripts.html) | [Test an alias](https://ghostlight.chat/guides.html#scripts) |
+| Invite people to my server | [Hosting a community](https://ghostlight.chat/explainers/host.html) | [Open a server](https://ghostlight.chat/guides.html#host) |
+| Manage guests and members | [Looking after a room](https://ghostlight.chat/explainers/moderation.html) | [Manage access](https://ghostlight.chat/guides.html#host) |
+| Use a native IRC client | [Direct TLS access](https://ghostlight.chat/explainers/direct.html) | [Enable direct IRC](https://ghostlight.chat/guides.html#direct) |
+| Connect two communities | [Server links and votes](https://ghostlight.chat/explainers/friends.html) | [Set up Friends](https://ghostlight.chat/guides.html#friends) |
 
 ## Pick a host
 

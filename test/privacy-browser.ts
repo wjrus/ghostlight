@@ -52,6 +52,7 @@ export async function exercisePrivacy(
     await log.getByText(visible).waitFor()
     await separate.getByText(visible).waitFor()
     await open()
+    await page.getByText(/about 100,000 lines per network/).waitFor()
     await page.getByLabel('Sensitive chat', { exact: true }).check()
     assert.ok(await page.getByLabel('Permanent logging and statistics').isDisabled())
     await capture('history-privacy')

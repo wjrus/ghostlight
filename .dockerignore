@@ -41,6 +41,8 @@ site/*
 !site/index.html
 !site/guides.html
 !site/guides.css
+!site/explainers.css
+!site/explainers.ts
 !site/site.css
 !site/brand.css
 !site/site.js

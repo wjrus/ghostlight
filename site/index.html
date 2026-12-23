@@ -38,6 +38,7 @@
         <nav aria-label="Main">
           <a href="#tour">Tour</a>
           <a href="#features">Features</a>
+          <a href="/explainers.html">Explainers</a>
           <a href="/guides.html">Guides</a>
           <a class="github" href="https://github.com/wjrus/ghostlight" aria-label="GitHub">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
@@ -398,8 +399,9 @@ docker compose exec web node server/owner.ts --create</code></pre>
             <summary>Who can see my messages and IP address?</summary>
             <p>
               Everyone in a public channel can read and save what you send. The IRC server receives
-              your IP address when you connect. If you change networks, your session stays open and
-              the server gets your latest address the next time IRC connects.
+              your IP address when you connect. The host saves your latest address for an active
+              account. The IRC server sees a changed address when IRC reconnects. On linked
+              networks, other server operators can also see addresses.
             </p>
           </details>
           <details>
@@ -424,6 +426,7 @@ docker compose exec web node server/owner.ts --create</code></pre>
         <p>A ghost light is the lamp left burning on an empty stage.</p>
       </div>
       <nav aria-label="More resources">
+        <a href="/explainers.html">Explainers</a>
         <a href="/guides.html">Guides</a>
         <a href="#questions">Questions</a>
         <a href="https://github.com/wjrus/ghostlight/blob/main/docs/README.md">Technical docs</a>

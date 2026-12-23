@@ -26,7 +26,7 @@
       >
       <nav aria-label="Main">
         <a href="/#tour">Tour</a>
-        <a href="/#features">Features</a>
+        <a href="/explainers.html">Explainers</a>
         <a href="#main" aria-current="page">Guides</a>
         <a class="sign-in" href="/chat?signin=1">Sign in</a>
       </nav>
@@ -34,7 +34,10 @@
     <main class="wrap" id="main">
       <div class="guide-heading">
         <h1>Ghostlight <em>guides</em></h1>
-        <p>Chat here in your browser or run Ghostlight on a machine of your own.</p>
+        <p>
+          Follow the steps below, or start with a
+          <a href="/explainers.html">one-page explainer</a> to see how it works.
+        </p>
       </div>
       <div class="guide-layout">
         <nav id="topics" aria-label="Guide topics">
@@ -42,14 +45,14 @@
             <p class="eyebrow">In chat</p>
             <a href="#chat">Chat in #stage</a>
             <a href="#mobile">Catch up on your phone</a>
+            <a href="#media">Share photos and pastes</a>
+            <a href="#scripts">Try EPIC5 scripts</a>
           </div>
           <div>
             <p class="eyebrow">Your own client</p>
             <a href="#install">Install Ghostlight</a>
             <a href="#join">Join an IRC network</a>
             <a href="#restore">Restore a backup</a>
-            <a href="#media">Share photos and pastes</a>
-            <a href="#scripts">Try EPIC5 scripts</a>
           </div>
           <div>
             <p class="eyebrow">Your own server</p>
@@ -61,6 +64,10 @@
         <div class="guides">
           <article id="chat" aria-labelledby="chat-title">
             <h2 id="chat-title">Chat in #stage</h2>
+            <p class="companion">
+              <span>One-page explainers</span><a href="/explainers/chat.html">Your first visit</a
+              ><a href="/explainers/account.html">Saving a guest session</a>
+            </p>
             <p>
               Our public IRC channel is open to guests. You can join from a browser without
               installing anything.
@@ -81,13 +88,17 @@
               </li>
               <li>
                 When signups are open, choose <strong>Sign up</strong> in chat to keep your rooms
-                and recent messages. Save your password somewhere safe. There’s no email reset. Next
-                time, <a href="/chat?signin=1">sign in</a> to resume.
+                and recent messages. Choose a public account name and a unique password of at least
+                12 characters. Review what the host saves and select
+                <strong>Create account</strong>. Save your password somewhere safe. There’s no email
+                reset. Next time, <a href="/chat?signin=1">sign in</a> to resume. Signing in to
+                another account discards an open guest session, including its drafts.
               </li>
             </ol>
             <p>
               As a guest, <strong>Leave</strong> ends your session immediately. If you close the
-              last tab, you have 30 seconds to return. A saved account stays on IRC until you choose
+              last tab, you have 30 seconds to return. Ordinary sign-out closes just that browser
+              session. To take a saved account offline on every device, choose
               <strong>Disconnect &amp; sign out</strong>.
             </p>
             <p class="next">
@@ -97,11 +108,15 @@
 
           <article id="mobile" aria-labelledby="mobile-title">
             <h2 id="mobile-title">Catch up on your phone</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/mobile.html">One account on two devices</a>
+            </p>
             <ol>
               <li>
-                <a href="/chat?signin=1">Sign in to public chat</a> with your saved account. Leave
-                your computer signed in. Both devices share one connection, nickname and history. If
-                you run Ghostlight yourself, open
+                Sign in on the community where you registered. For example, members here can
+                <a href="/chat?signin=1">sign in on ghostlight.chat</a>. Both devices share one
+                connection, nickname and history. If you run Ghostlight yourself, open
                 <a href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#use-https"
                   >your own HTTPS address</a
                 >
@@ -137,6 +152,10 @@
 
           <article id="install" aria-labelledby="install-title">
             <h2 id="install-title">Install Ghostlight</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/install.html">What stays online</a>
+            </p>
             <p>
               Start with one private workspace on a computer with Git and Docker Compose. An
               always-on machine keeps you on IRC while your laptop sleeps. Already running
@@ -203,6 +222,10 @@ docker compose up --build --detach --wait</code></pre>
 
           <article id="join" aria-labelledby="join-title">
             <h2 id="join-title">Join an IRC network</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/join.html">Networks, servers and channels</a>
+            </p>
             <p>
               If someone sent you a name like <code>#music</code>, ask which IRC network it’s on.
               Get the hostname and TLS port from that network’s connection page or your host. Use
@@ -255,6 +278,10 @@ docker compose up --build --detach --wait</code></pre>
 
           <article id="restore" aria-labelledby="restore-title">
             <h2 id="restore-title">Restore a backup</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/restore.html">Moving your workspace</a>
+            </p>
             <p>
               Use a portable <code>.ghostlight</code> file to move your own workspace to a new,
               empty installation. A full recovery of files, credentials and keys needs a separate
@@ -296,6 +323,10 @@ docker compose up --build --detach --wait</code></pre>
 
           <article id="media" aria-labelledby="media-title">
             <h2 id="media-title">Share photos and pastes</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/media.html">Who can see a shared file?</a>
+            </p>
             <p>
               Sign in to a community that allows sharing, or use your
               <a href="#install">private workspace</a>. Recipients need a reachable HTTPS address. A
@@ -304,7 +335,8 @@ docker compose up --build --detach --wait</code></pre>
             <ol>
               <li>
                 Open the chat and tap the paperclip, paste a screenshot or drag an image into the
-                message box. Add a caption, select a link lifetime and check for private details.
+                message box. Attach up to four PNG, JPEG or WebP images. Add a caption, select a
+                link lifetime and check for private details.
               </li>
               <li>
                 Choose <strong>Send</strong> to upload the image and share a link in chat. Anyone
@@ -312,9 +344,12 @@ docker compose up --build --detach --wait</code></pre>
                 message.
               </li>
               <li>
-                For a long block of text, paste it into the message box and press
-                <strong>Enter</strong> to review. Remove any secrets before choosing
-                <strong>Create paste</strong>. Review the resulting link in the draft, then send it.
+                Remove any secrets, then paste several lines of text. If
+                <strong>Review message</strong>
+                hasn’t opened, check that the draft contains line breaks before pressing
+                <strong>Enter</strong>. A short single line sends immediately. Choose
+                <strong>Create paste</strong>. That uploads the text immediately. Review the
+                resulting link in the draft, then send it.
               </li>
               <li>
                 To take a link down early, open <strong>Settings → Shared files</strong>, choose
@@ -333,9 +368,11 @@ docker compose up --build --detach --wait</code></pre>
 
           <article id="scripts" aria-labelledby="scripts-title">
             <h2 id="scripts-title">Try EPIC5 scripts</h2>
+            <p class="companion">
+              <span>One-page explainer</span><a href="/explainers/scripts.html">How aliases work</a>
+            </p>
             <p>
-              Start with a greeting only you can see.
-              <a href="/chat?signin=1">Sign in as a member</a> or
+              Start with a greeting only you can see. Sign in where you have a community account or
               <a href="#join">connect your own client</a>. Live scripts can read your messages and
               send commands as you. Only run code you trust.
             </p>
@@ -352,13 +389,13 @@ docker compose up --build --detach --wait</code></pre>
               </li>
               <li>
                 Close the test. If you have several networks, select one that’s online. Choose
-                <strong>Save &amp; load</strong>. Check the load report. Close the editor and type
-                <code>/webhello</code> in chat to see the same greeting locally.
+                <strong>Save &amp; load</strong>. Check the load report. To bring the alias back at
+                startup, enable <strong>Autoload</strong> for this example and save.
               </li>
               <li>
-                Enable <strong>Autoload</strong> and save to bring the alias back at startup. Sign
-                in on a second device and try <code>/webhello</code> there. Your devices share the
-                same running interpreter.
+                Close the editor and type <code>/webhello</code> in chat to see the greeting
+                locally. Sign in on a second device and try it there. Both devices share the same
+                running interpreter.
               </li>
             </ol>
             <p>
@@ -386,6 +423,10 @@ docker compose up --build --detach --wait</code></pre>
 
           <article id="host" aria-labelledby="host-title">
             <h2 id="host-title">Host a community</h2>
+            <p class="companion">
+              <span>One-page explainers</span><a href="/explainers/host.html">Hosting a community</a
+              ><a href="/explainers/moderation.html">Moderating a room</a>
+            </p>
             <p>
               Give visitors their own <strong>#stage</strong> in a browser. They get separate
               sessions on your local IRC network. Your private connections and scripts stay with
@@ -459,9 +500,10 @@ docker compose --env-file /dev/null -p ghostlight-stage \
             <p>
               Use <strong>Chat options → Manage channel</strong> to set a topic or review channel
               modes. Open <strong>Settings → Public accounts</strong> and choose
-              <strong>Guests</strong> or <strong>Accounts</strong> to find a nickname. A kick ends
-              that session. An address ban can disconnect everyone on the same Wi-Fi. Review the
-              name and scope before confirming with your owner password. Lift a ban under
+              <strong>Guests</strong> or <strong>Accounts</strong> to find a nickname. A server kick
+              disconnects that person on every device. They can return immediately. An account ban
+              blocks that account. An address ban can disconnect everyone on the same Wi-Fi. Review
+              the name and scope before confirming with your owner password. Lift a ban under
               <strong>Bans</strong>.
             </p>
             <p class="next">
@@ -472,6 +514,10 @@ docker compose --env-file /dev/null -p ghostlight-stage \
 
           <article id="direct" aria-labelledby="direct-title">
             <h2 id="direct-title">Welcome IRC clients</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/direct.html">How direct IRC works</a>
+            </p>
             <p>
               Guests using a standalone IRC client can join your <a href="#host">community</a> over
               TLS. Managed installations start with this option off. Server linking is independent.
@@ -504,6 +550,10 @@ docker compose --env-file /dev/null -p ghostlight-stage \
 
           <article id="friends" aria-labelledby="friends-title">
             <h2 id="friends-title">Link servers with Friends</h2>
+            <p class="companion">
+              <span>One-page explainer</span
+              ><a href="/explainers/friends.html">How linking and voting work</a>
+            </p>
             <p>
               <strong>Only link operators you trust with your users.</strong> You’ll share one IRC
               network. Nicknames, channels, direct messages and operator actions can cross servers.

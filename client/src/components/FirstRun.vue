@@ -64,6 +64,7 @@ async function choose(id?: (typeof choices)[number]['id']) {
         </div>
         <ChevronRight aria-hidden="true" />
       </div>
+      <GuideLink topic="first-run">Which option should I choose?</GuideLink>
     </div>
   </template>
   <template v-else-if="step === 'host' && !hosting">

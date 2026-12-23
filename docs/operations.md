@@ -21,22 +21,43 @@ This guide covers the five-service managed deployment with nginx and Certbot on 
      --cert-name irc.example.org -d irc.example.org --deploy-hook 'systemctl reload nginx'
    ```
 
-3. From a clean, verified local Git checkout with Node 24.12+ and the previously deployed commit available, run `scripts/deploy deploy@example.org`. This sends a Git archive of the current commit, builds the required images on the destination, starts Compose project `ghostlight` and waits for health checks. It updates `/srv/ghostlight/current` only after success. A failed health check attempts to restore affected services to their prior images.
+3. From a clean, verified local Git checkout with Node 24.12+, inspect `node scripts/release-plan.ts none HEAD`. For an update replace `none` with the full deployed commit ID, which must be available locally. Run `scripts/deploy deploy@example.org` to send a Git archive of the current commit, build the required images on the destination, start Compose project `ghostlight` and wait for health checks. The script updates `/srv/ghostlight/current` only after success. A failed health check attempts to restore affected services to their prior images.
 4. Install the complete HTTPS virtual host, test nginx and reload. Keep both Docker ports bound to loopback. The reverse proxy must preserve Host, replace X-Real-IP and stream `/api/events` without buffering. Allow 8 MiB request bodies for image uploads and turn off request buffering. Keep access logs off to avoid recording chat searches or private links. Check the certificate renewal timer.
-5. From the local machine, generate a private setup file. Replace both example hostnames.
+5. On a fresh installation, create the owner in a private interactive terminal on the host. Enter the same password of at least 12 characters twice. Sign in at your configured origin, or at `/owner` on a hostname shared with public chat.
 
    ```sh
-   private=$(mktemp -d)
-   node scripts/make-setup.ts https://irc.example.org "$private/start.html" |
-     ssh deploy@example.org 'cd /srv/ghostlight && docker compose --env-file app.env --env-file current/.release -f current/compose.yaml exec -T web node server/owner.ts'
-   open "$private/start.html"
+   cd /srv/ghostlight &&
+     docker compose --env-file app.env --env-file current/.release -f current/compose.yaml \
+       exec web node server/owner.ts --create
    ```
 
-   Keep the file off shared storage. It contains a one-use bearer secret in the URL fragment. The application removes the fragment on arrival. A visitor without the code cannot create the owner account. Delete the file after activation.
+   If the owner has a dedicated hostname, you can instead generate a [private setup file](install.md#create-a-private-setup-file). Use the same directory and Compose arguments as above on the host. Save the file locally, open it once and delete it after activation.
+
+## Add community hosting
+
+`scripts/deploy` updates the five private services only. Build the [managed public project](../demo/README.md#start-a-server-from-your-settings) separately from the same source revision. It serves chat by default. The [project website](../site/README.md) requires a separate overlay.
+
+1. Set `HOSTING=1` in `/srv/ghostlight/app.env`. On an existing deployment, use the [Compose function below](#health-and-rollback) and run `ghostlight_compose up --no-build --detach --wait --no-deps irc web frontend`. This reconnects the owner's IRC networks. The deploy script compares both releases using the same `app.env`, so editing that file alone may leave running containers unchanged.
+2. In the public project, set `HOSTING_VOLUME=ghostlight_hosting` (adjust for the actual owner project name) and `STAGE_PORT=8789`. The private frontend already occupies port 8788. For [one shared domain](../demo/README.md#one-domain-for-everyone), set the gateway's exact HTTPS `ORIGIN`, `OWNER_SIGN_IN=1` and [trusted proxy address](../demo/README.md#addresses-tls-and-proxy-setup).
+3. Adapt the [community nginx example](../deploy/nginx-community.conf.example) using the routes below. Keep its cookie maps, body limits and streaming settings. Use exact locations for the three owner preview paths and strip `/owner` in the `proxy_pass` destination so the cookie map sees the original path. Preserve query strings.
+
+| Public path | Loopback service | Upstream path |
+| --- | --- | --- |
+| `/owner`, `/chat`, `/chat/`, `/chat.html` | `frontend` on 8788 | `/` |
+| `/assets/`, `/build.txt`, `/notifications.js` | `frontend` on 8788 | Unchanged |
+| `/owner/api/preview`, `/owner/api/link-preview`, `/owner/api/link-thumbnail` | `frontend` on 8788 | Corresponding `/api/…` |
+| Other `/owner/api/` paths | `web` on 8787 | Corresponding `/api/…` |
+| `/uploads/` | `web` on 8787 | Unchanged |
+| Other `/owner/` paths | Return 404 | — |
+| `/api/` including member previews, `/shared/` and remaining paths | `gateway` on 8789 | Unchanged |
+
+Run `nginx -t` before reloading. Only `/api/session` should return a `stage` object. Check that `/owner/api/session` responds and both state endpoints return 401 while signed out. A shared domain's `/healthz` checks the gateway. Check the five private services separately.
+
+Keep the same public project name and overlays across upgrades. Replacing the gateway ends public browser sessions and interrupts community IRC. Back up the [account and key volumes](../demo/README.md#storage-and-upgrades) and any [Friends volumes](../demo/friends.md#manage-friends-in-settings) separately from the owner backup.
 
 ## Upgrading to Ghostlight
 
-**Expect all networks to reconnect on this upgrade.** The release moves the engine socket to `/run/ghostlight/engine.sock` and replaces both `engine` and `irc`. Finish drafts and [back up the database, uploads and keys](#data-and-credentials) with the instructions for the version still running.
+If you already run Ghostlight, skip to [routine updates](#updates-without-interrupting-irc). For installations that predate the rename, **expect all networks to reconnect on this upgrade**. The release moves the engine socket to `/run/ghostlight/engine.sock` and replaces both `engine` and `irc`. Finish drafts and [back up the database, uploads and keys](#data-and-credentials) with the instructions for the version still running.
 
 1. Make the existing deployment directory accessible at `/srv/ghostlight`, for example with a symlink. Confirm that `app.env`, `current`, `current/.release` and `releases/` there belong to the running installation. An empty directory would start a new deployment.
 2. Keep the existing project and volumes. The deploy script reads the project name from `current/.release` or the previous Compose file, then records it in the new release alongside the `GHOSTLIGHT_*_RELEASE` image pins. Leave old pins and images available for rollback.
@@ -66,7 +87,7 @@ Follow the [ident installation and removal guide](ident.md) to answer matching I
 
 ## Stage an individual engine
 
-For a compatible engine update or recovery on one network, run an additional pinned engine image with the same restrictions and control volume. This optional operation is separate from replacing the default engine. Never mount data, keys or a Docker socket in the engine. Use a tested candidate with the same runner protocol and `runner/individual.ts`. A missing entrypoint must fail before it starts a runner.
+For a compatible engine update or recovery on one external network, run an additional pinned engine image with the same restrictions and control volume. The fixed Local IRC profile cannot use this procedure. Never mount data, keys or a Docker socket in the engine. Use a tested candidate with the same runner protocol and `runner/individual.ts`. A missing entrypoint must fail before it starts a runner.
 
 On the deployment host set `network` to **Network settings → Engine network ID** and `candidate` to the full release SHA of the locally built and verified engine image. Run the following in Bash from the deployment directory.
 
@@ -117,17 +138,19 @@ docker compose --env-file app.env --env-file "$previous/.release" \
 
 ## External previews
 
-The frontend fetches page metadata, images and video clips for signed-in clients. It needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
+The frontend fetches page metadata, images and video clips for the owner. The standard four-service installation uses `web` for these requests. The service needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
 
 Initial preview requests have a ten-second deadline. The service reads at most 256 KiB of decoded HTML, validates raster images up to 8 MiB and checks the MIME type and container signature of videos. Thumbnails require a separate request for the original page. Up to four initial downloads can run at once, with at most 48 new requests per minute. Each instance caches up to 128 results and 24 MiB of media in memory. If outbound requests are blocked, users can still follow the original links and view local uploads.
 
 Whole-file video previews are limited to 16 MiB. For hosts supporting byte ranges, the frontend streams videos up to 128 MiB to the session that requested them. It fetches chunks of up to 2 MiB with a 15-second deadline per chunk. Playback allows four concurrent requests and up to 256 chunk requests per minute.
 
+The community gateway handles member previews separately. Each account can start up to 48 loads per minute, with two initial downloads at once and up to 32 cached results or 4 MiB. [Additional limits](../demo/README.md#member-access) cover outbound requests across accounts and video range reads.
+
 ## Data and credentials
 
 The examples use project `ghostlight`. Substitute the actual project prefix on upgraded or standalone installations. With the [Unraid override](unraid.md), the three persistent directories live under `GHOSTLIGHT_APPDATA`. In a standard Compose installation, run backup commands in the directory with your Compose files and replace `ghostlight_compose` with `docker compose`.
 
-- `ghostlight_data` contains the SQLite database and its WAL. New installations use `/data/ghostlight.sqlite`. Upgrades keep the original filename so the previous release can still open it. Browser sessions are stored by digest, expire after 30 days and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, account preferences, theme libraries and script source use AES-256-GCM with a separate key.
+- `ghostlight_data` contains the SQLite database and its WAL. New installations use `/data/ghostlight.sqlite`. Upgrades keep the original filename so the previous release can still open it. Browser sessions are stored by digest, expire after 30 days or an earlier idle timeout and are revoked on password change. The owner password uses scrypt with a random salt. Network settings, trusted certificates, account preferences, theme libraries and script source use AES-256-GCM with a separate key.
 - Only `web` mounts `ghostlight_notifications`. On HTTP and HTTPS installations `/run/notifications/key` holds the VAPID identity and a separate key for encrypting browser subscriptions and deriving keys for notes, saved searches and watches. Losing the key makes existing encrypted records unreadable. If notes, saved searches or watches exist and the file is missing, `web` stops at startup. Restore the matching file before restarting it. If only subscriptions exist, a missing file is replaced and you must re-enable background alerts. Protect this file like the IRC storage key. Include it in separate protected backups to preserve subscriptions. The service worker has no offline cache. The browser push service receives an encrypted event type and numeric ID. Delivery coalesces bursts and skips stale activity after five minutes.
 - The web app's encrypted backup is a portable export. It requires the current owner password and a separate passphrase of at least 16 characters. It accepts an encrypted file of up to 8 MiB minus 8 KiB with at most 48 MiB expanded data. If a large history exceeds those limits, export settings alone and keep a full volume backup. The archive excludes IRC credentials, certificate exceptions, access logs, device credentials, active sessions, subscriptions, uploaded files and sensitive chat history. Scripts, notes and retained chat text may themselves contain secrets. Protect the archive accordingly.
 - Restore only into a fresh installation after setting its password. Restore validates the archive, seals settings under the destination keys and inserts the data in a single transaction. It leaves networks offline, script autoload disabled and history marked read. Review code, TLS policy and login settings before connecting. **System health** records file generation, which cannot confirm the copy was saved or still exists.
@@ -139,7 +162,7 @@ The examples use project `ghostlight`. Substitute the actual project prefix on u
 - Expiring plain-text pastes use `/data/pastes`, with a separate 16 MiB and 256 file quota. Public links use the existing `/uploads/` path. They require no new proxy routes. Preview pages under `/uploads/p/` and legacy `.txt` links use the same file and lifetime. Keep paste data private in any backups. Manual expiration unlinks the file immediately. Expired files are also pruned at startup, hourly and before publication.
 - Only `irc` mounts `ghostlight_keys`, which holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
 - Chat history, nicknames, topics printed to chat, script filenames and search terms can contain private information. The message database is readable by a host administrator. Treat the entire database, the key and their backups as secrets.
-- `ghostlight_control` carries the engine socket to `irc`. `ghostlight_sessions` carries the private IRC service socket to `web`. Neither socket volume needs a backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
+- `ghostlight_control` and `ghostlight_lab` carry the live and draft runner sockets to `irc`. `ghostlight_sessions` carries the IRC service socket to `web`. `ghostlight_hosting` carries the optional [community gateway](#add-community-hosting) socket. These socket volumes need no backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
 
 For a manual online backup, use the SQLite backup API to create a consistent copy, store it with restrictive permissions and copy the storage key to separate protected storage. Do not copy a live main database file by itself. Before the rename, use the guide included with your running version, such as [Beta 3](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/operations.md#data-and-credentials). Once Ghostlight is running, define the function above in a Bash session on the host and run the following in a private location.
 

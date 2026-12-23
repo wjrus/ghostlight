@@ -80,6 +80,8 @@ For public HTTPS without port forwarding, follow the [Cloudflare Tunnel guide](c
 
 Keep the pool mounted. Back up the three storage directories with a [consistent SQLite snapshot](operations.md), protect the two keys separately and monitor free pool space. Never apply recursive ownership changes to the share.
 
+The Unraid override covers the private owner installation. If you also host a community, back up its [public project volumes](../demo/README.md#storage-and-upgrades) separately. They live outside these three directories.
+
 For a source update, [pin the original Compose project name](install.md#upgrading-an-existing-installation) and update the same checkout. For a pinned release, fetch tags with `git fetch --tags origin` and switch to the new tag with `git switch --detach <tag>` after reviewing the release notes. When upgrading to Ghostlight, set `GHOSTLIGHT_APPDATA` in `.env` to the existing appdata path. Keep the directories and their contents in place. Check the mounts with `docker compose config` before running `docker compose up --build --detach --wait`. Replacing `irc` or `engine` reconnects IRC.
 
 To use [registry images](images.md), set `GHOSTLIGHT_IMAGE_TAG` in `.env` to its published tag. Insert `docs/compose.ghcr.yaml` between the base and Unraid files, keeping any proxy override last.

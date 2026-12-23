@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Documentation](README.md) · [Troubleshooting](#troubleshooting)
 
-For a guided first install, start with [Install Ghostlight](https://ghostlight.chat/guides.html#install). One installation serves one owner on any number of devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps.
+For a guided first install, start with [Install Ghostlight](https://ghostlight.chat/guides.html#install). The standard installation serves one private owner across devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps. To welcome guests and members on your own IRC server, keep a source checkout for the [separate public services](../demo/README.md#start-a-server-from-your-settings).
 
 ## What you need
 
@@ -52,7 +52,7 @@ Use an existing reverse proxy or a provider-issued hostname. Set the exact publi
 ORIGIN=https://irc.example.org
 ```
 
-Leave off paths and trailing slashes. Start with `docker compose up --build --detach --wait` or, if the stack is already running, update just the web container with `docker compose up --detach --no-deps --wait web`.
+Leave off paths and trailing slashes. For the standard four-service installation, start with `docker compose up --build --detach --wait` or, if the stack is already running, update just the web container with `docker compose up --detach --no-deps --wait web`.
 
 Route **all paths** to `http://127.0.0.1:8787` from a proxy on the same host. Terminate TLS there. Preserve the original Host header, replace X-Real-IP with the client address, disable caching and access logs for private URLs, and allow 8 MiB uploads. Stream `/api/events` without buffering. A minimal [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) site for a host with DNS and ports 80 and 443 available looks like this.
 
@@ -65,7 +65,7 @@ irc.example.org {
 }
 ```
 
-A proxy inside another container needs the [private proxy network](cloud.md) instead of the host’s loopback address. The [managed nginx example](operations.md) uses the optional split frontend and **two** ports. Keep the standard four-service installation on a single upstream.
+A proxy inside another container needs the [private proxy network](cloud.md) instead of the host’s loopback address. The [managed nginx example](operations.md) uses the optional split frontend and **two** ports. A shared hostname with public chat needs [separate routing](../demo/README.md#one-domain-for-everyone) for each account type.
 
 Sign in at your HTTPS address. Register passkeys and enable notifications at the address you plan to keep. Uploaded links and paste URLs use that origin.
 
@@ -93,7 +93,7 @@ private=$(mktemp -d) &&
   printf 'Open %s/start.html in your browser\n' "$private"
 ```
 
-Open the file locally, choose a password and delete the file. The link contains a one-use secret. Issuing another link invalidates the previous one. A completed account disables both setup methods.
+Open the file locally, choose a password and delete the file. The link contains a one-use secret. Issuing another link invalidates the previous one. A completed account disables both setup methods. If the owner shares a hostname with public chat, use the [terminal setup and sign in at `/owner`](../demo/README.md#one-domain-for-everyone). The generated link opens the root of the site.
 
 ## Upgrading an existing installation
 
@@ -115,6 +115,8 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 For changes confined to the web app and browser in a four-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
 
+If you host a community, [back up and update the public project](../demo/README.md#storage-and-upgrades) separately. Keep its Compose overlays. The public gateway and browser need compatible versions. Replacing the gateway ends guest sessions and signs out member browsers.
+
 ## Back up and restore
 
 **Settings → System → Backup and restore** can [export an encrypted archive](using.md#backup-and-restore). It leaves out credentials and uploads. For disaster recovery keep a [consistent SQLite backup](operations.md#data-and-credentials), uploaded files and pastes from `data`, the storage key from `keys` and the web key from `notifications`. Protect the keys separately. Include `notifications` even on HTTP installations. If notes, saved searches or watches exist, restoring without that key will prevent `web` from starting. Permanent channel logs can grow beyond the portable export limit.
@@ -124,7 +126,7 @@ For changes confined to the web app and browser in a four-service installation, 
 | Symptom | Check |
 | --- | --- |
 | Port in use | Set `WEB_PORT=8877` in `.env` before startup. Use `http://localhost:8877` and the same port on both sides of any SSH tunnel. |
-| Unexpected host or origin | Visit the exact configured address. `127.0.0.1` and `localhost` are different hosts. After changing `ORIGIN`, recreate `web`. |
+| Unexpected host or origin | Follow the local address link if offered. `127.0.0.1` and `localhost` are different hosts. Visit the exact configured address. After changing `ORIGIN`, recreate `web` and the optional `frontend` if used. |
 | Asked for a code | Choose **Set up in the terminal**, run the owner command and select **Check again**. On earlier builds, reload after running the command. You can also create a [private setup file](#create-a-private-setup-file). |
 | Chat loads but stops updating | Check that the proxy streams events and the provider keeps the machine awake. |
 | Cannot connect to IRC | Check outbound access and [IRC certificate settings](using.md#irc-server-certificates). |

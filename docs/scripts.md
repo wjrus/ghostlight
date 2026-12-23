@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-Keep the aliases together in [`custom.epic`](../epic/custom.epic). Loading the file defines commands without sending anything to IRC.
+[`custom.epic`](../epic/custom.epic) is a sample script. Import it into your own library to use the commands below. Loading this file defines aliases without sending anything to IRC.
 
 | Command | Result |
 | --- | --- |
@@ -17,13 +17,15 @@ In a private conversation, the network console or a channel you have left, `/shr
 
 ## Update aliases without disconnecting
 
-On a community account, **Save & load** applies to your one local IRC connection. Run `/webinfo` on another signed-in device to check the alias. Hosted scripts can use EPIC5 aliases, hooks and timers. The [member sandbox](engine.md#stage-guests-and-accounts) blocks shell commands, new sockets and access to files outside the script libraries.
+Owners and [registered members](../demo/README.md#member-access) can use the script editor. Guest sessions have no editor. **Only load trusted scripts.** They can read your traffic and send commands after you close the browser. Private owner scripts can run programs in the engine container. The [member sandbox](engine.md#stage-guests-and-accounts) supports EPIC5 aliases, hooks and timers while blocking shell commands, new sockets and access to files outside the script libraries.
 
-1. Edit `custom.epic` here and run `scripts/verify-engine` from the repository root. The tests check outgoing messages, live replacement and autoload on a synthetic IRC server.
-2. Open **EPIC5 scripts** and compare any saved edits with your local copy. Choose **Import script**, select the tested file and review it. Enable **Autoload** to restore your aliases each time EPIC5 starts.
-3. Select one online network and choose **Save & load**. You can also type `/load custom.epic` on a connected network to reload the saved file. Try `/webinfo` on two networks to check the shared alias and each network’s nickname without posting to a channel.
+1. Save a plain-text copy of `custom.epic`. Open **EPIC5 scripts** and compare any saved edits before importing. Choose **Import script**, select the file and review the draft. If the name already exists, choose **Import to draft** and merge any changes you want to keep.
+2. Choose **Test draft**, enter `/webinfo` and select **Run in lab**. Look for the EPIC5 version and the nickname Alice. The lab uses a temporary interpreter in `#lab` without connecting to your live networks. Close the test and enable **Autoload once when EPIC5 starts** to restore these aliases automatically.
+3. Select one online network if prompted and choose **Save & load**. For an unchanged saved file, choose **Load** or type `/load custom.epic`. Run `/webinfo` in chat to check your live nickname. Owners can try this on a second network. Community accounts share one local connection across signed-in devices.
 
 Saving syncs the file. Loading runs it once in the selected network’s context, keeping IRC connections and joined channels intact. Redefining an alias replaces it everywhere that shares the interpreter. If you remove one from the file, also run `/alias -name` once to retire the old definition. An [individually staged engine](operations.md#stage-an-individual-engine) needs its own load.
+
+When editing the repository copy, run `scripts/verify-engine` from the repository root to check outgoing messages, live replacement and autoload on a synthetic IRC server. Updating the checkout leaves existing live interpreters unchanged.
 
 **Upgrading from one process per network?** Review your existing scripts before connecting. Aliases, hooks, variables, settings and ignore rules now share one interpreter. Use distinct names where definitions would collide. Move commands that should run on every connection into a [`CONNECT` hook](using.md#develop-epic5-scripts). Check the server before sending anything intended for just one network. Autoload runs once when the first network starts EPIC5, and the first network can vary.
 

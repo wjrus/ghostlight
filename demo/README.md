@@ -3,8 +3,9 @@
 See [Host a community](https://ghostlight.chat/guides.html#host) for the owner and guest walkthrough. This guide covers Docker, network configuration and operations.
 
 The public gateway redirects `/` to the IRC entrance at `/chat` and preserves
-sign-in and signup links. Both the standalone and managed servers leave out
-the Ghostlight project website by default.
+sign-in and signup links. Both the standalone and managed servers serve chat
+only. The Ghostlight project website requires the separate `demo/website.yaml`
+overlay. Omit it when hosting your own community.
 
 Visitors can join `#stage` as guests, sign up from chat, save their settings
 and stay connected while away. Guests and members use only your
@@ -15,12 +16,12 @@ scripts, history and access to other IRC networks.
 
 For regular IRC clients, enable [direct TLS guests](friends.md#direct-tls-guests).
 To share a real IRC network with other owners, [set up Friends in Settings](friends.md#manage-friends-in-settings).
-Every peer can relay traffic. Existing members vote on new servers.
+Every peer can relay traffic. Each existing server’s owner gets one vote on new servers.
 Both features are optional and independent.
 
 ## Start a server from your settings
 
-Use a source checkout and a local Docker daemon with a version of Compose
+Use a source checkout and a local Docker daemon with Compose 2.24.4 or newer
 that supports [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value).
 The public service runs as a separate `ghostlight-stage` Compose project.
 The owner switch controls the IRC daemon and public access. You only need
@@ -34,7 +35,9 @@ to install the containers once.
    Choose a suitable time and keep the existing project name and volumes.
 2. From the repository root, start the public services. The default private
    project is named `ghostlight`. If yours is different, substitute its
-   actual hosting volume for `ghostlight_hosting`.
+   actual hosting volume for `ghostlight_hosting`. If the optional
+   [separate frontend](../docs/operations.md#add-community-hosting) already
+   uses port 8788, change both occurrences of 8788 below to 8789.
 
    ```sh
    HOSTING_VOLUME=ghostlight_hosting STAGE_PORT=8788 \
@@ -43,13 +46,16 @@ to install the containers once.
      -f demo/compose.yaml -f demo/managed.yaml up --build --detach --wait
    ```
 
-3. In your private Ghostlight, choose **Host a community → Open Server hosting** at first sign-in or **Settings → Server hosting** later. Choose an **IRC daemon** and check **Enable local IRC**.
-   UnrealIRCd is the default. To let guests create
-   persistent accounts, also check **Allow public signups**. Enter your
+3. In your private Ghostlight, choose **Host a community → Open Server hosting**
+   at first sign-in or **Settings → Server hosting** later. If you still see
+   **Set up community hosting**, check steps 1 and 2 and sign back in. Choose an
+   **IRC daemon** and check **Enable local IRC**. UnrealIRCd is the default.
+   To let guests create persistent accounts, check **Allow public signups**. Enter your
    owner password and choose **Save changes**. Open the public link to try it.
-4. To join from your private workspace, select **Choose a nickname** during first run or **Add network → Local IRC · #stage** later. Choose a nickname and
-   connect. Your other networks and EPIC5 scripts stay in your private
-   workspace. You can save the profile while public IRC is off.
+4. Select **Choose a nickname** during first run or **Add network → Local IRC · #stage**
+   later. Enter your nickname and choose **Connect**. If Local IRC was
+   already enabled, first run takes you straight to the nickname form.
+   While Local IRC is off, you can **Save a profile for later**.
 
 For a public installation, set `GHOSTLIGHT_SERVER_NAME=chat.example.org`
 in the public Compose environment before starting the stack. Use your
@@ -63,11 +69,13 @@ The private TLS address stays the same.
 On a fresh managed installation, Local IRC, signups and direct TLS access
 start off. [Member features](#member-access) start on. Pausing signups
 keeps guests and existing members online. Turning off the server disconnects
-everyone on the public instance and ends guest sessions. Saved accounts
+everyone on the public instance and ends public browser sessions. Saved accounts
 remain available. The public gateway stays up so you can enable IRC again.
 The private client keeps running.
 
-To switch daemons, clear **Enable local IRC** and save. Choose another
+Before switching daemons, use **Settings → Friends → Disable linking**
+if linked, or remove any manual link configuration.
+Clear **Enable local IRC** and save. Choose another
 daemon, re-enable local IRC and save again. This starts a fresh IRC server.
 Channel modes, operator status and topics may change. Ghostlight keeps
 accounts, settings, saved rooms and chat history, and reconnects active
@@ -108,10 +116,9 @@ a public account. Each role can be open in its own tab.
    its own cookies. The maps go in the nginx `http` context. Keep certificate
    renewal and trusted proxy settings. Validate with `nginx -t` before reloading.
    Both `/owner` and the three `/chat` routes serve the same browser build
-   from the owner's web service. When using a separate frontend service,
-   send all four entry points (as `/`), `/assets/`, `/build.txt` and
-   `/notifications.js` to its port. This lets you update the browser client
-   for everyone without interrupting public sessions.
+   from the owner's web service. With a [separate frontend service](../docs/operations.md#add-community-hosting),
+   route the browser build and owner preview requests to the frontend.
+   Keep the public `/api/` routes on the gateway.
 3. Check both `/api/session` and `/owner/api/session` in a fresh browser.
    Only the former has a `stage` object. Both state endpoints must return
    401 before sign-in. For first-time setup, run `node server/owner.ts --create`
@@ -145,10 +152,11 @@ owner password.
   A saved account stays offline until the next sign-in.
 - **Ban account** also blocks future sign-ins with that name. Its saved
   chats and settings stay intact. This does not block anonymous visits.
-- **Ban address** uses a guest's latest verified browser address and
-  blocks public login, signup and guest access. Everyone using that
-  address is disconnected, including signed-in members on shared Wi-Fi.
-  The ban stores a keyed digest. The roster never sends raw addresses,
+- **Ban address** uses a guest’s latest verified browser or native IRC
+  address and blocks public login, signup and guest access. Everyone using
+  that address is disconnected. Affected members lose access on all active
+  devices, including those on another network. They can sign in again from
+  an unblocked address. The ban stores a keyed digest. The roster never sends raw addresses,
   credentials or chat history to the browser.
 - **Bans → Unban** restores eligibility to join. Bans remain in the
   gateway across restarts and IRC daemon switches. The owner is exempt.
@@ -192,36 +200,51 @@ docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml dow
 ## Sessions and privacy
 
 - **Guests** can enter a nickname, roll the dice for a suggestion or
-  join with an automatic name. Type `/nick hello` to change it. Tabs in one browser profile share a session. Closing the last
-  tab starts a 30-second grace period. Return within that period to resume.
+  join with an automatic name. Type `/nick hello` to change it. Tabs in one
+  browser profile share a session. Closing the last tab starts a 30-second
+  grace period. Return within that period to resume.
   **Leave** ends the session immediately. Guest history is temporary.
   Other participants may keep copies of what you send.
-- **Sign up** from the entrance, the sign-in dialog or guest chat. Choose
-  a public account name and a password of at
-  least 12 characters. This name becomes your initial nickname. You can
-  change your IRC nickname later with `/nick` and keep the same sign-in
-  name. Other public users cannot take your account name with `/nick`.
-  Your live session, rooms and recent conversations,
-  including DMs, carry over. Rolling history keeps the latest 1,000 messages
+- **Sign up** from the entrance, the sign-in dialog or guest chat when the
+  host allows registration. Choose a name of 3–24 characters, starting with
+  an ASCII letter and using letters, digits, hyphens or underscores. Choose
+  a password of at least 12 characters and confirm it. Review the consent
+  to store recent messages and your latest IP address and to keep IRC
+  connected after sign-out. If you agree, check the box and select **Create account**.
+  The account name becomes your initial IRC nickname. Use `/nick` to change
+  it later while keeping your sign-in name. Nickname reservations apply
+  locally and do not extend to [linked servers](friends.md#link-servers-with-friends).
+  Signing up from guest chat keeps your live session, rooms and recent
+  messages, including DMs. Rolling history keeps about 1,000 messages
   across chats and trims older entries in batches. There is no email or
   password recovery. Save your password securely.
 - **Sign in** at the chat entrance with your public account name and password.
   You can also sign in from a guest session. A successful sign-in replaces
-  that temporary workspace with your saved one. Private owner credentials
-  work only on the private installation. Joining via the owner’s Local IRC
-  profile doesn’t create a public account.
+  your guest workspace with your saved one and discards guest chats, drafts
+  and preferences. On a shared domain, choose **Public account** for member
+  sign-in or **Server owner** for the private workspace. Joining via the
+  owner’s Local IRC profile doesn’t create a public account.
 - **Close the tab or sign out** to leave your saved account online. It
   continues receiving messages and reconnects after restarts. Choose
   **Sign in** on a phone and desktop at the same time. They share one
   nickname, one interpreter and one seat. Ordinary sign-out affects only
-  the current browser. Use **Settings → Account** to review and revoke
+  the current browser. Use **Settings → Account → Account security** to review and revoke
   other devices. Changing your password signs out other devices.
-  Up to five live streams and 16 signed-in browsers share a workspace.
+  A workspace supports five live tabs and 16 signed-in browsers. Signing
+  in on a seventeenth browser signs out the oldest session.
   Browser access expires after seven days, the configured idle timeout
   or a gateway restart.
 - **Disconnect & sign out** signs out all devices, stops IRC and removes the last
   address from the saved connection profile. Your rooms and messages
   remain available when you sign in again.
+
+Each public browser workspace supports eight channels and 16 open private
+conversations. Use `#` followed by 1–49 ASCII letters, digits, periods, hyphens
+or underscores for channel names. Only the host can moderate `#stage`.
+Guests use a limited set of commands and can send up to 400 UTF-8 bytes per
+line. A member's scripts and devices share a limit of five messages or
+notices per five seconds. The gateway checks outgoing commands after
+EPIC5 processes aliases, hooks and timers.
 
 ## Member access
 
@@ -229,22 +252,26 @@ New and upgraded servers enable these features for registered accounts by defaul
 In **Settings → Server hosting → Member access**, a managed owner can change each
 switch with their password. Changes apply without an IRC restart and survive upgrades.
 
-- Each member can store up to 128 images (64 MiB) and 64 text pastes (1 MiB).
+- **Image uploads** and **Shared pastes** allow each member to store up to
+  128 images (64 MiB) and 64 text pastes (1 MiB).
   Shared limits across accounts are 2,048 images (512 MiB) and 256 pastes (16 MiB).
   Anyone with the link can open it. Turning sharing off hides existing links until
   re-enabled. The files keep their original expiration dates. Banning an account
   also makes its links inaccessible.
-- Preview requests go through the gateway. External sites see its address.
-  Cache entries and playback tickets stay private to each account. There is a
-  per-account limit of 144 outbound requests per minute including video ranges,
-  with six concurrent requests and 512 requests per minute across the server.
-- Web Push requires HTTPS, a compatible browser and a member’s permission per
+- **Link and media previews** go through the gateway. External sites see its
+  address. Accounts have separate caches. Each account can start 48 uncached
+  loads and make 144 outbound requests per minute, including video ranges.
+  The gateway allows six concurrent requests and 512 requests per minute
+  across the server.
+- **Background notifications** require HTTPS, a compatible browser and a member’s permission per
   device. A member can subscribe up to four browsers. Signing out deletes that
   browser’s subscription. The member notification worker uses the `/chat` scope.
-- Each account has its own [EPIC5 interpreter](../docs/engine.md#stage-guests-and-accounts).
-  For script support the live and draft runners must both pass their sandbox checks.
-  On an unsupported host, guests and members can still chat using the built-in
-  command set. Saved scripts stay in the encrypted workspace and do not run.
+
+Each account has its own [EPIC5 interpreter](../docs/engine.md#stage-guests-and-accounts).
+Script availability depends on both the live and draft runners passing
+their sandbox checks. On an unsupported host, guests and members can still
+chat using the built-in command set. Saved scripts stay in the encrypted
+workspace and do not run.
 
 ## Storage and upgrades
 
@@ -269,9 +296,15 @@ transcripts migrate into the full workspace when each account resumes. Old exter
 profiles and transcripts remain encrypted in storage. They are unavailable
 in the public workspace and never reconnect.
 
-There are 16 simultaneous seats, including accounts running in the
-background, and up to 256 saved accounts. The gateway admits up to
-24 new guest sessions per minute.
+Each account’s SQLite workspace has a 1,024-page limit (4 MiB with 4 KiB
+pages). History, scripts and settings share that space. Permanent logs
+bypass rolling history limits and can fill the workspace. Shared images and
+pastes count against [separate quotas](#member-access).
+
+There are 16 simultaneous public seats, including accounts running in the
+background and native IRC guests, and up to 256 saved accounts. Browser
+guests, native guests and signups from the entrance share a limit of 24
+starts per minute.
 
 ## Addresses, TLS and proxy setup
 
@@ -319,9 +352,10 @@ moderation and abuse controls before inviting visitors.
 
 ## Verify
 
-With Node 24.12+, the repository’s locked npm packages, Docker and Google
-Chrome installed, run `scripts/verify-stage` from the repository root.
-It exercises all three daemons, the managed server switch, private operator login and public privilege denial. Pass a
+With Node 24.12+ in the Node 24 line, the repository’s locked npm packages,
+Docker and Google Chrome installed, run `scripts/verify-stage` from the
+repository root. It exercises all three daemons, managed server controls,
+Friends, direct IRC, private operator login and public privilege denial. Pass a
 daemon name such as `scripts/verify-stage ergo` to test just one standalone
 option. The script creates a temporary project on a random loopback port, checks TLS,
 WEBIRC, guest expiry, room capacity, signup, settings, theme persistence,

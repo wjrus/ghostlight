@@ -32,7 +32,7 @@ When copying a browser build, keep these files at the root of the site.
 
 ## Container distribution
 
-Every runtime image includes [project and upstream notices](../licenses/) under `/app/licenses/`. The web and frontend images include installed server dependencies and their notices under `/app/node_modules/`. [Additional MIT notices](../licenses/server-mit.txt) cover two packages whose npm distributions omit a separate license file.
+Each [published owner image](images.md) includes [project and upstream notices](../licenses/) under `/app/licenses/`. The web and frontend images include installed server dependencies and their notices under `/app/node_modules/`. [Additional MIT notices](../licenses/server-mit.txt) cover two packages whose npm distributions omit a separate license file.
 
 [web-push](https://github.com/web-push-libs/web-push/tree/v4.0.0) uses the [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/). These images ship its unmodified source and license notice in `/app/node_modules/web-push/`. If you change and distribute MPL-covered files, make the corresponding source available to recipients under the MPL. See [Mozilla’s guidance on larger works](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
 

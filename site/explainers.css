@@ -1,0 +1,249 @@
+nav a[aria-current] {
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+}
+main {
+  padding-block: clamp(2.6rem, 6vw, 5rem);
+  border-bottom: 1px solid var(--line);
+}
+.directory h1,
+.story h1 {
+  font-size: clamp(2.45rem, 5.2vw, 4.2rem);
+  margin: 0 0 1.15rem;
+}
+.lead {
+  color: #d8d9e3;
+  max-width: 55ch;
+  line-height: 1.5;
+  font-size: clamp(1.18rem, 2vw, 1.4rem);
+}
+.directory section {
+  display: grid;
+  grid-template-columns: minmax(12rem, 28%) minmax(0, 42rem);
+  gap: 6%;
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 2.35rem;
+}
+.directory h2,
+.story h2 {
+  margin: 0;
+  font-size: clamp(1.4rem, 2.3vw, 1.8rem);
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+}
+.directory h2 {
+  color: var(--amber);
+}
+#first-run p {
+  color: var(--muted);
+  font-size: 1.18rem;
+  line-height: 1.65;
+}
+#first-run a {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--amber);
+  text-underline-offset: 0.2em;
+}
+.directory ul {
+  padding: 0;
+  list-style: none;
+}
+.directory li + li {
+  margin-top: 1.75rem;
+}
+.directory li a {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  font-size: 1.38rem;
+  line-height: 1.23;
+  gap: 0.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.directory li a:hover,
+.follow a:not(.cta):hover {
+  color: var(--amber);
+}
+.number,
+.directory li a span:last-child {
+  font: 1rem/1.45 var(--mono);
+  color: var(--amber);
+}
+.directory li p,
+.story section p {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.directory li p {
+  margin-inline-start: 2.6rem;
+}
+.story {
+  max-width: 47rem;
+  margin: auto;
+}
+.story h1 {
+  margin-top: 0.9rem;
+}
+.story dl {
+  margin-block: 2rem;
+  padding: 1.05rem 1.45rem;
+  border-inline-start: 3px solid var(--amber);
+  background: #191c28;
+}
+.story dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: baseline;
+  line-height: 1.55;
+  padding-block: 0.32rem;
+}
+.story dt {
+  color: var(--muted);
+}
+.story dd {
+  font: 1rem/1.55 var(--mono);
+  color: #ffda9d;
+}
+.story section + section {
+  margin-top: 1.65rem;
+}
+.follow {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 2.35rem;
+}
+.follow a:not(.cta) {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  padding: 0.5rem;
+}
+.print-address {
+  display: none;
+}
+@media (max-width: 50rem) {
+  .directory section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.45rem;
+  }
+}
+@media (max-width: 38rem) {
+  .story dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .story dl {
+    padding: 0.6rem 1rem;
+  }
+  .story dt {
+    font-size: 0.93rem;
+  }
+  .story dd {
+    font-size: 0.95rem;
+  }
+  .follow {
+    gap: 0.6rem;
+  }
+}
+@page {
+  margin: 16mm 18mm;
+}
+@media print {
+  :root {
+    color-scheme: light;
+    --night: white;
+    --paper: #151822;
+    --muted: #30384b;
+    --line: #bbc1cb;
+    --amber: #85460c;
+    font-size: 12pt;
+  }
+  .skip,
+  header nav,
+  footer,
+  .follow a:not(.cta) {
+    display: none;
+  }
+  .wrap {
+    width: 100%;
+    padding: 0;
+    border: none;
+  }
+  .brand {
+    font-size: 15pt;
+    margin-bottom: 1.8rem;
+  }
+  .story {
+    max-width: none;
+  }
+  .story h1 {
+    margin-block: 0.65rem;
+    font-size: 28pt;
+  }
+  .lead,
+  .story dd {
+    color: var(--paper);
+  }
+  .lead {
+    font-size: 13pt;
+    line-height: 1.4;
+  }
+  .story dl {
+    margin-block: 1.35rem;
+    padding: 0.4rem 1rem;
+    background: #f6f4ee;
+    print-color-adjust: exact;
+  }
+  .story dl div {
+    padding-block: 0.22rem;
+  }
+  .story dt,
+  .story dd,
+  .print-address {
+    font-size: 10pt;
+  }
+  .story h2 {
+    font-size: 15pt;
+  }
+  .story section p,
+  .directory li p {
+    margin-top: 0.25rem;
+    font-size: 12pt;
+    line-height: 1.42;
+  }
+  .story section + section {
+    margin-top: 1.3rem;
+  }
+  .follow {
+    margin-top: 1.6rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+  .follow .cta {
+    color: var(--amber);
+    font-size: 12pt;
+    border: none;
+    padding: 0;
+    min-height: 0;
+    background: none;
+    box-shadow: none;
+    text-decoration: underline;
+  }
+  .print-address {
+    display: block;
+    font-family: var(--mono);
+  }
+  .directory li {
+    break-inside: avoid;
+  }
+}

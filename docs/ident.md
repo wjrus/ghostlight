@@ -6,7 +6,7 @@ Some IRC servers query [ident](https://www.rfc-editor.org/rfc/rfc1413.html) at t
 
 Install this separately on a single-owner Linux host running Ghostlight. It requires systemd with unified cgroups and socket bind filtering, Python 3.11+, the standard local Docker sessions volume, an RFC 1918 bridge and a stable public IPv4 address assigned directly to the host. The host must perform the outbound source NAT and support [conntrack lookups over netlink](https://docs.kernel.org/netlink/specs/conntrack.html) in the default zone. IPv6, additional upstream NAT and servers querying from another address are unsupported.
 
-Set **Network settings → Identity, SASL & connection → Username** for each network. If blank, the nickname is used at save time with unsupported characters replaced by underscores. A later nickname change leaves this username alone. Saving a changed username reconnects that network.
+Set **Network settings → Identity, SASL & connection → Username** for each external network. If blank, the nickname is used at save time with unsupported characters replaced by underscores. A later nickname change leaves this username alone. Saving a changed username reconnects that network. [Local IRC](../demo/README.md#start-a-server-from-your-settings) uses the community gateway and WEBIRC instead.
 
 The Linux helper replies with `USERID : UNIX` and the username. Older versions used `OTHER`, which [ircu rejects](https://github.com/UndernetIRC/ircu2/blob/master/ircd/s_auth.c#L785-L791). After updating the installed responder, the new reply takes effect on the next connection.
 
