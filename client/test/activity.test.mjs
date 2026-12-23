@@ -215,3 +215,38 @@ test('personal joins include EPIC mode defaults with the matching mode and creat
     assert.deepEqual(summarize([{ ...warning, ...change }, mode, date]), ['Joined #radio', 3, 5, 6])
   }
 })
+
+test('creating a channel folds its initial server MODE only with the matching self join', () => {
+  const first = event(1, join)
+  const initial = event(2, '*** Mode change "+nt" on channel #radio by irc.example.org')
+  const names = output(3, 'Users on #radio: @Sky')
+  const input = [first, initial, names, { ...modes, id: 4 }, { ...created, id: 5 }]
+  const summary = (messages, unread = -1) =>
+    activityRows(messages, unread, new Set()).map((row) => row.summary ?? row.message.id)
+  assert.deepEqual(summary(input), ['Joined #radio'])
+  assert.deepEqual(
+    activityRows(input, -1, new Set([1])).map((row) => row.message),
+    input,
+  )
+  assert.deepEqual(summary(input, 2), ['1 join · 1 mode change', 3, 4, 5])
+  for (const other of [
+    { text: mode },
+    { text: initial.text.replace('irc.example.org', 'Pilot') },
+    { text: initial.text.replace('#radio', '#else') },
+    { text: initial.text.replace('+nt', '+o Sky') },
+    { networkId: 'elsewhere' },
+    { highlight: true },
+    { time: first.time + 6000 },
+    { kind: 'message' },
+  ])
+    assert.ok(
+      !activityRows([first, { ...initial, ...other }, names], -1, new Set()).some(
+        (row) => row.joined,
+      ),
+    )
+  assert.deepEqual(summary([first, initial, output(3, 'Users on #radio: @Pilot')]), [
+    '1 join · 1 mode change',
+    3,
+  ])
+  assert.deepEqual(summary([first, names, initial]), ['Joined #radio', 2])
+})

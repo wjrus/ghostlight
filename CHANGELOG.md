@@ -38,7 +38,7 @@
 - **IRC server links.** UnrealIRCd can reload friend routes on ARM64 without running out of temporary space. Recreate the public IRC server with the updated Compose file. This reconnects Local IRC and disconnects guests.
 - **Ergo.** Simultaneous joins no longer leave people out of the initial channel list. Rebuild the managed IRC server image to apply the patch. Replacing that container reconnects local IRC.
 - **Shared client updates.** The [nginx example](deploy/nginx-community.conf.example) serves chat and owner sign-in from one frontend. Apply the new `/chat` routes to keep both workspaces in sync during browser updates.
-- **Channel joins.** EPIC5’s mode fallback lines, channel modes and creation time now stay together in the expandable join row, including in saved history.
+- **Channel joins.** The server’s initial mode change when creating a room, EPIC5’s mode fallback lines, channel modes and creation time now stay together in the expandable join row, including in saved history.
 - **WHOIS.** The reply card labels user modes, server notice masks, operator roles, security groups, WebIRC gateways, connection details and secure connections, including TLS information when the server supplies it.
 
 ## [0.1.0-beta.8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) — 2026-12-22

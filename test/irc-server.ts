@@ -112,6 +112,7 @@ export async function syntheticIRC(trust = true) {
       }
       if (command === 'JOIN') {
         send(':' + nick + '!alice@example.org JOIN :' + target)
+        if (target === unknownModeChannel) send(':irc.example.org MODE ' + target + ' +nt')
         numeric('332', target + ' :Ghostlight integration test')
         numeric('353', '= ' + target + ' :@' + nick + ' +bob carol')
         numeric('366', target + ' :End of NAMES')

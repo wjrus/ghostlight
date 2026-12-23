@@ -20,12 +20,12 @@ function joinEnd(messages: Message[], start: number, unreadIndex: number) {
   if (!join || fold(join[2]!) !== target || first.nick || first.lookup) return
   const nick = fold(join[1]!)
   let end = start + 1
-  function take(pattern: RegExp) {
+  function take(pattern: RegExp, kind: 'event' | 'output' = 'output') {
     const line = messages[end]
     if (
       !line ||
       end === unreadIndex ||
-      line.kind !== 'output' ||
+      line.kind !== kind ||
       line.nick ||
       line.highlight ||
       line.lookup ||
@@ -42,6 +42,13 @@ function joinEnd(messages: Message[], start: number, unreadIndex: number) {
     return match
   }
 
+  // Creating a room can produce an initial MODE from the server before
+  // NAMES. A dotted server name distinguishes it from a user's mode change.
+  // Commit this tentative match only if our nick appears in the list below.
+  take(
+    /^\*\*\* Mode change "\+[a-zA-Z]+" on channel (\S+) by [a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/,
+    'event',
+  )
   if (take(/^\*\*\* Topic for (\S+): /)) take(/^\*\*\* The topic was set by \S+ -?\d+ sec ago$/)
   let listed = false
   for (;;) {

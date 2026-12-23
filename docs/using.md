@@ -83,7 +83,7 @@ Standard replies appear in collapsible boxes that follow your theme.
 
 Select a channel name to open it or review joining it. Search and **Message actions** still show the original EPIC5 lines. Custom script output and unrecognized replies keep their text.
 
-When you join a channel, EPIC5’s standard join notice, topic, member list, modes and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings → Appearance**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
+When you join a channel, EPIC5’s standard join notice, initial server modes on a new channel, topic, member list, mode report and creation time fold into one **Joined #channel** row. Select it to see each original line and timestamp. Consecutive joins by others, parts, quits, nickname changes and channel mode changes share a separate summary row. Search shows individual matches. In **Settings → Appearance**, turn off **Collapse channel activity** to always see all events. Scripts that rewrite EPIC5’s standard announcements can keep those lines separate.
 
 ### Nickname and away settings
 

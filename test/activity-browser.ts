@@ -14,6 +14,7 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
     .locator('.line')
     .filter({ hasText: 'Alice (alice@example.org) has joined channel #radio' })
   const details = [
+    'Mode change "+nt" on channel #radio by irc.example.org',
     'Topic for #radio:',
     'Users on #radio:',
     'Defaulting +z to CHANMODE type D',
