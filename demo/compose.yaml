@@ -32,8 +32,9 @@ services:
     tmpfs:
       - /opt/unrealircd/data:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=16m
       - /opt/unrealircd/logs:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=4m
-      # UnrealIRCd copies its shared modules here before loading them.
-      - /opt/unrealircd/tmp:rw,nosuid,nodev,exec,uid=1000,gid=1000,mode=0700,size=32m
+      # Rehash stages a second copy of the modules while the old set is
+      # still loaded. Each set takes about 26 MiB on arm64.
+      - /opt/unrealircd/tmp:rw,nosuid,nodev,exec,uid=1000,gid=1000,mode=0700,size=64m
     healthcheck:
       test: ["CMD", "sh", "./start.sh", "health"]
       interval: 15s
