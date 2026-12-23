@@ -73,8 +73,10 @@ const actions = new Map<string, AccessEvent>([
 // authority for *every* reader, including the IRC service and push delivery.
 export class Access {
   readonly #store: Database
-  constructor(store: Database) {
+  readonly lifetimeSeconds: number
+  constructor(store: Database, lifetimeSeconds = sessionLifetime) {
     this.#store = store
+    this.lifetimeSeconds = lifetimeSeconds
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS access_settings (
         id INTEGER PRIMARY KEY CHECK(id=1), minutes INTEGER NOT NULL,
@@ -100,7 +102,7 @@ export class Access {
     // Older clients already have valid cookies. Preserve them without
     // pretending to know their device name or most recent interaction.
     store.sql.run`INSERT OR IGNORE INTO devices(session,id,device,created,active)
-      SELECT hash,lower(hex(randomblob(16))),'Existing session',expires-${sessionLifetime * 1000},0
+      SELECT hash,lower(hex(randomblob(16))),'Existing session',expires-${lifetimeSeconds * 1000},0
       FROM sessions WHERE expires>${Date.now()}`
     this.#trim()
   }
@@ -128,7 +130,7 @@ export class Access {
   }
 
   #deadline(created: number, now: number, minutes: number) {
-    const absolute = created + sessionLifetime * 1000
+    const absolute = created + this.lifetimeSeconds * 1000
     return minutes ? Math.min(absolute, now + minutes * 60000) : absolute
   }
 

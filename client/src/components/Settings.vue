@@ -33,7 +33,7 @@ import {
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { ChannelPreviewMode, Network, Session } from '../../../contract.ts'
 import { post, errorText } from '../api.ts'
-import { useStage } from '../useStage.ts'
+import { canUse, useStage } from '../useStage.ts'
 import type { Preferences } from '../preferences.ts'
 import UploadedMedia from './UploadedMedia.vue'
 import PastesManager from './PastesManager.vue'
@@ -68,6 +68,9 @@ const props = defineProps<{
 }>()
 const preferences = defineModel<Preferences>({ required: true })
 const hosted = useStage()
+const uploads = computed(() => canUse(hosted.value, 'uploads'))
+const pastes = computed(() => canUse(hosted.value, 'pastes'))
+const push = computed(() => canUse(hosted.value, 'push'))
 const channelMode = defineModel<ChannelPreviewMode>('channelMode', { required: true })
 const emit = defineEmits<{
   mute: [networkId: string, nick: string, muted: boolean]
@@ -108,6 +111,11 @@ function back() {
   if (locked.value) return
   emit('open', manageButton.value ? 'health' : undefined)
 }
+
+watch([uploads, pastes], () => {
+  if ((props.page === 'uploads' && !uploads.value) || (props.page === 'pastes' && !pastes.value))
+    leave()
+})
 
 // Return to the exact control that opened the page, including after a theme preview.
 watch(
@@ -211,8 +219,8 @@ async function submit(logout: boolean) {
           />
         </div>
         <div v-if="page && page !== 'health'" :key="page" class="settings-content">
-          <UploadedMedia v-if="page === 'uploads'" />
-          <PastesManager v-else-if="page === 'pastes'" />
+          <UploadedMedia v-if="page === 'uploads' && uploads" />
+          <PastesManager v-else-if="page === 'pastes' && pastes" />
           <AccountSecurity v-else-if="page === 'security'" />
           <BackupDialog
             v-else-if="page === 'backup'"
@@ -358,7 +366,7 @@ async function submit(logout: boolean) {
           <div class="grow">
             <div class="label">Desktop notifications</div>
             <p class="small">
-              While Ghostlight is open.<template v-if="!hosted">
+              While Ghostlight is open.<template v-if="push">
                 Background alerts take precedence.</template
               >
             </p>
@@ -373,7 +381,7 @@ async function submit(logout: boolean) {
           </button>
         </div>
         <p v-if="notificationError" role="alert" class="alert">{{ notificationError }}</p>
-        <PushSettings v-if="!hosted" />
+        <PushSettings v-if="push" />
         <GuideLink v-if="!hosted || hosted.website" topic="mobile"
           >Use Ghostlight on your phone</GuideLink
         >
@@ -395,11 +403,11 @@ async function submit(logout: boolean) {
         <div class="group">
           <h3 class="eyebrow">Shared files</h3>
           <div class="destinations">
-            <button type="button" class="button" @click="open('uploads', $event)">
+            <button v-if="uploads" type="button" class="button" @click="open('uploads', $event)">
               <Images /><span class="grow">Uploaded media</span>
               <ChevronRight aria-hidden="true" />
             </button>
-            <button type="button" class="button" @click="open('pastes', $event)">
+            <button v-if="pastes" type="button" class="button" @click="open('pastes', $event)">
               <ClipboardList /><span class="grow">Shared pastes</span>
               <ChevronRight aria-hidden="true" />
             </button>
@@ -468,7 +476,8 @@ async function submit(logout: boolean) {
         <div v-else class="group">
           <h3 class="eyebrow">Sign-in &amp; devices</h3>
           <p v-if="hosted" class="note">
-            Signed in as <strong>{{ hosted.account }}</strong>
+            Signed in as <strong>{{ hosted.account }}</strong>. Your devices share one IRC
+            connection.
           </p>
           <div class="destinations">
             <button type="button" class="button" @click="open('security', $event)">
@@ -480,6 +489,7 @@ async function submit(logout: boolean) {
         <details v-if="!hosted || hosted.account">
           <summary><KeyRound /> Change password</summary>
           <form v-if="!page" class="stack" @submit.prevent="submit(false)">
+            <p v-if="hosted" class="note">Changing your password signs out all other devices.</p>
             <SecretField
               v-model="currentPassword"
               label="Current password"

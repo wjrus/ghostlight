@@ -76,18 +76,23 @@ export function useActivity(session: Ref<Session | undefined>, expired: () => vo
     }
 
     const changed = () => void refresh()
+    function visible() {
+      if (current?.stage?.account && !document.hidden && (!deadline || Date.now() < deadline))
+        void refresh()
+      else verifyDeadline()
+    }
     schedule(current)
     for (const type of events)
       window.addEventListener(type, activity, { capture: true, passive: true })
     window.addEventListener('ghostlight-security', changed)
     window.addEventListener('pageshow', verifyDeadline)
-    document.addEventListener('visibilitychange', verifyDeadline)
+    document.addEventListener('visibilitychange', visible)
     onCleanup(() => {
       live = false
       for (const type of events) window.removeEventListener(type, activity, true)
       window.removeEventListener('ghostlight-security', changed)
       window.removeEventListener('pageshow', verifyDeadline)
-      document.removeEventListener('visibilitychange', verifyDeadline)
+      document.removeEventListener('visibilitychange', visible)
       window.clearTimeout(checkTimer)
       window.clearTimeout(trailing)
       document.documentElement.classList.remove('ghostlight-idle')

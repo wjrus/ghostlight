@@ -44,6 +44,7 @@ test('draft summaries conceal commands, links and credentials including unsent t
     '\x02/whois bob',
     'token=example',
     'https://example.org/uploads/example.png',
+    'https://example.org/shared/example.png',
     'pass\x02word=example',
   ]) {
     const row = item(draft(text))

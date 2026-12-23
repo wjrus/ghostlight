@@ -23,6 +23,9 @@ export interface Session {
     localOnly: boolean
     ownerLogin?: boolean
     website?: boolean
+    scripts?: boolean
+    features?: MemberFeatures
+    shareId?: string
     friends?: boolean
     enabled: boolean
     signup: boolean
@@ -106,7 +109,15 @@ export interface Friends {
 export const ircDaemons = ['unrealircd', 'inspircd', 'ergo'] as const
 export type IrcDaemon = (typeof ircDaemons)[number]
 
+export interface MemberFeatures {
+  uploads: boolean
+  pastes: boolean
+  previews: boolean
+  push: boolean
+}
+
 export interface Hosting {
+  memberFeatures?: MemberFeatures
   enabled: boolean
   direct?: boolean
   directAvailable?: boolean
@@ -201,6 +212,7 @@ export interface BackupTimes {
   restoredAt?: number
 }
 
+// Member images and pastes use /shared/<shareId>/ in place of /uploads/.
 // POST /api/paste raw UTF-8 text/plain + X-Ghostlight-Lifetime hours (1, 24, 168, 720)
 // -> {url:string}. Anyone with the random /uploads/<token>.txt URL can read it.
 // GET /uploads/p/<token> -> preview page. The legacy .txt link also supports
@@ -232,7 +244,10 @@ export function previewLink(raw: string, origin: string): 'upload' | 'external' 
   }
   if (url.username || url.password) return
   if (url.origin === origin) {
-    if (/^\/uploads\/[a-zA-Z0-9_-]{32}\.(?:png|jpg|webp)$/.test(url.pathname)) return 'upload'
+    if (
+      /^\/(?:uploads|shared\/[a-f0-9]{32})\/[a-zA-Z0-9_-]{32}\.(?:png|jpg|webp)$/.test(url.pathname)
+    )
+      return 'upload'
     return
   }
   if (url.port || !previewHost(url.hostname)) return

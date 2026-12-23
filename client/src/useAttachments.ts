@@ -5,6 +5,7 @@ import type { CaptionedImage, Draft } from './composer.ts'
 import { prepareDraftImage } from './draftImages.ts'
 import { checkPictures, maxAttachments, pictures, removePicture, selectPicture } from './gallery.ts'
 import { ImageError, imageMessage } from './uploads.ts'
+import { canUse, useStage } from './useStage.ts'
 
 interface Source {
   draft: Draft
@@ -19,6 +20,8 @@ export function useAttachments(
   refocus: () => void,
   sent: () => void,
 ) {
+  const hosted = useStage()
+  const allowUploads = computed(() => canUse(hosted.value, 'uploads'))
   let mounted = true
   onBeforeUnmount(() => {
     mounted = false
@@ -30,6 +33,7 @@ export function useAttachments(
   const uploading = computed(() => !!attached.value && props.draft.busy)
   const canAttach = computed(
     () =>
+      allowUploads.value &&
       !props.chat.history?.sensitive &&
       !props.draft.private &&
       props.chat.kind !== 'server' &&
@@ -42,6 +46,7 @@ export function useAttachments(
   const count = computed(() => pictures(props.draft).length)
 
   async function attach(files: FileList) {
+    if (!allowUploads.value) return
     const draft = props.draft
     if (!files.length || draft.busy || draft.unsent || draft.editingImage || preparing.value) return
     if (props.chat.history?.sensitive || draft.private) {
@@ -95,6 +100,7 @@ export function useAttachments(
   function stillHere() {
     return (
       mounted &&
+      allowUploads.value &&
       !props.chat.history?.sensitive &&
       !props.draft.private &&
       props.online &&
@@ -118,7 +124,7 @@ export function useAttachments(
       return
     }
     const items = pictures(draft)
-    const issue = checkPictures(items, props.chat.target, location.origin)
+    const issue = checkPictures(items, props.chat.target, location.origin, hosted.value?.shareId)
     if (issue) {
       selectPicture(draft, items, issue.index)
       draft.failure = issue.message
@@ -137,7 +143,7 @@ export function useAttachments(
         selectPicture(draft, pictures(draft), 0)
         const image = draft.image
         if (image?.state !== 'ready') return
-        image.published ??= await uploadImage(image.blob, draft.lifetime)
+        image.published ??= await uploadImage(image.blob, draft.lifetime, hosted.value?.shareId)
         const text = imageMessage(image.published, draft.text)
         await nextTick()
         if (!stillHere()) {
@@ -160,5 +166,15 @@ export function useAttachments(
     }
   }
 
-  return { attached, preparing, uploading, canAttach, count, attach, removeImage, sendImages }
+  return {
+    attached,
+    preparing,
+    uploading,
+    canAttach,
+    allowUploads,
+    count,
+    attach,
+    removeImage,
+    sendImages,
+  }
 }

@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import type { Moderation, PublicPerson } from '../contract.ts'
 import { check } from '../server/validation.ts'
 import type { Accounts } from './accounts.ts'
-import type { Client } from './client.ts'
+import type { BrowserSession, Client } from './client.ts'
 import type { DirectGuest } from './direct.ts'
 
 // Only public workspaces live in these collections. The owner's private
@@ -11,7 +11,7 @@ export function moderation(
   accounts: Accounts,
   key: Buffer,
   clients: Set<Client>,
-  sessions: Map<string, Client>,
+  sessions: Map<string, BrowserSession>,
   stop: (client: Client, pause: boolean) => Promise<void> | undefined,
   guests: Set<DirectGuest>,
 ) {
@@ -26,7 +26,9 @@ export function moderation(
       account: client.account,
       nick: currentNick,
       status: status === 'reconnecting' ? 'connecting' : status,
-      signedIn: [...sessions].some(([hash, peer]) => peer === client && client.store.active(hash)),
+      signedIn: [...sessions].some(
+        ([hash, peer]) => peer.client === client && client.store.active(hash),
+      ),
       connectedAt,
       banned: false,
     }
@@ -95,14 +97,20 @@ export function moderation(
     const address = client?.address ?? guest?.address
     const nick = client?.stage.snapshot().currentNick ?? guest?.nick ?? guest?.pending
     check(address && nick, 'This user has changed. Refresh the list.', 409)
-    const affected = [...clients].filter((peer) => peer.address === address)
+    // A second device at another address must not hide the first device
+    // from a ban. Background members still have a saved WEBIRC address.
+    const affected = new Set([...clients].filter((peer) => peer.address === address))
+    for (const [hash, session] of sessions) {
+      if (session.address === address && session.client.store.active(hash))
+        affected.add(session.client)
+    }
     accounts.banAddress(
       addressKey(address),
       nick,
-      affected.flatMap((peer) => (peer.account ? [peer.account] : [])),
+      [...affected].flatMap((peer) => (peer.account ? [peer.account] : [])),
     )
     for (const peer of guests) if (peer.address === address) peer.close()
-    await Promise.all(affected.map(async (peer) => stop(peer, true)))
+    await Promise.all([...affected].map(async (peer) => stop(peer, true)))
   }
 
   return {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { moveSelection, pageSize, switchChoices, switchMatches } from '../src/quick-switch.ts'
+import { canUse } from '../src/useStage.ts'
 
 function chat(target, unread = 0, mentions = 0) {
   return {
@@ -96,6 +97,30 @@ test('filters expose tools and commands only where they can be used', () => {
   assert.deepEqual(search('/station', false, { ...options, epic: undefined }), [])
 })
 
+test('hosted scripts require a member account and a capable gateway', () => {
+  const member = { account: 'alice', scripts: true }
+  const choices = (hosted) =>
+    new Set(switchChoices({ ...options, hosted }).choices.map((row) => row.key))
+  for (const stage of [
+    {},
+    { scripts: true },
+    { account: 'alice' },
+    { ...member, scripts: false },
+  ]) {
+    const restricted = choices(stage)
+    assert.ok(restricted.has('cmd:/whois'))
+    for (const key of ['action:scripts', 'cmd:/alias', 'cmd:/load', 'cmd:/station'])
+      assert.ok(!restricted.has(key), key)
+  }
+  const enabled = choices(member)
+  for (const key of ['action:scripts', 'cmd:/alias', 'cmd:/load', 'cmd:/station'])
+    assert.ok(enabled.has(key), key)
+  for (const key of ['action:health', 'action:uploads', 'action:pastes']) {
+    assert.ok(!enabled.has(key), key)
+    assert.ok(choices().has(key), key)
+  }
+})
+
 test('unread and split selection exclude commands and keep network boundaries', () => {
   assert.deepEqual(
     search('', true).map((row) => row.key),
@@ -115,6 +140,30 @@ test('unread and split selection exclude commands and keep network boundaries', 
   assert.ok(choices.every((row) => row.kind === 'chat'))
   assert.ok(!choices.some((row) => row.key === 'two/#coffee'))
   assert.equal(search('#coffee', false, split)[0].key, 'one/#coffee')
+})
+
+test('member tools require a signed-in account and each separate capability', () => {
+  const features = { uploads: true, pastes: true, previews: true, push: true }
+  const member = { account: 'alice', features, shareId: 'a'.repeat(32) }
+  for (const feature of Object.keys(features)) {
+    assert.ok(canUse(undefined, feature))
+    assert.ok(canUse(member, feature))
+    assert.ok(!canUse({ ...member, account: undefined }, feature))
+    assert.ok(!canUse({ ...member, features: undefined }, feature))
+    const hosted = { ...member, features: { ...features, [feature]: false } }
+    assert.ok(!canUse(hosted, feature))
+    const actions = switchChoices({ ...options, hosted }).choices.map((row) => row.action)
+    assert.equal(actions.includes('uploads'), feature !== 'uploads')
+    assert.equal(actions.includes('pastes'), feature !== 'pastes')
+    assert.ok(!actions.includes('health'))
+  }
+  for (const shareId of [undefined, '', '../', 'B'.repeat(32), 'a'.repeat(31)]) {
+    const hosted = { ...member, shareId }
+    assert.ok(!canUse(hosted, 'uploads'))
+    assert.ok(!canUse(hosted, 'pastes'))
+    assert.ok(canUse(hosted, 'previews'))
+    assert.ok(canUse(hosted, 'push'))
+  }
 })
 
 test('a large list stays searchable across pages and keyboard navigation wraps at the ends', () => {

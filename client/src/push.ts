@@ -12,7 +12,57 @@ export const available =
 export const pushEnabled = ref(false)
 export const publicKey = ref('')
 let generation = 0
-export async function refreshPush() {
+export function resetPush() {
+  generation++
+  publicKey.value = ''
+  pushEnabled.value = false
+}
+
+export function pushChannel(member: boolean) {
+  return new BroadcastChannel(member ? 'ghostlight-member-push' : 'ghostlight-push')
+}
+
+// Same-origin owner and member tabs may both have a subscription. A lookup
+// for /chat falls back to the root registration unless we check the scope.
+function pushScope(member: boolean) {
+  return member ? '/chat' : '/'
+}
+export async function pushRegistration(member: boolean) {
+  const scope = pushScope(member)
+  const registration = await navigator.serviceWorker.getRegistration(scope)
+  return registration?.scope === new URL(scope, location.origin).href ? registration : undefined
+}
+
+async function registerWorker(member: boolean) {
+  const script = member
+    ? '/notifications.js?member'
+    : ownerPage
+      ? '/notifications.js?owner'
+      : '/notifications.js'
+  const registration = await navigator.serviceWorker.register(script, { scope: pushScope(member) })
+  // serviceWorker.ready can resolve with a different, already active worker.
+  const worker = registration.installing ?? registration.waiting
+  if (!registration.active && worker) {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => finish(false), 10_000)
+      const finish = (active: boolean) => {
+        clearTimeout(timeout)
+        worker.removeEventListener('statechange', check)
+        if (active) resolve()
+        else reject(new Error('Notification worker unavailable'))
+      }
+      const check = () => {
+        if (worker.state === 'activated' || worker.state === 'redundant')
+          finish(worker.state === 'activated')
+      }
+      worker.addEventListener('statechange', check)
+      check()
+    })
+  }
+  return registration
+}
+
+export async function refreshPush(member: boolean) {
   const session = generation
   if (!available) return
   try {
@@ -20,7 +70,7 @@ export async function refreshPush() {
     const enabled =
       status.enabled &&
       Notification.permission === 'granted' &&
-      !!(await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription())
+      !!(await (await pushRegistration(member))?.pushManager.getSubscription())
     if (session !== generation) return
     publicKey.value = status.publicKey
     pushEnabled.value = enabled
@@ -28,23 +78,20 @@ export async function refreshPush() {
     if (session === generation) pushEnabled.value = false
   }
 }
-export async function setPush(enabled: boolean) {
+export async function setPush(enabled: boolean, member: boolean) {
   const session = generation
   if (!enabled) {
     await post('push', { enabled: false })
     if (session !== generation) return false
     pushEnabled.value = false
-    const registration = await navigator.serviceWorker.getRegistration('/')
+    const registration = await pushRegistration(member)
     const subscription = await registration?.pushManager.getSubscription()
     if (session !== generation) return false
     await subscription?.unsubscribe()
   } else {
     if ((await Notification.requestPermission()) !== 'granted') return false
     if (session !== generation) return false
-    await navigator.serviceWorker.register(
-      ownerPage ? '/notifications.js?owner' : '/notifications.js',
-    )
-    const registration = await navigator.serviceWorker.ready
+    const registration = await registerWorker(member)
     const old = await registration.pushManager.getSubscription()
     if (session !== generation) return false
     const key = Uint8Array.from(atob(publicKey.value.replace(/-/g, '+').replace(/_/g, '/')), (s) =>
@@ -62,12 +109,12 @@ export async function setPush(enabled: boolean) {
     if (session !== generation) return false
     pushEnabled.value = true
   }
-  announceChange()
+  announceChange(member)
   return true
 }
-function announceChange() {
+function announceChange(member: boolean) {
   if (!('BroadcastChannel' in window)) return
-  const channel = new BroadcastChannel('ghostlight-push')
+  const channel = pushChannel(member)
   channel.postMessage('refresh')
   channel.close()
 }
@@ -229,7 +276,7 @@ export class DesktopAlerts {
 }
 
 export function useDesktopAlerts(room: () => string | undefined, identity?: string): NotifyOnce {
-  useDeviceAlerts()
+  useDeviceAlerts(!!identity)
   useAlertAudio()
   let alerts: DesktopAlerts | undefined
   function update() {
@@ -258,9 +305,6 @@ export function useDesktopAlerts(room: () => string | undefined, identity?: stri
   })
   onBeforeUnmount(() => {
     stop()
-    generation++
-    publicKey.value = ''
-    pushEnabled.value = false
     window.removeEventListener('focus', update)
     window.removeEventListener('blur', blur)
     window.removeEventListener('pageshow', resume)

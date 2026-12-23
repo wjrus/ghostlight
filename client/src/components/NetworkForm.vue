@@ -28,7 +28,7 @@ import {
 } from '../network.ts'
 import CertificateTrust from './CertificateTrust.vue'
 import SecretField from './SecretField.vue'
-import { useStage } from '../useStage.ts'
+import { canUseScripts, useStage } from '../useStage.ts'
 import Nickname from '../stage/Nickname.vue'
 
 const props = defineProps<{
@@ -192,13 +192,14 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
   if (action === 'restart') {
     const approved = await ask({
       title: 'Reconnect this network?',
-      message:
-        'Reconnecting ' +
-        props.network.name +
-        ' uses the saved settings and discards unsaved form changes. Other networks stay connected. ' +
-        (props.network.individualEngine
-          ? 'Its separate interpreter will lose temporary aliases and settings.'
-          : 'Temporary aliases and settings survive while another network uses the shared interpreter.'),
+      message: builtIn.value
+        ? 'Reconnecting interrupts IRC on all your devices. EPIC5 starts fresh, clears temporary aliases and settings, and runs scripts marked for autoload.'
+        : 'Reconnecting ' +
+          props.network.name +
+          ' uses the saved settings and discards unsaved form changes. Other networks stay connected. ' +
+          (props.network.individualEngine
+            ? 'Its separate interpreter will lose temporary aliases and settings.'
+            : 'Temporary aliases and settings survive while another network uses the shared interpreter.'),
       action: 'Reconnect',
       danger: true,
     })
@@ -272,7 +273,7 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
       <div class="row network-tools">
         <button
           v-if="
-            !builtIn &&
+            canUseScripts(hosted) &&
             !localProfile &&
             network.status === 'online' &&
             network.connectedAt &&
@@ -299,6 +300,9 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
     <template v-if="builtIn">
       <Nickname v-if="network" :network="network" />
       <p class="note">
+        <template v-if="hosted?.account">
+          Changing your nickname or disconnecting affects all your devices.
+        </template>
         Your Ghostlight host manages this IRC server. If your IP address changes, the server sees
         your previous address until IRC reconnects.
       </p>

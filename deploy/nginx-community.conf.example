@@ -55,6 +55,21 @@ server {
         proxy_pass http://127.0.0.1:8787/api/;
     }
     location /owner/ { return 404; }
+    # Allow JSON escaping around script content. The gateway validates
+    # the decoded size and enforces each account's storage limits.
+    location = /api/script {
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:8788;
+    }
+    location = /api/trial {
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:8788;
+    }
+    location = /api/upload {
+        client_max_body_size 8m;
+        proxy_pass http://127.0.0.1:8788;
+    }
+    location /shared/ { proxy_pass http://127.0.0.1:8788; }
     location /uploads/ { proxy_pass http://127.0.0.1:8787; }
     location /assets/ { proxy_pass http://127.0.0.1:8787; }
     location = /build.txt { proxy_pass http://127.0.0.1:8787; }

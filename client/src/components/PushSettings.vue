@@ -4,13 +4,15 @@ import AlertSettings from './AlertSettings.vue'
 import { ref } from 'vue'
 import { ApiError } from '../api.ts'
 import { available, publicKey, pushEnabled, setPush } from '../push.ts'
+import { useStage } from '../useStage.ts'
+const hosted = useStage()
 const problem = ref('')
 const busy = ref(false)
 async function change() {
   busy.value = true
   problem.value = ''
   try {
-    if (!(await setPush(!pushEnabled.value)))
+    if (!(await setPush(!pushEnabled.value, !!hosted.value)))
       problem.value = 'Allow notifications for this site in your browser first.'
   } catch (error) {
     problem.value =
@@ -30,6 +32,7 @@ async function change() {
       <p class="small">
         Use this browser’s push service for alerts and reminders, even when Ghostlight is closed. No
         names or message text. Ends when you sign out.
+        <template v-if="hosted">Up to four browsers per account.</template>
       </p>
       <p v-if="problem" role="alert">{{ problem }}</p>
     </div>

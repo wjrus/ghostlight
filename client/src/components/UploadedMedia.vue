@@ -5,9 +5,11 @@ import type { UploadInfo } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
 import { useConfirm } from '../useConfirm.ts'
 import { expiredUploads, expirePreview } from '../usePreview.ts'
-import { imageSize, validUploadUrl } from '../uploads.ts'
+import { imageSize, uploadPrefix, validUploadUrl } from '../uploads.ts'
+import { useStage } from '../useStage.ts'
 
 const ask = useConfirm()
+const shareId = useStage().value?.shareId
 const uploads = shallowRef<UploadInfo[]>([])
 const loading = ref(false)
 const removing = ref('')
@@ -19,7 +21,7 @@ const page = ref(0)
 const pageSize = 6
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-const active = computed(() => uploads.value.filter((item) => !expiredUploads.has(item.name)))
+const active = computed(() => uploads.value.filter((item) => !expiredUploads.has(link(item))))
 const matches = computed(() => {
   const search = filter.value.trim()
   return search ? active.value.filter((item) => link(item).includes(search)) : active.value
@@ -32,7 +34,7 @@ watch(filter, () => (page.value = 0))
 watch(pages, (count) => (page.value = Math.max(0, Math.min(page.value, count - 1))))
 
 function link(item: UploadInfo) {
-  return location.origin + '/uploads/' + item.name
+  return uploadPrefix(location.origin, shareId) + item.name
 }
 
 async function load() {
@@ -41,7 +43,9 @@ async function load() {
   error.value = status.value = ''
   try {
     const data = await get('uploads')
-    uploads.value = data.uploads.filter((item) => validUploadUrl(link(item), location.origin))
+    uploads.value = data.uploads.filter((item) =>
+      validUploadUrl(link(item), location.origin, shareId),
+    )
     page.value = 0
   } catch (reason) {
     error.value = errorText(reason)
@@ -76,7 +80,7 @@ async function expire(item: UploadInfo) {
   } finally {
     removing.value = ''
   }
-  expirePreview(item.name)
+  expirePreview(item.name, shareId)
   await nextTick()
   refresh.value?.focus()
 }
@@ -89,6 +93,7 @@ onMounted(load)
     <p class="note">
       Anyone with a link can view the image for up to 30 days. Expire a link early to delete the
       image from this server.
+      <template v-if="shareId">Your account can store up to 128 images (64 MiB total).</template>
     </p>
     <div class="row">
       <h3 class="eyebrow grow">

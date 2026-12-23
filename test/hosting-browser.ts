@@ -93,6 +93,12 @@ test('Owner settings start and stop public IRC before switching daemons', async 
     publicOrigin + '/chat',
   )
   await checkAccessibility(page, 'Owner server settings')
+  const memberAccess = dialog.getByRole('group', { name: 'Member access' })
+  assert.equal(await memberAccess.getByRole('checkbox', { checked: true }).count(), 4)
+  const backgrounds = memberAccess.getByRole('checkbox', { name: 'Background notifications' })
+  await backgrounds.uncheck()
+  await save()
+  assert.ok(!(await backgrounds.isChecked()))
 
   await daemon.selectOption('inspircd')
   await enable.check()
@@ -111,6 +117,7 @@ test('Owner settings start and stop public IRC before switching daemons', async 
   await page.reload()
   await open()
   assert.equal(await daemon.inputValue(), 'inspircd')
+  assert.ok(!(await backgrounds.isChecked()))
   assert.ok((await enable.isChecked()) && (await signup.isChecked()))
   await signup.uncheck()
   await save()

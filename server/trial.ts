@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { connect } from 'node:net'
 import type { Trial } from '../contract.ts'
 import { lines, send, wireBytes } from '../protocol.ts'
@@ -11,7 +12,7 @@ const nick = 'Alice'
 const host = 'lab.example.org'
 const target = '#lab'
 let busy = false
-export async function trial(body: Record<string, unknown>): Promise<Trial> {
+export async function trial(body: Record<string, unknown>, memberLab?: string): Promise<Trial> {
   check(!busy, 'A script test is already running.', 429)
   const script = scriptInput({ name: 'trial.epic', content: body.content, autoload: false })
   check(Array.isArray(body.inputs) && body.inputs.length <= 8, 'Use up to eight test lines.')
@@ -19,7 +20,7 @@ export async function trial(body: Record<string, unknown>): Promise<Trial> {
   busy = true
   try {
     return await new Promise<Trial>((resolve, reject) => {
-      const runner = connect(socketPath)
+      const runner = connect(memberLab ?? socketPath)
       const result: Trial = { lines: [], stopped: 'complete' }
       let phase: 'start' | 'welcome' | 'load' | 'done' = 'start'
       let size = 0
@@ -54,6 +55,7 @@ export async function trial(body: Record<string, unknown>): Promise<Trial> {
         send(runner, {
           type: 'start',
           isolated: true,
+          ...(memberLab && { guestId: randomBytes(16).toString('hex'), member: true }),
           nick,
           host,
           realname: 'Local test',

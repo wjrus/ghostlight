@@ -7,6 +7,7 @@ import {
 } from '../../contract.ts'
 import { chatAt, fold, type Address } from './chat.ts'
 import { containsSecret } from './message-plan.ts'
+import { hasSharedLink } from './uploads.ts'
 
 export type WatchView = {
   searchId?: number
@@ -56,7 +57,7 @@ export function watchIssue(watch: Omit<Watch, 'id'>) {
   if ((watch.kind === 'speaker' || watch.kind === 'join') && !validNick(watch.value))
     return 'Enter a valid IRC nickname.'
   if (watch.kind === 'phrase' && !watch.value.trim()) return 'Enter a phrase.'
-  if (watch.kind === 'phrase' && (containsSecret(watch.value) || watch.value.includes('/uploads/')))
+  if (watch.kind === 'phrase' && (containsSecret(watch.value) || hasSharedLink(watch.value)))
     return 'Keep credentials and private upload links out of watches.'
   return ''
 }
@@ -65,11 +66,7 @@ export function searchIssue(search: Omit<SavedSearch, 'id'>, all: SavedSearch[])
   if (!search.name.trim() || !search.query.trim()) return 'Enter a name and a search.'
   if (all.some((other) => fold(other.name) === fold(search.name.trim())))
     return 'Use another name for this search.'
-  if (
-    [search.name, search.query].some(
-      (value) => containsSecret(value) || value.includes('/uploads/'),
-    )
-  )
+  if ([search.name, search.query].some((value) => containsSecret(value) || hasSharedLink(value)))
     return 'Keep credentials and private upload links out of saved searches.'
   return ''
 }

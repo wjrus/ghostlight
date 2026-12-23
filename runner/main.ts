@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
@@ -102,16 +102,28 @@ class Engine {
   readonly #runtime = new Runtime()
   readonly #lookupPrefix = randomUUID().replaceAll('-', '') + '-'
   readonly #dispose: () => void
-  readonly guest: boolean
+  readonly #sandbox: boolean
+  #guest: boolean
   #process?: ChildProcess
   #lastId = 0
   #stopped = false
 
-  constructor(dispose: () => void, guest = false) {
-    this.guest = guest
+  constructor(dispose: () => void, guest: boolean, sandbox: boolean) {
+    this.#guest = guest
+    this.#sandbox = sandbox
     this.#dispose = dispose
     mkdirSync(this.scripts)
     this.#listener.on('error', this.#stop)
+  }
+
+  get guest() {
+    return this.#guest
+  }
+
+  promote() {
+    check(this.#sandbox && this.#guest, 'Unavailable')
+    // Relay queues the native switch behind any earlier literal input.
+    this.#guest = false
   }
 
   attach(relay: Relay, identity: Identity, scripts: Script[]) {
@@ -211,6 +223,7 @@ class Engine {
           IRCNAME: realname,
           GHOSTLIGHT_MULTIPLE: '1',
           GHOSTLIGHT_GUEST: this.guest ? '1' : undefined,
+          GHOSTLIGHT_MEMBER: this.#sandbox ? '1' : undefined,
           GHOSTLIGHT_RELAY_PORT: String(address.port),
           GHOSTLIGHT_SCRIPT_DIR: realpathSync(this.scripts),
         },
@@ -282,7 +295,7 @@ class Relay {
   #processed = 0
   readonly #pending: { after: number; input: string }[] = []
 
-  constructor(control: Socket, acquire: (frame: Event) => Engine) {
+  constructor(control: Socket, acquire: (frame: Event) => Engine, capability: string) {
     this.#control = control
     control.once('close', () => {
       this.#client?.destroy()
@@ -297,6 +310,10 @@ class Relay {
         if (control.destroyed) return
         const frame = object(JSON.parse(line.toString()))
         if (!this.#engine) {
+          if (frame.type === 'capabilities') {
+            control.end(JSON.stringify({ sandbox: capability }) + '\n')
+            return
+          }
           check(frame.type === 'start', 'Not started')
           const { identity, scripts } = startFrame(frame)
           this.#engine = acquire(frame)
@@ -346,13 +363,21 @@ class Relay {
   // its own barrier so a busy server cannot hold up another's input.
   #input(text: string) {
     const input = this.id + '\t' + text + '\n'
+    this.#enqueue(input)
+  }
+
+  #enqueue(input: string) {
     if (this.#processed === this.#delivered) return this.#engine!.input(input)
     check(this.#pending.length < 128, 'EPIC5 input queue is full')
     this.#pending.push({ after: this.#delivered, input })
   }
 
   #handle(engine: Engine, frame: Event) {
-    // Never accept script management or load frames for a public client.
+    // Only the gateway can promote the current live interpreter after signup.
+    if (frame.type === 'promote' && this.#client) {
+      engine.promote()
+      return this.#enqueue('!member\n')
+    }
     if (engine.guest)
       check(frame.type === 'receive' || frame.type === 'input', 'Invalid guest command')
     if (frame.type === 'put') return engine.put(scriptInput(object(frame.script)))
@@ -372,8 +397,17 @@ class Relay {
   }
 }
 
-export function startEngine(path: string, guests = false) {
+export function startEngine(path: string, guests: boolean | 'member-lab' = false) {
   const engines = new Map<string, Engine>()
+  const sandbox =
+    !!guests &&
+    spawnSync(epic + '/bin/epic5', ['--check-member-sandbox'], {
+      timeout: 3000,
+      stdio: 'ignore',
+    }).status === 0
+  const capability = sandbox ? (guests === true ? 'members' : 'member-lab') : ''
+  if (guests && !sandbox)
+    console.error('Member scripting unavailable. The EPIC5 sandbox check failed.')
   function acquire(frame: Event) {
     let key = 'owner'
     if (guests) {
@@ -381,18 +415,25 @@ export function startEngine(path: string, guests = false) {
         typeof frame.guestId === 'string' &&
           /^[a-f0-9]{32}$/.test(frame.guestId) &&
           Array.isArray(frame.scripts) &&
-          !frame.scripts.length &&
-          !frame.isolated,
+          (frame.member === true ? sandbox : !frame.scripts.length) &&
+          (guests === 'member-lab'
+            ? frame.member === true && frame.isolated === true
+            : !frame.isolated),
         'Invalid guest session',
       )
-      key = frame.guestId
+      // A public workspace has exactly one route. Never attach a reconnect
+      // or trial to a previous interpreter, even while it is shutting down.
+      key = randomUUID()
     } else {
-      check(frame.guestId === undefined, 'Guest requires the separate stage runner')
+      check(
+        frame.guestId === undefined && !frame.member,
+        'Guest requires the separate stage runner',
+      )
       if (frame.isolated === true) key = randomUUID()
     }
     let engine = engines.get(key)
     if (!engine) {
-      engine = new Engine(() => engines.delete(key), guests)
+      engine = new Engine(() => engines.delete(key), !!guests && frame.member !== true, sandbox)
       engines.set(key, engine)
     }
     return engine
@@ -402,14 +443,13 @@ export function startEngine(path: string, guests = false) {
     sockets.add(control)
     control.once('close', () => sockets.delete(control))
     try {
-      new Relay(control, acquire)
+      new Relay(control, acquire, capability)
     } catch {
       control.destroy()
     }
   })
-  // Stage allows sixteen clients, each with the built-in network and
-  // three additional TLS connections. Leave space for the health probe.
-  server.maxConnections = guests ? 68 : 24
+  // Leave room for reconnects, readiness probes and sandbox checks.
+  server.maxConnections = guests === 'member-lab' ? 4 : 24
   server.listen(path)
 
   function shutdown() {
@@ -428,5 +468,8 @@ export function startEngine(path: string, guests = false) {
 
 if (import.meta.main) {
   rmSync(socketPath, { force: true })
-  startEngine(socketPath, process.argv[2] === '--guests')
+  startEngine(
+    socketPath,
+    process.argv[2] === '--member-lab' ? 'member-lab' : process.argv[2] === '--guests',
+  )
 }

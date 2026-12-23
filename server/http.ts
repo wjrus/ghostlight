@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSite, type Handler } from './http-site.ts'
 import { bodyOf, json } from './json.ts'
 import { check, HttpError } from './validation.ts'
@@ -14,6 +14,54 @@ export interface WebOptions {
   fetchPage?: typeof fetchPage
 }
 
+export function previewRequest(method: string | undefined, url: URL) {
+  const path = url.pathname
+  if (
+    method === 'POST' &&
+    ['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path)
+  )
+    return { path }
+  if ((method === 'GET' || method === 'HEAD') && path === '/api/preview') {
+    const video = url.searchParams.get('video')
+    if (video !== null) return { path, video }
+  }
+}
+
+// Both gateways supply their own session check and cache. Keep validation,
+// ticket binding and response headers identical at the two entry points.
+export async function servePreview(
+  service: Previews,
+  request: IncomingMessage,
+  response: ServerResponse,
+  { path, video }: NonNullable<ReturnType<typeof previewRequest>>,
+  active: () => Promise<boolean>,
+) {
+  check(await active(), 'Sign in to continue.', 401)
+  if (video !== undefined) return service.videos.serve(video, request, response, active)
+  const { url: raw } = await bodyOf(request, 32 * 1024)
+  const result =
+    path === '/api/link-preview'
+      ? await service.page(raw, active)
+      : path === '/api/link-thumbnail'
+        ? await service.thumbnail(raw, active)
+        : await service.get(raw, active, request.headers.cookie)
+  check(await active(), 'Sign in to continue.', 401)
+  if (!result) {
+    response.writeHead(204).end()
+    return
+  }
+  if (!('data' in result)) return json(response, result)
+  const release = service.reserve(result.data.length)
+  if (release) {
+    response.once('close', release)
+    response.setTimeout(30_000, () => response.destroy())
+  }
+  response.setHeader('Content-Type', result.mime)
+  response.setHeader('Content-Length', result.data.length)
+  response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+  response.end(result.data)
+}
+
 export function createHttp(
   options: WebOptions,
   health: () => void | Promise<void>,
@@ -27,13 +75,8 @@ export function createHttp(
       ? new Previews(options.communityOrigin, options.fetchPreview, options.fetchPage)
       : previews
   const authenticatedRoute: Handler = async (request, response, url) => {
-    const path = url.pathname
-    const get = request.method === 'GET' || request.method === 'HEAD'
-    const video = get && path === '/api/preview' ? url.searchParams.get('video') : null
-    if (
-      video !== null ||
-      (!get && ['/api/preview', '/api/link-preview', '/api/link-thumbnail'].includes(path))
-    ) {
+    const preview = previewRequest(request.method, url)
+    if (preview) {
       const service = url.origin === origin.origin ? previews : community
       const active = async () =>
         !site.closing &&
@@ -41,26 +84,7 @@ export function createHttp(
         (await authenticated(request)) &&
         !site.closing &&
         !response.destroyed
-      check(await active(), 'Sign in to continue.', 401)
-      if (video !== null) return service.videos.serve(video, request, response, active)
-      const { url: raw } = await bodyOf(request, 32 * 1024)
-      const result =
-        path === '/api/link-preview'
-          ? await service.page(raw, active)
-          : path === '/api/link-thumbnail'
-            ? await service.thumbnail(raw, active)
-            : await service.get(raw, active, request.headers.cookie)
-      check(await active(), 'Sign in to continue.', 401)
-      if (!result) {
-        response.writeHead(204).end()
-        return
-      }
-      if (!('data' in result)) return json(response, result)
-      response.setHeader('Content-Type', result.mime)
-      response.setHeader('Content-Length', result.data.length)
-      response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
-      response.end(result.data)
-      return
+      return servePreview(service, request, response, preview, active)
     }
     if (route) return route(request, response, url)
     throw new HttpError(404, 'Not found.')

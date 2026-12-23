@@ -89,6 +89,7 @@ test('commands, service conversations, uploaded links and in-flight images requi
     ['a/#radio', '  /custom private'],
     ['a/#radio', 'IDENTIFY private'],
     ['a/#radio', 'https://example.org/uploads/private'],
+    ['a/#radio', 'https://example.org/shared/private'],
     ['a/#radio', 'private', { state: 'preparing' }],
     ['a/#radio', 'x'.repeat(65537)],
   ]) {
@@ -190,6 +191,7 @@ test('safe multiline drafts round-trip only when every line is eligible', (t) =>
     ' /identify sample',
     'credentials password=example',
     'https://chat.example.org/uploads/' + 'x'.repeat(32) + '.txt',
+    'https://chat.example.org/shared/' + 'a'.repeat(32) + '/p/' + 'x'.repeat(32),
     '/me waves',
   ]) {
     const draft = { ...emptyDraft(), text: 'hello\n' + line }

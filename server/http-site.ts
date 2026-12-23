@@ -65,6 +65,7 @@ export function createSite(
     origin: string
     publicDir?: string
     communityOrigin?: string
+    memberFile?: Handler
     peerMessage?: (message: Record<string, unknown>) => Promise<unknown>
   },
   health: () => void | Promise<void>,
@@ -128,6 +129,8 @@ Use the address configured for this installation to keep your sign-in working.</
       return json(response, await options.peerMessage(await bodyOf(request, 64 * 1024)))
     }
     if (get && path.startsWith('/uploads/')) return route(request, response, url)
+    if (get && path.startsWith('/shared/') && options.memberFile)
+      return options.memberFile(request, response, url)
     if (get && !path.startsWith('/api/')) {
       // The shared proxy serves /chat and its hashed assets from the same frontend.
       if (chatOnly && (path === '/' || path === '/index.html')) {

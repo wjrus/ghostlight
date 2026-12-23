@@ -11,6 +11,7 @@ import {
 } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
 import { useConfirm } from '../useConfirm.ts'
+import { useStage } from '../useStage.ts'
 import Modal from './Modal.vue'
 import ScriptSource from './ScriptSource.vue'
 import ScriptConsole from './ScriptConsole.vue'
@@ -22,6 +23,7 @@ import type { Address } from '../chat.ts'
 const props = defineProps<{ scripts: ScriptInfo[]; networks: Network[]; networkId?: string }>()
 const emit = defineEmits<{ close: []; choose: [address: Address] }>()
 const ask = useConfirm()
+const hosted = useStage()
 const tools = { source: 'Source', inspect: 'Explore', loads: 'Networks', console: 'Console' }
 const tool = ref<keyof typeof tools>('source')
 const consoleView = ref<InstanceType<typeof ScriptConsole>>()
@@ -398,7 +400,10 @@ onBeforeUnmount(() => {
           </div>
           <slot name="sandbox" :draft="draft" :busy="busy" />
         </div>
-        <div class="row" v-if="networks.length && (tool === 'inspect' || tool === 'console')">
+        <div
+          class="row"
+          v-if="!hosted?.localOnly && networks.length && (tool === 'inspect' || tool === 'console')"
+        >
           <span class="small">Network</span>
           <select
             v-model="selected"
@@ -538,11 +543,16 @@ onBeforeUnmount(() => {
           </label>
           <p class="small">
             Only load scripts you trust. They can send messages as you.
-            {{
-              network?.individualEngine
-                ? 'This network uses a separate interpreter.'
-                : 'Networks share aliases, hooks and settings. The selected network runs the script.'
-            }}
+            <template v-if="hosted">
+              Your devices share one EPIC5 session. Loaded scripts can keep running after you sign
+              out.
+            </template>
+            <template v-else-if="network?.individualEngine">
+              This network uses a separate interpreter.
+            </template>
+            <template v-else>
+              Networks share aliases, hooks and settings. The selected network runs the script.
+            </template>
           </p>
           <p v-if="stale && !busy" class="alert" role="alert">
             This file changed elsewhere. Copy any edits, then open the saved script again.
@@ -570,7 +580,7 @@ onBeforeUnmount(() => {
           </p>
           <div class="footer row">
             <select
-              v-if="networks.length"
+              v-if="!hosted?.localOnly && networks.length"
               v-model="selected"
               class="control grow"
               aria-label="Network context for loading"

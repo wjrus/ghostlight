@@ -5,7 +5,7 @@ import { commandChoices, completions, isClearCommand, suggestions } from '../src
 import { highlight } from '../src/epic-script.ts'
 import { signupName } from '../src/stage/nickname.ts'
 
-test('Stage suggests ordinary IRC commands without owner aliases or script loading', () => {
+test('guest autocomplete suggests ordinary IRC commands without aliases or script loading', () => {
   const epic = { aliases: ['example'], commands: [] }
   const hosted = commandChoices(epic, true).map(({ name }) => name)
   for (const command of ['/nick', '/who', '/whois', '/names', '/list', '/notice', '/msg']) {

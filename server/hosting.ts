@@ -8,6 +8,7 @@ import {
   type Friends,
   type IrcDaemon,
   type Hosting,
+  type MemberFeatures,
   type Moderation,
   type ModerationChange,
 } from '../contract.ts'
@@ -237,9 +238,23 @@ export async function friends(hostingSocket: string, change?: FriendChange): Pro
   }
 }
 
+export function memberFeatures(input: unknown): MemberFeatures {
+  const { uploads, pastes, previews, push } = object(input)
+  check(
+    typeof uploads === 'boolean' &&
+      typeof pastes === 'boolean' &&
+      typeof previews === 'boolean' &&
+      typeof push === 'boolean',
+    'Invalid member features.',
+  )
+  return { uploads, pastes, previews, push }
+}
+
 export async function hosting(
   socket: string,
-  change?: { enabled: boolean; signup: boolean; daemon?: IrcDaemon; direct?: boolean },
+  change?:
+    | { enabled: boolean; signup: boolean; daemon?: IrcDaemon; direct?: boolean }
+    | { action: 'features'; features: MemberFeatures },
 ): Promise<Hosting> {
   const data = await control(socket, '/hosting', change)
   const { enabled, signup, clients, url } = data
@@ -277,6 +292,9 @@ export async function hosting(
     clients,
     url,
     daemon,
+    ...(data.memberFeatures !== undefined && {
+      memberFeatures: memberFeatures(data.memberFeatures),
+    }),
     ...(data.friends === true && { friends: true }),
     ...(serverName && { serverName }),
     ...(data.directAvailable === true

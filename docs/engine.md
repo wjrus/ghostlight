@@ -113,25 +113,34 @@ The adapter also publishes bounded names for registered hooks, variables and set
 
 ## Stage guests and accounts
 
-[Ghostlight Stage](../demo/README.md) starts a separate runner with
-`--guests`. Its control socket requires a random client ID assigned by
-the gateway. The runner groups connections by that ID and refuses scripts.
-The adapter dispatches a bounded set of IRC commands including WHOIS,
-WHOWAS and LIST directly, without evaluating visitors’ input as EPIC5
-scripts. The owner’s runner rejects Stage client IDs.
+[Ghostlight Stage](../demo/README.md) starts its own live runner with
+`--guests` and a separate, networkless `--member-lab` runner. Each live
+connection gets a fresh interpreter with a private startup directory.
+Browser sessions for one account share that connection. Guest input goes
+through a literal command dispatcher. After signup the gateway promotes
+the same confined worker behind any queued guest input. Sign-in to an
+existing account never imports guest scripts, settings or history.
 
-Guests and members can use `/nick`. The gateway sends a validated
-`NICK` command directly and saves a change once the server confirms it.
-Signup keeps the same interpreter. A saved client runs independently of
-its browser session. The gateway owns authentication, client address
-verification and TLS to the selected local IRC server. Public clients can only
-use that network. The owner’s fixed Local IRC profile uses a private
-Unix socket to reach the same WEBIRC gateway. Other owner profiles
-continue to use the public-address dialer.
+The runner probes the native sandbox before advertising member scripting.
+Both runners must pass. On Linux x86-64 and ARM64 the adapter connects to
+its one supervisor relay, then applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html)
+(ABI 3 or newer), resource limits and a [seccomp allowlist](https://docs.kernel.org/userspace-api/seccomp_filter.html)
+before loading scripts. Scripts can read their own library and stock scripts.
+Shell execution, filesystem writes and new network sockets are unavailable.
+Script testing has its own control volume. The private owner and public
+runners reject each other’s session types. A failed capability check leaves
+the limited chat commands available. Check the public engine and lab with
+`/opt/epic/bin/epic5 --check-member-sandbox` inside each container.
+
+The gateway validates outgoing IRC commands after alias expansion and hooks.
+It enforces nickname reservations, room membership, lobby protections and
+rate limits on the local server. It also handles TLS and WEBIRC. The owner’s
+fixed Local IRC profile uses a private Unix socket to reach the same gateway.
+Other owner profiles continue to use the public-address dialer.
 
 ## Limits and trust
 
-Scripts execute as the engine user and can run programs with `/exec`.
+Private owner scripts execute as the engine user and can run programs with `/exec`.
 Only load trusted code. The owner's networks share an interpreter and
 temporary home. A script can affect other networks. Temporary files and
 live aliases survive a reconnect while another network remains attached.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DesktopAlerts, pushEnabled } from '../src/push.ts'
+import { DesktopAlerts, pushEnabled, pushRegistration } from '../src/push.ts'
 import { alertMessage } from '../src/preferences.ts'
 
 const room = '6cc4dde7-0657-461f-ba03-5fc913538191/#fixture'
@@ -204,6 +204,25 @@ test('desktop alert eligibility runs before coordinating with other tabs', (t) =
   )
 })
 
+test('a member never uses the root push subscription, even if /chat falls back to it', async (t) => {
+  const owner = { scope: 'https://ghostlight.example.org/' }
+  const member = { scope: owner.scope + 'chat' }
+  let installed = false
+  globalThis.location = new URL(member.scope)
+  navigator.serviceWorker = {
+    getRegistration: async (scope) => (installed && scope === '/chat' ? member : owner),
+  }
+  t.after(() => {
+    delete globalThis.location
+    delete navigator.serviceWorker
+  })
+  assert.equal(await pushRegistration(true), undefined)
+  assert.equal(await pushRegistration(false), owner)
+  installed = true
+  assert.equal(await pushRegistration(true), member)
+  assert.equal(await pushRegistration(false), owner)
+})
+
 test('worker leaves chat content out of alerts and opens the same message in a new or existing tab', async (t) => {
   const handlers = new Map()
   const tabs = []
@@ -259,4 +278,15 @@ test('worker leaves chat content out of alerts and opens the same message in a n
   tabs[0].url = 'https://ghostlight.example.org/owner'
   await dispatch('notificationclick', { notification })
   assert.deepEqual(opened.slice(-2), ['focus', { type: 'ghostlight-message', id: 27 }])
+  self.location.search = '?member'
+  await dispatch('push', { data: { json: () => ({ kind: 'message', id: 27 }) } })
+  assert.equal(notifications.at(-1).tag, 'ghostlight-member-27')
+  await dispatch('notificationclick', { notification })
+  assert.equal(opened.at(-1), '/chat#message=27')
+  const watch = { ...notification, data: { watch: 27 } }
+  await dispatch('notificationclick', { notification: watch })
+  assert.equal(opened.at(-1), '/chat#watch=27')
+  tabs.push({ ...tabs[0], url: 'https://ghostlight.example.org/chat?signin=1' })
+  await dispatch('notificationclick', { notification: watch })
+  assert.deepEqual(opened.slice(-2), ['focus', { type: 'ghostlight-watch', id: 27, member: true }])
 })

@@ -31,6 +31,8 @@ export interface BridgeOptions {
   engineSocket?: string
   hostingSocket?: string
   guestId?: string
+  member?: () => boolean
+  memberLab?: string
   allowStageNick?: (name: string) => boolean
   identSocket?: string
   dial?: Dial
@@ -38,6 +40,7 @@ export interface BridgeOptions {
 }
 
 interface Events {
+  memberLine?: (line: string) => string | undefined
   scripts: () => ScriptFile[]
   incoming: (line: string) => boolean
   outgoing: (line: string) => boolean
@@ -147,6 +150,7 @@ export class Bridge {
         send(worker, {
           type: 'start',
           guestId: this.#options.guestId,
+          member: this.#options.member?.(),
           host,
           port,
           nick,
@@ -257,9 +261,15 @@ export class Bridge {
       return
     }
     check(this.#ready && frame.type === 'send', 'Invalid EPIC5 event.')
-    const bytes = wireBytes(frame.data, 16_384)
-    const text = bytes.toString()
+    let bytes = wireBytes(frame.data, 16_384)
+    let text = bytes.toString()
     if (!this.#registration.allowOutgoing(text)) return
+    if (this.#options.guestId && this.#options.member?.()) {
+      const allowed = this.#events.memberLine?.(text)
+      if (!allowed) return
+      bytes = Buffer.from(allowed)
+      text = allowed
+    }
     // Let EPIC handle the original /quit first. An input hook may cancel it,
     // an alias may replace it, or QUIT_MESSAGE may supply a custom reason.
     const stock =

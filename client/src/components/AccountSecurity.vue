@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Fingerprint, History, Laptop, RefreshCw, Timer } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
 import type { SecurityInfo } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import { canUsePasskeys, registerPasskey } from '../passkeys.ts'
 import SecretField from './SecretField.vue'
-import { useStage } from '../useStage.ts'
+import { canUse, useStage } from '../useStage.ts'
 
 const hosted = useStage()
+const push = computed(() => canUse(hosted.value, 'push'))
 
 type Change =
   { revoke: string } | { revokeOthers: true } | { removePasskey: number } | { lockMinutes: number }
@@ -185,7 +186,8 @@ onBeforeUnmount(() => {
               <strong>{{ device.device }}</strong>
               <span v-if="device.current" class="current">This session</span>
               <p class="small">
-                Active {{ clock(device.lastActive) }} · Push {{ device.push ? 'on' : 'off' }}
+                Active {{ clock(device.lastActive)
+                }}<template v-if="push"> · Push {{ device.push ? 'on' : 'off' }}</template>
               </p>
               <p class="small">
                 Signed in {{ clock(device.createdAt) }}{{ device.passkey ? ' with a passkey' : '' }}
@@ -204,7 +206,7 @@ onBeforeUnmount(() => {
                     device.device +
                     ' (signed in ' +
                     clock(device.createdAt) +
-                    ') and disable its push subscription.',
+                    (push ? ') and disable its push subscription.' : ')? IRC stays connected.'),
                   { revoke: device.id },
                 )
               "
@@ -232,8 +234,9 @@ onBeforeUnmount(() => {
       <section>
         <h3 class="row"><Timer />Automatic sign-out</h3>
         <p class="note">
-          Applies to every device. Inactivity ends that session, clears drafts and stops push
-          alerts. IRC stays connected.
+          Applies to every device. Inactivity signs out that browser and clears its drafts.
+          <template v-if="push">Push alerts stop on that device.</template>
+          IRC stays connected.
         </p>
         <div class="row limit">
           <label class="grow"
@@ -253,7 +256,7 @@ onBeforeUnmount(() => {
                 'Change idle timeout',
                 minutes
                   ? 'Sign out each device after ' + duration(minutes) + ' of inactivity.'
-                  : 'Keep sessions active for up to 30 days from sign-in.',
+                  : 'Keep sessions active for up to ' + (hosted ? 7 : 30) + ' days from sign-in.',
                 { lockMinutes: minutes },
               )
             "

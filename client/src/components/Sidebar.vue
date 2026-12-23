@@ -30,8 +30,9 @@ import { nickMuted } from '../preferences.ts'
 import { useNetworkOrder } from '../useNetworkOrder.ts'
 import { useShortcuts } from '../useShortcuts.ts'
 import { usePersonal } from '../usePersonal.ts'
-import { useStage } from '../useStage.ts'
+import { canUseScripts, useStage } from '../useStage.ts'
 const hosted = useStage()
+const scriptsAvailable = computed(() => canUseScripts(hosted.value))
 const personal = usePersonal()
 const { hint } = useShortcuts()
 import Wordmark from './Wordmark.vue'
@@ -411,7 +412,7 @@ watch(
       </p>
       <div class="row">
         <button
-          v-if="!hosted"
+          v-if="scriptsAvailable"
           class="scripts row grow"
           type="button"
           v-bind="hint('scripts', 'EPIC5 scripts')"
@@ -420,15 +421,17 @@ watch(
           <FileCode2 /> <span class="truncate">EPIC5 scripts</span>
         </button>
         <button
-          v-else
+          v-if="hosted"
           type="button"
-          class="scripts row grow"
+          :class="scriptsAvailable ? 'icon' : 'scripts row grow'"
           :disabled="leaving"
           :aria-label="hosted.account ? 'Sign out options' : 'Leave'"
           :title="hosted.account ? 'Sign out options' : 'Leave'"
           @click="emit('leave')"
         >
-          <LogOut /><span class="truncate">{{ hosted.account ? 'Sign out' : 'Leave' }}</span>
+          <LogOut /><span v-if="!scriptsAvailable" class="truncate">{{
+            hosted.account ? 'Sign out' : 'Leave'
+          }}</span>
         </button>
         <button
           v-if="draftKeys.size"

@@ -16,7 +16,7 @@ import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, plainText, type EpicDisplay } from './irc.ts'
 import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
-import { check, inputText, stageCommand, stageRoom, string } from './validation.ts'
+import { check, HttpError, inputText, stageCommand, stageRoom, string } from './validation.ts'
 
 export interface Updates {
   changed: () => void
@@ -78,6 +78,7 @@ export class NetworkSession {
   readonly #channelChanges = new Map<string, { joined: boolean; expires: number }>()
   readonly #stageJoining = new Map<string, number>()
   readonly #sent: number[] = []
+  readonly #commands: number[] = []
   readonly #changes: number[] = []
   readonly #starts: number[] = []
   #attempts = 0
@@ -302,7 +303,9 @@ export class NetworkSession {
     const bridge = new Bridge(
       this.#config,
       {
-        scripts: () => (this.#options.guestId ? [] : this.#store.allScripts()),
+        memberLine: (line) => this.#memberLine(line),
+        scripts: () =>
+          this.#options.guestId && !this.#options.member?.() ? [] : this.#store.allScripts(),
         incoming: (line) => this.#incoming(line),
         outgoing: (line) => {
           const change = this.#irc.sent(line)
@@ -541,6 +544,104 @@ export class NetworkSession {
     return this.#bridge
   }
 
+  promote() {
+    check(this.#options.guestId && this.#options.member?.(), 'Sign up first.', 403)
+    this.#online().command({ type: 'promote' })
+  }
+
+  // A hook, timer or alias can send a command without another HTTP request.
+  // Check the final wire line and apply the same room and nick reservations
+  // as the public UI. Never relay prefixes, tags or privileged commands.
+  #memberLine(line: string) {
+    try {
+      const frame = parseIrcLine(line)
+      check(frame && /^[a-zA-Z]/.test(line) && Buffer.byteLength(line) <= 510, 'Invalid IRC line.')
+      const { command, params } = frame
+      const [target = '', value = ''] = params
+      this.#limit(this.#commands, 60, 10000)
+      if (command === 'PING' || command === 'PONG') return command + ' :' + target
+      if (command === 'QUIT') return line
+      if (command === 'USER' && this.#status === 'connecting') return 'USER guest 0 * :Ghostlight'
+      if (command === 'NICK') {
+        check(
+          params.length === 1 && validNick(target) && this.#options.allowStageNick?.(target),
+          'That nickname is reserved.',
+          409,
+        )
+        this.#limit(this.#changes, 12, 10000)
+        return 'NICK ' + target
+      }
+      check(this.#status === 'online', 'Wait for IRC to connect.')
+      if (command === 'JOIN' || command === 'PART') {
+        check(params.length === 1 || command === 'PART', 'Use one channel at a time.')
+        this.channel(command === 'JOIN' ? 'join' : 'part', target)
+        return
+      }
+      if (command === 'PRIVMSG' || command === 'NOTICE') {
+        check(
+          params.length === 2 &&
+            (validNick(target) || (stageRoom(target) && this.#joined(target))) &&
+            value &&
+            (!value.includes('\x01') || /^\x01ACTION [^\x01]+\x01$/.test(value)),
+          'Use a nickname or a joined channel.',
+        )
+        this.#limit(this.#sent, 5, 5000)
+        if (validNick(target) && !this.#store.isOpen(this.id, target)) this.query(target)
+        return command + ' ' + target + ' :' + value
+      }
+      if (command === 'AWAY') return target ? 'AWAY :' + target : 'AWAY'
+      if (command === 'USERHOST' && validNick(target) && params.length === 1)
+        return 'USERHOST ' + target
+      if (command === 'WHO' && target === '*' && params.length === 1) return 'WHO *'
+      // Only explicit channels here. Avoid interpreting ambiguous arguments
+      // differently in the interactive dispatcher and the IRC server.
+      if (['MODE', 'KICK', 'TOPIC'].includes(command)) {
+        check(
+          stageRoom(target) || (command === 'MODE' && validNick(target) && params.length === 1),
+          'Invalid IRC target.',
+        )
+        check(
+          target.toLowerCase() !== '#stage' || (params.length === 1 && command !== 'KICK'),
+          'Only the host can moderate #stage.',
+          403,
+        )
+      }
+      check(
+        [
+          'WHO',
+          'WHOIS',
+          'WHOWAS',
+          'NAMES',
+          'MODE',
+          'LIST',
+          'LINKS',
+          'LUSERS',
+          'MOTD',
+          'TIME',
+          'VERSION',
+          'INVITE',
+          'KICK',
+          'TOPIC',
+        ].includes(command),
+        'Command unavailable on this server.',
+      )
+      const parsed = stageCommand(
+        '*',
+        '/' + command + (params.length ? ' ' + params.join(' ') : ''),
+      )
+      if (parsed.action === 'input' && parsed.chat)
+        check(this.#joined(parsed.chat), 'Join this channel first.')
+      return line
+    } catch (error) {
+      this.#display({
+        level: 'OTHER',
+        target: '*',
+        text: '*** ' + (error instanceof HttpError ? error.message : 'Command unavailable.'),
+      })
+      return
+    }
+  }
+
   // Signup sets the initial account nickname. Ordinary /nick requests
   // below only persist after the server confirms the change.
   claimNick(name: string) {
@@ -584,7 +685,11 @@ export class NetworkSession {
         'The connection changed. Review this action again.',
         409,
       )
-    const command = this.#options.guestId ? stageCommand(target, text) : undefined
+    // Keep /query as a workspace action. Members send other input through
+    // native EPIC5, including aliases and /ON INPUT.
+    const literal =
+      this.#options.guestId && (!this.#options.member?.() || /^\/{1,2}query(?: |$)/i.test(text))
+    const command = literal ? stageCommand(target, text) : undefined
     if (
       !command &&
       validChannel(target) &&

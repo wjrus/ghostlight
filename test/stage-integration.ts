@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
-import type { Moderation, ModerationChange, Session, State } from '../contract.ts'
+import type { Moderation, ModerationChange, SecurityInfo, Session, State } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
 import { startEngine } from '../runner/main.ts'
@@ -22,7 +23,7 @@ const dm = { networkId: 'stage', target: 'bob' }
 const proxy = '127.0.0.1'
 const password = () => randomBytes(16).toString('hex')
 
-async function setup(t: TestContext, managed = false) {
+async function setup(t: TestContext, managed = false, scripts = true) {
   let ip = '192.0.2.5'
   const directory = mkdtempSync('/tmp/ghostlight-stage-')
   const path = join(directory, 'accounts.sqlite')
@@ -42,9 +43,13 @@ async function setup(t: TestContext, managed = false) {
   process.env.STAGE_ENGINE_SOCKET = join(directory, 'guests.sock')
   const runner = startEngine(process.env.STAGE_ENGINE_SOCKET, true)
   await once(runner, 'listening')
+  const memberLab = join(directory, 'member-lab.sock')
+  const lab = startEngine(memberLab, 'member-lab')
+  await once(lab, 'listening')
   async function start() {
     const gateway = createStage(origin, undefined, proxy, {
       path,
+      memberLab: scripts ? memberLab : join(directory, 'offline.sock'),
       stageDial,
       control: managed ? directory : undefined,
     })
@@ -57,6 +62,8 @@ async function setup(t: TestContext, managed = false) {
   t.after(async () => {
     await gateway?.close()
     stage.stop()
+    lab.close()
+    await once(lab, 'close')
     runner.close()
     await once(runner, 'close')
     if (previousSocket) process.env.STAGE_ENGINE_SOCKET = previousSocket
@@ -114,7 +121,9 @@ async function setup(t: TestContext, managed = false) {
     assert.equal(res.statusCode, 200)
     res.resume()
     await wait(cookie)
-    return () => t.waitFor(() => assert.ok(res.readableEnded))
+    return Object.assign(() => t.waitFor(() => assert.ok(res.readableEnded)), {
+      open: () => assert.ok(!res.readableEnded && !res.destroyed),
+    })
   }
   async function guest() {
     const { cookie } = await call('guest', {})
@@ -123,6 +132,7 @@ async function setup(t: TestContext, managed = false) {
   }
   return {
     stage,
+    server: () => gateway.server,
     path,
     call,
     watch,
@@ -172,6 +182,8 @@ test(
       stage.received.some((line) => line.startsWith('QUIT')),
       false,
     )
+    const second = (await call('login', profile)).cookie
+    const secondClosed = await watch(second)
     const replacement = password()
     const changed = await call(
       'password',
@@ -179,6 +191,9 @@ test(
       next,
     )
     await call('state', undefined, next, 401)
+    await secondClosed()
+    await call('state', undefined, second, 401)
+    await wait(changed.cookie)
     await restart()
     await call('state', undefined, changed.cookie, 401)
     await t.waitFor(() =>
@@ -192,7 +207,11 @@ test(
     assert.equal(state.preferences.display?.seconds, true)
     await t.waitFor(async () => assert.match(await history(resumed, room), /during restart/))
     assert.match(await history(resumed), /private rehearsal/)
+    const phone = (await call('login', profile)).cookie
+    const phoneClosed = await watch(phone)
     await call('logout', { disconnect: true }, resumed)
+    await phoneClosed()
+    await call('state', undefined, phone, 401)
     await restart()
     const db = new Accounts(path)
     assert.equal(db.resume().length, 0)
@@ -239,8 +258,8 @@ test('Stage /quit sends one literal line, keeps the workspace and supports recon
   await call('state', undefined, cookie, 401)
 })
 
-test('Public workspaces reject owner APIs, arbitrary networks and stale tabs, including after signup', async (t) => {
-  const { call, guest, stage, history, identities } = await setup(t)
+test('An unavailable lab keeps signed-in members on literal commands and refuses script APIs', async (t) => {
+  const { call, guest, stage, history, identities } = await setup(t, false, false)
   const visitor = await guest()
   const other = await guest()
   const profile = { name: 'Riley', password: password() }
@@ -255,13 +274,15 @@ test('Public workspaces reject owner APIs, arbitrary networks and stale tabs, in
       'script',
       'trial',
       'load',
-      'preview',
       'setup',
       'hosting',
       'passkey',
     ]) {
       await call(route, network, cookie, 403)
     }
+    // Losing the script lab does not remove member previews. A request
+    // without a URL returns no content and never contacts an external host.
+    await call('preview', {}, cookie, signedIn ? 204 : 403)
     await call('input', { ...dm, text: '/server irc.example.org' }, cookie, 400)
     await call('input', { ...dm, text: '/nick Carol; /quit' }, cookie, 400)
     for (const text of ['/mode #STAGE +i', '//kick #stage bob', '/topic -#Stage']) {
@@ -433,6 +454,77 @@ test('A roaming guest keeps the session and the next natural registration uses t
   await closed()
 })
 
+test('Member devices share one IRC connection and can sign out or be revoked independently', async (t) => {
+  const { call, watch, stage, wait, history, identities } = await setup(t)
+  const profile = { name: 'Player', password: password() }
+  const desktop = (await call('register', profile)).cookie
+  const desktopClosed = await watch(desktop)
+  const initial = (await wait(desktop)).networks[0]
+  const phone = (await call('login', profile)).cookie
+  const phoneClosed = await watch(phone)
+  assert.notEqual(desktop, phone)
+  assert.equal(identities.get(desktop), identities.get(phone))
+  assert.equal((await wait(phone)).networks[0].connectedAt, initial.connectedAt)
+  const security = async (cookie: string, body?: object) =>
+    (await call('security', body, cookie)).json as SecurityInfo
+  const { devices } = await security(desktop)
+  assert.equal(devices.length, 2)
+  assert.equal(devices[0].current, true)
+  assert.equal(devices[1].current, false)
+  assert.equal(devices[1].id, (await security(phone)).devices[0].id)
+  assert.equal(devices[1].expiresAt - devices[1].createdAt, 7 * 24 * 3600_000)
+  await call('query', dm, desktop)
+  await call('input', { ...dm, text: 'Read on the phone' }, desktop)
+  await t.waitFor(async () => assert.match(await history(phone), /Read on the phone/))
+  desktopClosed.open()
+  await call('logout', {}, phone)
+  await phoneClosed()
+  await call('state', undefined, phone, 401)
+  assert.equal((await security(desktop)).devices.length, 1)
+  desktopClosed.open()
+  const tablet = (await call('login', profile)).cookie
+  const tabletClosed = await watch(tablet)
+  const { id: revoke } = (await security(tablet)).devices[0]
+  await call('security', { password: 'wrong', revoke }, desktop, 403)
+  await wait(tablet)
+  const updated = await security(desktop, { password: profile.password, revoke })
+  assert.equal(updated.devices.length, 1)
+  await tabletClosed()
+  await call('state', undefined, tablet, 401)
+  desktopClosed.open()
+  assert.equal((await wait(desktop)).networks[0].connectedAt, initial.connectedAt)
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 1)
+  await call('logout', {}, desktop)
+  await desktopClosed()
+})
+
+test('Idle and seven-day deadlines expire only the affected member browser', async (t) => {
+  const { call, wait, watch } = await setup(t)
+  const profile = { name: 'Away', password: password() }
+  const active = (await call('register', profile)).cookie
+  const activeClosed = await watch(active)
+  const quiet = (await call('login', profile)).cookie
+  const quietClosed = await watch(quiet)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  await call('security', { password: profile.password, lockMinutes: 1 }, active)
+  t.mock.timers.tick(40000)
+  await call('activity', {}, active)
+  await call('state', undefined, quiet)
+  t.mock.timers.tick(20000)
+  await call('state', undefined, quiet, 401)
+  await quietClosed()
+  await wait(active)
+  activeClosed.open()
+  await call('security', { password: profile.password, lockMinutes: 0 }, active)
+  t.mock.timers.tick(6 * 24 * 3600_000)
+  const late = (await call('login', profile)).cookie
+  await call('activity', {}, active)
+  t.mock.timers.tick(24 * 3600_000)
+  await call('state', undefined, active, 401)
+  await activeClosed()
+  await wait(late)
+})
+
 test('A saved client stays on IRC through roaming and a new login, and remembers the latest address on restart', async (t) => {
   const { call, guest, stage, move, wait, watch, restart } = await setup(t)
   const profile = { name: 'Rowan', password: password() }
@@ -443,15 +535,19 @@ test('A saved client stays on IRC through roaming and a new login, and remembers
   assert.ok(((await call('session', undefined, cookie)).json as Session).authenticated)
   assert.equal((await wait(cookie)).networks[0].connectedAt, original.connectedAt)
   move('2001:db8::30')
-  const replacement = await call('login', profile)
-  await closed()
-  await call('state', undefined, cookie, 401)
-  assert.equal((await wait(replacement.cookie)).networks[0].connectedAt, original.connectedAt)
+  const second = await call('login', profile)
+  assert.equal((await wait(second.cookie)).networks[0].connectedAt, original.connectedAt)
+  move('192.0.2.40')
+  assert.equal((await wait(cookie)).networks[0].connectedAt, original.connectedAt)
+  closed.open()
   const registrations = () => stage.received.filter((s) => s.startsWith('WEBIRC '))
   assert.equal(registrations().length, 1)
   move('2001:db8::45')
-  await call('session', undefined, replacement.cookie)
+  await call('session', undefined, second.cookie)
   await restart()
+  await closed()
+  await call('state', undefined, cookie, 401)
+  await call('state', undefined, second.cookie, 401)
   await t.waitFor(() => assert.equal(registrations().length, 2))
   assert.ok(registrations()[1].endsWith('2001:db8::45 2001:db8::45 :secure'))
 })
@@ -477,6 +573,7 @@ test('Only the private owner can open the server, pause signup and stop public c
     enabled: true,
     signup: true,
     daemon: 'unrealircd',
+    memberFeatures: { uploads: true, pastes: true, previews: true, push: true },
     clients: 0,
     url: origin + '/chat',
   })
@@ -653,6 +750,130 @@ async function moderatedStage(t: TestContext) {
   return { ...stage, owner, credentials, roster, quits }
 }
 
+test('only members manage their own shared files, and anonymous links respect host controls and bans', async (t) => {
+  const { call, guest, server, identities, owner, credentials, restart, roster } =
+    await moderatedStage(t)
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVQI12NoAAAAggCB3UNq9AAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  const paste = Buffer.from('Example <script>inert()</script>\n')
+  const publish = (cookie: string, type: 'upload' | 'paste', identity = identities.get(cookie)) =>
+    api(server())(type, type === 'paste' ? paste : image, cookie, {
+      'Content-Type': type === 'paste' ? 'text/plain' : 'image/png',
+      'X-Ghostlight-Lifetime': '24',
+      'X-Real-IP': '192.0.2.5',
+      'X-Ghostlight-Identity': identity ?? '',
+    })
+  async function read(path: string, method = 'GET') {
+    const req = request({
+      host: proxy,
+      port: (server().address() as AddressInfo).port,
+      method,
+      path,
+      headers: { Host: new URL(origin).host, 'Sec-Fetch-Site': 'cross-site' },
+    })
+    req.end()
+    const [res] = (await once(req, 'response')) as [IncomingMessage]
+    return { status: res.statusCode, data: await buffer(res), headers: res.headers }
+  }
+  async function setFeatures(uploads: boolean, pastes: boolean) {
+    const features = { uploads, pastes, previews: true, push: true }
+    const result = await owner.http(
+      'hosting',
+      { action: 'features', features, password: owner.password },
+      credentials,
+    )
+    assert.equal(result.status, 200)
+  }
+  const visitor = await guest()
+  assert.equal((await publish(visitor, 'upload')).status, 403)
+  assert.equal((await publish(visitor, 'paste')).status, 403)
+  await call('uploads', undefined, visitor, 403)
+  await call('expire-paste', {}, visitor, 403)
+  const profile = { name: 'Artist', password: password() }
+  const { cookie, json } = await call('signup', profile, visitor)
+  const id = (json as Session).stage?.shareId
+  assert.ok(id && /^[a-f0-9]{32}$/.test(id))
+  assert.notEqual(id, identities.get(cookie))
+  const other = await call('register', { name: 'Reader', password: password() })
+  assert.equal((await publish(cookie, 'paste', identities.get(other.cookie))).status, 401)
+  const png = await publish(cookie, 'upload')
+  const txt = await publish(cookie, 'paste')
+  assert.equal(png.status, 200)
+  assert.equal(txt.status, 200)
+  const prefix = '/shared/' + id + '/'
+  const pngPath = new URL((png.json as { url: string }).url).pathname
+  const txtPath = new URL((txt.json as { url: string }).url).pathname
+  const pngName = pngPath.slice(prefix.length)
+  const txtName = txtPath.slice(prefix.length)
+  assert.match(pngName, /^[A-Za-z0-9_-]{32}\.png$/)
+  assert.match(txtName, /^[A-Za-z0-9_-]{32}\.txt$/)
+  assert.equal(pngPath, prefix + pngName)
+  assert.equal(txtPath, prefix + txtName)
+  assert.deepEqual((await read(pngPath)).data, image)
+  assert.deepEqual((await read(txtPath)).data, paste)
+  const head = await read(pngPath, 'HEAD')
+  assert.equal(head.status, 200)
+  assert.equal(head.data.length, 0)
+  assert.equal(head.headers['cache-control'], 'no-store')
+  const page = await read(prefix + 'p/' + txtName.slice(0, -4))
+  assert.ok(page.data.toString().includes('href="' + txtPath + '?raw=1"'))
+  assert.match(page.data.toString(), /&lt;script&gt;/)
+  assert.match(String(page.headers['content-security-policy']), /sandbox/)
+  assert.equal((await read(pngPath + '.1d')).status, 404)
+  assert.equal((await read('/shared/' + identities.get(cookie) + '/' + pngName)).status, 404)
+  assert.deepEqual((await call('uploads', undefined, other.cookie)).json, { uploads: [] })
+  await call('expire-upload', { name: pngName }, other.cookie, 404)
+  await call('expire-paste', { name: txtName }, other.cookie, 404)
+  const pending = request({
+    host: proxy,
+    port: (server().address() as AddressInfo).port,
+    path: '/api/upload',
+    method: 'POST',
+    headers: {
+      Host: new URL(origin).host,
+      Origin: origin,
+      Cookie: cookie,
+      'X-Real-IP': '192.0.2.5',
+      'X-Ghostlight-Identity': identities.get(cookie)!,
+      'Content-Type': 'image/png',
+      'Content-Length': image.length,
+    },
+  })
+  const response = once(pending, 'response')
+  pending.write(image.subarray(0, 8))
+  await setFeatures(false, true)
+  pending.end(image.subarray(8))
+  const [blocked] = (await response) as [IncomingMessage]
+  blocked.resume()
+  assert.equal(blocked.statusCode, 403)
+  assert.equal((await publish(cookie, 'upload')).status, 403)
+  assert.equal((await read(pngPath)).status, 404)
+  assert.equal((await read(txtPath)).status, 200)
+  await setFeatures(true, false)
+  assert.equal((await publish(cookie, 'paste')).status, 403)
+  assert.equal((await read(txtPath)).status, 404)
+  await setFeatures(true, true)
+  await call('logout', { disconnect: true }, cookie)
+  await restart()
+  assert.deepEqual((await read(pngPath)).data, image)
+  assert.deepEqual((await read(txtPath)).data, paste)
+  const member = (await roster()).people.find((person) => person.account === profile.name)!
+  const banned = await roster({ action: 'ban', id: member.id })
+  assert.equal((await read(pngPath)).status, 404)
+  assert.equal((await read(txtPath)).status, 404)
+  await roster({ action: 'unban', id: banned.bans[0].id })
+  const returned = await call('login', profile)
+  assert.equal((returned.json as Session).stage?.shareId, id)
+  assert.ok((await call('uploads', undefined, returned.cookie)).raw.includes(pngName))
+  assert.ok((await call('pastes', undefined, returned.cookie)).raw.includes(txtName))
+  await call('expire-upload', { name: pngName }, returned.cookie)
+  await call('expire-paste', { name: txtName }, returned.cookie)
+  assert.equal((await read(pngPath)).status, 404)
+  assert.equal((await read(txtPath)).status, 404)
+})
+
 test('only the private owner with a fresh password check can kick a guest', async (t) => {
   const { call, watch, owner, credentials, roster, quits, identities } = await moderatedStage(t)
   const { cookie: visitor } = await call('guest', { nick: 'Visitor' })
@@ -693,6 +914,8 @@ test('a kicked member stays offline and an offline account ban survives a restar
   const profile = { name: 'Rowan', password: password() }
   const { cookie } = await call('signup', profile, visitor)
   const closed = await watch(cookie)
+  const second = (await call('login', profile)).cookie
+  const secondClosed = await watch(second)
   await call('input', { target: '#stage', networkId: 'stage', text: '/msg bob save this' }, cookie)
   await t.waitFor(async () => assert.match(await history(cookie), /save this/))
   await roster({ action: 'ban', id: initial.id }, 409)
@@ -704,6 +927,8 @@ test('a kicked member stays offline and an offline account ban survives a restar
   assert.equal(kicked.people[0].status, 'offline')
   assert.ok(!kicked.people[0].signedIn)
   await closed()
+  await secondClosed()
+  await call('state', undefined, second, 401)
   await t.waitFor(() => assert.equal(quits(), 1))
   await call('state', undefined, cookie, 401)
   await restart()
@@ -759,9 +984,13 @@ test('guest bans follow the verified address, spare the private owner, and survi
   const memberClosed = await watch(member.cookie)
   const neighborClosed = await watch(await guest())
   move('192.0.2.5')
+  // A login elsewhere must not conceal the first device's banned address.
+  const second = (await call('login', profile)).cookie
+  const secondClosed = await watch(second)
   const survivor = await guest()
   const result = await roster({ action: 'ban', id: current.id })
-  await Promise.all([closed(), memberClosed(), neighborClosed()])
+  await Promise.all([closed(), memberClosed(), neighborClosed(), secondClosed()])
+  await call('state', undefined, second, 401)
   await t.waitFor(() => assert.equal(quits(), 3))
   assert.equal(result.people.length, 2)
   assert.equal(result.bans.length, 1)
@@ -790,4 +1019,174 @@ test('guest bans follow the verified address, spare the private owner, and survi
   assert.deepEqual((await roster()).bans, [ban])
   await roster({ action: 'unban', id: ban.id })
   await wait((await call('login', profile)).cookie)
+})
+
+test('A signed-in member can look up IRC details and join rooms from EPIC5', async (t) => {
+  const { call, stage, wait } = await setup(t)
+  const { cookie } = await call('register', { name: 'Atlas', password: password() })
+  await wait(cookie)
+  const input = (text: string) =>
+    call('input', { networkId: 'stage', target: '#stage', text }, cookie)
+  await input('/whois carol')
+  await input('/who *')
+  await input('/list')
+  await input('/links')
+  await input('/join #radio')
+  await t.waitFor(() => assert.ok(stage.received.includes('JOIN #radio')))
+  const sent = stage.received.map((line) => line.trim())
+  for (const expected of ['WHOIS carol', 'WHO #stage', 'LIST', 'LINKS'])
+    assert.ok(sent.includes(expected), 'Expected ' + expected)
+})
+
+test('A signed-in member can program one live EPIC5 and test drafts separately', async (t) => {
+  const { call, stage, wait, guest, restart, path } = await setup(t)
+  const profile = { name: 'Cooper', password: password() }
+  const visitor = await guest()
+  const script = {
+    name: 'hello.epic',
+    content:
+      'alias greet {msg #stage private-greeting $*}\non ^public "carol *" {msg #stage member-hook}\n',
+    autoload: true,
+  }
+  const target = { networkId: 'stage', target: '#stage' }
+  await call('script', script, visitor, 403)
+  await call('trial', { ...script, inputs: [] }, visitor, 403)
+  const member = await call('signup', profile, visitor)
+  assert.equal((member.json as Session).stage?.scripts, true)
+  const cookie = member.cookie
+  for (const route of [
+    'network',
+    'restore',
+    'local',
+    'hosting',
+    'friends',
+    'moderation',
+    'certificate',
+    'remove',
+  ])
+    await call(route, network, cookie, 403)
+  const saved = (await call('script', script, cookie)).json as { updatedAt: number }
+  await call('load', { ...target, name: script.name, updatedAt: saved.updatedAt }, cookie)
+  const input = (text: string, device = cookie) => call('input', { ...target, text }, device)
+  await input('/greet live')
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :private-greeting live')))
+  stage.send(':carol!c@example.org PRIVMSG #stage :hello')
+  await t.waitFor(() => assert.ok(stage.received.includes('NOTICE #stage :member-hook')))
+  const second = (await call('login', profile)).cookie
+  await input('/greet together', second)
+  await t.waitFor(() =>
+    assert.ok(stage.received.includes('PRIVMSG #stage :private-greeting together')),
+  )
+  assert.equal(stage.received.filter((s) => s.startsWith('WEBIRC ')).length, 1)
+  const draft = await call(
+    'trial',
+    { content: 'alias greet {msg #lab rehearsal}', inputs: ['/exec echo example', '/greet'] },
+    second,
+  )
+  assert.match(draft.raw, /PRIVMSG #lab :rehearsal/)
+  assert.match(draft.raw, /Running programs is unavailable on hosted accounts/)
+  assert.ok(!stage.received.some((line) => line.includes('rehearsal')))
+  await input('/greet afterlab')
+  await t.waitFor(() =>
+    assert.ok(stage.received.includes('PRIVMSG #stage :private-greeting afterlab')),
+  )
+  await input(
+    '/alias forbidden {quote NICK Admin;quote MODE #stage +i;quote JOIN &other;quote OPER ignored none;quote PRIVMSG #other :unjoined;quote KICK #stage bob;msg #stage still-here}',
+  )
+  await input('/forbidden')
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :still-here')))
+  assert.ok(
+    !stage.received.some((s) =>
+      /^NICK Admin|^MODE #stage \+i|^JOIN &other|^OPER |^PRIVMSG #other|^KICK #stage/i.test(s),
+    ),
+  )
+  const other = (await call('register', { name: 'Unrelated', password: password() })).cookie
+  await wait(other)
+  await call('script?name=hello.epic', undefined, other, 404)
+  await call('load', { ...target, name: script.name }, other, 404)
+  await call(
+    'script',
+    {
+      ...script,
+      updatedAt: saved.updatedAt,
+      content: 'alias greet {msg #stage saved-after-restart}',
+    },
+    cookie,
+  )
+  assert.match((await call('script-versions?name=hello.epic', undefined, second)).raw, /updatedAt/)
+  await restart()
+  const returned = (await call('login', profile)).cookie
+  await wait(returned)
+  await input('/greet', returned)
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :saved-after-restart')))
+  assert.ok(!readFileSync(path).includes('saved-after-restart'))
+  await call('delete-script', { name: script.name }, returned)
+  await call('script?name=hello.epic', undefined, returned, 404)
+})
+
+test('Full member defaults, opt-in Web Push, and owner feature switches persist without reconnecting', async (t) => {
+  const { call, guest, stage, wait, directory, restart } = await setup(t, true)
+  const owner = await fixture({ hostingSocket: directory + '/hosting.sock' })
+  t.after(owner.stop)
+  const token = await owner.login()
+  const all = { uploads: true, pastes: true, previews: true, push: true }
+  const disabled = { uploads: false, pastes: false, previews: false, push: false }
+  const config = { action: 'features', features: disabled, password: owner.password }
+  const host = (body?: object) => owner.http('hosting', body, token)
+  assert.equal((await host({ enabled: true, signup: true, password: owner.password })).status, 200)
+  const visitor = await guest()
+  await call('push', undefined, visitor, 403)
+  await call('uploads', undefined, visitor, 403)
+  await call('pastes', undefined, visitor, 403)
+  const profile = { name: 'Merlin', password: password() }
+  const { cookie } = await call('signup', profile, visitor)
+  const state = async () => ((await call('session', undefined, cookie)).json as Session).stage!
+  assert.deepEqual((await state()).features, all)
+  const connected = (await wait(cookie)).networks[0].connectedAt
+  const status = async (device: string) =>
+    (await call('push', undefined, device)).json as { enabled: boolean; publicKey: string }
+  const first = await status(cookie)
+  assert.ok(first.publicKey && !first.enabled)
+  const subscribe = (device: string, code = 200) =>
+    call(
+      'push',
+      {
+        subscription: {
+          endpoint: 'https://web.push.apple.com/test/' + randomBytes(12).toString('hex'),
+          keys: {
+            p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+            auth: randomBytes(16).toString('base64url'),
+          },
+        },
+      },
+      device,
+      code,
+    )
+  await subscribe(cookie)
+  const security = (await call('security', undefined, cookie)).json as SecurityInfo
+  assert.equal(security.passkeysEnabled, false)
+  assert.equal(security.devices[0].push, true)
+  for (let i = 0; i < 4; i++) {
+    const device = (await call('login', profile)).cookie
+    assert.equal((await status(device)).enabled, false)
+    await subscribe(device, i === 3 ? 400 : 200)
+  }
+  assert.ok((await status(cookie)).enabled)
+  await call('hosting', config, cookie, 403)
+  assert.equal((await host({ ...config, features: { uploads: true } })).status, 400)
+  assert.equal((await host({ ...config, password: 'wrong' })).status, 403)
+  assert.deepEqual((await state()).features, all)
+  assert.equal((await host(config)).status, 200)
+  assert.deepEqual((await state()).features, disabled)
+  assert.deepEqual(await status(cookie), { enabled: false, publicKey: '' })
+  await subscribe(cookie, 403)
+  for (const route of ['upload', 'paste', 'preview', 'link-preview', 'link-thumbnail'])
+    await call(route, {}, cookie, 403)
+  assert.equal((await wait(cookie)).networks[0].connectedAt, connected)
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 1)
+  await restart()
+  assert.deepEqual(((await host()).json as { memberFeatures: unknown }).memberFeatures, disabled)
+  const next = (await call('login', profile)).cookie
+  assert.equal((await host({ ...config, features: all })).status, 200)
+  assert.deepEqual(await status(next), first)
 })

@@ -3,14 +3,26 @@ import { once } from 'node:events'
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
+import { dirname, join } from 'node:path'
 import { connect } from 'node:tls'
 import { validHost, validNick } from '../irc-rules.ts'
 import { open, seal } from '../server/seal.ts'
 import { createSite } from '../server/http-site.ts'
+import { previewRequest, servePreview, type WebOptions } from '../server/http.ts'
+import { memberPreviews } from '../server/previews.ts'
+import { serveSharedFile } from '../server/app.ts'
+import { memberFeatures } from '../server/hosting.ts'
 import { serveLocal } from '../server/local-irc.ts'
 import { Accounts } from './accounts.ts'
+import { MemberSharing } from './sharing.ts'
 import { moderation } from './moderation.ts'
-import { startClient, type Client, type Snapshot } from './client.ts'
+import {
+  memberScripts,
+  startClient,
+  type BrowserSession,
+  type Client,
+  type Snapshot,
+} from './client.ts'
 import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
 import type { Dial } from '../server/transport.ts'
@@ -23,6 +35,7 @@ import { check, HttpError } from '../server/validation.ts'
 const host = 'irc.stage.test'
 const port = 6697
 const capacity = 16
+const maxDevices = 16
 
 // Rebuild the request for the peer socket. Neither the caller nor any
 // submitted field can select a path, socket, or owner command.
@@ -142,7 +155,8 @@ function stageDial(ip: string, secure: boolean): Dial {
   }
 }
 
-interface Options {
+interface Options extends Pick<WebOptions, 'fetchPreview' | 'fetchPage'> {
+  memberLab?: string
   path?: string
   keyPath?: string
   stageDial?: typeof stageDial
@@ -181,6 +195,15 @@ export function createStage(
   const path = options.path ?? ':memory:'
   const key = storageKey(path, options.keyPath ?? path + '.key')
   const accounts = new Accounts(path)
+  const previews = memberPreviews(origin, options.fetchPreview, options.fetchPage)
+  const sharing =
+    path === ':memory:'
+      ? undefined
+      : new MemberSharing(join(dirname(path), 'shared'), key, accounts)
+  const pushIdentity =
+    secure && path !== ':memory:'
+      ? accounts.pushIdentity((options.keyPath ?? path + '.key') + '.push')
+      : undefined
   function encode(name: string, snapshot: Snapshot) {
     return seal(key, 'stage:' + name.toLowerCase(), JSON.stringify(snapshot)).toString('base64')
   }
@@ -207,8 +230,7 @@ export function createStage(
       )
     )
   }
-  const sessions = new Map<string, Client>()
-  const expiry = new Map<Client, NodeJS.Timeout>()
+  const sessions = new Map<string, BrowserSession>()
   const pending = new Set<Promise<unknown>>()
   const starts: number[] = []
   const cookieName = secure ? '__Host-ghostlight-stage' : 'ghostlight-stage'
@@ -216,11 +238,14 @@ export function createStage(
   const flags = '; Path=/; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '')
   const control = options.control
   const signal = options.signal ?? control
-  const settings = accounts.settings() ?? {
-    enabled: !control,
-    signup: !control,
-    daemon: options.daemon ?? 'unrealircd',
-    direct: false,
+  const settings = {
+    memberFeatures: accounts.memberFeatures(),
+    ...(accounts.settings() ?? {
+      enabled: !control,
+      signup: !control,
+      daemon: options.daemon ?? 'unrealircd',
+      direct: false,
+    }),
   }
   if (!control && options.daemon) settings.daemon = options.daemon
   const linking = () =>
@@ -233,6 +258,7 @@ export function createStage(
     if (control && signal) signalDaemon(signal, daemon)
     if (options.runtime) await waitForDaemon(options.runtime, daemon)
   }
+  let memberLab: string | undefined
   const state = (client?: Client, hash = ''): Session => ({
     authenticated: !!client,
     needsSetup: false,
@@ -247,6 +273,12 @@ export function createStage(
       networkId: 'stage',
       identity: client?.identity,
       account: client?.account,
+      shareId:
+        settings.memberFeatures.uploads || settings.memberFeatures.pastes
+          ? client?.shareId
+          : undefined,
+      features: client?.account ? settings.memberFeatures : undefined,
+      scripts: client?.account && memberLab ? true : undefined,
     },
   })
   function workspace(client: Client, name: string) {
@@ -258,11 +290,12 @@ export function createStage(
     accounts.save(name, encode(name, client.snapshot(active)), active, workspace(client, name))
     client.saved()
   }
-  function release(client: Client) {
-    for (const [hash, peer] of sessions) if (peer === client) sessions.delete(hash)
-    clearTimeout(expiry.get(client))
-    expiry.delete(client)
-    client.detach()
+  function release(client: Client, hash?: string) {
+    if (hash) sessions.delete(hash)
+    else {
+      for (const [id, peer] of sessions) if (peer.client === client) sessions.delete(id)
+    }
+    client.detach(hash)
   }
   function track<T>(promise: Promise<T>) {
     pending.add(promise)
@@ -289,16 +322,23 @@ export function createStage(
     event: 'Signed in' | 'Account created' | 'Password changed',
   ) {
     check(clients.has(client), 'This session has ended.', 401)
-    release(client)
+    // Logging into an existing account attaches another browser to its one
+    // IRC connection. Promotion and password changes rotate every credential.
+    if (event !== 'Signed in') release(client)
     const token = randomBytes(32).toString('hex')
     const hash = createHash('sha256').update(token).digest('hex')
     if (client.account) {
       const password = accounts.hash(client.account)
       client.store.sql.run`UPDATE owner SET password=${password} WHERE id=1`
-      expiry.set(client, setTimeout(() => release(client), 7 * 24 * 3600_000).unref())
+      // Bound forgotten browser cookies without locking a member out.
+      const devices = [...sessions].filter(
+        ([id, peer]) => peer.client === client && client.store.active(id),
+      )
+      if (devices.length >= maxDevices) release(client, devices[0][0])
     }
     client.web.auth.access.issue(hash, deviceName(res.req.headers['user-agent']), event)
-    sessions.set(hash, client)
+    sessions.set(hash, { client, address: client.address })
+    if (client.account && event === 'Signed in') client.web.securityChanged()
     res.setHeader('Set-Cookie', cookieName + '=' + token + flags)
     return json(res, state(client, hash))
   }
@@ -332,6 +372,11 @@ export function createStage(
           ? Buffer.from(open(key, 'workspace:' + account, encrypted), 'base64')
           : undefined
       const client: Client = await startClient({
+        previews,
+        sharing,
+        memberLab,
+        features: () => settings.memberFeatures,
+        pushIdentity,
         ip,
         account,
         state: profile,
@@ -376,8 +421,9 @@ export function createStage(
     }
   }
 
-  // No default forwarding. New owner endpoints, script loaders, network
-  // configuration, preview fetchers and restore paths are private by default.
+  // Forward only specific member operations, never network or host controls.
+  const scriptReads = new Set(['script', 'script-versions'])
+  const scriptWrites = new Set(['script', 'delete-script', 'load', 'trial', 'restart'])
   const reads = new Set([
     'state',
     'themes',
@@ -389,7 +435,6 @@ export function createStage(
     'watches',
     'personal',
     'reading',
-    'push',
   ])
   const writes = new Set([
     'preferences',
@@ -453,6 +498,8 @@ export function createStage(
   // require the owner's saved choice, including on upgrade.
   settings.direct = !!direct && (!control || settings.direct)
   const ready = select(settings.enabled ? settings.daemon : undefined).then(async () => {
+    await sharing?.prune()
+    if (options.memberLab && (await memberScripts(options.memberLab))) memberLab = options.memberLab
     await resume()
     if (!shuttingDown && settings.enabled && settings.direct) {
       try {
@@ -468,6 +515,16 @@ export function createStage(
     {
       origin,
       publicDir,
+      memberFile: async (request, response, url) => {
+        await ready
+        const files = sharing?.find(url.pathname)
+        check(settings.enabled && files && !accounts.banned(files.account), 'File not found.', 404)
+        return serveSharedFile(request, response, url, {
+          shareId: files.shareId,
+          uploads: settings.memberFeatures.uploads ? files.uploads : undefined,
+          pastes: settings.memberFeatures.pastes ? files.pastes : undefined,
+        })
+      },
       peerMessage:
         control && options.friendStatus
           ? async (message) => {
@@ -484,7 +541,9 @@ export function createStage(
     async (req, res, url) => {
       await ready
       const post = req.method === 'POST'
-      check(post || req.method === 'GET', 'Unsupported request.', 405)
+      const preview = previewRequest(req.method, url)
+      const playback = preview?.video !== undefined
+      check(post || req.method === 'GET' || playback, 'Unsupported request.', 405)
       const ip = clientAddress(req, proxy)
       // A blocked public address still needs the anonymous entrance and the
       // link to the independent owner sign-in on a shared domain.
@@ -496,16 +555,20 @@ export function createStage(
       active()
       const token = cookie.exec(req.headers.cookie ?? '')?.[1] ?? ''
       const hash = createHash('sha256').update(token).digest('hex')
-      let client = sessions.get(hash)
+      const browser = sessions.get(hash)
+      let client = browser?.client
       if (client && !client.store.active(hash)) {
-        if (client.account) release(client)
+        if (client.account) release(client, hash)
         else await stop(client)
         client = undefined
       }
       const path = url.pathname.slice('/api/'.length)
       check(url.pathname.startsWith('/api/'), 'Not found.', 404)
       if (!post && path === 'session') {
-        client?.rememberAddress(ip)
+        if (client && browser) {
+          client.rememberAddress(ip)
+          browser.address = ip
+        }
         return json(res, state(client, hash))
       }
       check(settings.enabled, 'The server is closed.', 403)
@@ -548,7 +611,7 @@ export function createStage(
         const verifyGuest = () => {
           if (!client) return
           check(
-            sessions.get(hash) === client &&
+            sessions.get(hash)?.client === client &&
               !client.account &&
               client.store.active(hash) &&
               req.headers['x-ghostlight-identity'] === client.identity,
@@ -591,22 +654,48 @@ export function createStage(
         return assign(current, res, 'Signed in')
       }
 
-      check(client, 'Sign in to continue.', 401)
+      check(client && browser, 'Sign in to continue.', 401)
       const identity =
         path === 'events' ? url.searchParams.get('identity') : req.headers['x-ghostlight-identity']
-      check(identity === client.identity, 'This workspace has changed. Reload to continue.', 401)
-      client.rememberAddress(ip)
+      // A native media element supplies the ticket and session cookie, but
+      // cannot attach the workspace header. Only playback has this exception.
+      check(
+        identity === client.identity || (playback && identity === undefined),
+        'This workspace has changed. Reload to continue.',
+        401,
+      )
+      if (!playback) {
+        client.rememberAddress(ip)
+        browser.address = ip
+      }
       url.searchParams.delete('identity')
       const valid = () => {
         active()
-        check(sessions.get(hash) === client && client.store.active(hash), 'Sign in again.', 401)
+        check(
+          sessions.get(hash)?.client === client && client.store.active(hash),
+          'Sign in again.',
+          401,
+        )
+      }
+      if (preview) {
+        // Bind each ticket to this Stage session alone, never a second
+        // cookie (e.g. the owner's) that happens to share the hostname.
+        req.headers.cookie = cookieName + '=' + token
+        return servePreview(client.previews(), req, res, preview, async () => {
+          valid()
+          check(settings.memberFeatures.previews, 'Member previews are disabled.', 403)
+          return true
+        })
       }
       if (post && ['logout', 'activity', 'signup', 'password'].includes(path)) {
         const body = await bodyOf(req, 4096)
         valid()
         if (path === 'logout') {
-          if (client.account && body.disconnect !== true) release(client)
-          else await stop(client, true)
+          if (client.account && body.disconnect !== true) release(client, hash)
+          else {
+            if (client.account) accounts.pause(client.account)
+            await stop(client, true)
+          }
           res.setHeader('Set-Cookie', cookieName + '=; Max-Age=0' + flags)
           return json(res, state())
         }
@@ -647,18 +736,53 @@ export function createStage(
       if (path === 'security') {
         check(client.account, 'Sign up first.', 403)
         if (post) return accounts.authenticate(ip, () => client.web.handle(req, res, url))
-        return json(
-          res,
-          client.web.auth.access.info(hash, false, () => false),
-        )
+        return client.web.handle(req, res, url)
       }
-      check((post ? writes : reads).has(path), 'Only the local IRC server is available.', 403)
+      if (path === 'push') {
+        check(client.account, 'Sign up first.', 403)
+        if (!post && !settings.memberFeatures.push)
+          return json(res, { publicKey: '', enabled: false })
+        check(settings.memberFeatures.push, 'The host has disabled Web Push.', 403)
+        return client.web.handle(req, res, url)
+      }
+      const images = post ? path === 'upload' || path === 'expire-upload' : path === 'uploads'
+      const text = post ? path === 'paste' || path === 'expire-paste' : path === 'pastes'
+      if (images || text) {
+        check(client.account && client.shareId, 'Sign up first.', 403)
+        check(
+          images ? settings.memberFeatures.uploads : settings.memberFeatures.pastes,
+          'The host has disabled sharing these files.',
+          403,
+        )
+        return client.web.handle(req, res, url)
+      }
+      const script = memberLab && client.account && (post ? scriptWrites : scriptReads).has(path)
+      check(
+        script || (post ? writes : reads).has(path),
+        'Only the local IRC server is available.',
+        403,
+      )
       if (path === 'events') client.watch(res)
       return client.web.handle(req, res, url)
     },
   )
 
+  const cleanup = setInterval(
+    () => {
+      if (sharing) void track(sharing.prune())
+    },
+    60 * 60 * 1000,
+  ).unref()
   const flush = setInterval(() => {
+    // Access owns each browser's absolute and idle deadlines. Discard its
+    // routing entry and address after expiry or device revocation too.
+    for (const [hash, { client }] of sessions) {
+      try {
+        if (!client.store.active(hash)) release(client, hash)
+      } catch {
+        console.error('Could not check a browser session. Will retry.')
+      }
+    }
     for (const client of clients) {
       if (!client.account || !client.dirty) continue
       try {
@@ -685,13 +809,23 @@ export function createStage(
           return json(res, panel.list())
         }
         check(req.url === '/hosting' && !changing && !shuttingDown, 'Unavailable.', 503)
-        if (req.method === 'POST') {
+        const change = req.method === 'POST' ? await bodyOf(req, 1024) : undefined
+        if (change?.action === 'features') {
+          const features = memberFeatures(change.features)
+          check(!changing && !shuttingDown, 'Busy.', 409)
+          accounts.configureFeatures(features)
+          settings.memberFeatures = features
+          for (const client of clients) {
+            if (!features.previews) client.clearPreviews()
+            if (client.account) client.web.securityChanged()
+          }
+        } else if (change) {
           const {
             enabled,
             signup,
             direct: native = settings.direct,
             daemon: requested = settings.daemon,
-          } = await bodyOf(req, 1024)
+          } = change
           const daemon = ircDaemons.find((id) => id === requested)
           check(daemon, 'Invalid server selection.')
           check(!linking() || daemon === 'unrealircd', 'Server links require UnrealIRCd.', 409)
@@ -773,6 +907,7 @@ export function createStage(
     close: async () => {
       shuttingDown = true
       clearInterval(flush)
+      clearInterval(cleanup)
       disconnectOwner?.()
       direct?.close()
       if (admin) admin.close()
@@ -795,6 +930,7 @@ if (import.meta.main) {
     process.env.TRUSTED_PROXY,
     {
       path: '/data/stage.sqlite',
+      memberLab: '/run/lab/engine.sock',
       keyPath: '/keys/stage.key',
       signal: '/run/signal',
       runtime: '/run/stage',

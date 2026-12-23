@@ -6,7 +6,7 @@ import type {
 import type { ThemeLibrary } from '../../themes.ts'
 import { MAX_PASTE_BYTES, pasteName } from '../../contract.ts'
 import { apiRoot } from './routes.ts'
-import { validUploadUrl } from './uploads.ts'
+import { uploadPrefix, validUploadUrl } from './uploads.ts'
 import type {
   AccountPreferences,
   BackupTimes,
@@ -219,12 +219,12 @@ export function importBackup(password: string, passphrase: string, confirm: stri
   })
 }
 
-export function pasteLink(name: string) {
+export function pasteLink(name: string, shareId?: string) {
   if (!pasteName.test(name)) throw new ApiError(502, 'Invalid paste link.')
-  return location.origin + '/uploads/p/' + name.slice(0, -4)
+  return uploadPrefix(location.origin, shareId) + 'p/' + name.slice(0, -4)
 }
 
-export async function createPaste(text: string, hours = 24) {
+export async function createPaste(text: string, hours = 24, shareId?: string) {
   if (/[\uD800-\uDFFF]/u.test(text) || !text.trim())
     throw new ApiError(400, 'Enter valid text to share.')
   if (new TextEncoder().encode(text).length > MAX_PASTE_BYTES)
@@ -238,7 +238,7 @@ export async function createPaste(text: string, hours = 24) {
     body: text,
     signal: AbortSignal.timeout(30000),
   })
-  const prefix = location.origin + '/uploads/'
+  const prefix = uploadPrefix(location.origin, shareId)
   const url = result?.url
   if (
     typeof url !== 'string' ||
@@ -246,17 +246,17 @@ export async function createPaste(text: string, hours = 24) {
     !pasteName.test(url.slice(prefix.length))
   )
     throw new ApiError(502, 'The server returned an invalid paste link.')
-  return pasteLink(url.slice(prefix.length))
+  return pasteLink(url.slice(prefix.length), shareId)
 }
 
-export async function uploadImage(image: Blob, hours = 720) {
+export async function uploadImage(image: Blob, hours = 720, shareId?: string) {
   const result = await request<{ url?: unknown }>('upload', {
     method: 'POST',
     headers: { 'Content-Type': image.type, 'X-Ghostlight-Lifetime': String(hours) },
     body: image,
     signal: AbortSignal.timeout(60000),
   })
-  if (!validUploadUrl(result?.url, location.origin))
+  if (!validUploadUrl(result?.url, location.origin, shareId))
     throw new ApiError(502, 'The upload returned an invalid image link.')
   return result.url
 }

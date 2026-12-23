@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { legacyNamespace } from '../compat.ts'
 import type { Session } from '../contract.ts'
-import { Access, sessionLifetime } from './access.ts'
+import { Access } from './access.ts'
 import { Passkeys } from './passkeys.ts'
 import type { Database } from './database.ts'
 import { passwordHash, verifyPassword } from './password.ts'
@@ -35,9 +35,9 @@ export class Auth {
   readonly access: Access
   readonly passkeys: Passkeys
 
-  constructor(store: Database, origin: URL, community?: URL) {
+  constructor(store: Database, origin: URL, community?: URL, lifetimeSeconds?: number) {
     this.#store = store
-    this.access = new Access(store)
+    this.access = new Access(store, lifetimeSeconds)
     this.passkeys = new Passkeys(store, origin, this.access, community)
     const secure = origin.protocol === 'https:'
     const prefix = secure ? '__Host-' : ''
@@ -75,7 +75,7 @@ export class Auth {
 
   #setCookie(response: ServerResponse, token: string) {
     const cookies = [
-      `${this.#cookie}=${token}; ${this.#attributes}; Max-Age=${token ? sessionLifetime : 0}`,
+      `${this.#cookie}=${token}; ${this.#attributes}; Max-Age=${token ? this.access.lifetimeSeconds : 0}`,
     ]
     if (cookieValue(response.req, this.#legacyCookie) !== undefined)
       cookies.push(`${this.#legacyCookie}=; ${this.#attributes}; Max-Age=0`)

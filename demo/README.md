@@ -60,7 +60,8 @@ If you also set the variable on a linked server, the two must agree.
 Changing the name recreates the IRC daemon and disconnects local users.
 The private TLS address stays the same.
 
-On a fresh managed installation, all switches start off. Pausing signups
+On a fresh managed installation, Local IRC, signups and direct TLS access
+start off. [Member features](#member-access) start on. Pausing signups
 keeps guests and existing members online. Turning off the server disconnects
 everyone on the public instance and ends guest sessions. Saved accounts
 remain available. The public gateway stays up so you can enable IRC again.
@@ -177,8 +178,10 @@ Open [Ghostlight](http://127.0.0.1:8788/), review the privacy notice and
 select **Join #stage**. Try a second guest
 in a private window. Type `/join #backstage`, `/whois nickname` or
 `/me waves from the wings`. Click a member to start a direct message.
-Explore **Settings** and **Themes**. Public clients can use supported IRC
-commands. Adding networks, uploading files and running scripts are disabled.
+Explore **Settings** and **Themes**. Sign up to keep your connection
+and unlock [scripting](https://ghostlight.chat/guides.html#scripts) and
+[sharing](https://ghostlight.chat/guides.html#media). The standalone server
+uses the same member defaults as managed hosting.
 
 To stop the standalone demo while keeping accounts and keys, run
 
@@ -209,24 +212,57 @@ docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml dow
   profile doesn’t create a public account.
 - **Close the tab or sign out** to leave your saved account online. It
   continues receiving messages and reconnects after restarts. Choose
-  **Sign in** to return. A new login replaces the
-  previous browser session. Browser access expires after seven days or
-  a gateway restart.
-- **Disconnect & sign out** stops your connection and removes the last
+  **Sign in** on a phone and desktop at the same time. They share one
+  nickname, one interpreter and one seat. Ordinary sign-out affects only
+  the current browser. Use **Settings → Account** to review and revoke
+  other devices. Changing your password signs out other devices.
+  Up to five live streams and 16 signed-in browsers share a workspace.
+  Browser access expires after seven days, the configured idle timeout
+  or a gateway restart.
+- **Disconnect & sign out** signs out all devices, stops IRC and removes the last
   address from the saved connection profile. Your rooms and messages
   remain available when you sign in again.
+
+## Member access
+
+New and upgraded servers enable these features for registered accounts by default.
+In **Settings → Server hosting → Member access**, a managed owner can change each
+switch with their password. Changes apply without an IRC restart and survive upgrades.
+
+- Each member can store up to 128 images (64 MiB) and 64 text pastes (1 MiB).
+  Shared limits across accounts are 2,048 images (512 MiB) and 256 pastes (16 MiB).
+  Anyone with the link can open it. Turning sharing off hides existing links until
+  re-enabled. The files keep their original expiration dates. Banning an account
+  also makes its links inaccessible.
+- Preview requests go through the gateway. External sites see its address.
+  Cache entries and playback tickets stay private to each account. There is a
+  per-account limit of 144 outbound requests per minute including video ranges,
+  with six concurrent requests and 512 requests per minute across the server.
+- Web Push requires HTTPS, a compatible browser and a member’s permission per
+  device. A member can subscribe up to four browsers. Signing out deletes that
+  browser’s subscription. The member notification worker uses the `/chat` scope.
+- Each account has its own [EPIC5 interpreter](../docs/engine.md#stage-guests-and-accounts).
+  For script support the live and draft runners must both pass their sandbox checks.
+  On an unsupported host, guests and members can still chat using the built-in
+  command set. Saved scripts stay in the encrypted workspace and do not run.
 
 ## Storage and upgrades
 
 The public `accounts` volume contains a SQLite database with account
 names, salted scrypt password hashes, hosting switches and encrypted
-workspaces. The `keys` volume contains the key for those workspaces,
-including chat history and the last verified IP address for active
-accounts. Stop the gateway and back up both volumes together before
-upgrading. Losing either volume can make saved accounts unrecoverable.
+workspaces, including scripts, chat history and the last verified address for
+active accounts. Images and pastes under `/data/shared` are regular files on the
+same volume. The `keys` volume holds the workspace encryption key and the
+gateway’s separate Web Push identity. Keep these private. Stop the gateway and
+back up both volumes together before upgrading. Losing either volume can make
+saved accounts unrecoverable.
 
 Keep the same public project name and volumes when upgrading an older
-Stage installation. Rebuild the gateway, engine and IRC supervisor together.
+Stage installation. Apply the [community nginx example](../deploy/nginx-community.conf.example)
+so `/shared/` and `/api/upload` reach the gateway with an 8 MiB upload allowance.
+Allow 1 MiB for JSON requests to `/api/script` and `/api/trial`.
+Keep `/uploads/` on the owner service. Rebuild the gateway, engine, new networkless
+lab and IRC supervisor together, then update the owner installation to expose the switches.
 This reconnects IRC and ends guest sessions. Existing hosted servers default
 to UnrealIRCd until you choose another daemon. Existing Stage rooms and
 transcripts migrate into the full workspace when each account resumes. Old external network

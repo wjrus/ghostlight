@@ -10,8 +10,10 @@ import {
   updateAlerts,
   type AlertOptions,
 } from '../alert-device.ts'
-import { pushEnabled } from '../push.ts'
+import { pushEnabled, pushRegistration } from '../push.ts'
+import { useStage } from '../useStage.ts'
 
+const hosted = useStage()
 const supported = typeof AudioContext !== 'undefined'
 const problem = ref('')
 const now = ref(new Date())
@@ -58,7 +60,7 @@ async function save(patch: Partial<AlertOptions>) {
     if (await updateAlerts(patch)) {
       tick()
       if (pushEnabled.value && (patch.enabled || patch.until))
-        await (await navigator.serviceWorker.getRegistration('/'))?.update()
+        await (await pushRegistration(!!hosted.value))?.update()
     }
   } catch {
     problem.value =

@@ -22,7 +22,7 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 
 ## Try a room with friends
 
-[Join #stage](https://ghostlight.chat/chat) as a guest or [host a server](demo/README.md) from your own Ghostlight. Sign up in chat to keep your rooms, recent messages, themes and settings and stay connected between visits. Public accounts use your local IRC server. Choose UnrealIRCd, InspIRCd or Ergo. Only the private owner can add other networks. [Use a single domain](demo/README.md#one-domain-for-everyone) for both sign-in options and [manage public accounts](demo/README.md#manage-public-access) in Settings.
+[Join #stage](https://ghostlight.chat/chat) as a guest or [host a server](demo/README.md) from your own Ghostlight. Sign up to share a persistent IRC connection across devices, run EPIC5 scripts and share media and pastes. Public accounts use your local IRC server. Choose UnrealIRCd, InspIRCd or Ergo. Only the private owner can add other networks. [Use a single domain](demo/README.md#one-domain-for-everyone) for both sign-in options and [manage public accounts](demo/README.md#manage-public-access) in Settings.
 
 ## What happens when you close the tab?
 
@@ -63,7 +63,7 @@ Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 8](https://github.com/w
 
 ## Try an alias in `#lab`
 
-[Try your first EPIC5 script](https://ghostlight.chat/guides.html#scripts) in an isolated interpreter, then load it in your private workspace. See the [script reference](docs/scripts.md) for autoload, revisions and compatibility.
+[Try your first EPIC5 script](https://ghostlight.chat/guides.html#scripts) in an isolated interpreter, then load it in your private workspace or community account. See the [script reference](docs/scripts.md) for autoload, revisions and compatibility.
 
 ## Built on EPIC5
 

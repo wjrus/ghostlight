@@ -20,7 +20,7 @@ import { clearReading } from '../reading.ts'
 import { useReadingList } from '../useReadingList.ts'
 import { measureFrame, clearFrames } from '../performance.ts'
 import { adjacentChat, restoredChat } from '../navigation.ts'
-import { refreshPush, useDesktopAlerts } from '../push.ts'
+import { pushChannel, refreshPush, resetPush, useDesktopAlerts } from '../push.ts'
 import { deviceAlerts } from '../alert-device.ts'
 import CatchUp from './CatchUp.vue'
 import { useWatches, type WatchView } from '../useWatches.ts'
@@ -36,7 +36,7 @@ import RoomSettings from './RoomSettings.vue'
 import ReminderDialog from './ReminderDialog.vue'
 import Transcript from './Transcript.vue'
 import { get, post, errorText } from '../api.ts'
-import { useStage } from '../useStage.ts'
+import { canUse, canUseScripts, useStage } from '../useStage.ts'
 import Account from '../stage/Account.vue'
 import { mobileDestination, type MobileFilter } from '../mobile.ts'
 import { alertCounts } from '../inbox.ts'
@@ -91,6 +91,9 @@ type Panel =
 const props = defineProps<{ hosting?: boolean; promptAccount?: 'signup' | 'login' }>()
 const emit = defineEmits<{ session: [value: Session]; expired: [] }>()
 const hosted = useStage()
+const scriptsAvailable = computed(() => canUseScripts(hosted.value))
+const previewsAvailable = computed(() => canUse(hosted.value, 'previews'))
+const pushAvailable = computed(() => canUse(hosted.value, 'push'))
 const leaving = ref(false)
 const leaveError = ref('')
 const panel = shallowRef<Panel | undefined>(
@@ -156,7 +159,11 @@ const {
   problem: preferenceProblem,
   retry,
   discard,
-} = usePreferences(state, active)
+} = usePreferences(
+  state,
+  active,
+  hosted.value && (hosted.value.account ? (hosted.value.identity ?? 'member') : 'guest'),
+)
 usePresence(networks, connected, hosted.value?.identity)
 const {
   list,
@@ -240,7 +247,7 @@ const split = computed(
     !chat.value?.history?.sensitive,
 )
 const watchPreferences = computed(() => {
-  if (hosted.value) return channelPreferences(preferences, 'off')
+  if (!previewsAvailable.value) return channelPreferences(preferences, 'off')
   const key = watchAddress.value && chatKey(watchAddress.value)
   const choices = state.value?.preferences
   return channelPreferences(
@@ -377,7 +384,6 @@ function jump(message: Message, quote = false) {
 }
 const requested = ref<number>()
 let stopped = false
-let pushChannel: BroadcastChannel | undefined
 async function openMessage(id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return
   requested.value = id
@@ -393,15 +399,37 @@ async function openMessage(id: number) {
   }
 }
 function pushMessage(event: MessageEvent) {
-  if (event.origin === location.origin && event.data?.type === 'ghostlight-message')
+  if (
+    event.origin === location.origin &&
+    event.data?.type === 'ghostlight-message' &&
+    !!event.data.member === !!hosted.value
+  )
     void openMessage(event.data.id)
 }
+watch(
+  pushAvailable,
+  (enabled, _, cleanup) => {
+    if (!enabled) return
+    const member = !!hosted.value
+    const refresh = () => void refreshPush(member)
+    const channel = 'BroadcastChannel' in window ? pushChannel(member) : undefined
+    if (channel) channel.onmessage = refresh
+    navigator.serviceWorker?.addEventListener('message', pushMessage)
+    refresh()
+    cleanup(() => {
+      channel?.close()
+      navigator.serviceWorker?.removeEventListener('message', pushMessage)
+      resetPush()
+    })
+  },
+  { immediate: true },
+)
 watch(
   () => !!state.value,
   (available) => {
     if (!available) return
     const id = location.hash.match(/^#message=(\d+)$/)?.[1]
-    if (id) {
+    if (id && pushAvailable.value) {
       history.replaceState(null, '', location.pathname + location.search)
       void openMessage(Number(id))
     }
@@ -409,7 +437,7 @@ watch(
   { immediate: true },
 )
 const chatPreferences = computed(() =>
-  channelPreferences(preferences, hosted.value ? 'off' : channelMode.value),
+  channelPreferences(preferences, previewsAvailable.value ? channelMode.value : 'off'),
 )
 const memberMuted = computed(() => {
   const member = panel.value
@@ -593,7 +621,7 @@ function onSession(next: Session) {
   emit('session', next)
   if (next.authenticated && sameWorkspace) {
     reconnect()
-    if (!hosted.value) void refreshPush()
+    if (pushAvailable.value) void refreshPush(!!hosted.value)
   }
 }
 
@@ -720,7 +748,7 @@ function runShortcut(name: ShortcutTarget) {
       navigate(next)
       if (unread) void nextTick(() => view.value?.firstUnread())
     }
-  } else if (canRunAction(name, !!chat.value, canSplit.value, !!hosted.value)) action(name)
+  } else if (canRunAction(name, !!chat.value, canSplit.value, hosted.value)) action(name)
 }
 
 function keyboard(event: KeyboardEvent) {
@@ -741,7 +769,13 @@ function keyboard(event: KeyboardEvent) {
   // its own formatting, history and completion before the event bubbles here.
   if (event.target instanceof Element && event.target.closest('input, select, [contenteditable]'))
     return
-  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+  if (
+    scriptsAvailable.value &&
+    event.altKey &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey
+  ) {
     const digit = event.code.match(/^Digit([1-9])$/)?.[1]
     const command =
       digit && network.value?.epic?.commands.find((item) => item.shortcut === 'Alt+Shift+' + digit)
@@ -770,12 +804,6 @@ function keyboard(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  if (!hosted.value) void refreshPush()
-  if (!hosted.value && 'BroadcastChannel' in window) {
-    pushChannel = new BroadcastChannel('ghostlight-push')
-    pushChannel.onmessage = refreshPush
-  }
-  if (!hosted.value) navigator.serviceWorker?.addEventListener('message', pushMessage)
   desktop.addEventListener('change', resize)
   wide.addEventListener('change', resize)
   window.addEventListener('keydown', keyboard)
@@ -784,8 +812,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stopped = true
-  pushChannel?.close()
-  navigator.serviceWorker?.removeEventListener('message', pushMessage)
   rememberWatch()
   clearFrames()
   clearReading()
@@ -1009,7 +1035,7 @@ function mention(nick: string) {
             <Palette />
           </button>
           <button
-            v-if="!hosted"
+            v-if="scriptsAvailable"
             type="button"
             class="icon"
             aria-label="EPIC5 scripts"
@@ -1180,7 +1206,7 @@ function mention(nick: string) {
       :epic="network.epic"
       :can-split="canSplit && !chat?.history?.sensitive"
       :sensitive="chat?.history?.sensitive"
-      :previews="!hosted && chat?.kind === 'query'"
+      :previews="previewsAvailable && chat?.kind === 'query'"
       :channel="chat?.kind === 'channel'"
       :manage="
         !!(
@@ -1256,9 +1282,10 @@ function mention(nick: string) {
     >
       <div class="stack">
         <p>
-          Stay connected as <strong>{{ hosted?.account }}</strong> to receive messages while away,
-          or disconnect all networks until your next sign-in.
+          Sign out of <strong>{{ hosted?.account }}</strong> in this browser and stay connected to
+          IRC. Your other devices stay signed in.
         </p>
+        <p>Disconnecting signs out every device and stops IRC until you sign in again.</p>
         <p v-if="leaveError" class="alert" role="alert">{{ leaveError }}</p>
         <button type="button" class="button primary" :disabled="leaving" @click="logout()">
           Sign out
@@ -1314,7 +1341,7 @@ function mention(nick: string) {
       </template>
     </Settings>
     <ScriptEditor
-      v-else-if="panel?.type === 'scripts'"
+      v-else-if="panel?.type === 'scripts' && scriptsAvailable"
       ref="scriptEditor"
       @choose="navigate"
       :scripts="state.scripts"
@@ -1341,7 +1368,7 @@ function mention(nick: string) {
     <QuickSwitch
       v-else-if="panel?.type === 'switch' || panel?.type === 'split'"
       :key="panel.type"
-      :hosted="!!hosted"
+      :hosted="hosted"
       :networks="networks"
       :alerts="alerts.byChat"
       :active="active"

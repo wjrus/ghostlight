@@ -1,17 +1,16 @@
 import { createHash } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { MAX_PASTE_BYTES, pasteName } from '../contract.ts'
-import { ExpiringFiles } from './uploads.ts'
+import { ExpiringFiles, type FileQuota } from './uploads.ts'
 import { check } from './validation.ts'
 
 export class Pastes extends ExpiringFiles {
-  constructor(directory: string) {
+  constructor(directory: string, quota: FileQuota = { maxCount: 256, maxBytes: 16 * 1024 * 1024 }) {
     super(directory, {
+      ...quota,
       label: 'Paste',
       name: pasteName,
       fileBytes: MAX_PASTE_BYTES,
-      maxCount: 256,
-      maxBytes: 16 * 1024 * 1024,
     })
   }
 
@@ -69,8 +68,9 @@ export const pagePolicy =
 
 // Use only counts and expiration in card metadata. The token has already
 // passed the storage allowlist. Paste content appears in one escaped text node.
-export function pastePage(name: string, data: Buffer, expiresAt: number) {
+export function pastePage(name: string, data: Buffer, expiresAt: number, prefix = '/uploads/') {
   check(pasteName.test(name), 'Paste not found.', 404)
+  check(/^\/(?:uploads|shared\/[a-f0-9]{32})\/$/.test(prefix), 'Paste not found.', 404)
   const value = data.toString('utf8')
   const lines = (value.match(/\r\n?|\n/g)?.length ?? 0) + Number(!/[\r\n]$/.test(value))
   const title = 'Ghostlight paste · ' + lines + (lines === 1 ? ' line' : ' lines')
@@ -94,7 +94,7 @@ export function pastePage(name: string, data: Buffer, expiresAt: number) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <style>${css}</style></head>
-<body><header><h1>${title}</h1><a href="/uploads/${name}?raw=1">Raw text</a></header>
+<body><header><h1>${title}</h1><a href="${prefix}${name}?raw=1">Raw text</a></header>
 <p>${description}</p>
 <main><pre><code>${text}</code></pre></main></body></html>`)
 }

@@ -3,10 +3,12 @@ import { ChevronLeft, ChevronRight, Copy, FileText, RefreshCw } from '@lucide/vu
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { pasteName, type UploadInfo } from '../../../contract.ts'
 import { ApiError, errorText, get, post, pasteLink } from '../api.ts'
-import { imageSize } from '../uploads.ts'
+import { imageSize, uploadPrefix } from '../uploads.ts'
+import { useStage } from '../useStage.ts'
 import { useConfirm } from '../useConfirm.ts'
 
 const ask = useConfirm()
+const shareId = useStage().value?.shareId
 const pastes = shallowRef<UploadInfo[]>([])
 const filter = ref('')
 const page = ref(0)
@@ -19,12 +21,12 @@ const refresh = ref<HTMLButtonElement>()
 const date = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' })
 const size = (bytes: number) => (bytes < 1024 ? bytes + ' B' : imageSize(bytes))
 const total = computed(() => size(pastes.value.reduce((sum, item) => sum + item.size, 0)))
-const link = (item: UploadInfo) => pasteLink(item.name)
+const link = (item: UploadInfo) => pasteLink(item.name, shareId)
 const matches = computed(() =>
   pastes.value.filter(
     (item) =>
       link(item).includes(filter.value.trim()) ||
-      (location.origin + '/uploads/' + item.name).includes(filter.value.trim()),
+      (uploadPrefix(location.origin, shareId) + item.name).includes(filter.value.trim()),
   ),
 )
 const pages = computed(() => Math.ceil(matches.value.length / pageSize))
@@ -96,6 +98,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
 </script>
 <template>
   <div class="stack pastes">
+    <p v-if="shareId" class="note">Your account can store up to 64 pastes (1 MiB total).</p>
     <p class="note">
       Anyone with a link can read the paste. Expiring a link deletes the text from this server.
       Messages and downloaded copies remain.

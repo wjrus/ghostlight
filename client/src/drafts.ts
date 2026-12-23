@@ -4,6 +4,7 @@ import type { Draft } from './composer.ts'
 import { pictures } from './gallery.ts'
 import { safeToRecall } from './lounge/helpers.ts'
 import { containsSecret } from './message-plan.ts'
+import { hasSharedLink } from './uploads.ts'
 
 // Keep images, command text, credentials and failure details out of the list.
 export interface DraftItem {
@@ -37,7 +38,8 @@ function safeExcerpt(values: string[], target: string) {
     if (!value) continue
     if (value.length > 65536 || containsSecret(value)) return 'Preview hidden'
     const text = plainText(value)
-    if (containsSecret(text) || /(?:^|[\r\n])\s*\/|\/uploads\//.test(text)) return 'Preview hidden'
+    if (containsSecret(text) || hasSharedLink(text) || /(?:^|[\r\n])\s*\//.test(text))
+      return 'Preview hidden'
     excerpt ||= text.replace(/\s+/g, ' ').trim()
   }
   return Array.from(excerpt).slice(0, 120).join('')

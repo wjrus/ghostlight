@@ -12,7 +12,7 @@ RUN curl -fsSL --proto '=https' --connect-timeout 12 --max-time 90 --retry 1 \
       -o epic.tar.xz https://ftp.epicsol.org/pub/epic/EPIC5-PRODUCTION/epic5-3.0.3.tar.xz \
     || curl -fsSL --proto '=https' --connect-timeout 12 --max-time 90 \
       -o epic.tar.xz https://deb.debian.org/debian/pool/main/e/epic5/epic5_3.0.3.orig.tar.xz
-COPY engine/build.sh engine/epic5.patch engine/web.c engine/web.h engine/
+COPY engine/build.sh engine/epic5.patch engine/member.c engine/web.c engine/web.h engine/
 RUN sh engine/build.sh epic.tar.xz /opt/epic
 
 FROM ${NODE_IMAGE} AS engine

@@ -4,7 +4,14 @@ import { pipeline } from 'node:stream/promises'
 import { legacyNamespace } from '../compat.ts'
 import { ircDaemons, displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
-import { friendChange, friends, hosting, moderate, moderationChange } from './hosting.ts'
+import {
+  friendChange,
+  friends,
+  hosting,
+  memberFeatures,
+  moderate,
+  moderationChange,
+} from './hosting.ts'
 import { Auth } from './auth.ts'
 import { deviceName } from './access.ts'
 import type { Database } from './database.ts'
@@ -15,7 +22,7 @@ import { createHttp, type WebOptions } from './http.ts'
 import { bodyLimit, bodyOf, bytesOf, contentType, json } from './json.ts'
 import { publicOrigin } from './origin.ts'
 import { readingList, changeReading } from './reading-list.ts'
-import { PushService, webIdentity, webKey } from './push.ts'
+import { PushService, webIdentity, webKey, type WebIdentity } from './push.ts'
 import { PersonalStore } from './personal.ts'
 import { Watches } from './watches.ts'
 import { WatchService } from './watch-service.ts'
@@ -25,37 +32,105 @@ import type { Uploads } from './uploads.ts'
 import { fold } from './irc.ts'
 import { check, HttpError, object, string, targetName } from './validation.ts'
 
-export interface Options extends WebOptions {
-  hostingSocket?: string
-  personalKey?: Buffer
-  pushKeyFile?: string
-  sessionSocket: string
+interface SharedFiles {
   uploads?: Uploads
   pastes?: Pastes
+  shareId?: string
+}
+
+function filePrefix(files: SharedFiles) {
+  return files.shareId ? '/shared/' + files.shareId + '/' : '/uploads/'
+}
+
+export async function serveSharedFile(
+  request: IncomingMessage,
+  response: ServerResponse,
+  url: URL,
+  stores: SharedFiles,
+) {
+  const prefix = filePrefix(stores)
+  check(url.pathname.startsWith(prefix), 'File not found.', 404)
+  const path = url.pathname.slice(prefix.length)
+  // A random link grants read access to one public image or text file.
+  // The selected store checks the entire token and its own extension.
+  const shared = path.startsWith('p/')
+  const name = shared ? path.slice(2) + '.txt' : path
+  const text = name.endsWith('.txt')
+  const page =
+    shared || (text && !url.searchParams.has('raw') && prefersPage(request.headers.accept))
+  const files = text ? stores.pastes : stores.uploads
+  check(files, 'File not found.', 404)
+  const opened = await files.open(name)
+  await using file = opened.file
+  // The browser can cancel while open checks the file. A pipeline
+  // attached to an already closed response may never close its source.
+  if (response.destroyed) return
+  if (text && !shared) response.setHeader('Vary', 'Accept')
+  response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  if (page) {
+    const data = pastePage(name, await file.readFile(), opened.expiresAt, prefix)
+    response.setHeader('Content-Security-Policy', pagePolicy)
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.setHeader('Content-Length', data.length)
+    response.end(request.method === 'HEAD' ? undefined : data)
+    return
+  }
+  response.setHeader('Content-Type', opened.mime)
+  response.setHeader('Content-Length', opened.size)
+  response.setHeader('Content-Disposition', 'inline')
+  response.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; frame-ancestors 'none'; sandbox",
+  )
+  if (!text) response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+  if (request.method === 'HEAD') response.end()
+  else await pipeline(file.createReadStream({ autoClose: false }), response)
+}
+
+export interface Options extends WebOptions, SharedFiles {
+  hostingSocket?: string
+  pushKeyFile?: string
+  hosted?: {
+    key: Buffer
+    pushIdentity?: WebIdentity
+    pushAllowed: () => boolean
+    sessionLifetimeSeconds: number
+  }
+  sessionSocket: string
 }
 
 export function createWeb(database: Database, options: Options) {
   const origin = publicOrigin(options.origin)
   const secure = origin.protocol === 'https:'
-  const identity = options.pushKeyFile ? webIdentity(database, options.pushKeyFile) : undefined
+  const identity = options.pushKeyFile
+    ? webIdentity(database, options.pushKeyFile)
+    : options.hosted?.pushIdentity
   const auth = new Auth(
     database,
     origin,
     options.communityOrigin ? publicOrigin(options.communityOrigin) : undefined,
+    options.hosted?.sessionLifetimeSeconds,
   )
   const events = new Events(auth)
   function capabilities(session: ReturnType<Auth['status']>) {
     return options.hostingSocket && session.authenticated ? { ...session, hosting: true } : session
   }
   const history = new HistoryReader(database)
-  const dataKey = identity ?? (options.personalKey && { key: options.personalKey })
+  const dataKey = options.hosted ?? identity
   const personal = new PersonalStore(database, webKey(dataKey, 'personal'))
   const push =
     secure && identity
-      ? new PushService(database, origin.origin, identity, undefined, personal.blocked)
+      ? new PushService(
+          database,
+          origin.origin,
+          identity,
+          undefined,
+          personal.blocked,
+          options.hosted?.pushAllowed,
+        )
       : undefined
   function security(session: string) {
-    return auth.access.info(session, auth.passkeys.enabled, (id) =>
+    return auth.access.info(session, !options.hosted && auth.passkeys.enabled, (id) =>
       Boolean(push?.status(id).enabled),
     )
   }
@@ -67,7 +142,6 @@ export function createWeb(database: Database, options: Options) {
     events.watchesChanged()
     events.readingChanged()
   })
-  const { uploads, pastes } = options
   // Forward a change once for the private owner's local profile. Recording
   // this metadata must never replace a bridge or block access to other IRC
   // networks if the session service is temporarily unavailable.
@@ -194,45 +268,8 @@ export function createWeb(database: Database, options: Options) {
   async function handle(request: IncomingMessage, response: ServerResponse, url: URL) {
     const get = request.method === 'GET' || request.method === 'HEAD'
     const path = url.pathname
-    if (get && path.startsWith('/uploads/')) {
-      // A random link grants read access to one public image or text file.
-      // The selected store checks the entire token and its own extension.
-      const shared = path.startsWith('/uploads/p/')
-      const name = shared
-        ? path.slice('/uploads/p/'.length) + '.txt'
-        : path.slice('/uploads/'.length)
-      const text = name.endsWith('.txt')
-      const page =
-        shared || (text && !url.searchParams.has('raw') && prefersPage(request.headers.accept))
-      const files = text ? pastes : uploads
-      check(files, 'File not found.', 404)
-      const opened = await files.open(name)
-      await using file = opened.file
-      // The browser can cancel while open checks the file. A pipeline
-      // attached to an already closed response may never close its source.
-      if (response.destroyed) return
-      if (text && !shared) response.setHeader('Vary', 'Accept')
-      response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
-      if (page) {
-        const data = pastePage(name, await file.readFile(), opened.expiresAt)
-        response.setHeader('Content-Security-Policy', pagePolicy)
-        response.setHeader('Content-Type', 'text/html; charset=utf-8')
-        response.setHeader('Content-Length', data.length)
-        response.end(request.method === 'HEAD' ? undefined : data)
-        return
-      }
-      response.setHeader('Content-Type', opened.mime)
-      response.setHeader('Content-Length', opened.size)
-      response.setHeader('Content-Disposition', 'inline')
-      response.setHeader(
-        'Content-Security-Policy',
-        "default-src 'none'; frame-ancestors 'none'; sandbox",
-      )
-      if (!text) response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
-      if (request.method === 'HEAD') response.end()
-      else await pipeline(file.createReadStream({ autoClose: false }), response)
-      return
-    }
+    if (get && path.startsWith('/uploads/')) return serveSharedFile(request, response, url, options)
+    const { uploads, pastes } = options
     const session = auth.sessionHash(request)
     const ip = request.headers['x-real-ip']
     const verified = secure
@@ -333,7 +370,17 @@ export function createWeb(database: Database, options: Options) {
       check(!uploading, 'Another upload is in progress. Try again shortly.', 429)
       uploading = true
       try {
-        const active = () => !closing && auth.active(session)
+        const active = () => {
+          if (closing || !auth.active(session)) return false
+          // A host can disable sharing during a slow transfer. Refuse the
+          // publication without telling a still signed-in browser to log out.
+          check(
+            path === '/api/paste' ? options.pastes === pastes : options.uploads === uploads,
+            'Sharing is no longer available.',
+            403,
+          )
+          return true
+        }
         // Respect short lifetimes from tabs still open across an upgrade.
         const lifetime =
           request.headers['x-ghostlight-lifetime'] ??
@@ -359,7 +406,7 @@ export function createWeb(database: Database, options: Options) {
           check(active(), 'Sign in to continue.', 401)
           name = await uploads.save(data, contentType(request), Number(lifetime ?? 720), active)
         }
-        return json(response, { url: new URL('/uploads/' + name, url.origin).href })
+        return json(response, { url: new URL(filePrefix(options) + name, url.origin).href })
       } finally {
         uploading = false
       }
@@ -401,6 +448,13 @@ export function createWeb(database: Database, options: Options) {
       return json(response, result)
     }
     if (path === '/api/hosting' && options.hostingSocket) {
+      if (body.action === 'features') {
+        const features = memberFeatures(body.features)
+        await auth.reauthenticate(session, body.password, address)
+        const result = await hosting(options.hostingSocket, { action: 'features', features })
+        check(auth.active(session), 'Sign in again.', 401)
+        return json(response, result)
+      }
       const { enabled, signup, direct } = body
       const daemon = ircDaemons.find((id) => id === body.daemon)
       check(body.daemon === undefined || daemon, 'Choose a supported IRC server.')
@@ -570,5 +624,5 @@ export function createWeb(database: Database, options: Options) {
     await history.stop()
     sessions.stop()
   }
-  return { server, stop, handle, auth, expire: () => events.expire() }
+  return { server, stop, handle, auth, securityChanged: () => events.securityChanged() }
 }

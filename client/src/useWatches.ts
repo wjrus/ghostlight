@@ -2,9 +2,11 @@ import { onBeforeUnmount, onMounted, reactive, watch, type Ref } from 'vue'
 import type { WatchChange, WatchList } from '../../contract.ts'
 import { errorText, get, post } from './api.ts'
 import { watchId } from './watch-ui.ts'
+import { canUse, useStage } from './useStage.ts'
 export type { WatchView } from './watch-ui.ts'
 
 export function useWatches(revision: Ref<number>) {
+  const hosted = useStage()
   let closed = false
   let timer: number | undefined
   let dirty = false
@@ -87,13 +89,19 @@ export function useWatches(revision: Ref<number>) {
   }
   function fromFragment() {
     const id = watchId(Number(location.hash.match(/^#watch=(\d+)$/)?.[1]))
-    if (id) {
+    if (id && canUse(hosted.value, 'push')) {
       history.replaceState(history.state, '', location.pathname + location.search)
       state.pending = id
     }
   }
   function notified(event: MessageEvent) {
-    if (event.origin !== location.origin || event.data?.type !== 'ghostlight-watch') return
+    if (
+      event.origin !== location.origin ||
+      event.data?.type !== 'ghostlight-watch' ||
+      !canUse(hosted.value, 'push') ||
+      !!event.data.member !== !!hosted.value
+    )
+      return
     const id = watchId(event.data.id)
     if (id) {
       state.pending = id

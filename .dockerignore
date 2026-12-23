@@ -16,6 +16,7 @@
 !engine/
 !engine/build.sh
 !engine/epic5.patch
+!engine/member.c
 !engine/web.c
 !engine/web.h
 !engine/verify.mjs

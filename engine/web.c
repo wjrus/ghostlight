@@ -23,6 +23,8 @@ static const char *script_dir;
  * for every connection, including reconnects to the very same host. */
 #define WEB_SERVERS 64
 int web_multiple;
+int web_member;
+static int confined;
 static int guest;
 static struct route {
     unsigned id;
@@ -58,7 +60,18 @@ int web_relay_hello(int server, int fd)
     char line[48];
     unsigned id = route_id(server);
     int n = snprintf(line, sizeof line, "GHOSTLIGHT %u\r\n", id);
-    return id && write(fd, line, n) == n;
+    if (web_member) {
+        /* DNS and the single loopback connect need privileges that scripts
+         * must never inherit. Apply the policy before even the first /load. */
+        if (confined || !web_member_sandbox())
+            _exit(1);
+        confined = 1;
+    }
+    if (!id || write(fd, line, n) != n)
+        return 0;
+    if (web_member)
+        load_ircrc();
+    return 1;
 }
 
 static void attach_server(unsigned id, char *fields)
@@ -90,6 +103,9 @@ static void attach_server(unsigned id, char *fields)
 int web_init(void)
 {
     const char *port = getenv("GHOSTLIGHT_RELAY_PORT");
+    web_member = getenv("GHOSTLIGHT_MEMBER") != NULL;
+    if (web_member && (!port || !getenv("GHOSTLIGHT_MULTIPLE")))
+        return 0;
     int flags = fcntl(3, F_GETFL);
     if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY ||
         fcntl(3, F_SETFD, FD_CLOEXEC) < 0 || fcntl(3, F_SETFL, flags & ~O_NONBLOCK) < 0) {
@@ -257,6 +273,8 @@ const char *web_lookup_target(int numeric, const char *nick)
  * hooks and deferred commands. Never let a stale timer target a new route. */
 void web_reap_servers(void)
 {
+    if (web_member)
+        web_member_progress();
     for (int i = 0; i < WEB_SERVERS; i++) {
         struct route *route = &routes[i];
         if (!route->id || get_server_state(i) != SERVER_CLOSED)
@@ -515,6 +533,18 @@ static void run_input(char *line, size_t length)
  *  id TAB target TAB text LF */
 void web_input(char *line, size_t length)
 {
+    if (web_member) {
+        if (!confined)
+            return;
+        /* The supervisor may promote this guest once. Ordinary input always
+         * starts with a numeric route and cannot synthesize this record. */
+        if (guest && length == 8 && !memcmp(line, "!member\n", 8)) {
+            guest = 0;
+            return;
+        }
+        if (length && *line == '+')
+            return;
+    }
     if (!web_multiple) {
         run_input(line, length);
         return;

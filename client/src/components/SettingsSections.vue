@@ -12,8 +12,8 @@ import {
   Server,
   Users,
 } from '@lucide/vue'
-import { ref, useId } from 'vue'
-import { useStage } from '../useStage.ts'
+import { computed, ref, useId } from 'vue'
+import { canUse, useStage } from '../useStage.ts'
 
 const allSections = [
   { id: 'appearance', name: 'Appearance', icon: Palette },
@@ -35,14 +35,26 @@ const props = defineProps<{
   locked?: boolean
   hosting?: boolean
 }>()
-const hosted = useStage().value
-const sections = allSections.filter(({ id }) => {
-  if (id === 'hosting' || id === 'friends' || id === 'moderation') return props.hosting && !hosted
-  if (id === 'previews' || id === 'files' || id === 'system') return !hosted
-  return true
-})
+const hosted = useStage()
+const sections = computed(() =>
+  allSections.filter(({ id }) => {
+    if (id === 'hosting' || id === 'friends' || id === 'moderation')
+      return props.hosting && !hosted.value
+    if (id === 'system') return !hosted.value
+    if (id === 'previews') return canUse(hosted.value, 'previews')
+    if (id === 'files') return canUse(hosted.value, 'uploads') || canUse(hosted.value, 'pastes')
+    return true
+  }),
+)
 const emit = defineEmits<{ leave: [] }>()
-const selected = ref(sections.findIndex((section) => section.id === props.initial))
+// Host settings can add or remove a tab without changing the current section.
+const sectionId = ref(props.initial)
+const selected = computed(() =>
+  Math.max(
+    0,
+    sections.value.findIndex((section) => section.id === sectionId.value),
+  ),
+)
 
 const picker = ref<HTMLSelectElement>()
 function focusSection() {
@@ -54,11 +66,11 @@ defineExpose({ focusSection })
 function select(index: number) {
   if (props.locked) return
   if (props.detail) emit('leave')
-  selected.value = index
+  sectionId.value = sections.value[index]!.id
 }
 
 function move(event: KeyboardEvent) {
-  const count = sections.length
+  const count = sections.value.length
   const current = selected.value
   if (event.altKey || event.ctrlKey || event.metaKey) return
   if (event.key === 'ArrowDown') select((current + 1) % count)

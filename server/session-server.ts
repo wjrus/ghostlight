@@ -71,7 +71,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
     if (path === '/api/local') return networks.local(body)
     if (path === '/api/network') return networks.save(body)
     if (path === '/api/script') {
-      const saved = store.saveScript(scriptInput(body))
+      const saved = store.saveScript(scriptInput(body), !!options.guestId)
       networks.sync(store.script(saved.name))
       return saved
     }
@@ -196,7 +196,9 @@ export async function startSessions(store: Store, socketPath: string, options: B
       return json(response, { ok: true })
     }
     if (path === '/api/trial') {
-      const result = await trial(body)
+      if (options.guestId)
+        check(options.member?.() && options.memberLab, 'Script testing unavailable.', 403)
+      const result = await trial(body, options.memberLab)
       requireSession()
       return json(response, result)
     }

@@ -75,6 +75,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
   for (const path of [
     'engine/build.sh',
     'engine/epic5.patch',
+    'engine/member.c',
     'engine/web.c',
     'engine/web.h',
     'runner/main.ts',

@@ -12,7 +12,7 @@ import {
 import { fetchPage, fetchPreview } from './preview-fetch.ts'
 import { parsePage, type PagePreview } from './link-card.ts'
 import { validPreviewImage } from './raster.ts'
-import { HttpError } from './validation.ts'
+import { check, HttpError } from './validation.ts'
 
 type Media = Awaited<ReturnType<typeof fetchPreview>>
 type Preview = Media | PagePreview
@@ -22,6 +22,65 @@ interface Entry {
   result?: Preview
   bytes: number
   timer: NodeJS.Timeout
+}
+
+interface MemberBudget {
+  loads: number[]
+  reserve: (size: number) => () => void
+}
+
+// A Stage gateway serves up to 16 simultaneous workspaces. Share only the
+// outbound allowance. The fixed account directory bounds the number of
+// counters, and a new login cannot reset the previous minute of activity.
+export function memberPreviews(origin: string, media = fetchPreview, page = fetchPage) {
+  const starts: number[] = []
+  const accounts = new Map<string, { loads: number[]; attempts: number[]; sending: number }>()
+  let outbound = 0
+  let sending = 0
+  return (name: string) => {
+    const key = name.toLowerCase()
+    const account = accounts.get(key) ?? { loads: [], attempts: [], sending: 0 }
+    accounts.set(key, account)
+    const { attempts } = account
+    async function limited<T>(load: () => Promise<T>) {
+      const now = Date.now()
+      for (const times of [starts, attempts])
+        while (times.length && times[0] <= now - 60_000) times.shift()
+      // Count each fetch, including range reads and seek retries.
+      check(outbound < 6 && starts.length < 512 && attempts.length < 144, 'Previews busy.', 429)
+      starts.push(now)
+      attempts.push(now)
+      outbound++
+      try {
+        return await load()
+      } finally {
+        outbound--
+      }
+    }
+    return new Previews(
+      origin,
+      (...args) => limited(() => media(...args)),
+      (...args) => limited(() => page(...args)),
+      {
+        loads: account.loads,
+        reserve(size) {
+          // A slow browser can hold a whole fallback video in the HTTP
+          // write buffer after its fetch slot and cache entry are gone.
+          check(
+            sending + size <= 4 * MAX_VIDEO_BYTES && account.sending + size <= 2 * MAX_VIDEO_BYTES,
+            'Previews busy.',
+            429,
+          )
+          account.sending += size
+          sending += size
+          return () => {
+            account.sending -= size
+            sending -= size
+          }
+        },
+      },
+    )
+  }
 }
 
 function pageUrl(raw: unknown, origin: string) {
@@ -59,15 +118,34 @@ export class Previews {
   readonly #cache = new Map<string, Entry>()
   readonly #pending = new Map<string, Promise<Preview | undefined>>()
   readonly #waiting: (() => void)[] = []
-  readonly #starts: number[] = []
+  readonly #starts: number[]
+  readonly #lifetime = new AbortController()
+  readonly #member?: MemberBudget
   #active = 0
   #bytes = 0
 
-  constructor(origin: string, fetchMedia = fetchPreview, fetchHtml = fetchPage) {
-    this.videos = new VideoStreams(origin, fetchMedia)
+  constructor(
+    origin: string,
+    fetchMedia = fetchPreview,
+    fetchHtml = fetchPage,
+    member?: MemberBudget,
+  ) {
+    this.#member = member
+    this.#starts = member?.loads ?? []
+    this.videos = new VideoStreams(origin, fetchMedia, !!member)
     this.#origin = origin
     this.#fetch = fetchMedia
     this.#fetchPage = fetchHtml
+  }
+
+  reserve(size: number) {
+    return this.#member?.reserve(size)
+  }
+
+  close() {
+    this.#lifetime.abort()
+    this.videos.close()
+    for (const key of this.#cache.keys()) this.#remove(key)
   }
 
   async get(raw: unknown, active: Active, cookie = '') {
@@ -84,7 +162,7 @@ export class Previews {
       })
       if (videoContainer(video)) return video
     })
-    if (!result || !('data' in result)) return
+    if (!result || !('data' in result) || this.#lifetime.signal.aborted) return
     if (result.total && result.total > result.data.length)
       return this.videos.open(url, result, result.total, cookie, () => {
         // A retry after the original changed needs a fresh header.
@@ -125,13 +203,14 @@ export class Previews {
   }
 
   async #run(key: string, active: Active, load: Load) {
+    check(!this.#lifetime.signal.aborted, 'Preview unavailable.', 503)
     const now = Date.now()
     const cached = this.#cache.get(key)
     if (cached) return cached.result
     const current = this.#pending.get(key)
     if (current) return current
     while (this.#starts.length && this.#starts[0] <= now - 60_000) this.#starts.shift()
-    if (this.#pending.size >= 16 || this.#starts.length >= 48)
+    if (this.#pending.size >= (this.#member ? 8 : 16) || this.#starts.length >= 48)
       throw new HttpError(429, 'Too many previews. Try again in a minute.')
     this.#starts.push(now)
     const pending = this.#load(key, active, load).finally(() => this.#pending.delete(key))
@@ -140,9 +219,10 @@ export class Previews {
   }
 
   async #load(key: string, active: Active, load: Load) {
-    const signal = AbortSignal.timeout(10_000)
+    const signal = AbortSignal.any([this.#lifetime.signal, AbortSignal.timeout(10_000)])
     const interrupted = () => new HttpError(503, 'Preview temporarily unavailable.')
-    if (this.#active >= 4) await new Promise<void>((resolve) => this.#waiting.push(resolve))
+    if (this.#active >= (this.#member ? 2 : 4))
+      await new Promise<void>((resolve) => this.#waiting.push(resolve))
     else this.#active++
     try {
       if (signal.aborted) throw interrupted()
@@ -152,6 +232,7 @@ export class Previews {
       // Never cache a timeout or interrupted transfer as a miss, or expose
       // upstream error details to the client.
       const result = await load(signal).catch((error: unknown) => {
+        if (this.#member && error instanceof HttpError && error.status === 429) throw error
         if (error instanceof HttpError && error.status === 503) throw interrupted()
         return undefined
       })
@@ -175,12 +256,14 @@ export class Previews {
   }
 
   #remember(key: string, result?: Preview) {
+    const budget = (this.#member ? 4 : 24) * 1024 * 1024
+    const bytes = result && 'data' in result ? result.data.length : 0
+    if (bytes > budget) return
     const lifetime = result ? 5 * 60_000 : 30_000
     const timer = setTimeout(() => this.#remove(key), lifetime).unref()
-    const bytes = result && 'data' in result ? result.data.length : 0
     this.#cache.set(key, { result, bytes, timer })
     this.#bytes += bytes
-    while (this.#cache.size > 128 || this.#bytes > 24 * 1024 * 1024)
+    while (this.#cache.size > (this.#member ? 32 : 128) || this.#bytes > budget)
       this.#remove(this.#cache.keys().next().value!)
   }
 }

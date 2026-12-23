@@ -30,6 +30,7 @@ test('avoid persisting private links and credentials in phrases, queries and lab
     'token=example-only',
     '/identify example',
     'https://example.org/uploads/example.txt',
+    'https://example.org/shared/example.txt',
   ]) {
     assert.match(watchIssue({ kind: 'phrase', value }), /credentials/)
     for (const key of ['name', 'query'])

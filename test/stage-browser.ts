@@ -39,9 +39,10 @@ async function send(page: Page, text: string) {
 async function localOnly(page: Page) {
   assert.equal(await button(page, 'Add network').count(), 0)
   assert.equal(await button(page, 'Network settings').count(), 0)
-  assert.equal(await button(page, 'EPIC5 scripts').count(), 0)
   const session: Session = await (await page.request.get(url + '/api/session')).json()
   assert.ok(session.authenticated && session.stage?.localOnly && session.stage.identity)
+  assert.equal(!!session.stage.scripts, !!session.stage.account)
+  assert.equal(await button(page, 'EPIC5 scripts').count(), session.stage.account ? 1 : 0)
   const headers = { Origin: url, 'X-Ghostlight-Identity': session.stage.identity }
   const external = await page.request.post(url + '/api/network', {
     headers,
@@ -59,7 +60,7 @@ async function localOnly(page: Page) {
     },
   })
   assert.equal(external.status(), 403)
-  const rejected = await page.request.post(url + '/api/input', {
+  const alias = await page.request.post(url + '/api/input', {
     headers,
     data: {
       networkId: session.stage.networkId,
@@ -67,7 +68,7 @@ async function localOnly(page: Page) {
       text: '/alias hello {echo ignored}',
     },
   })
-  assert.equal(rejected.status(), 400)
+  assert.equal(alias.status(), session.stage.account ? 200 : 400)
 }
 
 // Run against the otherwise empty local demo stack only. Count names without
@@ -316,6 +317,23 @@ test(
     await backstage.waitFor()
     assert.equal(await input(alice).inputValue(), 'Unsent draft')
     await localOnly(alice)
+    await button(alice, 'EPIC5 scripts').click()
+    await button(alice, 'Try an example').click()
+    await alice.getByLabel(/Autoload/).check()
+    await button(alice, 'Test draft').click()
+    const trial = alice.getByRole('dialog', { name: 'Test draft' })
+    await trial.getByLabel(/Optional test inputs/).fill('/webhello')
+    await button(alice, 'Run in lab').click()
+    await trial
+      .getByRole('log')
+      .getByText(/Hello from EPIC5/)
+      .waitFor()
+    await trial.getByRole('button', { name: 'Close dialog' }).click()
+    await button(alice, 'Save & load').click()
+    await alice.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
+    await alice.screenshot({ path: 'test-results/member-scripts.png' })
+    await button(alice, 'Close dialog').click()
+    await backstage.waitFor()
     assert.equal(interpreters(), 2)
     await alice.screenshot({ path: 'test-results/stage-account.png' })
     await openSettingsSection(alice, 'Appearance')
@@ -362,6 +380,30 @@ test(
     await restored.getByText('Remember this room', { exact: true }).waitFor()
     assert.equal(await input(returning).inputValue(), '')
     await localOnly(returning)
+    await send(returning, '/webhello')
+    await restored.getByText(/Hello from EPIC5/).waitFor()
+    // Sign back in from the original, separately authenticated browser.
+    // Both contexts must keep receiving live messages on the same IRC seat.
+    await alice.goto(url + '/chat?signin=1')
+    const again = alice.getByRole('dialog', { name: 'Sign in' })
+    await again.locator('[autocomplete=username]').fill(nickname)
+    await again.locator('input[type=password]').fill(password)
+    await again.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await alice.getByRole('navigation').getByTitle('#backstage', { exact: true }).click()
+    await backstage.waitFor()
+    await send(alice, 'Both screens')
+    await restored.getByText('Both screens', { exact: true }).waitFor()
+    await send(returning, 'Still one nickname')
+    await backstage.getByText('Still one nickname', { exact: true }).waitFor()
+    assert.equal(interpreters(), 2)
+    await openSettingsSection(returning, 'Account')
+    await button(returning, 'Account security').click()
+    await button(returning, 'Revoke').waitFor()
+    await button(alice, 'Sign out options').click()
+    await button(alice, 'Sign out').click()
+    await join(alice).waitFor()
+    await button(returning, 'Revoke').waitFor({ state: 'hidden' })
+    await button(returning, 'Close dialog').click()
     await button(returning, 'Sign out options').click()
     await button(returning, 'Sign out').click()
     const guestNick = 'OtherGuest'

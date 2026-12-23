@@ -77,6 +77,7 @@ test('selections and nicknames expand literally and only into ordinary messages'
     'identify example',
     'password=example',
     '/uploads/',
+    '/shared/',
     '\x02color',
     'a\u202eb',
   ]) {

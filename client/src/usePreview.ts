@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch, type R
 import { ApiError, previewImage } from './api.ts'
 import { mediaSize, recordMiss, recordSize } from './mediaSize.ts'
 import { previewHistory, type Preview } from './previews.ts'
+import { uploadPrefix } from './uploads.ts'
 
 const history = previewHistory(() => sessionStorage)
 
@@ -31,14 +32,13 @@ export function useImageSize(id: string) {
 // expires a link. Hide those previews too, leaving the IRC message intact.
 export const expiredUploads = reactive(new Set<string>())
 
-export function expirePreview(name: string) {
-  expiredUploads.add(name)
+export function expirePreview(name: string, shareId?: string) {
+  expiredUploads.add(uploadPrefix(location.origin, shareId) + name)
   if (expiredUploads.size > 2048) expiredUploads.delete(expiredUploads.values().next().value!)
 }
 
 export function expiredPreview(url: string) {
-  const prefix = location.origin + '/uploads/'
-  return url.startsWith(prefix) && expiredUploads.has(url.slice(prefix.length).split('?')[0]!)
+  return expiredUploads.has(url.split(/[?#]/, 1)[0]!)
 }
 
 export interface PreviewProps {

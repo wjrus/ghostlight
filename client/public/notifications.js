@@ -3,12 +3,19 @@
 // without waiting for every old chat tab to close.
 self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 
+function member() {
+  return self.location && new URL(self.location.href).searchParams.has('member')
+}
+
 // Mirror alert-device.ts. The classic worker has no access to localStorage
 // and must still deliver a visible notification even if storage is blocked.
 async function quiet() {
   if (!('indexedDB' in self)) return false
   return new Promise((resolve, reject) => {
-    const request = self.indexedDB.open('ghostlight-alerts', 1)
+    const request = self.indexedDB.open(
+      member() ? 'ghostlight-member-alerts' : 'ghostlight-alerts',
+      1,
+    )
     const timeout = setTimeout(() => resolve(true), 1500)
     request.onupgradeneeded = () => request.result.createObjectStore('settings')
     request.onerror = () => {
@@ -53,7 +60,10 @@ self.addEventListener('push', (event) => {
       self.registration.showNotification('Ghostlight', {
         ...(silent ? { silent: true } : {}),
         icon: '/ghostlight-192.png',
-        tag: kind === 'watch' ? 'ghostlight-watch-' + id : 'ghostlight-' + id,
+        tag:
+          (member() ? 'ghostlight-member-' : 'ghostlight-') +
+          (kind === 'watch' ? 'watch-' : '') +
+          id,
         data: kind === 'watch' ? { watch: id } : id,
         body:
           kind === 'watch'
@@ -73,11 +83,22 @@ self.addEventListener('notificationclick', (event) => {
       const watch = Number.isSafeInteger(data?.watch)
       const id = watch ? data.watch : data
       const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const home = new URL(self.location.href).searchParams.has('owner') ? '/owner' : '/'
-      const tab = tabs.find((client) => new URL(client.url).pathname === home)
+      const home = member()
+        ? '/chat'
+        : new URL(self.location.href).searchParams.has('owner')
+          ? '/owner'
+          : '/'
+      const tab = tabs.find((client) => {
+        const path = new URL(client.url).pathname
+        return path === home || (member() && (path === '/chat/' || path === '/chat.html'))
+      })
       if (tab) {
         await tab.focus()
-        tab.postMessage({ type: watch ? 'ghostlight-watch' : 'ghostlight-message', id })
+        tab.postMessage({
+          type: watch ? 'ghostlight-watch' : 'ghostlight-message',
+          id,
+          ...(member() && { member: true }),
+        })
       } else await self.clients.openWindow(home + (watch ? '#watch=' : '#message=') + id)
     })(),
   )

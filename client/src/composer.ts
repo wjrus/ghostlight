@@ -65,13 +65,13 @@ const commands = [
   ['/alias', 'name { ... }', 'Define an alias'],
 ] as const
 
-export function commandChoices(epic?: EpicRuntime, hosted = false) {
+export function commandChoices(epic?: EpicRuntime, restricted = false) {
   const choices = new Map<string, { name: string; args: string; detail: string }>()
   for (const [name, args, detail] of commands) {
-    if (hosted && ['/alias', '/load'].includes(name)) continue
+    if (restricted && ['/alias', '/load'].includes(name)) continue
     choices.set(name, { name, args, detail })
   }
-  if (epic && !hosted) {
+  if (epic && !restricted) {
     const descriptions = new Map(
       epic.commands.map((command) => [command.name, command.description]),
     )
@@ -118,19 +118,19 @@ export function suggestions(
   cursor: number | undefined,
   caption: boolean,
   epic?: EpicRuntime,
-  hosted = false,
+  restricted = false,
 ): Suggestion[] {
   if (!caption && /^\/[a-z0-9_.-]*$/i.test(text)) {
     const prefix = text.toLowerCase()
-    return commandChoices(epic, hosted)
+    return commandChoices(epic, restricted)
       .filter(({ name }) => name.startsWith(prefix))
       .sort((a, b) => Number(b.name === prefix) - Number(a.name === prefix))
       .slice(0, 6)
       .map(({ name, args, detail }) => ({ name, args, detail, text: name + ' ' }))
   }
   // Offer signoffs only for an empty reason. Never replace a custom draft
-  // or guess the arguments of an owner-defined /quit alias.
-  if (!caption && /^\/quit[ \t]+$/i.test(text) && (hosted || !epic?.aliases.includes('quit'))) {
+  // or guess the arguments of a custom /quit alias.
+  if (!caption && /^\/quit[ \t]+$/i.test(text) && (restricted || !epic?.aliases.includes('quit'))) {
     return signoffs.map((name) => ({ name, signoff: true, text: '/quit ' + name }))
   }
   if (cursor === undefined) return []
@@ -158,7 +158,7 @@ export function completions(
   members: Member[],
   epic?: EpicRuntime,
   recent: string[] = [],
-  hosted = false,
+  restricted = false,
 ) {
   const before = text.slice(0, cursor)
   const prefix = before.match(/\S+$/)?.[0] ?? ''
@@ -168,7 +168,7 @@ export function completions(
   const token = fold(prefix.slice(nickPrefix.length))
   const command = start === 0 && token.startsWith('/')
   const names = command
-    ? commandChoices(epic, hosted).map(({ name }) => name)
+    ? commandChoices(epic, restricted).map(({ name }) => name)
     : members.map((member) => member.nick)
   const end = text.slice(cursor)
   const suffix = start === 0 && !command && !nickPrefix ? ':' : ''

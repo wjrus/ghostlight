@@ -48,6 +48,7 @@ export default defineConfig({
               name: 'hosting',
               test: /\/(?:HostingSettings|FriendsSettings|FriendDetails|PublicAccounts)\.vue/,
             },
+            { name: 'scripts', test: /\/Script\w+\.vue/ },
             { name: 'libraries', test: /node_modules\/(?:@?vue|@simplewebauthn|@lucide)\// },
           ],
         },

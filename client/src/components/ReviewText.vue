@@ -3,9 +3,11 @@ import { computed, ref } from 'vue'
 import { MAX_PASTE_BYTES } from '../../../contract.ts'
 import { createPaste, errorText } from '../api.ts'
 import { containsSecret, messagePlan } from '../message-plan.ts'
+import { useStage } from '../useStage.ts'
 import Modal from './Modal.vue'
 const props = defineProps<{ value: string; target: string; allowPaste: boolean }>()
 const emit = defineEmits<{ close: []; send: [lines: string[]]; insert: [value: string] }>()
+const hosted = useStage()
 const plan = computed(() => messagePlan(props.target, props.value))
 const single = computed(() =>
   props.value
@@ -24,7 +26,7 @@ async function paste() {
     return
   uploading.value = true
   try {
-    const link = await createPaste(props.value, lifetime.value)
+    const link = await createPaste(props.value, lifetime.value, hosted.value?.shareId)
     emit('insert', link)
   } catch (e) {
     error.value = errorText(e)

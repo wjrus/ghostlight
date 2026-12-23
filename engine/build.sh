@@ -28,7 +28,7 @@ SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(stat -c %Y source/irc.c)}
 export SOURCE_DATE_EPOCH
 # The checked-in patch omits trailing whitespace in upstream removed lines.
 patch --batch --fuzz=0 --ignore-whitespace -p1 < "$engine/epic5.patch"
-cp "$engine/web.c" source/
+cp "$engine/web.c" "$engine/member.c" source/
 cp "$engine/web.h" include/
 CFLAGS="-O2 -fstack-protector-strong -fstack-clash-protection -D_FORTIFY_SOURCE=3" \
 LDFLAGS="-Wl,-z,relro,-z,now" \

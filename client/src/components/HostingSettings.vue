@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from 'vue'
 import { ExternalLink, RefreshCw } from '@lucide/vue'
-import { ircDaemons, type Hosting, type IrcDaemon } from '../../../contract.ts'
+import { ircDaemons, type Hosting, type IrcDaemon, type MemberFeatures } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import SecretField from './SecretField.vue'
 import GuideLink from './GuideLink.vue'
@@ -20,6 +20,13 @@ const daemon = ref<IrcDaemon>('unrealircd')
 const enabled = ref(false)
 const signup = ref(false)
 const direct = ref(false)
+const features = ref<MemberFeatures>()
+const memberOptions = [
+  ['uploads', 'Image uploads'],
+  ['pastes', 'Shared pastes'],
+  ['previews', 'Link and media previews'],
+  ['push', 'Background notifications'],
+] as const
 const password = ref('')
 const busy = ref(false)
 const failure = ref('')
@@ -28,7 +35,7 @@ const directEndpoint = computed(() => {
   const port = current.value?.directPort ?? 6697
   return current.value?.directHost ? current.value.directHost + ':' + port : 'TLS port ' + port
 })
-const changed = computed(
+const serverChanged = computed(
   () =>
     current.value &&
     (current.value.enabled !== enabled.value ||
@@ -36,29 +43,51 @@ const changed = computed(
       (current.value.directAvailable && !!current.value.direct !== direct.value) ||
       current.value.daemon !== daemon.value),
 )
+function featureChanges(saved?: MemberFeatures) {
+  return memberOptions.some(([key]) => saved?.[key] !== features.value?.[key])
+}
+const changed = computed(() => serverChanged.value || featureChanges(current.value?.memberFeatures))
 
 async function update(save: boolean) {
   if (busy.value || (save && !changed.value)) return
   busy.value = true
   failure.value = ''
   saved.value = false
+  let featuresSaved = false
   try {
-    const status = save
-      ? await post('hosting', {
-          daemon: daemon.value,
-          enabled: enabled.value,
-          signup: signup.value,
-          ...(current.value?.directAvailable && { direct: direct.value }),
-          password: password.value,
-        })
-      : await get('hosting')
+    let status = current.value
+    const applyServer = save && serverChanged.value
+    // Apply access rules before opening a server, without restarting IRC
+    // when only the member settings changed.
+    if (save && status && features.value && featureChanges(status.memberFeatures)) {
+      status = await post('hosting', {
+        action: 'features',
+        features: features.value,
+        password: password.value,
+      })
+      if (featureChanges(status.memberFeatures)) {
+        failure.value = 'The server did not confirm member access. Refresh and try again.'
+        return
+      }
+      featuresSaved = true
+      current.value = status
+    }
+    if (applyServer) {
+      status = await post('hosting', {
+        daemon: daemon.value,
+        enabled: enabled.value,
+        signup: signup.value,
+        ...(current.value?.directAvailable && { direct: direct.value }),
+        password: password.value,
+      })
+    } else if (!save || !status) status = await get('hosting')
     // Earlier hosts only supported UnrealIRCd and omitted the daemon field.
     const confirmed = status.daemon ?? 'unrealircd'
-    if (save && confirmed !== daemon.value) {
+    if (applyServer && confirmed !== daemon.value) {
       failure.value =
         'The server did not confirm the selected IRC daemon. Review the saved settings.'
     } else if (
-      save &&
+      applyServer &&
       current.value?.directAvailable &&
       (!status.directAvailable || !!status.direct !== direct.value)
     ) {
@@ -69,9 +98,10 @@ async function update(save: boolean) {
     enabled.value = status.enabled
     signup.value = status.signup
     direct.value = status.directAvailable === true && status.direct === true
+    features.value = status.memberFeatures && { ...status.memberFeatures }
     saved.value = save && !failure.value
   } catch (error) {
-    failure.value = errorText(error)
+    failure.value = (featuresSaved ? 'Member access saved. ' : '') + errorText(error)
   } finally {
     password.value = ''
     busy.value = false
@@ -169,6 +199,24 @@ onMounted(() => update(false))
           </template>
         </p>
       </div>
+      <fieldset v-if="features" class="features" :disabled="busy">
+        <legend>Member access</legend>
+        <p class="small">Only signed-in members can use these features.</p>
+        <div class="choices">
+          <label v-for="[key, label] of memberOptions" :key="key" class="check">
+            <input v-model="features[key]" type="checkbox" /> {{ label }}
+          </label>
+        </div>
+        <p v-if="features.uploads || features.pastes || features.push" class="small">
+          Per account · 128 images (64 MiB), 64 pastes (1 MiB), push in four browsers.
+        </p>
+        <p v-if="features.uploads || features.pastes" class="small">
+          Anyone with a shared link can open it. Turning off sharing hides existing links.
+        </p>
+        <p v-if="features.previews" class="small">
+          External sites see your server’s IP address when it fetches previews.
+        </p>
+      </fieldset>
       <p v-if="current.enabled && !enabled" role="alert" class="alert">
         Turning off public IRC disconnects all clients on this server. Saved accounts and signup
         settings are preserved.
@@ -226,5 +274,21 @@ onMounted(() => update(false))
 .summary a {
   font-size: 14px;
   gap: 5px;
+}
+.features {
+  min-width: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+.features legend {
+  padding-inline: 4px;
+  font-weight: 600;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+  gap: 6px 12px;
+  margin-block: 9px;
 }
 </style>

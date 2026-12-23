@@ -41,18 +41,26 @@ export class VideoStreams {
   readonly #fetch: typeof fetchPreview
   readonly #tickets = new Map<string, Playback>()
   readonly #starts: number[] = []
-  #active = 0
+  readonly #playing = new Set<ServerResponse>()
+  readonly #member: boolean
   #reserved = 0
 
-  constructor(origin: string, fetchMedia: typeof fetchPreview) {
+  constructor(origin: string, fetchMedia: typeof fetchPreview, member = false) {
     this.#origin = origin
     this.#fetch = fetchMedia
+    this.#member = member
+  }
+
+  close() {
+    for (const item of this.#tickets.values()) clearTimeout(item.timer)
+    this.#tickets.clear()
+    for (const response of this.#playing) response.destroy()
   }
 
   open(url: URL, prefix: Media, total: number, cookie: string, invalidate: () => void) {
     if (!cookie) return
     // Bound retained probe bytes even after the shared preview cache evicts them.
-    if (this.#tickets.size >= 48) {
+    if (this.#tickets.size >= (this.#member ? 8 : 48)) {
       const oldest = this.#tickets.keys().next().value!
       clearTimeout(this.#tickets.get(oldest)!.timer)
       this.#tickets.delete(oldest)
@@ -93,13 +101,14 @@ export class VideoStreams {
     const now = Date.now()
     while (this.#starts.length && this.#starts[0] <= now - 60_000) this.#starts.shift()
     check(
-      this.#active < 4 && this.#starts.length + this.#reserved + remaining <= 256,
+      this.#playing.size < (this.#member ? 2 : 4) &&
+        this.#starts.length + this.#reserved + remaining <= (this.#member ? 128 : 256),
       'Video busy.',
       429,
     )
     item.timer.refresh()
     this.#reserved += remaining
-    this.#active++
+    this.#playing.add(response)
     const controller = new AbortController()
     response.once('close', () => controller.abort())
     response.setTimeout(30_000, () => response.destroy())
@@ -119,6 +128,7 @@ export class VideoStreams {
         let chunk: Buffer
         if (offset < prefix.data.length) chunk = prefix.data.subarray(offset, end + 1)
         else {
+          if (this.#member) check(await active(), 'Sign in to continue.', 401)
           this.#starts.push(Date.now())
           this.#reserved--
           remaining--
@@ -138,7 +148,7 @@ export class VideoStreams {
       throw error
     } finally {
       this.#reserved -= remaining
-      this.#active--
+      this.#playing.delete(response)
     }
   }
 

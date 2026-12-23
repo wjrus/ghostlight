@@ -5,7 +5,7 @@ import { maxAttachments, pictures, selectPicture } from './gallery.ts'
 import { containsSecret } from './message-plan.ts'
 import { imageCopy, recoverImage } from './draftImages.ts'
 import { safeToRecall } from './lounge/helpers.ts'
-import { imageLifetimes } from './uploads.ts'
+import { hasSharedLink, imageLifetimes } from './uploads.ts'
 
 const storageKey = 'ghostlight-reload-drafts-v1'
 const previousKey = legacyNamespace + '-reload-drafts-v1'
@@ -19,7 +19,7 @@ function eligible(text: unknown, target: string, multiline = false): text is str
     typeof text !== 'string' ||
     text.length > maxText ||
     /[\r\0]/.test(text) ||
-    text.includes('/uploads/') ||
+    hasSharedLink(text) ||
     containsSecret(text)
   )
     return false

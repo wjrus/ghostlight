@@ -1,12 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
+import { connect } from 'node:net'
+import { lines, send, socketPath } from '../protocol.ts'
 import { createWeb } from '../server/app.ts'
+import type { Previews } from '../server/previews.ts'
 import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 import type { Dial } from '../server/transport.ts'
 import { check } from '../server/validation.ts'
+import type { MemberFeatures } from '../contract.ts'
+import type { WebIdentity } from '../server/push.ts'
 import type { StageLine } from './contract.ts'
+import type { MemberSharing } from './sharing.ts'
 
 // The first release stored compact, encrypted transcripts and network profiles.
 // Retain any old external data without ever starting a second connection.
@@ -18,7 +24,40 @@ export interface Snapshot {
   messages?: StageLine[]
 }
 
+// Ask each runner which sandbox it actually started. Old runners, missing
+// volumes and unsupported kernels keep the literal command dispatcher.
+export async function memberScripts(lab: string) {
+  function supports(path: string, expected: string) {
+    return new Promise<boolean>((resolve) => {
+      const socket = connect(path)
+      function finish(ok = false) {
+        socket.destroy()
+        resolve(ok)
+      }
+      socket.once('close', () => finish())
+      socket.once('error', () => finish())
+      socket.setTimeout(2000, () => finish())
+      socket.once('connect', () => send(socket, { type: 'capabilities' }))
+      lines(
+        socket,
+        128,
+        (line) => finish(JSON.parse(line.toString()).sandbox === expected),
+        () => finish(),
+      )
+    })
+  }
+  return (
+    (await supports(process.env.STAGE_ENGINE_SOCKET ?? socketPath, 'members')) &&
+    (await supports(lab, 'member-lab'))
+  )
+}
+
 interface Options {
+  previews: (name: string) => Previews
+  sharing?: MemberSharing
+  features: () => MemberFeatures
+  pushIdentity?: WebIdentity
+  memberLab?: string
   ip: string
   origin: string
   stageDial: (ip: string) => Dial
@@ -42,6 +81,12 @@ export async function startClient(options: Options) {
   const key = Buffer.from(secret, 'hex')
   const legacy = options.state?.networks?.find((n) => n.id === 'stage')
   let account = options.account
+  let previews: Previews | undefined
+  function clearPreviews() {
+    previews?.close()
+    previews = undefined
+  }
+  let files = account ? options.sharing?.member(account) : undefined
   let ip = options.ip
   let moderationId = randomUUID()
   let timer: NodeJS.Timeout | undefined
@@ -97,11 +142,31 @@ export async function startClient(options: Options) {
   const socket = directory + '/session.sock'
   const sessions = await startSessions(store, socket, {
     guestId: randomBytes(16).toString('hex'),
+    member: options.memberLab ? () => !!account : undefined,
+    memberLab: options.memberLab,
     engineSocket: process.env.STAGE_ENGINE_SOCKET,
     allowStageNick: (name) => options.allowNick(name, account),
     dial: (destination, signal) => options.stageDial(ip)(destination, signal),
   })
-  const web = createWeb(store, { origin: options.origin, sessionSocket: socket, personalKey: key })
+  const web = createWeb(store, {
+    origin: options.origin,
+    sessionSocket: socket,
+    hosted: {
+      key,
+      pushIdentity: options.pushIdentity,
+      pushAllowed: () => !!account && options.features().push,
+      sessionLifetimeSeconds: 7 * 24 * 3600,
+    },
+    get shareId() {
+      return files?.shareId
+    },
+    get uploads() {
+      return options.features().uploads && options.sharing?.available ? files?.uploads : undefined
+    },
+    get pastes() {
+      return options.features().pastes && options.sharing?.available ? files?.pastes : undefined
+    },
+  })
   const stage = sessions.networks.get('stage')
   function schedule() {
     clearTimeout(timer)
@@ -118,8 +183,16 @@ export async function startClient(options: Options) {
     store,
     identity,
     stage,
+    previews() {
+      check(account && options.features().previews, 'Member previews are disabled.', 403)
+      return (previews ??= options.previews(account))
+    },
+    clearPreviews,
     get account() {
       return account
+    },
+    get shareId() {
+      return files?.shareId
     },
     get moderationId() {
       return moderationId
@@ -149,8 +222,10 @@ export async function startClient(options: Options) {
     promote(name: string) {
       moderationId = randomUUID()
       account = name
+      files = options.sharing?.member(account)
       schedule()
       stage.claimNick(name)
+      if (options.memberLab) stage.promote()
     },
     // WEBIRC is sent once per connection. The dial callback reads this
     // address on the next attempt, including a background reconnect.
@@ -168,13 +243,20 @@ export async function startClient(options: Options) {
         schedule()
       })
     },
-    detach() {
+    detach(hash?: string) {
+      if (hash) {
+        // A security change expires this device's feeds and refreshes the
+        // sessions list on other devices without dropping their connections.
+        if (store.sql.run`DELETE FROM sessions WHERE hash=${hash}`.changes) web.securityChanged()
+        return
+      }
       store.sql.run`DELETE FROM sessions`
-      web.expire()
+      web.securityChanged()
       for (const stream of streams) stream.end()
     },
     async stop() {
       closed = true
+      clearPreviews()
       clearTimeout(timer)
       stage.stop()
       await web.stop()
@@ -186,3 +268,8 @@ export async function startClient(options: Options) {
 }
 
 export type Client = Awaited<ReturnType<typeof startClient>>
+
+export interface BrowserSession {
+  client: Client
+  address: string
+}

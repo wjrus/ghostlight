@@ -99,12 +99,13 @@
             <h2 id="mobile-title">Catch up on your phone</h2>
             <ol>
               <li>
-                <a href="/chat?signin=1">Sign in to public chat</a> with your saved account. A new
-                sign-in replaces the previous browser session. If you run Ghostlight yourself, open
+                <a href="/chat?signin=1">Sign in to public chat</a> with your saved account. Leave
+                your computer signed in. Both devices share one connection, nickname and history. If
+                you run Ghostlight yourself, open
                 <a href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#use-https"
                   >your own HTTPS address</a
                 >
-                instead. The private workspace supports several devices at once.
+                instead.
               </li>
               <li>
                 Use your browser’s install or home screen option for a shortcut. Ghostlight still
@@ -117,10 +118,11 @@
                 <strong>All unread</strong> until you read it.
               </li>
               <li>
-                Open <strong>Settings → Notifications</strong> on each device. On your own
-                installation, supported HTTPS browsers offer
-                <strong>Background notifications</strong>. Enable them, allow browser notifications
-                and stay signed in. Signing out ends push alerts on that device.
+                Open <strong>Settings → Notifications</strong> on each device. On HTTPS, supported
+                browsers can offer <strong>Background notifications</strong>. Enable them, allow
+                browser notifications and stay signed in. Signing out ends alerts on that device.
+                Choosing <strong>Disconnect &amp; sign out</strong> on a public account signs out
+                every device.
               </li>
             </ol>
             <p>
@@ -295,9 +297,9 @@ docker compose up --build --detach --wait</code></pre>
           <article id="media" aria-labelledby="media-title">
             <h2 id="media-title">Share photos and pastes</h2>
             <p>
-              Uploads are available in your <a href="#install">private workspace</a>. Recipients
-              need a reachable HTTPS address. A link to your localhost works only on your own
-              computer.
+              Sign in to a community that allows sharing, or use your
+              <a href="#install">private workspace</a>. Recipients need a reachable HTTPS address. A
+              link to your localhost works only on your own computer.
             </p>
             <ol>
               <li>
@@ -332,9 +334,10 @@ docker compose up --build --detach --wait</code></pre>
           <article id="scripts" aria-labelledby="scripts-title">
             <h2 id="scripts-title">Try EPIC5 scripts</h2>
             <p>
-              Start with a command that only prints a greeting to you. Use a
-              <a href="#join">connected network</a> in your private workspace. Live scripts can read
-              traffic across your networks and send commands as you. Only run code you trust.
+              Start with a greeting only you can see.
+              <a href="/chat?signin=1">Sign in as a member</a> or
+              <a href="#join">connect your own client</a>. Live scripts can read your messages and
+              send commands as you. Only run code you trust.
             </p>
             <ol>
               <li>
@@ -348,16 +351,21 @@ docker compose up --build --detach --wait</code></pre>
                 no external network access.
               </li>
               <li>
-                Close the test, select an online network and choose
+                Close the test. If you have several networks, select one that’s online. Choose
                 <strong>Save &amp; load</strong>. Check the load report. Close the editor and type
                 <code>/webhello</code> in chat to see the same greeting locally.
               </li>
               <li>
-                Enable <strong>Autoload</strong> and save to bring it back at startup. Your networks
-                normally share one EPIC5 interpreter, so one load makes the alias available across
-                them.
+                Enable <strong>Autoload</strong> and save to bring the alias back at startup. Sign
+                in on a second device and try <code>/webhello</code> there. Your devices share the
+                same running interpreter.
               </li>
             </ol>
+            <p>
+              A community account runs scripts on that host’s local IRC network. You can use
+              aliases, hooks and timers. Shell commands, direct sockets and access to the host’s
+              files are blocked. If the host can’t isolate scripts, the editor stays hidden.
+            </p>
             <p>
               Try <code>/who *</code> for the current channel roster or <code>/whois</code> followed
               by a nickname. Use <code>/clear</code> for a fresh screen. Scroll up to see older
@@ -442,6 +450,12 @@ docker compose --env-file /dev/null -p ghostlight-stage \
                 >, use <code>/owner</code> for your private sign-in.
               </li>
             </ol>
+            <p>
+              In <strong>Settings → Server hosting → Member access</strong>, review image uploads,
+              shared pastes, previews and background notifications. All four start enabled for
+              registered members. To turn one off, clear its checkbox, confirm with your owner
+              password and choose <strong>Save changes</strong>. Your IRC sessions stay online.
+            </p>
             <p>
               Use <strong>Chat options → Manage channel</strong> to set a topic or review channel
               modes. Open <strong>Settings → Public accounts</strong> and choose

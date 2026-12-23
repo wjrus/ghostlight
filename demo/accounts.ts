@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { ircDaemons, type IrcDaemon, type PublicBan } from '../contract.ts'
+import { ircDaemons, type IrcDaemon, type MemberFeatures, type PublicBan } from '../contract.ts'
+import { webIdentity } from '../server/push.ts'
 import { Database } from '../server/database.ts'
 import { passwordHash, verifyPassword } from '../server/password.ts'
 import { check, string } from '../server/validation.ts'
@@ -57,6 +58,10 @@ export class Accounts {
         id INTEGER PRIMARY KEY CHECK(id=1),
         enabled INTEGER NOT NULL, signup INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_features (
+        id INTEGER PRIMARY KEY CHECK(id=1), uploads INTEGER NOT NULL, pastes INTEGER NOT NULL,
+        previews INTEGER NOT NULL, push INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS stage_direct (
         id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
       ) STRICT;
@@ -70,6 +75,26 @@ export class Accounts {
         CHECK((account IS NULL) = (guest_nick IS NOT NULL))
       ) STRICT;
     `)
+  }
+
+  pushIdentity(path: string) {
+    return webIdentity(this.#store, path)
+  }
+
+  memberFeatures(): MemberFeatures {
+    const row = this.#store.sql.get`SELECT * FROM stage_features WHERE id=1`
+    if (!row) return { uploads: true, pastes: true, previews: true, push: true }
+    return {
+      uploads: !!row.uploads,
+      pastes: !!row.pastes,
+      previews: !!row.previews,
+      push: !!row.push,
+    }
+  }
+
+  configureFeatures({ uploads, pastes, previews, push }: MemberFeatures) {
+    this.#store.sql
+      .run`INSERT OR REPLACE INTO stage_features VALUES (1,${Number(uploads)},${Number(pastes)},${Number(previews)},${Number(push)})`
   }
 
   members() {

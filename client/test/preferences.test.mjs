@@ -11,7 +11,7 @@ const networks = ['one', 'two'].map((id) => ({
   chats: [{ target: '#Radio', kind: 'channel' }],
 }))
 
-function preferences(t, values = new Map()) {
+function preferences(t, values = new Map(), workspace) {
   const scope = effectScope()
   t.after(() => scope.stop())
   const storage = {
@@ -23,7 +23,12 @@ function preferences(t, values = new Map()) {
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   }
-  for (const [key, value] of Object.entries({ window: new EventTarget(), localStorage: storage })) {
+  const context = { window: new EventTarget(), localStorage: storage }
+  if (workspace) {
+    context.Notification = { permission: 'granted' }
+    context.window.Notification = context.Notification
+  }
+  for (const [key, value] of Object.entries(context)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
     Object.defineProperty(globalThis, key, { configurable: true, value })
     t.after(() => {
@@ -55,8 +60,28 @@ function preferences(t, values = new Map()) {
     state.value = { networks, preferences }
     return preferences
   }
-  return { requests, active, broadcast, ...scope.run(() => usePreferences(state, active)) }
+  return {
+    requests,
+    active,
+    broadcast,
+    ...scope.run(() => usePreferences(state, active, workspace)),
+  }
 }
+
+test('an owner’s desktop alert choice does not opt a member in, and preview opt-outs still apply', async (t) => {
+  const owner = JSON.stringify({ notify: true, imagePreviews: false })
+  const values = new Map([['ghostlight-display', owner]])
+  const { preferences: prefs, broadcast } = preferences(t, values, 'member-a')
+  broadcast(1)
+  assert.equal(prefs.notify, false)
+  assert.equal(prefs.imagePreviews, false)
+  prefs.notify = true
+  await nextTick()
+  assert.equal(JSON.parse(values.get('ghostlight-display:member-a')).notify, true)
+  prefs.notify = false
+  await nextTick()
+  assert.equal(values.get('ghostlight-display'), owner)
+})
 
 test('legacy opt-outs apply immediately and import only missing choices from visible channels', async (t) => {
   const values = new Map([

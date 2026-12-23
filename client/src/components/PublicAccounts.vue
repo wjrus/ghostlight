@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
         <div :id="hint" class="stack">
           <h3>{{ pending.address ? 'Guest' : 'Account' }} · {{ pending.name }}</h3>
           <p v-if="pending.action === 'kick'" class="note">
-            This ends the browser session and disconnects {{ pending.name }} from the entire IRC
+            This signs out every device and disconnects {{ pending.name }} from the entire IRC
             server. They can return immediately.
           </p>
           <p v-else-if="pending.action === 'unban'" class="note">

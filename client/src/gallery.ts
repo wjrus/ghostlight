@@ -42,7 +42,12 @@ export function removePicture(draft: Draft) {
   draft.image = undefined
 }
 
-export function checkPictures(items: CaptionedImage[], target: string, origin: string) {
+export function checkPictures(
+  items: CaptionedImage[],
+  target: string,
+  origin: string,
+  shareId?: string,
+) {
   for (const [index, { text, image }] of items.entries()) {
     if (image.state !== 'ready')
       return { index, message: 'Wait for the images to finish preparing.' }
@@ -51,7 +56,7 @@ export function checkPictures(items: CaptionedImage[], target: string, origin: s
     if (/[\r\n\0]/.test(text)) return { index, message: 'Use one line for each image caption.' }
     const left = bytesLeft(
       target,
-      imageMessage(image.published ?? expectedImageUrl(origin, image.type), text),
+      imageMessage(image.published ?? expectedImageUrl(origin, image.type, shareId), text),
     )
     if (left < 0) return { index, message: 'Shorten this caption by ' + -left + ' UTF-8 bytes.' }
   }

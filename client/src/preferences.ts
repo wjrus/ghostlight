@@ -43,10 +43,12 @@ export function displayPreferences(saved: unknown): Preferences {
   return prefs
 }
 
-const storageKey = 'ghostlight-display'
 const channelPrefixes = ['ghostlight-images-only:', legacyNamespace + '-images-only:']
 
-function readBrowser() {
+function readBrowser(workspace?: string) {
+  // Notification permission belongs to the origin. Enabling desktop alerts
+  // here must still require a choice in this particular workspace.
+  const storageKey = workspace ? 'ghostlight-display:' + workspace : 'ghostlight-display'
   const channels = new Set<string>()
   let saved: unknown
   try {
@@ -56,11 +58,14 @@ function readBrowser() {
       if (key && prefix && localStorage.getItem(key) === '1') channels.add(key.slice(prefix.length))
     }
     // A full browser store can prevent migration even when reads succeed.
+    const stored = localStorage.getItem(storageKey)
     saved = JSON.parse(
-      localStorage.getItem(storageKey) ??
+      stored ??
+        localStorage.getItem('ghostlight-display') ??
         localStorage.getItem(legacyNamespace + '-display') ??
         '{}',
     )
+    if (workspace && !stored) saved = { ...displayPreferences(saved), notify: false }
   } catch {
     // Storage can be disabled or contain malformed settings.
   }
@@ -88,8 +93,9 @@ function readBrowser() {
 export function usePreferences(
   state: Readonly<Ref<State | undefined>>,
   active: Readonly<Ref<Address | undefined>>,
+  workspace?: string,
 ) {
-  const { device, channels, legacy, persist } = readBrowser()
+  const { device, channels, legacy, persist } = readBrowser(workspace)
   const saved = shallowRef<AccountPreferences>()
   const queue = shallowRef<PreferencePatch[]>([])
   const problem = ref('')

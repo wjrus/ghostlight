@@ -14,7 +14,7 @@ import { onPublicAddress } from './transport.ts'
 import { check, object, string } from './validation.ts'
 
 type VapidDetails = VapidKeys & { subject: string }
-type WebIdentity = VapidKeys & { key: Buffer }
+export type WebIdentity = VapidKeys & { key: Buffer }
 const providers = new Set([
   'fcm.googleapis.com',
   'updates.push.services.mozilla.com',
@@ -156,6 +156,7 @@ export class PushService {
   readonly #details: VapidDetails
   readonly #key: Buffer
   readonly #deliver: typeof send
+  readonly #allowed?: () => boolean
   readonly #blocked: Blocked
   readonly #timer: NodeJS.Timeout
   #stopped = false
@@ -167,10 +168,12 @@ export class PushService {
     identity: WebIdentity,
     deliver = send,
     blocked: Blocked = () => false,
+    allowed?: () => boolean,
   ) {
     this.#database = database
     this.#deliver = deliver
     this.#blocked = blocked
+    this.#allowed = allowed
     const { publicKey, privateKey, key } = identity
     this.#details = { subject: origin, publicKey, privateKey }
     this.#key = key
@@ -194,6 +197,7 @@ export class PushService {
   }
 
   status(session: string) {
+    if (this.#allowed && !this.#allowed()) return { enabled: false, publicKey: '' }
     const row = this.#database.sql.get`SELECT payload FROM subscriptions WHERE session=${session}`
     let enabled = false
     if (row) {
@@ -214,6 +218,7 @@ export class PushService {
       sql.run`DELETE FROM subscriptions WHERE session=${session}`
       return { enabled: false }
     }
+    check(!this.#allowed || this.#allowed(), 'Push is disabled.', 403)
     const sub = subscription(body.subscription)
     try {
       pushRequest(this.#details, sub, { id: 1, kind: 'message' })
@@ -225,7 +230,7 @@ export class PushService {
     this.#database.transaction(() => {
       sql.run`DELETE FROM subscriptions WHERE session=${session} OR endpoint_hash=${hash} OR session IN (SELECT hash FROM sessions WHERE expires<=${Date.now()})`
       check(
-        Number(sql.get`SELECT count(*) AS n FROM subscriptions`?.n) < 12,
+        Number(sql.get`SELECT count(*) AS n FROM subscriptions`?.n) < (this.#allowed ? 4 : 12),
         'Too many push subscriptions.',
       )
       sql.run`INSERT INTO subscriptions VALUES(${session},${hash},${payload},(SELECT coalesce(max(id),0) FROM messages),${Date.now()})`
@@ -241,7 +246,7 @@ export class PushService {
   }
 
   async poll() {
-    if (this.#busy || this.#stopped) return
+    if (this.#busy || this.#stopped || (this.#allowed && !this.#allowed())) return
     this.#busy = true
     try {
       const { sql } = this.#database
@@ -306,6 +311,7 @@ export class PushService {
             }
             if (
               this.#stopped ||
+              (this.#allowed && !this.#allowed()) ||
               !this.#database.active(session) ||
               !sql.get`SELECT 1 FROM subscriptions WHERE session=${session} AND payload=${payload}`
             )

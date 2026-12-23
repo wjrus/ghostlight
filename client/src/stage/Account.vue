@@ -123,8 +123,8 @@ async function submit(passkey = false) {
         direct messages.
       </p>
       <p v-else class="note">
-        Signing in replaces your previous browser session and reopens your saved chats. Ghostlight
-        saves your latest IP address. The Stage IRC server sees your previous address until IRC
+        Sign in on multiple devices to share the same chats and IRC connection. Ghostlight saves
+        your latest IP address. The IRC server sees the address used to connect until IRC
         reconnects.
       </p>
       <p v-if="!signup && hosted?.identity" class="note">

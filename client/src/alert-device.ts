@@ -39,7 +39,7 @@ export function quietNow(options: AlertOptions, now = new Date()) {
   return start < end ? time >= start && time < end : time >= start || time < end
 }
 
-// A single origin-local record shared with the service worker. Changes from
+// One local record per workspace shared with its service worker. Changes from
 // different tabs merge in a read/write transaction. Never store a chat or ID.
 function accessOptions(name: string, patch?: Partial<AlertOptions>, initial?: AlertOptions) {
   return new Promise<AlertOptions | undefined>((resolve, reject) => {
@@ -69,8 +69,12 @@ function accessOptions(name: string, patch?: Partial<AlertOptions>, initial?: Al
   })
 }
 
-async function readOptions(patch?: Partial<AlertOptions>) {
-  const name = 'ghostlight-alerts'
+let storageName = 'ghostlight-alerts'
+async function readOptions(name: string, patch?: Partial<AlertOptions>) {
+  if (name === 'ghostlight-member-alerts') {
+    const initial = alertOptions(null)
+    return (await accessOptions(name, patch, initial)) ?? initial
+  }
   const current = await accessOptions(name, patch)
   if (current) return current
 
@@ -95,7 +99,7 @@ let generation = 0
 export async function updateAlerts(patch?: Partial<AlertOptions>) {
   const request = ++generation
   try {
-    const options = await readOptions(patch)
+    const options = await readOptions(storageName, patch)
     if (request === generation) {
       deviceAlerts.value = options
       storageFailed.value = false
@@ -110,11 +114,12 @@ export async function updateAlerts(patch?: Partial<AlertOptions>) {
   }
 }
 
-export function useDeviceAlerts() {
+export function useDeviceAlerts(member: boolean) {
+  storageName = member ? 'ghostlight-member-alerts' : 'ghostlight-alerts'
   const refresh = () => void updateAlerts()
   onMounted(() => {
     if (typeof BroadcastChannel !== 'undefined') {
-      updates = new BroadcastChannel('ghostlight-alerts')
+      updates = new BroadcastChannel(storageName)
       updates.onmessage = refresh
     }
     refresh()

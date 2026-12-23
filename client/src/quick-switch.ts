@@ -1,6 +1,7 @@
-import type { EpicRuntime, Network } from '../../contract.ts'
+import type { EpicRuntime, Network, Session } from '../../contract.ts'
 import { chatKey, fold, type Address } from './chat.ts'
 import { commandChoices } from './composer.ts'
+import { canUse, canUseScripts } from './useStage.ts'
 
 export const switchActions = [
   ['catchup', 'Catch up', 'inbox mentions saved reminders bookmarks'],
@@ -22,15 +23,17 @@ export const switchActions = [
 
 export type SwitchAction = (typeof switchActions)[number][0]
 
-export function availableAction(action: string, hosted: boolean) {
-  return !hosted || !['scripts', 'health', 'pastes', 'uploads'].includes(action)
+export function availableAction(action: string, hosted: Session['stage']) {
+  if (action === 'scripts') return canUseScripts(hosted)
+  if (action === 'uploads' || action === 'pastes') return canUse(hosted, action)
+  return !hosted || action !== 'health'
 }
 
 export function canRunAction(
   action: SwitchAction,
   active: boolean,
   canSplit: boolean,
-  hosted = false,
+  hosted?: Session['stage'],
 ) {
   if (!availableAction(action, hosted)) return false
   if (action === 'split') return canSplit
@@ -38,7 +41,7 @@ export function canRunAction(
 }
 
 export interface SwitchOptions {
-  hosted?: boolean
+  hosted?: Session['stage']
   networks: Network[]
   alerts: ReadonlyMap<string, number>
   epic?: EpicRuntime
@@ -122,7 +125,7 @@ export function switchChoices(options: SwitchOptions) {
   choices.splice(6, 0, ...tools)
   if (active) {
     const declared = new Set(epic?.commands.map(({ name }) => '/' + name))
-    const commands = commandChoices(epic, options.hosted)
+    const commands = commandChoices(epic, !canUseScripts(options.hosted))
     // Promote aliases with a description from /webui above the stock list.
     commands.sort((a, b) => Number(declared.has(b.name)) - Number(declared.has(a.name)))
     for (const { name, detail } of commands) {

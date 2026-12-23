@@ -13,7 +13,7 @@ import {
   type Suggestion,
 } from '../composer.ts'
 import { useAttachments } from '../useAttachments.ts'
-import { useStage } from '../useStage.ts'
+import { canUse, canUseScripts, useStage } from '../useStage.ts'
 import { pictures } from '../gallery.ts'
 import { acceptedImages, expectedImageUrl, imageMessage } from '../uploads.ts'
 import { containsSecret } from '../message-plan.ts'
@@ -34,6 +34,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ sent: []; clearScreen: [] }>()
 const hosted = useStage()
+const restricted = computed(() => !canUseScripts(hosted.value))
 const entry = ref<HTMLTextAreaElement>()
 const tools = ref<InstanceType<typeof ComposeTools>>()
 const review = ref(false)
@@ -85,11 +86,20 @@ function refocus() {
   focus()
 }
 
-const { attached, preparing, uploading, canAttach, count, attach, removeImage, sendImages } =
-  useAttachments(props, beforeImages, refocus, () => {
-    refocus()
-    emit('sent')
-  })
+const {
+  attached,
+  preparing,
+  uploading,
+  canAttach,
+  allowUploads,
+  count,
+  attach,
+  removeImage,
+  sendImages,
+} = useAttachments(props, beforeImages, refocus, () => {
+  refocus()
+  emit('sent')
+})
 const placeholder = computed(() => {
   if (!props.online) return 'Offline · draft a message'
   if (props.chat.kind === 'server') return 'Enter an EPIC5 command…'
@@ -101,8 +111,11 @@ const placeholder = computed(() => {
 const left = computed(() => {
   const image = attached.value
   const text =
-    image?.state === 'ready'
-      ? imageMessage(expectedImageUrl(location.origin, image.type), props.draft.text)
+    image?.state === 'ready' && allowUploads.value
+      ? imageMessage(
+          expectedImageUrl(location.origin, image.type, hosted.value?.shareId),
+          props.draft.text,
+        )
       : props.draft.text
   return bytesLeft(props.chat.target, text)
 })
@@ -119,13 +132,15 @@ const canSend = computed(
     !props.draft.editingImage &&
     !props.draft.unsent &&
     (clearCommand.value || props.online) &&
-    (attached.value ? attached.value.state === 'ready' : !!props.draft.text.trim()) &&
+    (attached.value
+      ? allowUploads.value && attached.value.state === 'ready'
+      : !!props.draft.text.trim()) &&
     (left.value >= 0 || needsReview.value),
 )
 const options = computed(() =>
   hidden.value || !editing.value
     ? []
-    : suggestions(props.draft.text, caret.value, !!attached.value, props.epic, !!hosted.value),
+    : suggestions(props.draft.text, caret.value, !!attached.value, props.epic, restricted.value),
 )
 const currentOption = computed(() => options.value[selected.value])
 const menuLabel = computed(() => {
@@ -222,7 +237,7 @@ function candidates() {
     props.chat.members,
     props.epic,
     props.recent,
-    !!hosted.value,
+    restricted.value,
   )
 }
 
@@ -329,13 +344,13 @@ function paste(event: ClipboardEvent) {
     return
   }
   event.preventDefault()
-  if (!hosted.value) void attach(files)
+  void attach(files)
 }
 
 function drag(event: DragEvent) {
   if (!event.dataTransfer?.types.includes('Files')) return
   event.preventDefault()
-  dragging.value = !hosted.value && canAttach.value
+  dragging.value = canAttach.value
   event.dataTransfer.dropEffect = dragging.value ? 'copy' : 'none'
 }
 
@@ -344,7 +359,7 @@ function drop(event: DragEvent) {
   const files = event.dataTransfer?.files
   if (!files?.length) return
   event.preventDefault()
-  if (!hosted.value) void attach(files)
+  void attach(files)
 }
 
 async function submit() {
@@ -561,6 +576,9 @@ defineExpose({ focus, insertNick, insert })
       </div>
     </div>
     <div class="compose-box" :class="{ dragging }">
+      <p v-if="attached && !allowUploads" role="alert" class="alert">
+        This server has paused image uploads. Remove the attachment to send your text.
+      </p>
       <ComposerImage v-if="attached" :draft="draft" @select="refocus" @remove="removeImage" />
       <div class="compose-line row" :class="{ multiline: needsReview }">
         <button
@@ -619,7 +637,7 @@ defineExpose({ focus, insertNick, insert })
         >
         <button
           v-if="
-            !hosted &&
+            allowUploads &&
             !chat.history?.sensitive &&
             !draft.private &&
             chat.kind !== 'server' &&
@@ -635,7 +653,7 @@ defineExpose({ focus, insertNick, insert })
           <Paperclip />
         </button>
         <input
-          v-if="!hosted"
+          v-if="allowUploads"
           ref="picker"
           hidden
           type="file"
@@ -663,7 +681,7 @@ defineExpose({ focus, insertNick, insert })
     v-if="review"
     :value="draft.text"
     :target="chat.target"
-    :allow-paste="!hosted && allowTools"
+    :allow-paste="canUse(hosted, 'pastes') && allowTools"
     @close="closeReview()"
     @send="sendLines"
     @insert="closeReview"

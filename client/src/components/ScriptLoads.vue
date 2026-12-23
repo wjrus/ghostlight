@@ -3,7 +3,9 @@ import { computed, ref } from 'vue'
 import type { Network, ScriptInfo } from '../../../contract.ts'
 import { ApiError, errorText, post } from '../api.ts'
 import { loadState } from '../script-tools.ts'
+import { useStage } from '../useStage.ts'
 
+const hosted = useStage()
 const props = defineProps<{ script: ScriptInfo; networks: Network[]; changed: boolean }>()
 const busy = defineModel<boolean>('busy', { required: true })
 const selected = defineModel<string>('selected', { required: true })
@@ -75,7 +77,7 @@ async function load() {
         {{ script.autoload ? 'Autoload on' : 'Autoload off' }}
       </p>
     </div>
-    <p class="small">
+    <p v-if="!hosted" class="small">
       Choose the network for commands in this file. EPIC5 loads the script once and shares aliases,
       hooks and settings across networks.
       <template v-if="networks.some((item) => item.individualEngine)">

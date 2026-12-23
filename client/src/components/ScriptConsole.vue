@@ -4,9 +4,11 @@ import type { Network, Message } from '../../../contract.ts'
 import { ApiError, errorText, get, post } from '../api.ts'
 import { mergedMessages, plainText, timestamp } from '../chat.ts'
 import { manualPresence } from '../usePresence.ts'
+import { useStage } from '../useStage.ts'
 import { commandIssue } from '../script-tools.ts'
 
 const props = defineProps<{ network: Network }>()
+const hosted = useStage()
 const busy = defineModel<boolean>('busy', { required: true })
 const emit = defineEmits<{ open: [] }>()
 const pane = ref<HTMLElement>()
@@ -133,7 +135,8 @@ async function run() {
       <p class="small">
         Run in the live server window on {{ network.name }} as {{ network.currentNick }}? Commands
         can send messages, change settings or disconnect you.
-        <template v-if="!network.individualEngine">
+        <template v-if="hosted">Changes affect all your signed-in devices.</template>
+        <template v-else-if="!network.individualEngine">
           Aliases, hooks and settings affect all networks sharing EPIC5.
         </template>
       </p>

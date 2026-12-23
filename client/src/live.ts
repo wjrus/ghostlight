@@ -142,7 +142,7 @@ export function useLive(
         case 'message':
           return onMessage(JSON.parse(data))
         case 'upload-expired':
-          expirePreview(JSON.parse(data).name)
+          expirePreview(JSON.parse(data).name, hosted.value?.shareId)
           return
         case 'security':
           window.dispatchEvent(new Event('ghostlight-security'))

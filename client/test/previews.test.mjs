@@ -98,6 +98,17 @@ test('video streams use only an opaque proxy ticket in a same-origin player URL'
   assert.equal(await previewVideo(movie, signal), undefined)
 })
 
+test('member images are local previews, pastes and invalid sharing paths are not', () => {
+  const prefix = '/shared/' + 'b'.repeat(32) + '/'
+  const image = upload.replace('/uploads/', prefix)
+  const runs = textRuns(
+    [image, image.replace('.png', '.txt'), image.replace(prefix, '/shared/b/')].join(' '),
+  )
+  assert.deepEqual(previewSources(runs, origin, { ...images, externalPreviews: false }), [
+    { kind: 'upload', url: image, ordinal: 0 },
+  ])
+})
+
 test('image previews use canonical IRC links and preserve the displayed caption and anchors', () => {
   const text = 'look (' + external + ') ' + upload + ' ' + cdn
   const runs = textRuns(text.replace('images.', 'ima\x02ges.\x02'))

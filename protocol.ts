@@ -13,9 +13,12 @@ export function individualSocket(id: string, base = socketPath) {
 // The IRC service initiates one Unix stream per network. No passwords
 // or login/session data are part of the runner protocol.
 export type ToRunner =
+  | { type: 'capabilities' }
+  | { type: 'promote' }
   | {
       type: 'start'
       guestId?: string // Opaque, assigned only by the stage gateway.
+      member?: boolean // Authenticated hosted account in a confined interpreter.
       isolated?: boolean // Disposable script trials only.
       nick: string
       username: string

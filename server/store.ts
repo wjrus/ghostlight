@@ -329,7 +329,7 @@ export class Store extends Database {
     }))
   }
 
-  saveScript({ name, content, autoload, updatedAt }: NewScript): ScriptInfo {
+  saveScript({ name, content, autoload, updatedAt }: NewScript, hosted = false): ScriptInfo {
     const existing = this.sql.get`SELECT updated_at FROM scripts WHERE name=${name}`
     const priorTime = Number(existing?.updated_at ?? 0)
     check(
@@ -355,6 +355,13 @@ export class Store extends Database {
         ) STRICT`)
         this.sql
           .run`INSERT INTO script_versions VALUES(${name},${priorTime},${encrypted},${Number(prior.autoload)})`
+        // Public workspaces share a bounded tmpfs. Keep the newest half MiB
+        // of revisions across files, in addition to the per-file limit.
+        if (hosted)
+          this.db.exec(`DELETE FROM script_versions WHERE rowid IN (
+          SELECT rowid FROM (SELECT rowid, sum(length(content)) OVER
+            (ORDER BY updated_at DESC, rowid DESC) AS size FROM script_versions)
+          WHERE size > 524288)`)
         this.sql.run`DELETE FROM script_versions WHERE name=${name} AND updated_at NOT IN
         (SELECT updated_at FROM script_versions WHERE name=${name} ORDER BY updated_at DESC LIMIT 10)`
       }

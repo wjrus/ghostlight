@@ -1,4 +1,5 @@
 import { safeToRecall } from './lounge/helpers.ts'
+import { hasSharedLink } from './uploads.ts'
 
 export type Decoration = 'bold' | 'italic' | 'underline' | 'clear' | number
 const toggle = { bold: '\x02', italic: '\x1d', underline: '\x1f' }
@@ -107,7 +108,8 @@ export function templateIssue({ name, text }: Template) {
   if (
     !canDecorate(text, '#') ||
     !canDecorate(name, '#') ||
-    /\/uploads\/|:\/\/[^\s/]+:[^\s/]+@|-----BEGIN .*PRIVATE KEY|(?:password|passphrase|access[_ -]?token|api[_ -]?key|secret)\s*[:=]/i.test(
+    hasSharedLink(name + ' ' + text) ||
+    /:\/\/[^\s/]+:[^\s/]+@|-----BEGIN .*PRIVATE KEY|(?:password|passphrase|access[_ -]?token|api[_ -]?key|secret)\s*[:=]/i.test(
       name + ' ' + text,
     )
   )

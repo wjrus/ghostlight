@@ -17,6 +17,8 @@ In a private conversation, the network console or a channel you have left, `/shr
 
 ## Update aliases without disconnecting
 
+On a community account, **Save & load** applies to your one local IRC connection. Run `/webinfo` on another signed-in device to check the alias. Hosted scripts can use EPIC5 aliases, hooks and timers. The [member sandbox](engine.md#stage-guests-and-accounts) blocks shell commands, new sockets and access to files outside the script libraries.
+
 1. Edit `custom.epic` here and run `scripts/verify-engine` from the repository root. The tests check outgoing messages, live replacement and autoload on a synthetic IRC server.
 2. Open **EPIC5 scripts** and compare any saved edits with your local copy. Choose **Import script**, select the tested file and review it. Enable **Autoload** to restore your aliases each time EPIC5 starts.
 3. Select one online network and choose **Save & load**. You can also type `/load custom.epic` on a connected network to reload the saved file. Try `/webinfo` on two networks to check the shared alias and each network’s nickname without posting to a channel.
@@ -29,7 +31,7 @@ Saving syncs the file. Loading runs it once in the selected network’s context,
 
 The editor shows the selected network’s last EPIC5 report and whether it matches the saved revision. A sent `/load` can be intercepted by a hook. Wait for a new report before assuming EPIC5 read the file. **Go to line** jumps to the first reported error when the text still matches. EPIC5 may apply some definitions before an error, and later calls to an alias can still fail after a clean load.
 
-Open **Revision history** to choose among the last ten saved revisions. **Restore to draft** brings back the text for review and keeps the current saved autoload setting. Choose **Save** or **Save & load** to create a new revision. Deleting a script removes its revision history.
+Open **Revision history** to choose among the last ten saved revisions. Community accounts also have a shared 512 KiB budget for encrypted revisions across their own files. Older revisions drop off first. **Restore to draft** brings back the text for review and keeps the current saved autoload setting. Choose **Save** or **Save & load** to create a new revision. Deleting a script removes its revision history.
 
 ## Add commands and panels to chat options
 

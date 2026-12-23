@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MAX_UPLOAD_BYTES } from '../../contract.ts'
 import { bytesLeft } from '../src/composer.ts'
+import { createPaste, uploadImage } from '../src/api.ts'
+import { expiredPreview, expirePreview } from '../src/usePreview.ts'
 import { checkImage, expectedImageUrl, imageMessage, validUploadUrl } from '../src/uploads.ts'
 
 const origin = 'https://irc.example.org'
@@ -49,6 +51,46 @@ test('only absolute same-origin image links can become IRC messages', () => {
     origin + '/uploads/../' + key + '.png',
   ])
     assert.equal(validUploadUrl(url, origin), false)
+})
+
+test('member uploads and pastes are confined to their own sharing path', async (t) => {
+  const shareId = '0123456789abcdef'.repeat(2)
+  const prefix = origin + '/shared/' + shareId + '/'
+  const image = new Blob(['fixture'], { type: 'image/png' })
+  globalThis.location = new URL(origin)
+  t.after(() => {
+    delete globalThis.location
+  })
+  let base = prefix
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.method, 'POST')
+    assert.equal(options.credentials, 'same-origin')
+    assert.equal(options.redirect, 'error')
+    assert.ok(url === '/api/upload' || url === '/api/paste')
+    return Response.json({ url: base + key + (url === '/api/upload' ? '.png' : '.txt') })
+  })
+  const uploaded = await uploadImage(image, 1, shareId)
+  assert.equal(uploaded, prefix + key + '.png')
+  const estimate = expectedImageUrl(origin, 'image/png', shareId)
+  assert.equal(estimate.length, uploaded.length)
+  const caption = 'x'.repeat(bytesLeft('#demo', estimate) - 1)
+  assert.equal(bytesLeft('#demo', imageMessage(uploaded, caption)), 0)
+  assert.equal(bytesLeft('#demo', imageMessage(uploaded, caption + '🙂')), -4)
+  assert.equal(await createPaste('fixture', 1, shareId), prefix + 'p/' + key)
+  assert.ok(!validUploadUrl(uploaded, origin))
+  for (base of [
+    origin + '/uploads/',
+    origin + '/shared/' + 'b'.repeat(32) + '/',
+    prefix + '../',
+    prefix.replace(origin, 'https://other.example.org'),
+  ]) {
+    await assert.rejects(uploadImage(image, 1, shareId), /invalid image link/)
+    await assert.rejects(createPaste('fixture', 1, shareId), /invalid paste link/)
+  }
+  expirePreview(key + '.png', shareId)
+  assert.ok(expiredPreview(uploaded + '#image'))
+  assert.ok(!expiredPreview(origin + '/uploads/' + key + '.png'))
+  assert.ok(!expiredPreview(uploaded.replace(shareId, 'b'.repeat(32))))
 })
 
 test('image staging checks the declared type, signature and size before decoding', async () => {

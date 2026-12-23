@@ -34,8 +34,23 @@ function supported(type: string): type is Mime {
   return Object.hasOwn(formats, type)
 }
 
-export function validUploadUrl(value: unknown, origin: string): value is string {
-  const prefix = origin + '/uploads/'
+export function isShareId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)
+}
+
+export function hasSharedLink(text: string) {
+  return /\/(?:uploads|shared)\//i.test(text)
+}
+
+export function uploadPrefix(origin: string, shareId?: string) {
+  if (shareId === undefined) return origin + '/uploads/'
+  if (!isShareId(shareId)) throw new ImageError('Invalid sharing address.')
+  return origin + '/shared/' + shareId + '/'
+}
+
+export function validUploadUrl(value: unknown, origin: string, shareId?: string): value is string {
+  if (shareId !== undefined && !isShareId(shareId)) return false
+  const prefix = uploadPrefix(origin, shareId)
   return (
     typeof value === 'string' &&
     value.startsWith(prefix) &&
@@ -44,8 +59,8 @@ export function validUploadUrl(value: unknown, origin: string): value is string 
 }
 
 // Account for the complete link before a public upload is made.
-export function expectedImageUrl(origin: string, type: Mime) {
-  return origin + '/uploads/' + 'x'.repeat(32) + '.' + formats[type]
+export function expectedImageUrl(origin: string, type: Mime, shareId?: string) {
+  return uploadPrefix(origin, shareId) + 'x'.repeat(32) + '.' + formats[type]
 }
 
 export function imageMessage(url: string, caption: string) {

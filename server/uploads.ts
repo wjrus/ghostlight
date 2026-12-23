@@ -19,12 +19,18 @@ const suffixes = new Map([
 const imageName = /^[A-Za-z0-9_-]{32}\.(png|jpg|webp)$/
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
-interface FileLimits {
+export interface FileQuota {
+  maxCount: number
+  maxBytes: number
+  // Shared installations also reserve space against a host-wide budget
+  // while an asynchronous write is in flight.
+  reserve?: (bytes: number) => () => void
+}
+
+interface FileLimits extends FileQuota {
   label: 'Image' | 'Paste'
   name: RegExp
   fileBytes: number
-  maxCount: number
-  maxBytes: number
 }
 
 function storedName(filename: string, rule: RegExp) {
@@ -190,6 +196,7 @@ export abstract class ExpiringFiles {
       check(this.#limits.name.test(name), 'Unsupported file type.', 415)
       const filename = name + suffix
       const temporary = join(this.#directory, '.' + filename)
+      const release = this.#limits.reserve?.(data.length)
       try {
         await fs.writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
         const created = Math.ceil((await fs.lstat(temporary)).mtimeMs)
@@ -201,6 +208,8 @@ export abstract class ExpiringFiles {
       } catch (error) {
         await fs.rm(temporary, { force: true })
         throw error
+      } finally {
+        release?.()
       }
       return name
     })
@@ -242,13 +251,15 @@ export abstract class ExpiringFiles {
 }
 
 export class Uploads extends ExpiringFiles {
-  constructor(directory: string) {
+  constructor(
+    directory: string,
+    quota: FileQuota = { maxCount: 2048, maxBytes: 512 * 1024 * 1024 },
+  ) {
     super(directory, {
+      ...quota,
       label: 'Image',
       name: imageName,
       fileBytes: MAX_UPLOAD_BYTES,
-      maxCount: 2048,
-      maxBytes: 512 * 1024 * 1024,
     })
   }
 
