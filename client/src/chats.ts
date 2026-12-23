@@ -1,5 +1,11 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch, type ShallowRef } from 'vue'
-import { validChannel, validNick, type State } from '../../contract.ts'
+import {
+  defaultServerIdentity,
+  validChannel,
+  validNick,
+  type Session,
+  type State,
+} from '../../contract.ts'
 import { ApiError, post } from './api.ts'
 import type { useConfirm } from './useConfirm.ts'
 import { manualPresence } from './usePresence.ts'
@@ -19,7 +25,7 @@ import {
 export function useChats(
   state: ShallowRef<State | undefined>,
   ask: ReturnType<typeof useConfirm>,
-  stageId?: string,
+  hosted?: Session['stage'],
 ) {
   const active = shallowRef<Address>()
   const pending = shallowRef<Address>()
@@ -200,11 +206,16 @@ export function useChats(
       if (!previous) {
         restoreReloadDrafts(rooms, drafts)
         if (!active.value) restore(next)
-        if (!active.value && stageId) {
-          const address = { networkId: stageId, target: '#stage' }
-          const server = next.networks.find((network) => network.id === stageId)
-          if (server?.channels.some((channel) => channel.toLowerCase() === '#stage')) {
-            if (chatAt(server, '#stage')) activate(address)
+        if (!active.value && hosted) {
+          const server = next.networks.find((network) => network.id === hosted.networkId)
+          const lobby = (hosted.serverIdentity ?? defaultServerIdentity).channel
+          const target = server?.channels.find(
+            (channel) => channel.toLowerCase() === lobby.toLowerCase(),
+          )
+          // Members may have left the lobby or saved different rooms before it changed.
+          if (server && target) {
+            const address = { networkId: hosted.networkId, target }
+            if (chatAt(server, target)) activate(address)
             else if (server.status !== 'offline') awaitChat(address)
           }
         }

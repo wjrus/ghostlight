@@ -2,7 +2,6 @@
 # Sourced by start.sh after the common TLS keys and WEBIRC secret are ready.
 ergo_start() {
   mkdir -p data/ergo
-  printf '%s\n' 'Welcome to Ghostlight.' > data/ergo/motd
   # Keep the shared secret off the command line and out of the configuration.
   grep -Eq '^[a-f0-9]{64}$' /run/stage/webirc.new || return 1
   ergo_hash=$(bin/ergo genpasswd --quiet < /run/stage/webirc.new) || return 1
@@ -12,8 +11,9 @@ ergo_start() {
     if [ "${HOSTING:-}" = 1 ]; then
       printf 'opers:\n  owner:\n    class: stage-admin\n    password: "%s"\n' "$oper_hash"
     fi
-  } > data/ergo/ircd.yaml
+  } > data/ergo/ircd.yaml.in
   unset ergo_hash
+  configure_identity data/ergo/ircd.yaml
   GOMAXPROCS=2 bin/ergo run --conf data/ergo/ircd.yaml &
   pid=$!
 }

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
 import { validNick } from '../irc-rules.ts'
 import { signoffs } from '../signoffs.ts'
-import type { EpicRuntime, ScriptFile } from '../contract.ts'
+import type { EpicRuntime, ScriptFile, ServerIdentity } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
 import { IdentWindow } from './ident-window.ts'
 import { EpicMetadata } from './epic-runtime.ts'
@@ -34,6 +34,7 @@ export interface BridgeOptions {
   member?: () => boolean
   memberLab?: string
   allowStageNick?: (name: string) => boolean
+  stageIdentity?: () => ServerIdentity
   identSocket?: string
   dial?: Dial
   inspectCertificate?: Inspector

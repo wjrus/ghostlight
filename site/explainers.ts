@@ -244,7 +244,7 @@ export const sections: { name: string; stories: Story[] }[] = [
           'Give your group a place to meet in a browser. You can run the IRC server alongside your private client and keep your other networks separate.',
         example: [
           ['Visitor link', 'https://example.org/chat'],
-          ['First room', '#stage'],
+          ['Welcome channel', '#stage by default'],
           ['Owner controls', 'Settings → Server hosting'],
         ],
         questions: [
@@ -258,7 +258,7 @@ export const sections: { name: string; stories: Story[] }[] = [
           ],
           [
             'What should I try before inviting people?',
-            'Choose UnrealIRCd if you plan to link servers with Friends. Join as the operator. In a private browser window, open your public HTTPS address and join as a guest. Check that you can see both nicknames in #stage.',
+            'Set your greeting, welcome channel and message of the day in Server identity. Join as the operator, then open your public link in a private window as a guest. Look for both nicknames in the welcome channel.',
           ],
         ],
       },
@@ -284,7 +284,7 @@ export const sections: { name: string; stories: Story[] }[] = [
           ],
           [
             'Why does the address warning matter?',
-            'A guest address ban can disconnect everyone using the same public IP, including signed-in members on shared Wi-Fi. Read the scope before confirming with your owner password. Use Unban to lift the restriction. Other bans can still apply.',
+            'A guest address ban can disconnect everyone using the same public IP, including signed-in members on shared Wi-Fi. Check the scope before confirming the ban. Use Unban to lift the restriction. Other bans can still apply.',
           ],
         ],
       },
@@ -297,7 +297,7 @@ export const sections: { name: string; stories: Story[] }[] = [
         example: [
           ['Server · example', 'irc.example.org'],
           ['Connection', 'TLS on port 6697, verify certificate'],
-          ['After connecting', '/join #stage'],
+          ['Automatic join', 'Welcome channel · #stage by default'],
         ],
         questions: [
           [

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import type { Session } from '../../contract.ts'
+import { defaultServerIdentity, type Session } from '../../contract.ts'
 import { get, errorText, setRequestIdentity } from './api.ts'
 import { clearReloadDrafts } from './draftReload.ts'
 import { clearReading } from './reading.ts'
@@ -75,7 +75,7 @@ function accept(next: Session) {
   if (!next.needsSetup) setupCode.value = ''
   if (!next.authenticated) {
     clearReloadDrafts()
-    document.title = 'Ghostlight · IRC'
+    document.title = (next.stage?.serverIdentity ?? defaultServerIdentity).networkName + ' · IRC'
   }
 }
 
@@ -101,6 +101,7 @@ function expired() {
       ownerLogin: stage.ownerLogin,
       website: stage.website,
       friends: stage.friends,
+      serverIdentity: stage.serverIdentity,
     },
   })
 }

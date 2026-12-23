@@ -9,7 +9,7 @@ import { startSessions } from '../server/session-server.ts'
 import { Store } from '../server/store.ts'
 import type { Dial } from '../server/transport.ts'
 import { check } from '../server/validation.ts'
-import type { MemberFeatures } from '../contract.ts'
+import type { MemberFeatures, ServerIdentity } from '../contract.ts'
 import type { WebIdentity } from '../server/push.ts'
 import type { StageLine } from './contract.ts'
 import type { MemberSharing } from './sharing.ts'
@@ -53,6 +53,7 @@ export async function memberScripts(lab: string) {
 }
 
 interface Options {
+  identity: () => ServerIdentity
   previews: (name: string) => Previews
   sharing?: MemberSharing
   features: () => MemberFeatures
@@ -109,8 +110,9 @@ export async function startClient(options: Options) {
     savedNick && options.allowNick(savedNick, account) && !options.nickInUse(savedNick)
       ? savedNick
       : account
+  const { networkName, channel } = options.identity()
   store.saveNetwork('stage', {
-    name: 'Ghostlight',
+    name: networkName,
     host: 'irc.stage.test',
     port: 6697,
     tls: true,
@@ -118,7 +120,7 @@ export async function startClient(options: Options) {
     username: 'guest',
     realname: 'Ghostlight',
     saslUsername: '',
-    channels: previous[0]?.config.channels ?? legacy?.rooms ?? ['#stage'],
+    channels: previous[0]?.config.channels ?? legacy?.rooms ?? [channel],
     autoConnect: previous[0]?.config.autoConnect ?? true,
   })
   if (!options.database) {
@@ -146,6 +148,7 @@ export async function startClient(options: Options) {
     memberLab: options.memberLab,
     engineSocket: process.env.STAGE_ENGINE_SOCKET,
     allowStageNick: (name) => options.allowNick(name, account),
+    stageIdentity: options.identity,
     dial: (destination, signal) => options.stageDial(ip)(destination, signal),
   })
   const web = createWeb(store, {

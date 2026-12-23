@@ -6,7 +6,6 @@ import { previewHost, type FriendChange, type Friends } from '../../../contract.
 import { ApiError, errorText, get, post } from '../api.ts'
 import FriendDetails from './FriendDetails.vue'
 import Modal from './Modal.vue'
-import SecretField from './SecretField.vue'
 
 const network = shallowRef<Friends>()
 const pending = shallowRef<{
@@ -19,8 +18,7 @@ const busy = ref(false)
 const failure = ref('')
 const notice = ref('')
 const host = ref('')
-const password = ref('')
-const form = ref<HTMLFormElement>()
+const cancelButton = ref<HTMLButtonElement>()
 const reload = ref<HTMLButtonElement>()
 const hint = useId()
 const dates = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' })
@@ -96,7 +94,7 @@ function confirm(
   proposal?: Friends['proposals'][number],
 ) {
   reading?.abort()
-  notice.value = password.value = ''
+  notice.value = ''
   pending.value = { change, label, subject, proposal }
 }
 
@@ -116,20 +114,17 @@ function request() {
 
 function cancel() {
   if (busy.value) return
-  password.value = failure.value = ''
+  failure.value = ''
   pending.value = undefined
 }
 
 async function submit() {
-  if (!pending.value || busy.value || !password.value) return
+  if (!pending.value || busy.value) return
   const { change } = pending.value
   busy.value = true
   failure.value = ''
   try {
-    const response = post('friends', { ...change, password: password.value })
-    password.value = ''
-    const result = await response
-    network.value = result
+    network.value = await post('friends', change)
     pending.value = undefined
     host.value = ''
     notice.value = {
@@ -149,7 +144,7 @@ async function submit() {
   } finally {
     busy.value = false
     await nextTick()
-    if (pending.value) form.value?.querySelector('input')?.focus()
+    if (pending.value) cancelButton.value?.focus()
     else reload.value?.focus()
   }
 }
@@ -399,8 +394,8 @@ onBeforeUnmount(() => {
     </template>
   </div>
   <Teleport v-if="pending" to=".workspace">
-    <Modal size="small" :title="pending.label" @close="cancel">
-      <form ref="form" class="stack" @submit.prevent="submit">
+    <Modal size="small" :title="pending.label" :aria-describedby="hint" @close="cancel">
+      <div class="stack">
         <div :id="hint" class="stack">
           <h3 v-if="pending.subject">{{ pending.subject }}</h3>
           <p class="note" v-if="pending.change.action === 'enable'">
@@ -467,31 +462,33 @@ onBeforeUnmount(() => {
             Approval restarts Local IRC and disconnects local users.
           </p>
         </div>
-        <SecretField
-          v-model="password"
-          label="Owner password"
-          :aria-describedby="hint"
-          :disabled="busy"
-          autocomplete="current-password"
-          autofocus
-          required
-        />
         <p v-if="failure" role="alert" class="alert">{{ failure }}</p>
         <div class="actions">
-          <button type="button" class="button" :disabled="busy" @click="cancel">Cancel</button>
           <button
+            ref="cancelButton"
+            type="button"
+            class="button"
+            :disabled="busy"
+            autofocus
+            @click="cancel"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
             :class="[
               'button',
               pending.change.action === 'disable' || pending.change.action === 'remove'
                 ? 'danger'
                 : 'primary',
             ]"
-            :disabled="busy || !password"
+            :disabled="busy"
+            @click="submit"
           >
             {{ busy ? 'Saving…' : pending.label }}
           </button>
         </div>
-      </form>
+      </div>
     </Modal>
   </Teleport>
 </template>

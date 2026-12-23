@@ -7,8 +7,11 @@ import { request } from 'node:http'
 import { BlockList, isIPv6 } from 'node:net'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { connect } from 'node:tls'
+import { announce } from './demo/announcements.ts'
 import { createStage, registration } from './demo/gateway.ts'
+import { parseIrcLine } from './server/irc.ts'
 import { localDial } from './server/local-irc.ts'
 
 // The internal TLS address stays fixed while the public SID and name can change.
@@ -55,6 +58,39 @@ async function publicProbe(address, ca, secret) {
   throw new Error('Public probe did not establish ordinary user privileges')
 }
 
+// Keep the original operator signed in. The public attempt must fail and
+// the real announcement must arrive once on each existing connection.
+async function verifyAnnouncement(daemon, address, owner, guest, hosting) {
+  const message = 'Maintenance test ' + randomBytes(6).toString('hex')
+  const expected = '[Announcement from ' + serverName + '] ' + message
+  async function receive(input) {
+    const senders = []
+    for await (const line of createInterface({ input })) {
+      const reply = parseIrcLine(line)
+      if (reply?.command === 'NOTICE' && reply.params[1] === expected)
+        senders.push(reply.prefix.split('!')[0])
+      if (reply?.command === 'PONG' && reply.params.at(-1) === 'finished') {
+        assert.deepEqual(senders, ['Ghostlight'])
+        return
+      }
+    }
+    assert.fail('Missing announcement response for ' + daemon)
+  }
+  async function send() {
+    guest.write('NOTICE ' + (daemon === 'ergo' ? '$$*' : '$*') + ' :' + expected + '\r\n')
+    if (daemon === 'unrealircd') {
+      const change = { action: 'announce', message, address }
+      assert.ok((await hosting(change)).announcements)
+      await hosting(change, 429)
+    } else {
+      // Exercise the remaining protocols without waiting out the gateway cooldown.
+      await announce('/run/hosting', address, daemon, serverName, message)
+    }
+    for (const socket of [owner, guest]) socket.write('PING :finished\r\n')
+  }
+  await Promise.all([receive(owner), receive(guest), send()])
+}
+
 // This changes hosting settings. Only scripts/verify-stage gives the test
 // process a disposable private control socket and the fixture's project ID.
 async function verifySwitches() {
@@ -76,7 +112,8 @@ async function verifySwitches() {
     assert.equal(response.statusCode, expected)
     return new Response(response).json()
   }
-  assert.equal((await hosting()).enabled, false)
+  const initial = await hosting()
+  assert.equal(initial.enabled, false)
   await hosting({ enabled: true, daemon: 'unknown' }, 400)
   const daemons = ['unrealircd', 'inspircd', 'ergo']
   let previous
@@ -94,19 +131,55 @@ async function verifySwitches() {
     previousSecret = secret
     // Same browser IP and original nick. Only the private CONNECT gets OPER.
     const guest = await publicProbe(address, cert, secret)
+    // Rehash while a guest is connected, then check the new ISUPPORT
+    // token during the owner's registration. A SIGHUP may take a tick.
+    const identity = {
+      networkName: 'Test-' + daemon,
+      channel: '#welcome',
+      welcome: '',
+      motd: '\x02Welcome\x0f\n\x0304' + daemon + '\x0f · \\bold $b',
+    }
+    assert.deepEqual((await hosting({ action: 'identity', identity })).identity, identity)
+    const motd = identity.motd.split('\n')
+    const reader = createInterface({ input: guest })
+    const deadline = Date.now() + 5000
+    guest.write('MOTD\r\n')
+    let matched = 0
+    for await (const line of reader) {
+      const reply = parseIrcLine(line)
+      if (
+        reply?.command === '372' &&
+        matched < motd.length &&
+        reply.params.at(-1).endsWith(motd[matched])
+      )
+        matched++
+      if (reply?.command !== '376') continue
+      if (matched === motd.length || Date.now() >= deadline) break
+      matched = 0
+      await sleep(200)
+      guest.write('MOTD\r\n')
+    }
+    assert.equal(matched, motd.length, 'MOTD did not update on ' + daemon)
     const socket = await dial(target, AbortSignal.timeout(10000))
     const ended = once(socket, 'close')
     const lines = probe(socket, secret)
     let version
     let operator = false
+    let network = false
     for await (const line of lines) {
       if (line.startsWith(':' + serverName + ' 004 SwitchProbe ')) version = line.split(' ')[4]
+      if (
+        line.includes(' 005 SwitchProbe ') &&
+        line.includes(' NETWORK=' + identity.networkName + ' ')
+      )
+        network = true
       if (line.startsWith(':' + serverName + ' 381 SwitchProbe ')) {
         operator = true
         break
       }
     }
     assert.ok(operator, 'Private owner did not receive 381 from ' + daemon)
+    assert.ok(network, 'Missing updated NETWORK on ' + daemon)
     assert.ok(
       version?.toLowerCase().includes(daemon),
       'Unexpected 004 for ' + daemon + ': ' + version,
@@ -116,6 +189,7 @@ async function verifySwitches() {
     assert.equal((await hosting()).daemon, daemon)
     assert.equal(socket.destroyed, false)
     assert.equal(guest.destroyed, false)
+    await verifyAnnouncement(daemon, address, socket, guest, hosting)
     const kicked = once(guest, 'close', { signal: AbortSignal.timeout(5000) })
     socket.write('KILL PublicProbe :privilege check\r\n')
     await kicked
@@ -124,9 +198,13 @@ async function verifySwitches() {
     await assert.rejects(dial(target, AbortSignal.timeout(2000)))
     assert.equal(existsSync('/run/signal/active'), false)
     assert.equal(existsSync('/run/stage/oper'), false)
-    console.log('Verified private OPER (381), public denial (481), KILL and shutdown for ' + daemon)
+    console.log(
+      'Verified live NETWORK and MOTD, private OPER (381), public denial (481), announcement, KILL and shutdown for ' +
+        daemon,
+    )
   }
   // Restart the default daemon and run the same WEBIRC tests once more.
+  await hosting({ action: 'identity', identity: initial.identity })
   await hosting({ enabled: true, daemon: 'unrealircd' })
 }
 

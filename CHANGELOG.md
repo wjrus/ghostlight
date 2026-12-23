@@ -4,6 +4,16 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.9...main)
 
+### Added
+
+- [Server hosting](demo/README.md#server-identity-and-announcements) lets owners set the IRC network name, welcome channel, public greeting and formatted message of the day. New browser workspaces and direct IRC guests automatically join the welcome channel (default `#stage`). Existing profiles keep their rooms.
+- Owners can review and send a network-wide IRC notice to everyone online, including guests and users on linked servers.
+
+### Changed
+
+- Server hosting, Friends and public moderation now use your signed-in owner session without asking for the password again. Account security and portable backups still require confirmation.
+- Upgrade the private installation and managed public stack together. The upgrade reconnects IRC, ends guest sessions and signs members out. Later edits to the server identity keep IRC connections open.
+
 ## [0.1.0-beta.9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) — 2026-12-23
 
 Beta 9 adds a first-run experience for joining a network, hosting a community or restoring a backup. Community members can keep one IRC session open across devices and run EPIC5 scripts. Owners can welcome native IRC clients and link trusted servers with Friends.

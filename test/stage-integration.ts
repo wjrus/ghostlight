@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
+import { defaultServerIdentity } from '../contract.ts'
 import type { Moderation, ModerationChange, SecurityInfo, Session, State } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
@@ -557,10 +558,11 @@ test('Only the private owner can open the server, pause signup and stop public c
   const owner = await fixture({ hostingSocket: directory + '/hosting.sock' })
   t.after(() => owner.stop())
   const credentials = await owner.login()
-  const open = { enabled: true, signup: true, password: owner.password }
+  const open = { enabled: true, signup: true }
   assert.equal((await owner.http('hosting', open)).status, 401)
   assert.equal(
-    (await owner.http('hosting', { ...open, password: 'wrong' }, credentials)).status,
+    (await owner.http('hosting', open, credentials, { Origin: 'https://other.example.org' }))
+      .status,
     403,
   )
   assert.equal(
@@ -573,6 +575,7 @@ test('Only the private owner can open the server, pause signup and stop public c
     enabled: true,
     signup: true,
     daemon: 'unrealircd',
+    identity: defaultServerIdentity,
     memberFeatures: { uploads: true, pastes: true, previews: true, push: true },
     clients: 0,
     url: origin + '/chat',
@@ -607,6 +610,53 @@ test('Only the private owner can open the server, pause signup and stop public c
   assert.equal((await owner.http('hosting', { ...open, enabled: false }, credentials)).status, 200)
   assert.equal((await owner.http('hosting', { ...open, daemon: 'ergo' }, credentials)).status, 200)
   assert.equal(readFileSync(directory + '/active', 'utf8').trim(), 'ergo')
+})
+
+test('the owner can customize new arrivals without moving connected or returning users', async (t) => {
+  const { directory, stage, call, wait, restart } = await setup(t, true)
+  const owner = await fixture({ hostingSocket: directory + '/hosting.sock' })
+  t.after(() => owner.stop())
+  const credentials = await owner.login()
+  const host = (body: object, headers = {}) => owner.http('hosting', body, credentials, headers)
+  const identity = {
+    networkName: 'Radio',
+    channel: '#radio',
+    welcome: 'On air',
+    motd: '\x02Tonight\x0f\nMusic',
+  }
+  const command = { action: 'identity', identity }
+  const announce = { action: 'announce', message: 'Hello', address: '192.0.2.1' }
+  const peer = { 'X-Real-IP': '192.0.2.4' }
+  assert.equal((await host(command, { 'Sec-Fetch-Site': 'cross-site' })).status, 403)
+  assert.equal((await host(announce)).status, 403)
+  assert.equal((await host({ ...announce, message: 'hi\r\nMODE #radio +i' }, peer)).status, 400)
+  assert.equal((await host(announce, { ...peer, Origin: 'https://other.example.org' })).status, 403)
+  assert.equal((await host(announce, peer)).status, 409)
+  assert.equal((await host({ enabled: true, signup: true })).status, 200)
+  const profile = { name: 'Returning', password: password() }
+  const { cookie } = await call('register', profile)
+  await wait(cookie)
+  await call('hosting', command, cookie, 403)
+  await call('hosting', announce, cookie, 403)
+  assert.equal((await host(command)).status, 200)
+  assert.equal((await wait(cookie)).networks[0].name, 'Radio')
+  assert.equal(stage.received.filter((line) => line.startsWith('WEBIRC ')).length, 1)
+  const visitor = await call('guest', {})
+  await wait(visitor.cookie, '#radio')
+  for (const text of ['/mode #RADIO +i', '/kick #radio bob', '/topic -#Radio'])
+    await call('input', { ...room, text }, visitor.cookie, 403)
+  await call(
+    'input',
+    { ...room, target: '#stage', text: '/alias lock {quote MODE #radio +i;msg #stage here}' },
+    cookie,
+  )
+  await call('input', { ...room, target: '#stage', text: '/lock' }, cookie)
+  await t.waitFor(() => assert.ok(stage.received.includes('PRIVMSG #stage :here')))
+  assert.ok(!stage.received.includes('MODE #radio +i'))
+  await restart()
+  const saved = await wait((await call('login', profile)).cookie)
+  assert.equal(saved.networks[0].name, 'Radio')
+  assert.ok(!saved.networks[0].chats.some((chat) => chat.target === '#radio' && chat.joined))
 })
 
 test('Legacy accounts import local history without dialing saved external networks', async (t) => {
@@ -661,11 +711,7 @@ test('The owner local profile travels over WEBIRC without changing external prof
   assert.equal(closed.status, 409)
   assert.match(closed.raw, /Enable it in Settings/)
   assert.equal(owner.store.networks().length, 0)
-  const status = await owner.http(
-    'hosting',
-    { enabled: true, signup: true, password: owner.password },
-    cookie,
-  )
+  const status = await owner.http('hosting', { enabled: true, signup: true }, cookie)
   assert.equal(status.status, 200)
   const outside = await owner.http(
     'network',
@@ -727,18 +773,10 @@ async function moderatedStage(t: TestContext) {
     await once(runner, 'close')
   })
   const credentials = await owner.login()
-  const open = await owner.http(
-    'hosting',
-    { enabled: true, signup: true, password: owner.password },
-    credentials,
-  )
+  const open = await owner.http('hosting', { enabled: true, signup: true }, credentials)
   assert.equal(open.status, 200)
   async function roster(change?: ModerationChange, status = 200) {
-    const response = await owner.http(
-      'moderation',
-      change && { ...change, password: owner.password },
-      credentials,
-    )
+    const response = await owner.http('moderation', change, credentials)
     assert.equal(response.status, status)
     assert.doesNotMatch(
       response.raw,
@@ -779,11 +817,7 @@ test('only members manage their own shared files, and anonymous links respect ho
   }
   async function setFeatures(uploads: boolean, pastes: boolean) {
     const features = { uploads, pastes, previews: true, push: true }
-    const result = await owner.http(
-      'hosting',
-      { action: 'features', features, password: owner.password },
-      credentials,
-    )
+    const result = await owner.http('hosting', { action: 'features', features }, credentials)
     assert.equal(result.status, 200)
   }
   const visitor = await guest()
@@ -874,7 +908,7 @@ test('only members manage their own shared files, and anonymous links respect ho
   assert.equal((await read(txtPath)).status, 404)
 })
 
-test('only the private owner with a fresh password check can kick a guest', async (t) => {
+test('only the authenticated private owner can kick a guest', async (t) => {
   const { call, watch, owner, credentials, roster, quits, identities } = await moderatedStage(t)
   const { cookie: visitor } = await call('guest', { nick: 'Visitor' })
   const closed = await watch(visitor)
@@ -886,7 +920,8 @@ test('only the private owner with a fresh password check can kick a guest', asyn
   assert.equal((await owner.http('moderation')).status, 401)
   assert.equal((await owner.http('moderation', change)).status, 401)
   assert.equal(
-    (await owner.http('moderation', { ...change, password: 'incorrect' }, credentials)).status,
+    (await owner.http('moderation', change, credentials, { 'Sec-Fetch-Site': 'cross-site' }))
+      .status,
     403,
   )
   await call('moderation', undefined, visitor, 403)
@@ -1131,9 +1166,9 @@ test('Full member defaults, opt-in Web Push, and owner feature switches persist 
   const token = await owner.login()
   const all = { uploads: true, pastes: true, previews: true, push: true }
   const disabled = { uploads: false, pastes: false, previews: false, push: false }
-  const config = { action: 'features', features: disabled, password: owner.password }
+  const config = { action: 'features', features: disabled }
   const host = (body?: object) => owner.http('hosting', body, token)
-  assert.equal((await host({ enabled: true, signup: true, password: owner.password })).status, 200)
+  assert.equal((await host({ enabled: true, signup: true })).status, 200)
   const visitor = await guest()
   await call('push', undefined, visitor, 403)
   await call('uploads', undefined, visitor, 403)
@@ -1174,7 +1209,7 @@ test('Full member defaults, opt-in Web Push, and owner feature switches persist 
   assert.ok((await status(cookie)).enabled)
   await call('hosting', config, cookie, 403)
   assert.equal((await host({ ...config, features: { uploads: true } })).status, 400)
-  assert.equal((await host({ ...config, password: 'wrong' })).status, 403)
+  assert.equal((await owner.http('hosting', config)).status, 401)
   assert.deepEqual((await state()).features, all)
   assert.equal((await host(config)).status, 200)
   assert.deepEqual((await state()).features, disabled)

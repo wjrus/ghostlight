@@ -175,7 +175,7 @@ async function submit(passkey = false) {
         <input type="checkbox" required :disabled="saving" />
         <span
           >I agree to save my recent messages and latest IP address and to stay connected after
-          signing out. Joining shares my IP address with the Stage IRC server. If it changes, Stage
+          signing out. Joining shares my IP address with the IRC server. If it changes, the server
           sees my previous address until IRC reconnects. I can disconnect when signing out.</span
         >
       </label>

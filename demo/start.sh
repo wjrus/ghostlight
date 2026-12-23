@@ -93,6 +93,69 @@ read_server_name() {
   fi
 }
 
+# Only these two bounded ASCII values enter the daemon configuration. The
+# gateway writes the revision last so a rehash can acknowledge that edit.
+setting() {
+  if [ ! -e "/run/signal/$1" ]; then
+    printf '%s\n' "$2"
+    return
+  fi
+  LC_ALL=C awk -v pattern="$3" -v max="$4" '
+    NR != 1 || length($0) > max || $0 !~ pattern { exit 1 }
+    { print }
+    END { if (NR != 1) exit 1 }
+  ' "/run/signal/$1"
+}
+
+configure_identity() {
+  config=$1
+  for field in identity network-name channel motd; do
+    path=/run/signal/$field
+    if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then return 1; fi
+  done
+  revision=$(setting identity '' '^[a-f0-9]+$' 32) || return 1
+  [ -z "$revision" ] || [ "${#revision}" = 32 ] || return 1
+  network=$(setting network-name Ghostlight '^[A-Za-z][A-Za-z0-9._-]*$' 32) || return 1
+  channel=$(setting channel '#stage' '^#[A-Za-z0-9_.-]+$' 50) || return 1
+
+  # Treat the MOTD as text, never as part of a shell command or daemon
+  # configuration. Allow mIRC styling, reject other control bytes and
+  # preserve literal backslashes through InspIRCd's own escape processing.
+  if [ -s /run/signal/motd ]; then
+    LC_ALL=C awk -v daemon="$daemon" '
+      NR > 16 || length($0) > 300 || /[\000-\001\005-\016\020\022-\025\027-\034\177]/ { exit 1 }
+      {
+        if (daemon == "inspircd") gsub(/\\/, "&&")
+        printf "%s%s", NR == 1 ? "" : "\n", $0
+      }
+    ' /run/signal/motd > data/motd.new || return 1
+    iconv -f UTF-8 -t UTF-8 data/motd.new >/dev/null 2>&1 || return 1
+  else
+    printf '%s' 'Welcome to Ghostlight.' > data/motd.new || return 1
+  fi
+  sed -e "s/@NETWORK_NAME@/$network/g" -e "s/@HELP_CHANNEL@/$channel/g" \
+    "$config.in" > "$config.new" || return 1
+  mv data/motd.new data/motd && mv "$config.new" "$config"
+}
+
+publish_identity() {
+  if [ -n "$revision" ]; then
+    printf '%s' "$revision" > /run/stage/identity.new &&
+      mv /run/stage/identity.new /run/stage/identity
+  fi
+}
+
+# Preserve credentials, connections and channel state. The two SIGHUP
+# handlers apply a rehash asynchronously. Keep the old revision on failure.
+refresh_identity() {
+  configure_identity "$config" || return 1
+  case "$daemon" in
+    unrealircd) bin/unrealircdctl rehash >/dev/null 2>&1 || return 1 ;;
+    inspircd|ergo) kill -HUP "$pid" || return 1 ;;
+  esac
+  publish_identity
+}
+
 # Only the IRC server reads the link keys.
 friends() {
   for file in links.conf cert.pem key.pem server-name; do
@@ -185,6 +248,8 @@ start() {
         printf '\noper owner { mask *; class clients; operclass stage-admin; password "%s" { bcrypt; } }\n' \
           "$oper_hash" >> data/unrealircd.conf
       fi
+      mv data/unrealircd.conf data/unrealircd.conf.in
+      configure_identity data/unrealircd.conf
       bin/unrealircd -F -f /opt/unrealircd/data/unrealircd.conf &
       pid=$!
       ;;
@@ -205,6 +270,7 @@ start() {
   if [ "${HOSTING:-}" = 1 ]; then mv /run/stage/oper.new /run/stage/oper; fi
   publish data/cert.pem
   mv /run/stage/server-name.new /run/stage/server-name
+  publish_identity
   printf '%s\n' "$daemon" > /run/stage/ready.new
   mv /run/stage/ready.new /run/stage/ready
   check_in=3600
@@ -220,6 +286,8 @@ stop() {
     pid=''
   fi
   rm -f /run/stage/webirc /run/stage/webirc.new /run/stage/cert.pem /run/stage/cert.pem.new \
+    /run/stage/identity /run/stage/identity.new data/motd data/motd.new \
+    data/unrealircd.conf.in data/inspircd/inspircd.conf.in data/ergo/ircd.yaml.in \
     /run/stage/oper /run/stage/oper.new \
     /run/stage/server-name /run/stage/server-name.new \
     data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf \
@@ -254,6 +322,11 @@ while :; do
     if ! kill -0 "$pid" 2>/dev/null; then
       echo 'IRC server exited unexpectedly' >&2
       exit 1
+    fi
+    if [ -f /run/signal/identity ] && ! cmp -s /run/signal/identity /run/stage/identity; then
+      if ! refresh_identity; then
+        echo 'Failed to reload IRC network settings.' >&2
+      fi
     fi
     if [ -n "$links_seen" ] && [ $((check_in % 5)) -eq 0 ]; then
       refresh_links

@@ -41,7 +41,7 @@ The standalone overlay starts the listener immediately. With managed
 hosting, also include `demo/managed.yaml` before `demo/direct.yaml`.
 Direct access starts **off** on managed installations, including upgrades.
 Open **Settings → Server hosting**, enable local IRC, check **Allow direct
-IRC over TLS** and save with the owner password. The switch becomes
+IRC over TLS** and save. The switch becomes
 available after the gateway loads the TLS certificate and key. If the
 switch stays unavailable after initial setup, check the hostname, port,
 certificate files and permissions, then recreate the gateway. Turning it
@@ -58,8 +58,9 @@ This enables IPv6 on the public bridge. Recreating that network interrupts
 public access. Check both address families before advertising the service.
 Connect to the certificate hostname on the published port (default 6697)
 with TLS verification on.
-Leave SASL and the server password blank. Pick a free nickname and join
-`#stage`. The listener checks for a renewed certificate pair every minute.
+Leave SASL and the server password blank. Pick a free nickname. The gateway
+joins the [welcome channel](README.md#server-identity-and-announcements)
+automatically (default `#stage`). The listener checks for a renewed certificate pair every minute.
 If loading it fails, the current certificate stays in use. Use a direct TCP
 path so the gateway sees the real client address. A TCP proxy that hides
 client addresses makes everyone share an address ban.
@@ -94,6 +95,8 @@ bans. Tell existing members before linking, including people with saved
 sessions that reconnect automatically. A new server joins the whole network.
 Agree on membership and moderation with everyone before adding one.
 
+Owners can also send [network-wide notices](README.md#server-identity-and-announcements)
+to clients on all linked servers. Agree on when to use them.
 Ghostlight accounts, passwords, saved workspaces and browser sessions stay
 on the original host. Nickname reservations are local. A remote user can
 already be using the nick a member wants. A nickname alone does not prove
@@ -131,7 +134,7 @@ used. This replaces the command-line setup below. Don't combine it with
 disconnects local users.** Agree on a time for the deciding vote.
 
 1. On each server, open **Settings → Friends → Enable server linking**.
-   Confirm changes with the owner password. The first owner uses **Copy name**
+   Review the change and confirm. The first owner uses **Copy name**
    to share the coordinator’s name with the next owner.
 2. On the joining server, enter that name under **Friend’s server** and
    choose **Send request**. This form appears when your server is alone

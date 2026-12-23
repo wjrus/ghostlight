@@ -19,6 +19,7 @@ export interface Session {
   // Present on a public server, even before joining. identity is an opaque
   // workspace identifier used to reject stale tabs, never a bearer token.
   stage?: {
+    serverIdentity?: Omit<ServerIdentity, 'motd'>
     networkId: string
     localOnly: boolean
     ownerLogin?: boolean
@@ -38,7 +39,7 @@ export interface Session {
 }
 
 // Owner-only GET /api/moderation and POST /api/moderation with a
-// ModerationChange and password. IDs cannot be used as session tokens.
+// ModerationChange. IDs cannot be used as session tokens.
 export interface PublicPerson {
   id: string
   direct?: boolean
@@ -70,7 +71,7 @@ export interface ModerationChange {
 // POST endpoint for signed peer messages only.
 export const peerPath = '/.well-known/ghostlight-friends'
 
-// Owner-only GET /api/friends and POST /api/friends (FriendChange plus password).
+// Owner-only GET /api/friends and POST /api/friends (FriendChange).
 // Members excludes self. Live holds observed IRC names, including indirect
 // links. An absent live list means the current topology is unknown.
 export type FriendChange =
@@ -105,7 +106,9 @@ export interface Friends {
 }
 
 // Owner-only GET /api/hosting and POST /api/hosting
-// {enabled,signup,daemon,direct?,password} -> Hosting. Stop before changing daemons.
+// {enabled,signup,daemon,direct?} -> Hosting. Stop before changing daemons.
+// {action:'features',features} updates member access separately.
+// {action:'identity',identity} or {action:'announce',message}
 export const ircDaemons = ['unrealircd', 'inspircd', 'ergo'] as const
 export type IrcDaemon = (typeof ircDaemons)[number]
 
@@ -116,7 +119,23 @@ export interface MemberFeatures {
   push: boolean
 }
 
+export interface ServerIdentity {
+  networkName: string
+  channel: string
+  welcome: string
+  motd: string
+}
+
+export const defaultServerIdentity: Readonly<ServerIdentity> = {
+  networkName: 'Ghostlight',
+  channel: '#stage',
+  welcome: '',
+  motd: '',
+}
+
 export interface Hosting {
+  identity?: ServerIdentity
+  announcements?: boolean
   memberFeatures?: MemberFeatures
   enabled: boolean
   direct?: boolean

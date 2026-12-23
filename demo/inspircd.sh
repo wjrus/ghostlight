@@ -17,8 +17,9 @@ inspircd_start() {
     if [ "${HOSTING:-}" = 1 ]; then
       printf '\n<oper name="owner" type="StageAdmin" host="*@*" hash="sha256" password="%s">\n' "${oper_hash%% *}"
     fi
-  } > data/inspircd/inspircd.conf
+  } > data/inspircd/inspircd.conf.in
   unset inspircd_hash inspircd_cloak
+  configure_identity data/inspircd/inspircd.conf
   /opt/inspircd/bin/inspircd --nofork --nolog --nopid \
     --config /opt/unrealircd/data/inspircd/inspircd.conf &
   pid=$!

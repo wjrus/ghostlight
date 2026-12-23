@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ArrowRight, Dices, Radio, ShieldCheck, Shuffle } from '@lucide/vue'
-import { validNick, type Session } from '../../../contract.ts'
+import { defaultServerIdentity, validNick, type Session } from '../../../contract.ts'
 import { signoffs } from '../../../signoffs.ts'
 import { post, errorText } from '../api.ts'
 import { ownerPage } from '../routes.ts'
@@ -10,6 +10,9 @@ import Account from './Account.vue'
 
 const emit = defineEmits<{ session: [value: Session] }>()
 const hosted = useStage()
+const identity = computed(() => hosted.value?.serverIdentity ?? defaultServerIdentity)
+const channel = computed(() => identity.value.channel)
+const stage = computed(() => channel.value === defaultServerIdentity.channel)
 const canSignIn = computed(() => ownerPage || hosted.value?.enabled || hosted.value?.ownerLogin)
 const params = new URLSearchParams(location.search)
 const account = ref<'login' | 'signup' | undefined>(
@@ -107,7 +110,7 @@ const example = computed(() => examples.value[selected.value]!)
       <section class="hero" aria-labelledby="headline">
         <div class="stage" aria-hidden="true"></div>
         <div class="wrap">
-          <p class="eyebrow"><Radio aria-hidden="true" /> Ghostlight IRC</p>
+          <p class="eyebrow"><Radio aria-hidden="true" /> {{ identity.networkName }} IRC</p>
           <template v-if="ownerPage">
             <h1 id="headline">Welcome<br /><em>back.</em></h1>
             <p class="intro">Sign in to manage this server and open your private IRC networks.</p>
@@ -119,7 +122,7 @@ const example = computed(() => examples.value[selected.value]!)
             </div>
           </template>
           <template v-else-if="!hosted?.enabled">
-            <h1 id="headline">Stage is<br /><em>closed.</em></h1>
+            <h1 id="headline">{{ stage ? 'Stage' : 'Chat' }} is<br /><em>closed.</em></h1>
             <p class="intro">
               The host has turned off public IRC. You can join again when the server reopens.
             </p>
@@ -131,7 +134,10 @@ const example = computed(() => examples.value[selected.value]!)
             </div>
           </template>
           <template v-else>
-            <h1 id="headline">Step onto<br /><em>#stage.</em></h1>
+            <h1 id="headline" :class="{ long: channel.length > 12 }">
+              {{ stage ? 'Step onto' : 'Join' }}<br /><em>{{ stage ? channel + '.' : channel }}</em>
+            </h1>
+            <p v-if="identity.welcome" class="intro welcome">{{ identity.welcome }}</p>
             <p class="intro">
               Join as a guest. Pick a nickname or roll the dice.
               <template v-if="hosted.signup"
@@ -174,7 +180,7 @@ const example = computed(() => examples.value[selected.value]!)
                   </button>
                 </div>
                 <button class="cta primary" :disabled="busy" aria-describedby="terms">
-                  {{ busy ? 'Joining…' : 'Join #stage' }} <ArrowRight aria-hidden="true" />
+                  {{ busy ? 'Joining…' : 'Join ' + channel }} <ArrowRight aria-hidden="true" />
                 </button>
               </div>
               <p v-if="error" class="alert" role="alert">{{ error }}</p>
@@ -297,6 +303,19 @@ header nav:has(> .sign-in:only-child) {
 }
 form {
   max-width: min(32rem, 52%);
+}
+.hero h1.long {
+  font-size: clamp(2rem, 4.5vw, 4rem);
+  max-width: min(32rem, 100%);
+}
+.welcome {
+  margin-bottom: 0.75rem;
+  color: var(--paper);
+}
+form .cta {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
 }
 .nickname {
   display: flex;

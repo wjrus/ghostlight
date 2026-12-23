@@ -60,9 +60,9 @@ async function managed(t: TestContext, controller?: RequestListener) {
   return { ...app, settings, cookie: await app.login() }
 }
 
-test('Friends requires an active owner, same origin and a password for changes, with no credentials on the control socket', async (t) => {
+test('Friends requires an active same-origin owner session for changes, with no credentials on the control socket', async (t) => {
   const changes: unknown[] = []
-  const { http, password, cookie, settings } = await managed(t, async (req, res) => {
+  const { http, cookie, settings } = await managed(t, async (req, res) => {
     assert.equal(req.url, '/friends')
     assert.ok(
       !req.headers.cookie &&
@@ -82,20 +82,18 @@ test('Friends requires an active owner, same origin and a password for changes, 
   })
   const vote = { action: 'vote', id, yes: false }
   assert.equal((await http('friends')).status, 401)
-  assert.equal((await http('friends', { ...vote, password })).status, 401)
+  assert.equal((await http('friends', vote)).status, 401)
   assert.equal(
-    (await http('friends', { ...vote, password }, cookie, { Origin: 'https://other.example.org' }))
-      .status,
+    (await http('friends', vote, cookie, { Origin: 'https://other.example.org' })).status,
     403,
   )
   assert.equal(
     (await http('friends', undefined, cookie, { 'Sec-Fetch-Site': 'cross-site' })).status,
     403,
   )
-  assert.equal((await http('friends', { ...vote, password: 'incorrect' }, cookie)).status, 403)
-  assert.equal((await http('friends', { ...vote, password, yes: 'no' }, cookie)).status, 400)
+  assert.equal((await http('friends', { ...vote, yes: 'no' }, cookie)).status, 400)
   settings.daemon = 'ergo'
-  assert.equal((await http('friends', { action: 'enable', password }, cookie)).status, 422)
+  assert.equal((await http('friends', { action: 'enable' }, cookie)).status, 422)
   assert.deepEqual(changes, [])
   settings.daemon = 'unrealircd'
   const read = await http('friends', undefined, cookie)
@@ -103,15 +101,17 @@ test('Friends requires an active owner, same origin and a password for changes, 
   assert.deepEqual(read.json, snapshot)
   const write = await http(
     'friends',
-    { ...vote, password, coordinator: 'other.example.org', signature: 'private' },
+    { ...vote, coordinator: 'other.example.org', signature: 'private' },
     cookie,
   )
   assert.equal(write.status, 200)
   assert.deepEqual(write.json, snapshot)
-  assert.deepEqual(changes, ['read', vote])
+  // A cached client may still send its old confirmation field. Never relay it.
+  assert.equal((await http('friends', { ...vote, password: 'legacy' }, cookie)).status, 200)
+  assert.deepEqual(changes, ['read', vote, vote])
 })
 
-test('owners can see an incompatible daemon before entering a password', async (t) => {
+test('owners can see an incompatible daemon before enabling links', async (t) => {
   const disabled = { mode: 'disabled', serverName: self.name, members: [], proposals: [] }
   const { http, cookie, settings } = await managed(t, (_req, res) => json(res, disabled))
   settings.daemon = 'inspircd'
@@ -147,7 +147,7 @@ test('only approved commands and bare public hostnames reach the friend controll
 })
 
 test('an absent controller distinguishes legacy links from unconfigured hosting without forwarding commands', async (t) => {
-  const { http, cookie, password, settings } = await managed(t)
+  const { http, cookie, settings } = await managed(t)
   for (const mode of ['unavailable', 'legacy']) {
     settings.friends = mode === 'legacy'
     assert.deepEqual((await http('friends', undefined, cookie)).json, {
@@ -157,15 +157,12 @@ test('an absent controller distinguishes legacy links from unconfigured hosting 
       proposals: [],
     })
   }
-  assert.equal((await http('friends', { action: 'disable', password }, cookie)).status, 403)
+  assert.equal((await http('friends', { action: 'disable' }, cookie)).status, 403)
   const app = await fixture()
   t.after(app.stop)
   const owner = await app.login()
   assert.equal((await app.http('friends', undefined, owner)).status, 404)
-  assert.equal(
-    (await app.http('friends', { action: 'enable', password: app.password }, owner)).status,
-    404,
-  )
+  assert.equal((await app.http('friends', { action: 'enable' }, owner)).status, 404)
 })
 
 test('invalid friend data, oversized replies and controller errors stay private', async (t) => {

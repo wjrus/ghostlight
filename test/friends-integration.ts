@@ -53,7 +53,17 @@ async function client(t: TestContext, role: 'hub' | 'leaf', nick: string) {
   const welcome = await receive('001')
   assert.equal(welcome.prefix, servername)
   assert.equal(welcome.params[0], nick)
-  return { send, receive }
+  const arrival = await receive('JOIN')
+  assert.equal(arrival.prefix.split('!')[0], nick)
+  assert.equal(arrival.params[0], '#stage')
+  // A link can bring in an unrelated JOIN for the welcome channel.
+  async function joined(room: string) {
+    for (;;) {
+      const reply = await receive('JOIN')
+      if (reply.params[0] === room) return reply.prefix
+    }
+  }
+  return { send, receive, joined }
 }
 
 const auto = fixture?.endsWith('/auto')
@@ -85,11 +95,13 @@ test('native guests share one ' + mode + ' IRC network', { timeout: 100_000 }, a
   }
   assert.deepEqual(linked, new Set(['hub.example.org', 'leaf.example.org']))
 
+  leaf.send('PRIVMSG #stage :Welcome channel')
+  assert.deepEqual((await hub.receive('PRIVMSG')).params, ['#stage', 'Welcome channel'])
   hub.send('JOIN #friends')
-  assert.match((await hub.receive('JOIN')).prefix, /^Alice!/)
+  assert.match(await hub.joined('#friends'), /^Alice!/)
   leaf.send('JOIN #friends')
-  assert.match((await leaf.receive('JOIN')).prefix, /^Bob!/)
-  assert.match((await hub.receive('JOIN')).prefix, /^Bob!/)
+  assert.match(await leaf.joined('#friends'), /^Bob!/)
+  assert.match(await hub.joined('#friends'), /^Bob!/)
   leaf.send('PRIVMSG #friends :Across servers')
   const channel = await hub.receive('PRIVMSG')
   assert.match(channel.prefix, /^Bob!/)

@@ -4,7 +4,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, watch, ref, shallowRef,
 import type { Moderation, ModerationChange, PublicPerson } from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
 import Modal from './Modal.vue'
-import SecretField from './SecretField.vue'
 
 const views = ['Accounts', 'Guests', 'Bans'] as const
 const view = ref<(typeof views)[number]>('Accounts')
@@ -14,8 +13,7 @@ const query = ref('')
 const busy = ref(false)
 const failure = ref('')
 const note = ref('')
-const form = ref<HTMLFormElement>()
-const password = ref('')
+const cancelButton = ref<HTMLButtonElement>()
 const hint = useId()
 const pending = shallowRef<ModerationChange & { name: string; address: boolean }>()
 const status = { online: 'Online', connecting: 'Connecting', offline: 'Offline' }
@@ -95,20 +93,18 @@ function confirm(action: 'kick' | 'ban', person: PublicPerson) {
 
 function cancel() {
   if (busy.value) return
-  password.value = failure.value = ''
+  failure.value = ''
   pending.value = undefined
 }
 
 async function submit() {
-  if (busy.value || !pending.value || !password.value) return
+  if (busy.value || !pending.value) return
   reading?.abort()
   const { action, id, name, address } = pending.value
   busy.value = true
   failure.value = note.value = ''
   try {
-    const result = post('moderation', { action, id, password: password.value })
-    password.value = ''
-    data.value = await result
+    data.value = await post('moderation', { action, id })
     pending.value = undefined
     const subject = address && action !== 'kick' ? 'The address used by ' + name : name
     note.value =
@@ -118,7 +114,7 @@ async function submit() {
   } finally {
     busy.value = false
     await nextTick()
-    if (pending.value) form.value?.querySelector('input')?.focus()
+    if (pending.value) cancelButton.value?.focus()
     else search.value?.focus()
   }
 }
@@ -266,8 +262,8 @@ onBeforeUnmount(() => {
     </template>
   </div>
   <Teleport v-if="pending" to=".workspace">
-    <Modal size="small" :title="titles[pending.action]" @close="cancel">
-      <form ref="form" class="stack" @submit.prevent="submit">
+    <Modal size="small" :title="titles[pending.action]" :aria-describedby="hint" @close="cancel">
+      <div class="stack">
         <div :id="hint" class="stack">
           <h3>{{ pending.address ? 'Guest' : 'Account' }} · {{ pending.name }}</h3>
           <p v-if="pending.action === 'kick'" class="note">
@@ -291,27 +287,29 @@ onBeforeUnmount(() => {
             and guest access are unaffected.
           </p>
         </div>
-        <SecretField
-          label="Owner password"
-          v-model="password"
-          autocomplete="current-password"
-          :aria-describedby="hint"
-          autofocus
-          required
-          :disabled="busy"
-        />
         <p v-if="failure" role="alert" class="alert">{{ failure }}</p>
         <div class="actions">
-          <button type="button" class="button" :disabled="busy" @click="cancel">Cancel</button>
+          <button
+            ref="cancelButton"
+            type="button"
+            class="button"
+            :disabled="busy"
+            autofocus
+            @click="cancel"
+          >
+            Cancel
+          </button>
           <button
             class="button"
             :class="pending.action === 'unban' ? 'primary' : 'danger'"
-            :disabled="busy || !password"
+            type="button"
+            :disabled="busy"
+            @click="submit"
           >
             {{ actionLabel }}
           </button>
         </div>
-      </form>
+      </div>
     </Modal>
   </Teleport>
 </template>

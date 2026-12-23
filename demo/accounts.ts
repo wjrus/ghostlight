@@ -1,5 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { ircDaemons, type IrcDaemon, type MemberFeatures, type PublicBan } from '../contract.ts'
+import {
+  defaultServerIdentity,
+  ircDaemons,
+  type IrcDaemon,
+  type MemberFeatures,
+  type PublicBan,
+  type ServerIdentity,
+} from '../contract.ts'
+import { serverIdentity } from '../server/hosting.ts'
 import { webIdentity } from '../server/push.ts'
 import { Database } from '../server/database.ts'
 import { passwordHash, verifyPassword } from '../server/password.ts'
@@ -58,6 +66,10 @@ export class Accounts {
         id INTEGER PRIMARY KEY CHECK(id=1),
         enabled INTEGER NOT NULL, signup INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS stage_identity (
+        id INTEGER PRIMARY KEY CHECK(id=1), networkName TEXT NOT NULL,
+        channel TEXT NOT NULL, welcome TEXT NOT NULL, motd TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS stage_features (
         id INTEGER PRIMARY KEY CHECK(id=1), uploads INTEGER NOT NULL, pastes INTEGER NOT NULL,
         previews INTEGER NOT NULL, push INTEGER NOT NULL
@@ -79,6 +91,17 @@ export class Accounts {
 
   pushIdentity(path: string) {
     return webIdentity(this.#store, path)
+  }
+
+  identity(): ServerIdentity {
+    const row = this.#store.sql.get`SELECT * FROM stage_identity WHERE id=1`
+    return row ? serverIdentity(row) : { ...defaultServerIdentity }
+  }
+
+  configureIdentity({ networkName, channel, welcome, motd }: ServerIdentity) {
+    this.#store.sql
+      .run`INSERT OR REPLACE INTO stage_identity (id, networkName, channel, welcome, motd)
+      VALUES (1, ${networkName}, ${channel}, ${welcome}, ${motd})`
   }
 
   memberFeatures(): MemberFeatures {

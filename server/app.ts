@@ -5,12 +5,14 @@ import { legacyNamespace } from '../compat.ts'
 import { ircDaemons, displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
 import {
+  announcementText,
   friendChange,
   friends,
   hosting,
   memberFeatures,
   moderate,
   moderationChange,
+  serverIdentity,
 } from './hosting.ts'
 import { Auth } from './auth.ts'
 import { deviceName } from './access.ts'
@@ -415,10 +417,9 @@ export function createWeb(database: Database, options: Options) {
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
     if (path === '/api/friends') {
-      // Do not pass an owner password to the IRC service on hosts without linking.
+      // Keep management requests on the private owner socket.
       check(options.hostingSocket, 'Server hosting is unavailable.', 404)
       const change = friendChange(body)
-      await auth.reauthenticate(session, body.password, address)
       if (change.action === 'enable') {
         const current = await hosting(options.hostingSocket)
         check(
@@ -434,7 +435,6 @@ export function createWeb(database: Database, options: Options) {
     }
     if (path === '/api/moderation' && options.hostingSocket) {
       const change = moderationChange(body)
-      await auth.reauthenticate(session, body.password, address)
       const result = await moderate(options.hostingSocket, change)
       check(auth.active(session), 'Sign in again.', 401)
       auth.access.record(
@@ -448,23 +448,36 @@ export function createWeb(database: Database, options: Options) {
       return json(response, result)
     }
     if (path === '/api/hosting' && options.hostingSocket) {
+      if (body.action === 'identity' || body.action === 'announce') {
+        const { action } = body
+        if (action === 'announce') check(verified, 'Cannot verify the operator address.', 403)
+        const change =
+          action === 'identity'
+            ? ({ action, identity: serverIdentity(body.identity) } as const)
+            : ({ action, message: announcementText(body.message), address: verified! } as const)
+        const result = await hosting(options.hostingSocket, change)
+        check(auth.active(session), 'Sign in again.', 401)
+        auth.access.record(
+          action === 'identity' ? 'Server identity saved' : 'Network announcement sent',
+          device,
+        )
+        return json(response, result)
+      }
       if (body.action === 'features') {
         const features = memberFeatures(body.features)
-        await auth.reauthenticate(session, body.password, address)
         const result = await hosting(options.hostingSocket, { action: 'features', features })
         check(auth.active(session), 'Sign in again.', 401)
         return json(response, result)
       }
+      check(body.action === undefined, 'Unsupported hosting action.')
       const { enabled, signup, direct } = body
       const daemon = ircDaemons.find((id) => id === body.daemon)
       check(body.daemon === undefined || daemon, 'Choose a supported IRC server.')
       check(typeof enabled === 'boolean' && typeof signup === 'boolean', 'Invalid server settings.')
       check(direct === undefined || typeof direct === 'boolean', 'Invalid direct IRC setting.')
-      await auth.reauthenticate(session, body.password, address)
-      return json(
-        response,
-        await hosting(options.hostingSocket, { enabled, signup, daemon, direct }),
-      )
+      const result = await hosting(options.hostingSocket, { enabled, signup, daemon, direct })
+      check(auth.active(session), 'Sign in again.', 401)
+      return json(response, result)
     }
     if (path === '/api/activity') {
       auth.access.touch(session)

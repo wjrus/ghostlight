@@ -20,6 +20,7 @@ export interface DirectGuest {
 }
 
 interface Access {
+  lobby: () => string
   guests: Set<DirectGuest>
   // Reserve a seat before the first await. No forwarded IPs on this listener.
   admit: (ip?: string) => string
@@ -48,6 +49,13 @@ function limit(count: number, window: number) {
 function relay(client: Socket, irc: Socket, guest: DirectGuest, access: Access) {
   const rooms = new Set<string>()
   const joining = new Set<string>()
+  function join(name: string) {
+    const key = name.toLowerCase()
+    if (rooms.has(key) || joining.has(key)) return
+    if (rooms.size + joining.size >= 8) return reject('405', name, 'Too many channels')
+    joining.add(key)
+    send(irc, 'JOIN ' + name)
+  }
   const commandRate = limit(60, 10_000)
   const messageRate = limit(5, 5000)
   const nickRate = limit(12, 10_000)
@@ -88,15 +96,10 @@ function relay(client: Socket, irc: Socket, guest: DirectGuest, access: Access) 
       case 'QUIT':
         return guest.close()
       case 'JOIN': {
+        if (!guest.connectedAt) return reject('451', '*', 'Register first')
         const names = target.split(',')
         if (count !== 1 || names.length > 8 || !names.every(stageRoom)) break
-        for (const name of names) {
-          const room = name.toLowerCase()
-          if (rooms.has(room) || joining.has(room)) continue
-          if (rooms.size + joining.size >= 8) return reject('405', name, 'Too many channels')
-          joining.add(room)
-          send(irc, 'JOIN ' + name)
-        }
+        for (const name of names) join(name)
         return
       }
       case 'PART':
@@ -149,7 +152,10 @@ function relay(client: Socket, irc: Socket, guest: DirectGuest, access: Access) 
         check(validNick(target) && access.available(target, guest), 'Unavailable nickname.')
         guest.nick = target
         guest.pending = undefined
-        guest.connectedAt ??= Date.now()
+        if (!guest.connectedAt) {
+          guest.connectedAt = Date.now()
+          join(access.lobby())
+        }
       } else if (/^(432|433|436|437|438|447)$/.test(command)) {
         guest.pending = undefined
       }

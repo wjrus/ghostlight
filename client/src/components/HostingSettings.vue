@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from 'vue'
-import { ExternalLink, RefreshCw } from '@lucide/vue'
-import { ircDaemons, type Hosting, type IrcDaemon, type MemberFeatures } from '../../../contract.ts'
+import { ExternalLink, Megaphone, RefreshCw, SquarePen } from '@lucide/vue'
+import {
+  defaultServerIdentity,
+  ircDaemons,
+  type Hosting,
+  type IrcDaemon,
+  type MemberFeatures,
+} from '../../../contract.ts'
 import { errorText, get, post } from '../api.ts'
-import SecretField from './SecretField.vue'
 import GuideLink from './GuideLink.vue'
+import ServerAction from './ServerAction.vue'
 
 defineProps<{ setup?: boolean }>()
 const emit = defineEmits<{ continue: [] }>()
@@ -27,10 +33,11 @@ const memberOptions = [
   ['previews', 'Link and media previews'],
   ['push', 'Background notifications'],
 ] as const
-const password = ref('')
 const busy = ref(false)
 const failure = ref('')
-const saved = ref(false)
+const notice = ref('')
+const settingsSaved = ref(false)
+const action = ref<'identity' | 'announce'>()
 const directEndpoint = computed(() => {
   const port = current.value?.directPort ?? 6697
   return current.value?.directHost ? current.value.directHost + ':' + port : 'TLS port ' + port
@@ -48,11 +55,33 @@ function featureChanges(saved?: MemberFeatures) {
 }
 const changed = computed(() => serverChanged.value || featureChanges(current.value?.memberFeatures))
 
+function sync(status: Hosting) {
+  current.value = { ...status, daemon: status.daemon ?? 'unrealircd' }
+  daemon.value = current.value.daemon
+  enabled.value = status.enabled
+  signup.value = status.signup
+  direct.value = status.directAvailable === true && status.direct === true
+  features.value = status.memberFeatures && { ...status.memberFeatures }
+}
+
+function open(value: 'identity' | 'announce') {
+  settingsSaved.value = false
+  failure.value = notice.value = ''
+  action.value = value
+}
+
+function saved(status: Hosting) {
+  sync(status)
+  notice.value = action.value === 'identity' ? 'Server identity saved.' : 'Announcement sent.'
+  action.value = undefined
+}
+
 async function update(save: boolean) {
   if (busy.value || (save && !changed.value)) return
   busy.value = true
   failure.value = ''
-  saved.value = false
+  notice.value = ''
+  settingsSaved.value = false
   let featuresSaved = false
   try {
     let status = current.value
@@ -63,7 +92,6 @@ async function update(save: boolean) {
       status = await post('hosting', {
         action: 'features',
         features: features.value,
-        password: password.value,
       })
       if (featureChanges(status.memberFeatures)) {
         failure.value = 'The server did not confirm member access. Refresh and try again.'
@@ -78,7 +106,6 @@ async function update(save: boolean) {
         enabled: enabled.value,
         signup: signup.value,
         ...(current.value?.directAvailable && { direct: direct.value }),
-        password: password.value,
       })
     } else if (!save || !status) status = await get('hosting')
     // Earlier hosts only supported UnrealIRCd and omitted the daemon field.
@@ -93,17 +120,11 @@ async function update(save: boolean) {
     ) {
       failure.value = 'The server did not confirm direct IRC access. Review the saved settings.'
     }
-    current.value = { ...status, daemon: confirmed }
-    daemon.value = confirmed
-    enabled.value = status.enabled
-    signup.value = status.signup
-    direct.value = status.directAvailable === true && status.direct === true
-    features.value = status.memberFeatures && { ...status.memberFeatures }
-    saved.value = save && !failure.value
+    sync(status)
+    settingsSaved.value = save && !failure.value
   } catch (error) {
     failure.value = (featuresSaved ? 'Member access saved. ' : '') + errorText(error)
   } finally {
-    password.value = ''
     busy.value = false
   }
 }
@@ -119,6 +140,9 @@ onMounted(() => update(false))
           <strong>{{ current.enabled ? 'Public IRC enabled' : 'Public IRC disabled' }}</strong>
           <span v-if="current.enabled" class="small">{{ current.clients }} connected</span>
           <span v-if="current.serverName" class="small">Server name {{ current.serverName }}</span>
+          <span v-if="current.identity" class="small"
+            >{{ current.identity.networkName }} · {{ current.identity.channel }}</span
+          >
           <a
             v-if="/^https?:\/\//.test(current.url)"
             class="row"
@@ -138,6 +162,28 @@ onMounted(() => update(false))
         >
           <RefreshCw />
         </button>
+      </div>
+      <div v-if="current.identity || current.announcements" class="row tools">
+        <button
+          type="button"
+          class="button"
+          v-if="current.identity"
+          :disabled="busy || changed"
+          @click="open('identity')"
+        >
+          <SquarePen /> Server identity
+        </button>
+        <button
+          type="button"
+          class="button"
+          v-if="current.announcements"
+          :disabled="busy || changed || !current.enabled"
+          @click="open('announce')"
+        >
+          <Megaphone /> Announce
+        </button>
+        <p v-if="changed" class="small">Save or undo your changes first.</p>
+        <p v-else-if="notice" class="success" role="status">{{ notice }}</p>
       </div>
       <div class="field">
         <label :for="picker" class="label">IRC daemon</label>
@@ -166,7 +212,10 @@ onMounted(() => update(false))
           <input type="checkbox" v-model="enabled" :disabled="busy" />
           Enable local IRC
         </label>
-        <p class="small">Guests can join #stage. The IRC server receives their IP address.</p>
+        <p class="small">
+          Guests can join {{ (current.identity ?? defaultServerIdentity).channel }}. The IRC server
+          receives their IP address.
+        </p>
       </div>
       <div>
         <label class="check">
@@ -228,21 +277,14 @@ onMounted(() => update(false))
       >
         Turning off direct IRC disconnects native IRC guests. Browser sessions stay connected.
       </p>
-      <SecretField
-        v-model="password"
-        label="Password"
-        autocomplete="current-password"
-        :disabled="busy"
-        required
-      >
-        <small>Confirm with your Ghostlight owner password.</small>
-      </SecretField>
     </div>
     <p v-else-if="busy" role="status">Checking server status…</p>
     <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
     <GuideLink v-if="!busy && !current" topic="host">Set up community hosting</GuideLink>
     <div class="actions">
-      <p v-if="saved && !changed" role="status" class="success grow">Server settings saved.</p>
+      <p v-if="settingsSaved && !changed" role="status" class="success grow">
+        Server settings saved.
+      </p>
       <button v-if="current" class="button primary" :disabled="busy || !changed">
         {{ busy ? 'Saving…' : 'Save changes' }}
       </button>
@@ -260,6 +302,13 @@ onMounted(() => update(false))
       Choose a nickname
     </button>
   </form>
+  <ServerAction
+    v-if="action && current"
+    :action="action"
+    :hosting="current"
+    @close="action = undefined"
+    @saved="saved"
+  />
 </template>
 
 <style scoped>
@@ -274,6 +323,9 @@ onMounted(() => update(false))
 .summary a {
   font-size: 14px;
   gap: 5px;
+}
+.tools {
+  flex-wrap: wrap;
 }
 .features {
   min-width: 0;

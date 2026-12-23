@@ -14,6 +14,7 @@ import {
   canDecorate,
   decorate,
   expandTemplate,
+  ircColorNames,
   type Template,
   type Decoration,
   type Change,
@@ -43,24 +44,6 @@ const formats = [
   { style: 'italic', name: 'Italic', key: 'I', icon: Italic },
   { style: 'underline', name: 'Underline', key: 'U', icon: Underline },
 ] as const
-const palette = [
-  'White',
-  'Black',
-  'Navy',
-  'Green',
-  'Red',
-  'Maroon',
-  'Purple',
-  'Orange',
-  'Yellow',
-  'Lime',
-  'Teal',
-  'Aqua',
-  'Blue',
-  'Pink',
-  'Gray',
-  'Silver',
-]
 // Render only styled text. Draft links must never trigger previews or loads.
 const preview = computed(() => props.text.split('\n').map((line) => parseStyle(line)))
 function outside(event: Event) {
@@ -233,7 +216,7 @@ defineExpose({ keydown })
     </div>
     <div v-if="colors" class="swatches">
       <button
-        v-for="(label, index) of palette"
+        v-for="(label, index) of ircColorNames"
         :key="label"
         type="button"
         class="icon"

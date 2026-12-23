@@ -2,6 +2,24 @@ import { safeToRecall } from './lounge/helpers.ts'
 import { hasSharedLink } from './uploads.ts'
 
 export type Decoration = 'bold' | 'italic' | 'underline' | 'clear' | number
+export const ircColorNames = [
+  'White',
+  'Black',
+  'Navy',
+  'Green',
+  'Red',
+  'Maroon',
+  'Purple',
+  'Orange',
+  'Yellow',
+  'Lime',
+  'Teal',
+  'Aqua',
+  'Blue',
+  'Pink',
+  'Gray',
+  'Silver',
+]
 const toggle = { bold: '\x02', italic: '\x1d', underline: '\x1f' }
 const codes =
   /[\x02\x0f\x11\x16\x1d-\x1f]|\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[\da-f]{6}(?:,[\da-f]{6})?)?|\x18\{#(?:[\da-f]{6})?,(?:[\da-f]{6})?\}/gi

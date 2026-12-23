@@ -27,6 +27,8 @@ On a shared site, use `/chat` for public chat and `/owner` for the owner workspa
 
 New owner accounts start with [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) and [Restore a backup](https://ghostlight.chat/guides.html#restore). Restore requires an empty installation. Hosting requires the [optional community services](../demo/README.md#start-a-server-from-your-settings).
 
+Owners can open **Settings → Server hosting → Server identity** to choose the network name, a welcome channel (`#stage` by default), the greeting before sign-in and a formatted IRC message of the day. New workspaces and direct guests join the welcome channel automatically. Existing profiles keep their channels. Use **Announce** to [review and send a notice](../demo/README.md#server-identity-and-announcements) to everyone online across linked servers. Look for a notice from Ghostlight, usually in the server console.
+
 On community servers, [image uploads, shared pastes, previews and background notifications](../demo/README.md#member-access) start enabled for registered members. The host can disable each feature. Guests have a limited set of chat commands. Members can [try an alias in the lab](https://ghostlight.chat/guides.html#scripts) when the server supports script isolation.
 
 In the owner workspace, **Add network** lists existing connections under **Saved profiles**. Choose one to edit or connect it in place. Saved passwords stay on the server. **Custom network** accepts a hostname or a hostname and supported port. Pasting a port leaves TLS and verification settings unchanged. You can join channels later with `/join #room` or [browse the directory](#channel-directory-and-controls).
@@ -78,7 +80,7 @@ Use the sliders beside a network heading to connect, disconnect or change your n
 
 Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC5. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC5’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
 
-Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. On a community server, only the host can moderate `#stage`. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
+Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. On a community server, only the host can moderate the welcome channel. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
 
 Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.
 

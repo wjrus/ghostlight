@@ -144,7 +144,7 @@ const {
   awaitChat,
   openTarget,
   send,
-} = useChats(state, ask, hosted.value?.networkId)
+} = useChats(state, ask, hosted.value)
 const {
   preferences,
   rooms,

@@ -428,9 +428,8 @@ docker compose up --build --detach --wait</code></pre>
               ><a href="/explainers/moderation.html">Moderating a room</a>
             </p>
             <p>
-              Give visitors their own <strong>#stage</strong> in a browser. They get separate
-              sessions on your local IRC network. Your private connections and scripts stay with
-              you.
+              Welcome visitors to your own channel in a browser. They get separate sessions on your
+              local IRC network. Your private connections and scripts stay with you.
             </p>
             <ol>
               <li>
@@ -469,14 +468,20 @@ docker compose --env-file /dev/null -p ghostlight-stage \
               </li>
               <li>
                 Check <strong>Enable local IRC</strong> for guest access. Check
-                <strong>Allow public signups</strong> if you also want persistent accounts. Enter
-                your owner password and choose <strong>Save changes</strong>.
+                <strong>Allow public signups</strong> if you also want persistent accounts. Choose
+                <strong>Save changes</strong>.
               </li>
               <li>
-                Select <strong>Choose a nickname</strong> and connect to <strong>#stage</strong> as
-                the operator. If you skipped this step, use
-                <strong>Add network → Local IRC · #stage</strong>. Open the public chat address in a
-                private browser window to check that guests can join.
+                Open <strong>Server identity</strong>. Choose a network name and a welcome channel
+                (<strong>#stage</strong> by default). Write a public greeting and preview your
+                formatted message of the day. Choose <strong>Save identity</strong>. Connected users
+                stay online and saved profiles keep their rooms.
+              </li>
+              <li>
+                Select <strong>Choose a nickname</strong> or
+                <strong>Add network → Local IRC</strong>
+                to join as the operator. Open your public chat address in a private window and check
+                that a new guest joins the welcome channel automatically.
               </li>
               <li>
                 Set up
@@ -492,10 +497,17 @@ docker compose --env-file /dev/null -p ghostlight-stage \
               </li>
             </ol>
             <p>
+              To reach everyone online, select <strong>Announce</strong> in Server hosting. Write
+              one line, choose <strong>Review announcement</strong> and check the audience before
+              selecting <strong>Send announcement</strong>. The notice reaches native IRC clients
+              and linked servers too. Look for a notice from Ghostlight. For future visitors, use
+              the message of the day.
+            </p>
+            <p>
               In <strong>Settings → Server hosting → Member access</strong>, review image uploads,
               shared pastes, previews and background notifications. All four start enabled for
-              registered members. To turn one off, clear its checkbox, confirm with your owner
-              password and choose <strong>Save changes</strong>. Your IRC sessions stay online.
+              registered members. To turn one off, clear its checkbox and choose
+              <strong>Save changes</strong>. Your IRC sessions stay online.
             </p>
             <p>
               Use <strong>Chat options → Manage channel</strong> to set a topic or review channel
@@ -503,8 +515,7 @@ docker compose --env-file /dev/null -p ghostlight-stage \
               <strong>Guests</strong> or <strong>Accounts</strong> to find a nickname. A server kick
               disconnects that person on every device. They can return immediately. An account ban
               blocks that account. An address ban can disconnect everyone on the same Wi-Fi. Review
-              the name and scope before confirming with your owner password. Lift a ban under
-              <strong>Bans</strong>.
+              the name and scope before confirming. Lift a ban under <strong>Bans</strong>.
             </p>
             <p class="next">
               <a href="#direct">Welcome IRC clients</a><a href="#friends">Link servers</a
@@ -534,12 +545,12 @@ docker compose --env-file /dev/null -p ghostlight-stage \
               </li>
               <li>
                 With local IRC enabled, open <strong>Settings → Server hosting</strong>, check
-                <strong>Allow direct IRC over TLS</strong> and save with your owner password.
+                <strong>Allow direct IRC over TLS</strong> and save.
               </li>
               <li>
                 Give guests the hostname and port shown in Settings. Ask them to connect with TLS
-                verification on, leave SASL and the server password blank, pick a free nickname and
-                type <code>/join #stage</code>.
+                verification on, leave SASL and the server password blank and pick a free nickname.
+                The gateway joins them to the welcome channel automatically.
               </li>
             </ol>
             <p>Turning this off disconnects direct guests. Browser sessions stay connected.</p>

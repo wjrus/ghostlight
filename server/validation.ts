@@ -1,5 +1,13 @@
 import type { NetworkInput } from '../contract.ts'
-import { ircPorts, validChannel, validHost, validNick, validScriptName } from '../irc-rules.ts'
+import {
+  ircPorts,
+  stageRoom,
+  validChannel,
+  validHost,
+  validNick,
+  validScriptName,
+} from '../irc-rules.ts'
+export { stageRoom }
 
 export class HttpError extends Error {
   readonly status: number
@@ -71,10 +79,6 @@ export function inputText(target: string, value: unknown): string {
   return value
 }
 
-export function stageRoom(target: string) {
-  return /^#[a-zA-Z0-9_.-]{1,49}$/.test(target)
-}
-
 export function stageLine(target: string, text: unknown) {
   check(target === '*' || validNick(target) || stageRoom(target), 'Invalid Stage conversation.')
   check(Buffer.byteLength(string(text, 'message', 400)) <= 400, 'Enter up to 400 bytes.')
@@ -94,6 +98,7 @@ function stageMode(mode: string, value: string) {
 export function stageCommand(
   target: string,
   text: string,
+  lobby = '#stage',
 ):
   | { action: 'join' | 'part' | 'query' | 'nick'; target: string }
   | { action: 'quit'; reason: string }
@@ -110,7 +115,11 @@ export function stageCommand(
   // The first visitor to a new room can receive operator privileges.
   // Keep the common lobby available even if that visitor tries to lock it.
   const publicRoom = (name: string) =>
-    check(name.toLowerCase() !== '#stage', 'Only the host can moderate #stage.', 403)
+    check(
+      name.toLowerCase() !== lobby.toLowerCase(),
+      'Only the host can moderate ' + lobby + '.',
+      403,
+    )
   switch (command) {
     case 'quit':
       return { action: 'quit', reason: args }

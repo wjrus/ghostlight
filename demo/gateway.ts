@@ -11,9 +11,10 @@ import { createSite } from '../server/http-site.ts'
 import { previewRequest, servePreview, type WebOptions } from '../server/http.ts'
 import { memberPreviews } from '../server/previews.ts'
 import { serveSharedFile } from '../server/app.ts'
-import { memberFeatures } from '../server/hosting.ts'
+import { announcementText, memberFeatures, serverIdentity } from '../server/hosting.ts'
 import { serveLocal } from '../server/local-irc.ts'
 import { Accounts } from './accounts.ts'
+import { announce } from './announcements.ts'
 import { MemberSharing } from './sharing.ts'
 import { moderation } from './moderation.ts'
 import {
@@ -27,8 +28,14 @@ import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
 import type { Dial } from '../server/transport.ts'
 import { deviceName } from '../server/access.ts'
-import { ircDaemons, peerPath, type IrcDaemon, type Session } from '../contract.ts'
-import { signalDaemon, waitForDaemon } from './daemon.ts'
+import {
+  ircDaemons,
+  peerPath,
+  type IrcDaemon,
+  type Session,
+  type ServerIdentity,
+} from '../contract.ts'
+import { signalDaemon, signalIdentity, waitForDaemon, waitForIdentity } from './daemon.ts'
 import { directServer, type DirectGuest } from './direct.ts'
 import { check, HttpError } from '../server/validation.ts'
 
@@ -238,6 +245,9 @@ export function createStage(
   const flags = '; Path=/; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '')
   const control = options.control
   const signal = options.signal ?? control
+  let identity = accounts.identity()
+  let announcingUntil = 0
+  let updatingIdentity = false
   const settings = {
     memberFeatures: accounts.memberFeatures(),
     ...(accounts.settings() ?? {
@@ -258,12 +268,41 @@ export function createStage(
     if (control && signal) signalDaemon(signal, daemon)
     if (options.runtime) await waitForDaemon(options.runtime, daemon)
   }
+  async function updateIdentity(next: ServerIdentity) {
+    const reload =
+      signal &&
+      (next.networkName !== identity.networkName ||
+        next.channel !== identity.channel ||
+        next.motd !== identity.motd)
+    updatingIdentity = true
+    try {
+      if (reload && signal) {
+        const marker = signalIdentity(signal, next)
+        if (options.runtime && settings.enabled) await waitForIdentity(options.runtime, marker)
+      }
+      check(!shuttingDown, 'Unavailable.', 503)
+      accounts.configureIdentity(next)
+    } catch (error) {
+      if (reload && signal) signalIdentity(signal, identity)
+      throw error
+    } finally {
+      updatingIdentity = false
+    }
+    const renamed = identity.networkName !== next.networkName
+    identity = next
+    if (renamed) for (const client of clients) client.stage.stageIdentityChanged()
+  }
   let memberLab: string | undefined
   const state = (client?: Client, hash = ''): Session => ({
     authenticated: !!client,
     needsSetup: false,
     idle: client?.web.auth.access.remaining(hash) || undefined,
     stage: {
+      serverIdentity: {
+        networkName: identity.networkName,
+        channel: identity.channel,
+        welcome: identity.welcome,
+      },
       enabled: settings.enabled,
       signup: settings.signup,
       localOnly: true,
@@ -372,6 +411,7 @@ export function createStage(
           ? Buffer.from(open(key, 'workspace:' + account, encrypted), 'base64')
           : undefined
       const client: Client = await startClient({
+        identity: () => identity,
         previews,
         sharing,
         memberLab,
@@ -469,6 +509,7 @@ export function createStage(
         options.direct,
         {
           guests,
+          lobby: () => identity.channel,
           admit(peer) {
             const ip = address(peer)
             check(
@@ -497,6 +538,7 @@ export function createStage(
   // The standalone overlay opts in. Managed installations additionally
   // require the owner's saved choice, including on upgrade.
   settings.direct = !!direct && (!control || settings.direct)
+  if (control && signal) signalIdentity(signal, identity)
   const ready = select(settings.enabled ? settings.daemon : undefined).then(async () => {
     await sharing?.prune()
     if (options.memberLab && (await memberScripts(options.memberLab))) memberLab = options.memberLab
@@ -809,8 +851,20 @@ export function createStage(
           return json(res, panel.list())
         }
         check(req.url === '/hosting' && !changing && !shuttingDown, 'Unavailable.', 503)
-        const change = req.method === 'POST' ? await bodyOf(req, 1024) : undefined
-        if (change?.action === 'features') {
+        const change = req.method === 'POST' ? await bodyOf(req, 32 * 1024) : undefined
+        check(!changing && !shuttingDown && !(change && updatingIdentity), 'Busy.', 409)
+        if (change?.action === 'identity') {
+          await track(updateIdentity(serverIdentity(change.identity)))
+        } else if (change?.action === 'announce') {
+          const message = announcementText(change.message)
+          const ip = address(change.address)
+          check(settings.enabled, 'Local IRC is off.', 409)
+          const name = options.runtime && advertisedName(options.runtime)
+          check(name, 'Missing server name.', 503)
+          check(Date.now() >= announcingUntil, 'Please wait before announcing again.', 429)
+          announcingUntil = Date.now() + 60000
+          await track(announce(control, ip, settings.daemon, name, message))
+        } else if (change?.action === 'features') {
           const features = memberFeatures(change.features)
           check(!changing && !shuttingDown, 'Busy.', 409)
           accounts.configureFeatures(features)
@@ -820,6 +874,7 @@ export function createStage(
             if (client.account) client.web.securityChanged()
           }
         } else if (change) {
+          check(change.action === undefined, 'Unsupported hosting action.')
           const {
             enabled,
             signup,
@@ -869,6 +924,8 @@ export function createStage(
         } else check(req.method === 'GET', 'Unsupported request.', 405)
         json(res, {
           ...settings,
+          identity,
+          announcements: !!options.runtime,
           friends: linking() || undefined,
           directAvailable: !!direct || undefined,
           direct: direct ? settings.direct : undefined,

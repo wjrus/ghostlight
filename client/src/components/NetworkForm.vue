@@ -11,7 +11,7 @@ import {
   Unplug,
 } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
-import { ircPorts, validHost, type Network } from '../../../contract.ts'
+import { defaultServerIdentity, ircPorts, validHost, type Network } from '../../../contract.ts'
 import ConnectionDetails from './ConnectionDetails.vue'
 import { errorText, post } from '../api.ts'
 import { useConfirm } from '../useConfirm.ts'
@@ -35,6 +35,7 @@ const props = defineProps<{
   network?: Network
   initial?: boolean
   local?: boolean
+  localChannel?: string
   offlineOnly?: boolean
 }>()
 const hosted = useStage()
@@ -47,7 +48,13 @@ const initialNetwork = props.network
 const baseline = networkBaseline(initialNetwork)
 const form = reactive(networkDraft(initialNetwork))
 if (localProfile.value && !initialNetwork) {
-  form.channels = '#stage'
+  watch(
+    () => props.localChannel ?? defaultServerIdentity.channel,
+    (channel, previous) => {
+      if (previous === undefined || form.channels === previous) form.channels = channel
+    },
+    { immediate: true },
+  )
   if (props.offlineOnly) form.autoConnect = false
 }
 const original = networkInput(form, initialNetwork)

@@ -8,6 +8,7 @@ import { connect as tcp, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { test, type TestContext } from 'node:test'
 import { connect, getCACertificates, setDefaultCACertificates } from 'node:tls'
+import { defaultServerIdentity } from '../contract.ts'
 import type { Hosting, Moderation, Session } from '../contract.ts'
 import { Accounts } from '../demo/accounts.ts'
 import { createStage, registration } from '../demo/gateway.ts'
@@ -182,6 +183,82 @@ test('the hosting panel reports the daemon name independently of its public TLS 
   const status = await hosting()
   assert.equal(status.serverName, 'local.example.org')
   assert.equal(status.directHost, 'irc.example.org')
+})
+
+test('identity survives restarts and native autojoin honors the welcome channel only once', async (t) => {
+  const server = await fixture(t)
+  const { hosting, directory, restart, open, daemon } = server
+  const identity = {
+    networkName: 'Studio',
+    channel: '#Studio',
+    welcome: 'Meet us here!',
+    motd: '\x02Music\x0f\n🎸',
+  }
+  assert.deepEqual((await hosting()).identity, defaultServerIdentity)
+  const initial = await hosting({ action: 'identity', identity })
+  assert.deepEqual(initial.identity, identity)
+  assert.equal(initial.enabled, false)
+  assert.equal(readFileSync(directory + '/motd', 'utf8'), identity.motd)
+  const marker = readFileSync(directory + '/identity', 'utf8')
+  await hosting({ action: 'identity', identity: { ...identity, welcome: 'Updated' } })
+  assert.equal(readFileSync(directory + '/identity', 'utf8'), marker)
+  await hosting({ direct: true })
+  await restart()
+  assert.deepEqual((await hosting()).identity, { ...identity, welcome: 'Updated' })
+  const session = await server.call('session', undefined, '', peer)
+  assert.deepEqual((session.json as Session).stage?.serverIdentity, {
+    networkName: 'Studio',
+    channel: '#Studio',
+    welcome: 'Updated',
+  })
+  const guest = await open('Visitor')
+  await guest.wait('JOIN :#Studio')
+  guest.write('JOIN #studio', 'JOIN #another')
+  await guest.wait('JOIN :#another')
+  assert.deepEqual(
+    daemon.received.filter((line) => line.startsWith('JOIN ')),
+    ['JOIN #Studio', 'JOIN #another'],
+  )
+  guest.socket.destroy()
+})
+
+test('invalid or uncommitted identity changes cannot replace the last good settings', async (t) => {
+  const { hosting, directory, restart } = await fixture(t)
+  const save = (changes: object, status = 400) =>
+    hosting({ action: 'identity', identity: { ...defaultServerIdentity, ...changes } }, status)
+  for (const value of [
+    { networkName: 'Bad";\n' },
+    { networkName: 1 },
+    { channel: '#a,#b' },
+    { channel: '#x\n' },
+    { welcome: 'a\x02' },
+    { welcome: 'x'.repeat(241) },
+    { motd: '\x01' },
+    { motd: 'a\rb' },
+    { motd: '\n'.repeat(16) },
+    { motd: '🎸'.repeat(76) },
+    { motd: '\ud800' },
+  ])
+    await save(value)
+  await hosting({ action: 'announce', message: 'hi\r\nOPER test', address: loopback }, 400)
+  await hosting({ action: 'announce', message: 'Hello', address: loopback }, 409)
+  const db = new Database(directory + '/accounts.sqlite')
+  try {
+    db.db.exec(
+      "CREATE TRIGGER deny_identity BEFORE INSERT ON stage_identity BEGIN SELECT RAISE(ABORT, 'synthetic error'); END;",
+    )
+    await save({ networkName: 'Test', channel: '#other', motd: 'Unsaved' }, 503)
+    assert.equal(
+      readFileSync(directory + '/network-name', 'utf8'),
+      defaultServerIdentity.networkName,
+    )
+    assert.equal(readFileSync(directory + '/channel', 'utf8'), defaultServerIdentity.channel)
+    assert.equal(readFileSync(directory + '/motd', 'utf8'), '')
+    await restart()
+    assert.deepEqual((await hosting()).identity, defaultServerIdentity)
+  } finally {
+    db.close()
+  }
 })
 
 test('a failed settings write closes the new listener and rolls back the whole change', async (t) => {

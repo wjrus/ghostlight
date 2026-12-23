@@ -56,6 +56,8 @@ type AccessEvent =
   | 'Public client kicked'
   | 'Public ban added'
   | 'Public ban removed'
+  | 'Network announcement sent'
+  | 'Server identity saved'
 
 const actions = new Map<string, AccessEvent>([
   ['/api/network', 'Network saved'],

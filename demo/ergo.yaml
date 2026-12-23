@@ -1,9 +1,9 @@
 network:
-  name: Ghostlight
+  name: "@NETWORK_NAME@"
 oper-classes:
   stage-admin:
     title: Server Admin
-    capabilities: [kill, ban, sajoin, samode]
+    capabilities: [kill, ban, sajoin, samode, massmessage]
 datastore:
   path: data/ergo/ircd.db
 lock-file: data/ergo/ircd.lock
@@ -44,7 +44,7 @@ fakelag:
   cooldown: 2s
 server:
   name: "@SERVER_NAME@"
-  motd: data/ergo/motd
+  motd: data/motd
   listeners:
     "0.0.0.0:6697":
       tls:

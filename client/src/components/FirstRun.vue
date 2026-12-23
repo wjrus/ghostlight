@@ -78,8 +78,8 @@ async function choose(id?: (typeof choices)[number]['id']) {
         Follow the guide to update the owner services and start the public gateway and IRC server.
       </li>
       <li>
-        Sign back in and choose <strong>Host a community</strong> to enable Local IRC and join
-        <strong>#stage</strong>.
+        Sign back in and choose <strong>Host a community</strong> to enable Local IRC and join your
+        welcome channel.
       </li>
     </ol>
     <p class="note">Updating the owner services reconnects any active networks.</p>

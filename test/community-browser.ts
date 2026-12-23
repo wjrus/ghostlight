@@ -85,6 +85,75 @@ const signin = (page: Page) => page.getByRole('dialog', { name: 'Sign in', exact
 const link = (page: Page, name: string) => signin(page).getByRole('link', { name, exact: true })
 const submit = (page: Page) => signin(page).getByRole('button', { name: 'Sign in', exact: true })
 
+test('A community can welcome visitors into its own named channel without rendering HTML', async (t) => {
+  const { browser, site, stage } = await community(t)
+  const page = await browser.newPage()
+  page.setDefaultTimeout(6000)
+  stage.serverIdentity = {
+    networkName: 'RadioClub',
+    channel: '#radio',
+    welcome: 'Welcome to the studio. <img src=x>',
+  }
+  await page.goto(site + '/chat')
+  await page.getByRole('heading', { name: /#radio/ }).waitFor()
+  await page.getByText('RadioClub IRC', { exact: true }).waitFor()
+  await page.getByText(stage.serverIdentity.welcome, { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Join #radio', exact: true }).waitFor()
+  assert.equal(await page.locator('img[src=x]').count(), 0)
+  assert.equal(await page.getByText(/#stage/).count(), 0)
+  assert.equal(await page.title(), 'RadioClub · IRC')
+  await capture(page, 'welcome')
+  await page.setViewportSize({ width: 320, height: 640 })
+  stage.serverIdentity = {
+    networkName: 'M'.repeat(32),
+    channel: '#' + 'W'.repeat(49),
+    welcome: 'A'.repeat(240),
+  }
+  await page.reload()
+  await page
+    .getByRole('button', { name: 'Join ' + stage.serverIdentity.channel, exact: true })
+    .waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await capture(page, 'welcome-phone')
+})
+
+test('The public workspace selects its welcome channel without overriding saved navigation', async (t) => {
+  // Use real chat snapshots and label this isolated fixture as a public workspace.
+  const { browser, origin, setup, password } = await browserFixture(t, (store) => {
+    store.saveNetwork('stage', { ...network, channels: ['#other', '#Radio'] })
+  })
+  const page = await browser.newPage()
+  page.setDefaultTimeout(6000)
+  const response = await page.request.post(origin + '/api/setup', {
+    headers: { Origin: origin },
+    data: { code: setup, password },
+  })
+  assert.equal(response.status(), 200)
+  const session: Session = {
+    authenticated: true,
+    needsSetup: false,
+    stage: {
+      networkId: 'stage',
+      enabled: true,
+      localOnly: true,
+      signup: true,
+      identity: 'test-workspace',
+      serverIdentity: { networkName: 'RadioClub', channel: '#radio', welcome: '' },
+    },
+  }
+  await page.route('**/api/session', (route) => route.fulfill({ json: session }))
+  await page.goto(origin)
+  await page.getByRole('log', { name: '#Radio', exact: true }).waitFor()
+  await page
+    .getByRole('navigation')
+    .getByTitle(/^#other/)
+    .click()
+  const other = page.getByRole('log', { name: '#other', exact: true })
+  await other.waitFor()
+  await page.reload()
+  await other.waitFor()
+})
+
 test('Community entrances show website links only when the public gateway hosts the website', async (t) => {
   const { browser, site, stage } = await community(t)
   const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true })

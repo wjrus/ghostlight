@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Hosting, Network } from '../../../contract.ts'
+import { defaultServerIdentity, type Hosting, type Network } from '../../../contract.ts'
 import { get, errorText } from '../api.ts'
 import NetworkForm from './NetworkForm.vue'
 import GuideLink from './GuideLink.vue'
@@ -19,6 +19,7 @@ const profile = ref(props.hosting || local.value ? 'stage' : '')
 const selected = computed(() => props.networks.find(({ id }) => id === profile.value))
 const newLocal = computed(() => props.hosting && profile.value === 'stage' && !selected.value)
 const status = ref<Hosting>()
+const channel = computed(() => (status.value?.identity ?? defaultServerIdentity).channel)
 const failure = ref('')
 const offline = ref(false)
 const refresh = ref(0)
@@ -51,7 +52,7 @@ watch(
 )
 const localLabel = computed(() => {
   const server = local.value
-  if (!server) return 'Local IRC · #stage'
+  if (!server) return status.value ? 'Local IRC · ' + channel.value : 'Local IRC'
   const name = server.name === 'Local IRC' ? server.nick : server.name
   return 'Local IRC · ' + name + ' · ' + server.status
 })
@@ -85,7 +86,7 @@ const localLabel = computed(() => {
       <template v-else-if="!status.enabled">
         <p class="note">
           Local IRC is off. Enable it in Server hosting, then choose your nickname to join guests in
-          <strong>#stage</strong>.
+          <strong>{{ channel }}</strong>.
         </p>
         <button class="button primary" type="button" @click="emit('manage')">
           Open Server hosting
@@ -107,6 +108,7 @@ const localLabel = computed(() => {
       :key="selected?.id ?? (newLocal ? (status?.enabled ? 'new-local' : 'offline') : 'new')"
       :network="selected"
       :local="profile === 'stage'"
+      :local-channel="channel"
       :offline-only="newLocal && !status?.enabled"
       :initial="initial"
       @saved="emit('saved', $event)"

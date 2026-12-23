@@ -7,7 +7,7 @@ sign-in and signup links. Both the standalone and managed servers serve chat
 only. The Ghostlight project website requires the separate `demo/website.yaml`
 overlay. Omit it when hosting your own community.
 
-Visitors can join `#stage` as guests, sign up from chat, save their settings
+Visitors can join your welcome channel (default `#stage`) as guests, sign up from chat, save their settings
 and stay connected while away. Guests and members use only your
 local IRC server. Choose [UnrealIRCd](https://www.unrealircd.org/),
 [InspIRCd](https://www.inspircd.org/) or [Ergo](https://ergo.chat/).
@@ -50,9 +50,9 @@ to install the containers once.
    at first sign-in or **Settings → Server hosting** later. If you still see
    **Set up community hosting**, check steps 1 and 2 and sign back in. Choose an
    **IRC daemon** and check **Enable local IRC**. UnrealIRCd is the default.
-   To let guests create persistent accounts, check **Allow public signups**. Enter your
-   owner password and choose **Save changes**. Open the public link to try it.
-4. Select **Choose a nickname** during first run or **Add network → Local IRC · #stage**
+   To let guests create persistent accounts, check **Allow public signups**.
+   Choose **Save changes**. Open the public link to try it.
+4. Select **Choose a nickname** during first run or **Add network → Local IRC**
    later. Enter your nickname and choose **Connect**. If Local IRC was
    already enabled, first run takes you straight to the nickname form.
    While Local IRC is off, you can **Save a profile for later**.
@@ -140,13 +140,45 @@ Do not serve arbitrary user HTML, third-party scripts or unrelated apps there.
 To retain distinct browser origins, keep the original separate-host routing,
 leave `COMMUNITY_ORIGIN` unset and omit `OWNER_SIGN_IN`.
 
+## Server identity and announcements
+
+In your private **Settings → Server hosting**, open **Server identity**. Save
+with **Save identity**. You can do this before opening the server or while
+people are online. The managed gateway stores these choices locally.
+
+- **Network name** appears at the chat entrance and in the IRC `NETWORK`
+  token on connection. The initial name is `Ghostlight`. It has no effect on
+  your server's DNS name, TLS certificate or Friends identity.
+- **Welcome channel** defaults to `#stage`. New browser workspaces and
+  [direct IRC guests](friends.md#direct-tls-guests) join automatically.
+  Ghostlight also suggests it for a new owner profile. Connected users stay
+  in their current rooms and saved profiles keep their own channel lists.
+- **Welcome message** is one public line shown before sign-in (240 characters).
+- **Message of the day (MOTD)** is sent by the IRC daemon. Select text to
+  format or color it and check the preview. Use up to 16 lines of 300 UTF-8
+  bytes each, including formatting codes. Clear the field for the default.
+  Connected IRC clients can request the latest text with `/motd`.
+
+Choose **Announce**, write one plain-text line (up to 300 UTF-8 bytes) and
+select **Review announcement**. Check the audience before choosing
+**Send announcement**. This sends a live IRC notice from `Ghostlight`
+with the originating server name. Look in the server console or a chat with `Ghostlight`.
+Everyone online on the IRC network can receive it, including native guests
+and users on linked servers. There is no offline delivery or automatic retry.
+Settings allows one attempt per minute per host. If delivery is uncertain,
+check IRC before resending. Use the MOTD for information newcomers need.
+
+These controls, Friends and public moderation use the active owner session.
+Sign out or lock your device when you leave it unattended. The account
+security and backup screens still ask for a password.
+
 ## Manage public access
 
 Open **Settings → Public accounts** in the owner workspace to search saved
 accounts or guests, see their IRC nicknames and review bans. An account
 can be signed out with IRC still online. Refresh manually or leave the
-panel open for updates every 15 seconds. Confirm each action with the
-owner password.
+panel open for updates every 15 seconds. Review the target and scope before
+confirming an action.
 
 - **Kick** disconnects the client from this server and signs out its tabs.
   A saved account stays offline until the next sign-in.
@@ -240,7 +272,7 @@ docker compose --env-file /dev/null -p ghostlight-stage -f demo/compose.yaml dow
 
 Each public browser workspace supports eight channels and 16 open private
 conversations. Use `#` followed by 1–49 ASCII letters, digits, periods, hyphens
-or underscores for channel names. Only the host can moderate `#stage`.
+or underscores for channel names. Only the host can moderate the configured welcome channel.
 Guests use a limited set of commands and can send up to 400 UTF-8 bytes per
 line. A member's scripts and devices share a limit of five messages or
 notices per five seconds. The gateway checks outgoing commands after
@@ -250,7 +282,7 @@ EPIC5 processes aliases, hooks and timers.
 
 New and upgraded servers enable these features for registered accounts by default.
 In **Settings → Server hosting → Member access**, a managed owner can change each
-switch with their password. Changes apply without an IRC restart and survive upgrades.
+switch and save. Changes apply without an IRC restart and survive upgrades.
 
 - **Image uploads** and **Shared pastes** allow each member to store up to
   128 images (64 MiB) and 64 text pastes (1 MiB).

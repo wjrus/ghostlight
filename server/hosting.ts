@@ -9,10 +9,11 @@ import {
   type IrcDaemon,
   type Hosting,
   type MemberFeatures,
+  type ServerIdentity,
   type Moderation,
   type ModerationChange,
 } from '../contract.ts'
-import { validHost, validNick } from '../irc-rules.ts'
+import { announcementError, identityError, validHost, validNick } from '../irc-rules.ts'
 import { SessionClient } from './session-client.ts'
 import { check, HttpError, object, integer, string } from './validation.ts'
 import { publicOrigin } from './origin.ts'
@@ -37,6 +38,19 @@ async function control(
     if (reply.statusCode !== 200) {
       reply.resume()
       if (path === '/friends') throw friendError(reply.statusCode)
+      if (change?.action === 'announce') {
+        check(reply.statusCode !== 429, 'Wait a minute before sending another announcement.', 429)
+        check(reply.statusCode !== 409, 'Enable local IRC before announcing.', 409)
+        throw new HttpError(
+          503,
+          'Could not confirm the announcement. Check IRC before sending it again.',
+        )
+      }
+      if (change?.action === 'identity')
+        throw new HttpError(
+          503,
+          'Could not apply the server identity. Check the public IRC service.',
+        )
       check(reply.statusCode !== 429, 'Ban list full. Remove an old ban first.', 429)
       check(
         reply.statusCode !== 409,
@@ -250,10 +264,34 @@ export function memberFeatures(input: unknown): MemberFeatures {
   return { uploads, pastes, previews, push }
 }
 
+export function serverIdentity(value: unknown): ServerIdentity {
+  const { networkName, channel, welcome, motd } = object(value)
+  check(
+    typeof networkName === 'string' &&
+      typeof channel === 'string' &&
+      typeof welcome === 'string' &&
+      typeof motd === 'string',
+    'Invalid server identity.',
+  )
+  const identity = { networkName, channel, welcome, motd }
+  const error = identityError(identity)
+  check(!error, error)
+  return identity
+}
+
+export function announcementText(value: unknown) {
+  check(typeof value === 'string', 'Enter an announcement.')
+  const error = announcementError(value)
+  check(!error, error)
+  return value.trim()
+}
+
 export async function hosting(
   socket: string,
   change?:
     | { enabled: boolean; signup: boolean; daemon?: IrcDaemon; direct?: boolean }
+    | { action: 'identity'; identity: ServerIdentity }
+    | { action: 'announce'; message: string; address: string }
     | { action: 'features'; features: MemberFeatures },
 ): Promise<Hosting> {
   const data = await control(socket, '/hosting', change)
@@ -292,6 +330,8 @@ export async function hosting(
     clients,
     url,
     daemon,
+    ...(data.identity !== undefined && { identity: serverIdentity(data.identity) }),
+    ...(data.announcements === true && { announcements: true }),
     ...(data.memberFeatures !== undefined && {
       memberFeatures: memberFeatures(data.memberFeatures),
     }),

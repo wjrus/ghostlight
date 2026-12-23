@@ -120,6 +120,7 @@ export class NetworkSession {
     })
     return {
       ...settings,
+      name: this.#options.stageIdentity?.().networkName ?? settings.name,
       id: this.id,
       connectionRevision: this.#connectionRevision,
       history: this.#store.historyPolicy.get(this.id),
@@ -544,6 +545,10 @@ export class NetworkSession {
     return this.#bridge
   }
 
+  stageIdentityChanged() {
+    this.#updates.changed()
+  }
+
   promote() {
     check(this.#options.guestId && this.#options.member?.(), 'Sign up first.', 403)
     this.#online().command({ type: 'promote' })
@@ -595,14 +600,16 @@ export class NetworkSession {
       if (command === 'WHO' && target === '*' && params.length === 1) return 'WHO *'
       // Only explicit channels here. Avoid interpreting ambiguous arguments
       // differently in the interactive dispatcher and the IRC server.
+      const lobby = this.#options.stageIdentity?.().channel ?? '#stage'
       if (['MODE', 'KICK', 'TOPIC'].includes(command)) {
         check(
           stageRoom(target) || (command === 'MODE' && validNick(target) && params.length === 1),
           'Invalid IRC target.',
         )
         check(
-          target.toLowerCase() !== '#stage' || (params.length === 1 && command !== 'KICK'),
-          'Only the host can moderate #stage.',
+          target.toLowerCase() !== lobby.toLowerCase() ||
+            (params.length === 1 && command !== 'KICK'),
+          'Only the host can moderate ' + lobby + '.',
           403,
         )
       }
@@ -628,6 +635,7 @@ export class NetworkSession {
       const parsed = stageCommand(
         '*',
         '/' + command + (params.length ? ' ' + params.join(' ') : ''),
+        lobby,
       )
       if (parsed.action === 'input' && parsed.chat)
         check(this.#joined(parsed.chat), 'Join this channel first.')
@@ -689,7 +697,9 @@ export class NetworkSession {
     // native EPIC5, including aliases and /ON INPUT.
     const literal =
       this.#options.guestId && (!this.#options.member?.() || /^\/{1,2}query(?: |$)/i.test(text))
-    const command = literal ? stageCommand(target, text) : undefined
+    const command = literal
+      ? stageCommand(target, text, this.#options.stageIdentity?.().channel)
+      : undefined
     if (
       !command &&
       validChannel(target) &&

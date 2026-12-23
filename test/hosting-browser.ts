@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
-import type { FriendChange, Friends, Moderation } from '../contract.ts'
+import type { FriendChange, Friends, Hosting, Moderation } from '../contract.ts'
 import { createStage } from '../demo/gateway.ts'
 import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
@@ -61,24 +61,28 @@ async function managed(t: TestContext, provisioned = false) {
   await page.getByLabel('New password', { exact: true }).fill(password)
   await page.getByLabel('Confirm password', { exact: true }).fill(password)
   await button('Create password').click()
-  return { page, button, dialog, password, publicOrigin, control, store, listener: stage.direct }
+  let sentPassword = false
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/api\/(hosting|friends|moderation)$/.test(request.url()))
+      sentPassword ||= Object.hasOwn(request.postDataJSON(), 'password')
+  })
+  t.after(() => assert.equal(sentPassword, false))
+  return { page, button, dialog, publicOrigin, control, store, listener: stage.direct }
 }
 
 test('Owner settings start and stop public IRC before switching daemons', async (t) => {
-  const { page, button, dialog, password, publicOrigin, control } = await managed(t)
+  const { page, button, dialog, publicOrigin, control } = await managed(t)
   const daemon = dialog.getByRole('combobox', { name: 'IRC daemon' })
   const enable = dialog.getByRole('checkbox', { name: 'Enable local IRC' })
   const signup = dialog.getByRole('checkbox', { name: 'Allow public signups' })
-  const secret = dialog.getByLabel('Password', { exact: true })
   async function open() {
     await openSettingsSection(page, 'Server hosting')
     await enable.waitFor()
   }
   async function save() {
-    await secret.fill(password)
+    assert.equal(await dialog.locator('input[type=password]:visible').count(), 0)
     await button('Save changes').click()
     await dialog.getByText('Server settings saved.').waitFor()
-    assert.equal(await secret.inputValue(), '')
   }
   await open()
   assert.ok(!(await enable.isChecked()) && (await signup.isDisabled()))
@@ -106,7 +110,7 @@ test('Owner settings start and stop public IRC before switching daemons', async 
   assert.ok((await direct.isDisabled()) && !(await direct.isChecked()))
   await dialog.getByText(/Configure a TLS certificate/).waitFor()
   await signup.check()
-  await secret.fill('incorrect password')
+  await page.route('**/api/hosting', (route) => route.abort(), { times: 1 })
   await button('Save changes').click()
   await dialog.getByRole('alert').waitFor()
   assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
@@ -151,13 +155,12 @@ test('Owner settings start and stop public IRC before switching daemons', async 
 })
 
 test('The owner can enable and revoke direct IRC independently of public signups', async (t) => {
-  const { page, button, dialog, password, listener } = await managed(t, true)
+  const { page, button, dialog, listener } = await managed(t, true)
   assert.ok(listener)
   const enable = dialog.getByRole('checkbox', { name: 'Enable local IRC' })
   const signup = dialog.getByRole('checkbox', { name: 'Allow public signups' })
   const direct = dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' })
   async function save() {
-    await dialog.getByLabel('Password', { exact: true }).fill(password)
     await button('Save changes').click()
     await dialog.getByText('Server settings saved.').waitFor()
   }
@@ -208,7 +211,7 @@ test('Friends explains missing host setup without offering an unusable action', 
 // Model the other owners' votes and the independent IRC topology. No friend
 // request or measurement in the browser fixture reaches a real server.
 async function friendsFixture(t: TestContext) {
-  const { page, button, password } = await managed(t)
+  const { page, button } = await managed(t)
   const self = {
     name: 'west.example.org',
     sid: '1AA',
@@ -222,9 +225,7 @@ async function friendsFixture(t: TestContext) {
   await page.route('**/api/friends', (route) => {
     const request = route.request()
     if (request.method() === 'GET') return route.fulfill({ json: data })
-    const { password: entered, ...change } = request.postDataJSON()
-    if (entered !== password)
-      return route.fulfill({ status: 401, json: { error: 'Incorrect owner password.' } })
+    const change = request.postDataJSON()
     actions.push(change)
     switch (change.action) {
       case 'enable':
@@ -269,10 +270,9 @@ async function friendsFixture(t: TestContext) {
     }
     return route.fulfill({ json: data })
   })
-  const secret = page.getByLabel('Owner password', { exact: true })
   const confirm = async (label: string) => {
     const dialog = page.getByRole('dialog', { name: label, exact: true })
-    await secret.fill(password)
+    assert.equal(await dialog.locator('input[type=password]').count(), 0)
     await dialog.getByRole('button', { name: label, exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
   }
@@ -287,10 +287,10 @@ async function friendsFixture(t: TestContext) {
     mkdirSync('test-results', { recursive: true })
     await page.screenshot({ path: 'test-results/' + name + '.png' })
   }
-  return { page, button, secret, confirm, capture, data, self, east, peer, actions }
+  return { page, button, confirm, capture, data, self, east, peer, actions }
 }
 
-test('Friends explains how to switch IRC daemons before asking for a password', async (t) => {
+test('Friends explains how to switch IRC daemons before enabling linking', async (t) => {
   const { page, button, data } = await friendsFixture(t)
   data.needsUnreal = true
   await openSettingsSection(page, 'Friends')
@@ -302,17 +302,17 @@ test('Friends explains how to switch IRC daemons before asking for a password', 
 })
 
 test('Friends lets the owner enable linking, request a network by name, cancel and pause', async (t) => {
-  const { page, button, secret, confirm, capture, self, east, actions } = await friendsFixture(t)
+  const { page, button, confirm, capture, self, east, actions } = await friendsFixture(t)
   await openSettingsSection(page, 'Friends')
   const enable = button('Enable server linking')
   await enable.press('Enter')
   await page.getByText(/operators you trust/).waitFor()
-  assert.equal(await secret.evaluate((node) => node === document.activeElement), true)
-  await secret.fill('wrong password')
-  await secret.press('Enter')
-  await page.getByRole('alert').getByText('Incorrect owner password.').waitFor()
-  assert.equal(await secret.inputValue(), '')
+  const cancel = button('Cancel')
+  assert.ok(await cancel.evaluate((node) => node === document.activeElement))
+  await page.keyboard.press('Enter')
+  await cancel.waitFor({ state: 'hidden' })
   assert.deepEqual(actions, [])
+  await enable.press('Enter')
   await confirm('Enable server linking')
   await button('Copy name').waitFor()
   await capture('friends-start')
@@ -327,16 +327,16 @@ test('Friends lets the owner enable linking, request a network by name, cancel a
     await host.fill(invalid)
     await host.press('Enter')
     await page.getByText(/Enter another server/).waitFor()
-    assert.equal(await secret.count(), 0)
+    assert.equal(await cancel.count(), 0)
   }
   await host.fill('https://EAST.example.org/')
   await button('Send request').press('Enter')
-  await secret.fill('unsent')
+  await cancel.waitFor()
   await page.keyboard.press('Escape')
-  await secret.waitFor({ state: 'hidden' })
+  await cancel.waitFor({ state: 'hidden' })
   assert.ok(await button('Send request').evaluate((node) => node === document.activeElement))
   await button('Send request').click()
-  assert.equal(await secret.inputValue(), '')
+  assert.deepEqual(actions, [{ action: 'enable' }])
   await confirm('Send request')
   await page.getByText('Waiting for approval').waitFor()
   assert.equal(await host.count(), 0)
@@ -451,7 +451,7 @@ test('Friends distinguishes live links, verifies votes, handles missing topology
 })
 
 test('The owner can find public sessions and confirm server kicks, bans and unbans', async (t) => {
-  const { page, button, password } = await managed(t)
+  const { page, button } = await managed(t)
   const data: Moderation = {
     people: [
       {
@@ -482,12 +482,9 @@ test('The owner can find public sessions and confirm server kicks, bans and unba
       return route.fulfill({ json: data })
     }
     const payload = request.postDataJSON()
-    assert.deepEqual(Object.keys(payload).sort(), ['action', 'id', 'password'])
-    if (payload.password !== password)
-      return route.fulfill({ status: 401, json: { error: 'Incorrect owner password.' } })
+    assert.deepEqual(Object.keys(payload).sort(), ['action', 'id'])
     const { action, id } = payload
-    // The service has no such session. Verify that a stale target fails
-    // safely and that the password is cleared before returning to the list.
+    // The service has no such session. Verify that a stale target fails safely.
     if (id === 'a') return route.continue()
     changes.push(action + ' ' + id)
     if (action === 'unban') {
@@ -511,16 +508,16 @@ test('The owner can find public sessions and confirm server kicks, bans and unba
   })
   await button('Refresh public accounts').click()
   const search = list.getByRole('searchbox')
-  const secret = page.getByLabel('Owner password', { exact: true })
+  const cancel = button('Cancel')
   const capture = async (name: string) => {
     await checkAccessibility(page, name)
     mkdirSync('test-results', { recursive: true })
     await page.screenshot({ path: 'test-results/' + name + '.png' })
   }
   async function apply(action: string) {
-    await secret.fill(password)
+    assert.equal(await page.locator('dialog[open] input[type=password]:visible').count(), 0)
     await button(action).click()
-    await secret.waitFor({ state: 'hidden' })
+    await cancel.waitFor({ state: 'hidden' })
   }
   await button('Kick Robin').waitFor()
   await capture('public-accounts')
@@ -529,27 +526,20 @@ test('The owner can find public sessions and confirm server kicks, bans and unba
   assert.equal(await list.getByRole('listitem').count(), 1)
   await button('Kick Robin').press('Enter')
   await page.getByText(/entire IRC server/).waitFor()
-  assert.ok(await secret.evaluate((el) => el === document.activeElement))
-  await secret.fill('wrong password')
+  assert.ok(await cancel.evaluate((el) => el === document.activeElement))
   await page.keyboard.press('Escape')
   assert.ok(await button('Kick Robin').evaluate((el) => el === document.activeElement))
   assert.deepEqual(changes, [])
   await button('Kick Robin').click()
-  await secret.fill(password)
   await button('Kick').click()
   await page
     .getByRole('alert')
     .filter({ hasText: /Refresh the list/ })
     .waitFor()
-  assert.equal(await secret.inputValue(), '')
+  assert.ok(await cancel.evaluate((el) => el === document.activeElement))
   await button('Cancel').click()
   await search.clear()
   await button('Kick Quill').click()
-  assert.equal(await secret.inputValue(), '')
-  await secret.fill('wrong password')
-  await button('Kick').click()
-  await page.getByRole('alert').getByText('Incorrect owner password.').waitFor()
-  assert.equal(await secret.inputValue(), '')
   assert.deepEqual(changes, [])
   await apply('Kick')
   assert.equal(await button('Kick Quill').count(), 0)
@@ -578,7 +568,7 @@ test('The owner can find public sessions and confirm server kicks, bans and unba
 })
 
 test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', async (t) => {
-  const { page, button, dialog, password, publicOrigin } = await managed(t)
+  const { page, button, dialog, publicOrigin } = await managed(t)
   await page.route('**/api/hosting', (route) =>
     route.fulfill({
       json: { enabled: false, signup: false, clients: 0, url: publicOrigin + '/chat' },
@@ -587,12 +577,171 @@ test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', asy
   await openSettingsSection(page, 'Server hosting')
   const daemon = dialog.getByRole('combobox', { name: 'IRC daemon' })
   assert.equal(await daemon.inputValue(), 'unrealircd')
+  assert.equal(await button('Server identity').count(), 0)
+  assert.equal(await button('Announce').count(), 0)
   await daemon.selectOption('ergo')
-  await dialog.getByLabel('Password', { exact: true }).fill(password)
   await button('Save changes').click()
   await dialog.getByRole('alert').filter({ hasText: 'did not confirm' }).waitFor()
   assert.equal(await daemon.inputValue(), 'unrealircd')
   assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
+})
+
+test('Server identity edits keep MOTD formatting local until confirmed and prefill new profiles', async (t) => {
+  const { page, button, control, store } = await managed(t)
+  await openSettingsSection(page, 'Server hosting')
+  await button('Server identity').click()
+  const editor = page.getByRole('dialog', { name: 'Server identity' })
+  const network = editor.getByLabel('Network name')
+  const channel = editor.getByLabel('Welcome channel')
+  const motd = editor.getByLabel('Message of the day (MOTD)')
+  const save = editor.getByRole('button', { name: 'Save identity' })
+  assert.equal(await editor.locator('input[type=password]').count(), 0)
+  assert.equal(await network.inputValue(), 'Ghostlight')
+  assert.equal(await channel.inputValue(), '#stage')
+  assert.ok(await save.isDisabled())
+  await network.fill('Invalid Name')
+  assert.ok(await save.isDisabled())
+  await network.fill('RadioClub')
+  await channel.fill('#two,#rooms')
+  assert.ok(await save.isDisabled())
+  await channel.fill('#radio')
+  await editor.getByLabel('Welcome message').fill('  Welcome to the studio.  ')
+  await motd.fill('ü'.repeat(151))
+  assert.ok(await save.isDisabled())
+  await motd.fill('line\n'.repeat(16) + 'last')
+  assert.ok(await save.isDisabled())
+  await motd.fill('Hello\n<img src=x> https://example.org')
+  await motd.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 5))
+  await editor.getByRole('button', { name: 'Bold' }).click()
+  await editor.getByLabel('Text color').selectOption({ label: 'Aqua' })
+  const preview = editor.getByRole('region', { name: 'MOTD preview' })
+  await preview.locator('.irc-bold.irc-fg11').filter({ hasText: 'Hello' }).waitFor()
+  assert.equal(await preview.locator('img, a').count(), 0)
+  const formatted = await motd.inputValue()
+  assert.ok(formatted.includes('\x03') && formatted.includes('\x02'))
+  assert.equal(readFileSync(control + '/motd', 'utf8'), '')
+  await checkAccessibility(page, 'Server identity and MOTD preview')
+  mkdirSync('test-results', { recursive: true })
+  await page.screenshot({ path: 'test-results/server-identity.png' })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.screenshot({ path: 'test-results/server-identity-phone.png' })
+  await checkAccessibility(page, 'Mobile server identity')
+  assert.ok(await editor.evaluate((entry) => entry.scrollWidth <= entry.clientWidth))
+  await page.route('**/api/hosting', (route) => route.abort(), { times: 1 })
+  await save.click()
+  await editor.getByRole('alert').waitFor()
+  assert.equal(await motd.inputValue(), formatted)
+  assert.equal(readFileSync(control + '/motd', 'utf8'), '')
+  const response = page.waitForResponse('**/api/hosting')
+  await save.click()
+  await page.getByText('Server identity saved.').waitFor()
+  const status: Hosting = await (await response).json()
+  assert.equal(status.enabled, false)
+  assert.equal(readFileSync(control + '/motd', 'utf8'), formatted)
+  assert.equal(readFileSync(control + '/channel', 'utf8'), '#radio')
+  assert.equal(readFileSync(control + '/network-name', 'utf8'), 'RadioClub')
+  assert.deepEqual(status.identity, {
+    networkName: 'RadioClub',
+    channel: '#radio',
+    welcome: 'Welcome to the studio.',
+    motd: formatted,
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.keyboard.press('Escape')
+  await button('Host a community').click()
+  await page
+    .getByText(/Local IRC is off/)
+    .filter({ hasText: '#radio' })
+    .waitFor()
+  await button('Save a profile for later').click()
+  const setup = page.locator('.setup-form')
+  assert.equal(await setup.getByLabel('Autojoin channels').inputValue(), '#radio')
+  await setup.getByLabel('Nickname').fill('Owner')
+  await setup.getByRole('button', { name: 'Add network' }).click()
+  await button('Edit Local IRC').waitFor()
+  assert.deepEqual(store.networks()[0]?.config.channels, ['#radio'])
+})
+
+test('Changing the welcome channel updates an open setup form but preserves custom rooms', async (t) => {
+  const { page, button } = await managed(t)
+  await button('Host a community').click()
+  await button('Save a profile for later').click()
+  const setup = page.locator('.setup-form')
+  const rooms = setup.getByLabel('Autojoin channels')
+  const nickname = setup.getByLabel('Nickname')
+  await nickname.fill('Owner')
+  assert.equal(await rooms.inputValue(), '#stage')
+  async function change(channel: string) {
+    await button('Open Server hosting').click()
+    await button('Server identity').click()
+    await page.getByLabel('Welcome channel').fill(channel)
+    await button('Save identity').click()
+    await page.getByText('Server identity saved.').waitFor()
+    await page.keyboard.press('Escape')
+    await page
+      .getByText(/Local IRC is off/)
+      .filter({ hasText: channel })
+      .waitFor()
+    assert.equal(await nickname.inputValue(), 'Owner')
+  }
+  await change('#welcome')
+  assert.equal(await rooms.inputValue(), '#welcome')
+  await rooms.fill('#friends, #hobbies')
+  await change('#entrance')
+  assert.equal(await rooms.inputValue(), '#friends, #hobbies')
+})
+
+test('Network announcements require a review without touching the hosting switches', async (t) => {
+  const { page, button, publicOrigin } = await managed(t)
+  const status: Hosting = {
+    enabled: false,
+    signup: false,
+    daemon: 'unrealircd',
+    clients: 3,
+    url: publicOrigin + '/chat',
+    announcements: true,
+    friends: true,
+  }
+  const sent: string[] = []
+  await page.route('**/api/hosting', async (route) => {
+    if (route.request().method() === 'POST') {
+      const change = route.request().postDataJSON()
+      assert.deepEqual(change, { action: 'announce', message: 'Start at 9.' })
+      sent.push(change.message)
+    }
+    return route.fulfill({ json: status })
+  })
+  await openSettingsSection(page, 'Server hosting')
+  await button('Announce').waitFor()
+  assert.ok(await button('Announce').isDisabled())
+  status.enabled = true
+  await button('Refresh server status').click()
+  await button('Announce').click()
+  const notice = page.getByRole('dialog', { name: 'Server announcement' })
+  const message = notice.getByLabel('Announcement', { exact: true })
+  const review = notice.getByRole('button', { name: 'Review announcement' })
+  await message.fill('ü'.repeat(151))
+  assert.ok(await review.isDisabled())
+  await message.fill('Hello\x02')
+  assert.ok(await review.isDisabled())
+  await message.fill('Start at 8.')
+  await review.click()
+  await notice.getByText(/users on linked servers/).waitFor()
+  await notice.getByText('Start at 8.').waitFor()
+  const edit = notice.getByRole('button', { name: 'Edit', exact: true })
+  assert.ok(await edit.evaluate((node) => node === document.activeElement))
+  await page.keyboard.press('Enter')
+  await message.fill('  Start at 9.  ')
+  await review.click()
+  assert.equal(await notice.locator('input[type=password]').count(), 0)
+  assert.deepEqual(sent, [])
+  await page.setViewportSize({ width: 320, height: 640 })
+  await checkAccessibility(page, 'Review a network announcement')
+  mkdirSync('test-results', { recursive: true })
+  await page.screenshot({ path: 'test-results/announce-phone.png' })
+  await notice.getByRole('button', { name: 'Send announcement' }).click()
+  await page.getByText('Announcement sent.').waitFor()
+  assert.deepEqual(sent, ['Start at 9.'])
 })
 
 test('Linked hosting shows operator trust, guest access and locks the IRC daemon', async (t) => {
@@ -621,7 +770,7 @@ test('Linked hosting shows operator trust, guest access and locks the IRC daemon
 })
 
 test('The owner sees no success message for an unconfirmed direct IRC change', async (t) => {
-  const { page, button, dialog, password, publicOrigin } = await managed(t)
+  const { page, button, dialog, publicOrigin } = await managed(t)
   await page.route('**/api/hosting', (route) =>
     route.fulfill({
       json: {
@@ -639,7 +788,6 @@ test('The owner sees no success message for an unconfirmed direct IRC change', a
   await dialog.getByText('irc.example.org:6697').waitFor()
   const direct = dialog.getByRole('checkbox', { name: 'Allow direct IRC over TLS' })
   await direct.check()
-  await dialog.getByLabel('Password', { exact: true }).fill(password)
   await button('Save changes').click()
   await dialog
     .getByRole('alert')
@@ -650,7 +798,7 @@ test('The owner sees no success message for an unconfirmed direct IRC change', a
 })
 
 test('First run checks the server before connecting and returns from hosting settings', async (t) => {
-  const { page, button, dialog, password, store } = await managed(t)
+  const { page, button, dialog, store } = await managed(t)
   await page.setViewportSize({ width: 390, height: 844 })
   await button('Join an IRC network').click()
   await page.getByLabel('IRC server', { exact: true }).waitFor()
@@ -665,7 +813,6 @@ test('First run checks the server before connecting and returns from hosting set
   await checkAccessibility(page, 'Host first-run with Local IRC off')
   await button('Open Server hosting').click()
   await dialog.getByLabel('Enable local IRC').check()
-  await dialog.getByLabel('Password', { exact: true }).fill(password)
   await button('Save changes').click()
   await button('Choose a nickname').click()
   await page.getByText(/Local IRC is enabled/).waitFor()
