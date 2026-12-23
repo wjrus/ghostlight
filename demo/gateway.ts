@@ -1,22 +1,21 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { connect } from 'node:tls'
-import { Bridge } from '../server/bridge.ts'
+import { open, seal } from '../server/seal.ts'
 import { createSite } from '../server/http-site.ts'
-import { IrcState, plainText } from '../server/irc.ts'
+import { Accounts } from './accounts.ts'
+import { Client, type Snapshot } from './client.ts'
 import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
 import type { Dial } from '../server/transport.ts'
-import { check, HttpError, string } from '../server/validation.ts'
+import { check } from '../server/validation.ts'
 
 const host = 'irc.stage.test'
 const port = 6697
-const channel = '#stage'
-const grace = 30_000
-const maxGuests = 16
+const capacity = 16
 
 function address(text: unknown) {
   check(
@@ -93,204 +92,186 @@ function stageDial(ip: string, secure: boolean): Dial {
   }
 }
 
-type Line = { id: number; nick: string; text: string; at: number; action: boolean }
-class Guest {
-  readonly ip: string
-  readonly #remove: () => void
-  readonly #irc = new IrcState('Ghost' + randomBytes(4).toString('hex'))
-  readonly #bridge: Bridge
-  readonly #streams = new Set<ServerResponse>()
-  readonly #messages: Line[] = []
-  #id = 0
-  #online = false
-  #closed = false
-  #timer?: NodeJS.Timeout
-  #sent: number[] = []
-
-  constructor(ip: string, secure: boolean, remove: () => void) {
-    this.ip = ip
-    this.#remove = remove
-    this.#bridge = new Bridge(
-      {
-        name: 'Stage',
-        host,
-        port,
-        tls: true,
-        nick: this.#irc.nick,
-        username: 'guest',
-        realname: 'Ghostlight guest',
-        channels: [channel],
-        autoConnect: false,
-        saslUsername: '',
-      },
-      {
-        scripts: () => [],
-        incoming: (line) => {
-          const change = this.#irc.receive(line)
-          if (change.welcome) this.#bridge.channel('JOIN', channel)
-          if (change.joined === channel) {
-            this.#online = true
-            this.#schedule()
-          }
-          if (change.kicked || change.parted) this.close()
-          if (change.changed) this.#publish()
-          return !!change.welcome
-        },
-        outgoing: (line) => !!this.#irc.sent(line).quit,
-        display: (event) => {
-          const row = this.#irc.display(event)
-          if (!row || row.target !== channel || (row.kind !== 'message' && row.kind !== 'action'))
-            return
-          this.#messages.push({
-            id: ++this.#id,
-            nick: row.nick,
-            text: plainText(row.text),
-            at: Date.now(),
-            action: row.kind === 'action',
-          })
-          if (this.#messages.length > 100) this.#messages.shift()
-          this.#publish()
-        },
-        closed: () => this.close(),
-      },
-      { dial: stageDial(ip, secure), guestId: randomBytes(16).toString('hex') },
-    )
-    this.#schedule()
-    void this.#bridge.connect()
-  }
-
-  #schedule() {
-    clearTimeout(this.#timer)
-    if (!this.#closed && (!this.#online || !this.#streams.size))
-      this.#timer = setTimeout(() => this.close(), grace).unref()
-  }
-
-  #write(response: ServerResponse, frame: string) {
-    if (response.writableLength > 128 * 1024) response.destroy()
-    else response.write(frame)
-  }
-  #publish() {
-    if (!this.#streams.size) return
-    const frame =
-      'event: state\ndata: ' +
-      JSON.stringify({
-        nick: this.#irc.nick,
-        online: this.#online,
-        members: this.#irc.members(channel).map((m) => m.nick),
-        messages: this.#messages,
-      }) +
-      '\n\n'
-    for (const stream of this.#streams) this.#write(stream, frame)
-  }
-
-  subscribe(response: ServerResponse) {
-    check(this.#streams.size < 5, 'Too many tabs for this guest.', 429)
-    response.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
-    this.#streams.add(response)
-    this.#schedule()
-    const heartbeat = setInterval(() => this.#write(response, ': ping\n\n'), 10_000).unref()
-    response.once('close', () => {
-      clearInterval(heartbeat)
-      this.#streams.delete(response)
-      this.#schedule()
-    })
-    this.#publish()
-  }
-
-  input(value: unknown) {
-    check(this.#online, 'Wait until you have joined the channel.', 409)
-    const text = string(value, 'message', 400).trim()
-    check(text && Buffer.byteLength(text) <= 400, 'Enter up to 400 bytes.')
-    check(!text.startsWith('/') || text.startsWith('/me '), 'Stage supports messages and /me only.')
-    const now = Date.now()
-    this.#sent = this.#sent.filter((at) => now - at < 5000)
-    check(this.#sent.length < 5, 'Please slow down.', 429)
-    this.#sent.push(now)
-    this.#bridge.command({ type: 'input', target: channel, text })
-  }
-
-  close() {
-    if (this.#closed) return
-    this.#closed = true
-    this.#remove()
-    clearTimeout(this.#timer)
-    this.#bridge.stop()
-    for (const stream of this.#streams) stream.end()
-    this.#streams.clear()
-    this.#messages.length = 0
-  }
+interface Options {
+  path?: string
+  keyPath?: string
+  stageDial?: typeof stageDial
+  dial?: Dial
 }
 
-export function createStage(origin: string, publicDir: string, proxy?: string) {
+function storageKey(path: string, keyPath: string) {
+  if (path === ':memory:') return randomBytes(32)
+  if (!existsSync(keyPath) && !existsSync(path))
+    writeFileSync(keyPath, randomBytes(32), { mode: 0o600, flag: 'wx' })
+  const key = readFileSync(keyPath)
+  check(key.length === 32, 'Invalid Stage storage key.')
+  return key
+}
+
+export function createStage(
+  origin: string,
+  publicDir: string | undefined,
+  proxy?: string,
+  options: Options = {},
+) {
   const secure = publicOrigin(origin).protocol === 'https:'
   if (proxy) address(proxy)
   check(!secure || proxy, 'An HTTPS stage requires an explicit trusted proxy.')
-  const guests = new Map<string, Guest>()
+  const path = options.path ?? ':memory:'
+  const key = storageKey(path, options.keyPath ?? path + '.key')
+  const accounts = new Accounts(path)
+  function encode(name: string, snapshot: Snapshot) {
+    return seal(key, 'stage:' + name.toLowerCase(), JSON.stringify(snapshot)).toString('base64')
+  }
+  function decode(name: string, raw: string): Snapshot {
+    return JSON.parse(open(key, 'stage:' + name.toLowerCase(), Buffer.from(raw, 'base64')))
+  }
+  function save(name: string, snapshot: Snapshot, active: boolean) {
+    accounts.save(name, encode(name, snapshot), active)
+  }
+
+  const clients = new Set<Client>()
+  const sessions = new Map<string, Client>()
+  const expiry = new Map<Client, NodeJS.Timeout>()
   const starts: number[] = []
   const cookieName = secure ? '__Host-ghostlight-stage' : 'ghostlight-stage'
   const cookie = new RegExp('(?:^|; *)' + cookieName + '=([a-f0-9]{64})(?:;|$)')
   const flags = '; Path=/; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '')
+  const release = (client: Client) => {
+    for (const [key, peer] of sessions) if (peer === client) sessions.delete(key)
+    clearTimeout(expiry.get(client))
+    expiry.delete(client)
+    client.detach()
+  }
+  const assign = (client: Client, res: ServerResponse) => {
+    release(client)
+    const token = randomBytes(32).toString('hex')
+    sessions.set(token, client)
+    if (client.account) {
+      // Browser access expires independently of the persistent IRC client.
+      expiry.set(client, setTimeout(() => release(client), 7 * 24 * 3600_000).unref())
+    }
+    res.setHeader('Set-Cookie', cookieName + '=' + token + flags)
+  }
+
+  function start(ip: string, account?: string, snapshot?: Snapshot) {
+    check(clients.size < capacity, 'The stage is full. Try again shortly.', 429)
+    const client: Client = new Client({
+      ip,
+      account,
+      snapshot,
+      stageDial: (options.stageDial ?? stageDial)(ip, secure),
+      dial: options.dial,
+      save,
+      remove: () => {
+        release(client)
+        clients.delete(client)
+      },
+    })
+    clients.add(client)
+    return client
+  }
+
   const site = createSite(
     { origin, publicDir },
     () => {},
     async (req, res, url) => {
       const post = req.method === 'POST'
       check(post || req.method === 'GET', 'Unsupported request.', 405)
-      const body = post ? await bodyOf(req, 2048) : {}
-      check(!site.closing && !res.destroyed, 'Request ended.', 503)
+      const body = post ? await bodyOf(req, 4096) : {}
+      const active = () => check(!site.closing && !res.destroyed, 'Request ended.', 503)
+      active()
       const ip = clientAddress(req, proxy)
-      const key = cookie.exec(req.headers.cookie ?? '')?.[1]
-      let guest = key ? guests.get(key) : undefined
-      if (guest && guest.ip !== ip) {
-        guest.close()
-        guest = undefined
+      const token = cookie.exec(req.headers.cookie ?? '')?.[1] ?? ''
+      let client = sessions.get(token)
+      if (client && client.ip !== ip) {
+        // A changed address never inherits an existing browser session. Keep a
+        // saved client's background connection until a password proves ownership.
+        if (client.account) release(client)
+        else client.close()
+        client = undefined
       }
-      if (!post && url.pathname === '/api/session') return json(res, { active: !!guest })
+      if (!post && url.pathname === '/api/session') return json(res, { active: !!client })
       if (post && url.pathname === '/api/join') {
-        if (!guest) {
+        if (!client) {
           const now = Date.now()
-          while (starts.length && now - starts[0] > 60000) starts.shift()
-          check(
-            guests.size < maxGuests && starts.length < 24,
-            'The stage is full. Try again shortly.',
-            429,
-          )
+          while (starts.length && now - starts[0] >= 60000) starts.shift()
+          check(starts.length < 24, 'Please wait a moment before joining again.', 429)
+          const guest = start(ip)
           starts.push(now)
-          const token = randomBytes(32).toString('hex')
-          guest = new Guest(ip, secure, () => guests.delete(token))
-          guests.set(token, guest)
-          res.setHeader('Set-Cookie', cookieName + '=' + token + flags)
+          assign(guest, res)
         }
         return json(res, { ok: true })
       }
       if (post && url.pathname === '/api/leave') {
-        guest?.close()
+        if (client?.account && body.disconnect !== true) release(client)
+        else client?.close(true)
         res.setHeader('Set-Cookie', cookieName + '=; Max-Age=0' + flags)
         return json(res, { ok: true })
       }
-      check(guest, 'Join the stage to continue.', 401)
-      if (!post && url.pathname === '/api/events') return guest.subscribe(res)
-      if (post && url.pathname === '/api/input') {
-        guest.input(body.text)
+      if (post && url.pathname === '/api/login') {
+        check(!client, 'Sign out or leave your current session first.', 409)
+        const { name, snapshot } = await accounts.login(ip, body.name, body.password)
+        active()
+        let current = [...clients].find((peer) => peer.account === name)
+        if (!current) {
+          current = start(ip, name, decode(name, snapshot))
+          save(name, current.snapshot(), true)
+        } else if (current.ip !== ip) {
+          current.move(ip, (options.stageDial ?? stageDial)(ip, secure))
+        }
+        assign(current, res)
         return json(res, { ok: true })
       }
-      throw new HttpError(404, 'Not found.')
+
+      check(client, 'Join the stage to continue.', 401)
+      if (!post && url.pathname === '/api/events') return client.subscribe(res)
+      if (post && url.pathname === '/api/signup') {
+        const guest = client
+        check(!guest.account, 'You already have an account.', 409)
+        const { name } = await accounts.register(ip, body.name, body.password, () => {
+          active()
+          check(
+            sessions.get(token) === guest && !guest.account && guest.stage.online,
+            'Your guest connection changed. Join again.',
+            409,
+          )
+          return encode(String(body.name), guest.snapshot())
+        })
+        guest.promote(name)
+        assign(guest, res)
+        return json(res, { ok: true })
+      }
+      check(post, 'Unsupported request.', 405)
+      return json(res, client.command(url.pathname, body))
     },
   )
+
+  // Restore only authenticated, encrypted records created by this gateway.
+  // Password hashes, browser cookies and WEBIRC credentials stay out of them.
+  const saved = accounts.resume().map(({ name, snapshot }) => {
+    const state = decode(name, snapshot)
+    return { name, state, ip: address(state.ip) }
+  })
+  for (const { name, state, ip } of saved) start(ip, name, state)
+
   return {
     server: site.server,
     close: async () => {
-      for (const guest of guests.values()) guest.close()
+      for (const client of clients) client.close()
       await site.close()
+      accounts.close()
     },
   }
 }
 
 if (import.meta.main) {
+  process.umask(0o077)
   const stage = createStage(
     process.env.ORIGIN ?? 'http://127.0.0.1:8788',
     'public',
     process.env.TRUSTED_PROXY,
+    { path: '/data/stage.sqlite', keyPath: '/keys/stage.key' },
   )
   stage.server.listen(8080, '0.0.0.0')
   process.once('SIGTERM', () => void stage.close())

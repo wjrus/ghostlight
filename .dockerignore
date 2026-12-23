@@ -32,4 +32,4 @@ client/*.log
 **/.DS_Store
 !demo/
 demo/*
-!demo/gateway.ts
+!demo/*.ts

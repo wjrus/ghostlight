@@ -43,6 +43,7 @@ test('browser, API and preview releases leave both IRC processes alone', () => {
     'server/backup-file.ts',
     'server/owner.ts',
     'server/setup.ts',
+    'server/password.ts',
   ])
     assert.deepEqual(affected(path), ['web'], path)
   for (const path of [

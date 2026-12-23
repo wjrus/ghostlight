@@ -336,9 +336,10 @@ static void run_input(char *line, size_t length)
     /* The public stage accepts data only. Never pass guest text through
      * the command parser, even for the one supported action. */
     if (guest) {
-        if (joined && !strncmp(body, "/me ", 4))
+        int available = !server && (!channel || joined);
+        if (available && !strncmp(body, "/me ", 4))
             web_action(body + 4);
-        else if (joined && *body != '/')
+        else if (available && *body != '/')
             send_text(from_server, line, body, NULL, 1, 0);
     } else if (do_hook(INPUT_LIST, "%s", body)) {
         if (*body == '/')

@@ -22,7 +22,7 @@ Ghostlight is a self-hosted IRC client for one person, across all your devices. 
 
 ## Try a room with friends
 
-[Run Ghostlight Stage locally](demo/README.md) to try a shared room on a private UnrealIRCd server. Each guest gets a temporary nickname and a separate EPIC5 process. The demo runs independently of your personal client.
+[Run Ghostlight Stage locally](demo/README.md) to chat as a guest on a private UnrealIRCd server. Sign up from chat to keep your rooms and recent messages, stay online between visits and add public IRC networks. The demo runs independently of your personal client.
 
 ## What happens when you close the tab?
 

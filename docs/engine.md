@@ -111,15 +111,20 @@ A second instance of the runner runs in the networkless `lab` container. The IRC
 
 The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](scripts.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the owner to review generated commands before sending.
 
-## Temporary guests
+## Stage guests and accounts
 
 [Ghostlight Stage](../demo/README.md) starts a separate runner with
-`--guests`. Its private control socket requires a random guest ID assigned
-by the gateway. The runner groups connections by that ID, refuses scripts
-and limits input to `#stage`. Guest text and actions go through native send
-functions without invoking the EPIC5 command parser. The gateway owns
-client address verification and WEBIRC registration. The owner's runner
-rejects guest IDs.
+`--guests`. Its control socket requires a random client ID assigned by
+the gateway. The runner groups connections by that ID, refuses scripts
+and accepts only messages and actions directed to a channel or nickname.
+The adapter calls the native send functions without interpreting guest
+text as EPIC5 commands. The owner’s runner rejects Stage client IDs.
+
+Signup keeps the same interpreter and changes the live nickname using
+a validated `NICK` command. A saved client runs independently of its
+browser session. The gateway owns authentication, client address
+verification, the private Stage WEBIRC connection and the public TLS
+connections a signed-in user can add.
 
 ## Limits and trust
 

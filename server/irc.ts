@@ -202,7 +202,10 @@ export class IrcState {
   private options = { ...defaults }
   private readonly advertised = new Map<string, string>()
 
-  constructor(nick: string) {
+  readonly #memberLimit: number
+
+  constructor(nick: string, memberLimit = maxMembers) {
+    this.#memberLimit = memberLimit
     this.nick = nick
   }
 
@@ -294,7 +297,7 @@ export class IrcState {
   }
 
   private available() {
-    let remaining = maxMembers
+    let remaining = this.#memberLimit
     for (const channel of this.channels.values()) remaining -= channel.users.size
     return remaining
   }
@@ -506,7 +509,7 @@ export class IrcState {
       this.channels.delete(key)
       return { changed: true, self: true, [kick ? 'kicked' : 'parted']: channel.target }
     }
-    if (channel.names && channel.names.size < maxMembers) channel.names.add(userKey)
+    if (channel.names && channel.names.size < this.#memberLimit) channel.names.add(userKey)
     const changed = channel.users.delete(userKey)
     if (changed) delete channel.roster
     return { changed }
@@ -521,7 +524,7 @@ export class IrcState {
       else this.channels.clear()
     }
     for (const channel of this.channels.values()) {
-      if (channel.names && channel.names.size < maxMembers) channel.names.add(oldKey)
+      if (channel.names && channel.names.size < this.#memberLimit) channel.names.add(oldKey)
       const user = channel.users.get(oldKey)
       if (!user) continue
       changed = true

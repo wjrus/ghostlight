@@ -1,11 +1,14 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { legacyNamespace } from '../compat.ts'
 import type { Session } from '../contract.ts'
 import { Access, sessionLifetime } from './access.ts'
 import { Passkeys } from './passkeys.ts'
 import type { Database } from './database.ts'
+import { passwordHash, verifyPassword } from './password.ts'
 import { check, string } from './validation.ts'
+
+export { passwordHash }
 
 const attemptsWindow = 5 * 60 * 1000
 
@@ -19,34 +22,6 @@ function cookieValue(request: IncomingMessage, name: string) {
 
 function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex')
-}
-
-function derive(password: string, salt: Buffer): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    scrypt(
-      password,
-      salt,
-      64,
-      { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 ** 2 },
-      (error, result) => {
-        if (error) reject(error)
-        else resolve(result)
-      },
-    )
-  })
-}
-
-export async function passwordHash(value: unknown): Promise<string> {
-  const password = string(value, 'password', 512)
-  check([...password].length >= 12, 'Use at least 12 characters for the new password.')
-  const salt = randomBytes(16)
-  return salt.toString('hex') + ':' + (await derive(password, salt)).toString('hex')
-}
-
-async function verify(value: unknown, stored: string): Promise<boolean> {
-  const [salt, digest] = stored.split(':')
-  const actual = await derive(string(value, 'password', 512), Buffer.from(salt, 'hex'))
-  return timingSafeEqual(actual, Buffer.from(digest, 'hex'))
 }
 
 export class Auth {
@@ -153,7 +128,7 @@ export class Auth {
     this.#busy = true
     try {
       const owner = this.#owner()
-      if (typeof owner.password !== 'string' || !(await verify(password, owner.password))) {
+      if (typeof owner.password !== 'string' || !(await verifyPassword(password, owner.password))) {
         const device = this.#store.sql.get`SELECT device FROM devices WHERE session=${session}`
           ?.device
         this.access.record('Password check failed', String(device ?? 'Browser'))
@@ -226,7 +201,7 @@ export class Auth {
         if (action === 'password') check(this.active(session), 'Sign in again.', 401)
         check(
           typeof owner.password === 'string' &&
-            (await verify(
+            (await verifyPassword(
               action === 'login' ? body.password : body.currentPassword,
               owner.password,
             )),

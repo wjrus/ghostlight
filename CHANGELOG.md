@@ -7,6 +7,7 @@
 ### Added
 
 - **[Ghostlight Stage](demo/README.md).** Run an opt-in multi-user demo with a private UnrealIRCd server. Temporary guests get separate EPIC5 processes and a shared room. The gateway forwards the visitor address over TLS with WEBIRC. Guests can return for 30 seconds after closing their tabs. Leaving or changing addresses ends the session.
+- **[Persistent Stage accounts](demo/README.md#save-your-client).** Guests can join channels, send direct messages and sign up from chat. Saved accounts keep IRC running after sign-out, restore rooms and recent messages after a restart and can add up to three public TLS networks. Use **Disconnect & sign out** to pause. Rebuild Stage to upgrade. Keep its new `accounts` and `keys` volumes together. The gateway now needs outbound access for added networks.
 
 ### Changed
 

@@ -1,4 +1,5 @@
 import { connect, type Socket } from 'node:net'
+import { validNick } from '../irc-rules.ts'
 import type { EpicRuntime, ScriptFile } from '../contract.ts'
 import type { Inspector, SavedNetwork } from './certificates.ts'
 import { IdentWindow } from './ident-window.ts'
@@ -299,6 +300,18 @@ export class Bridge {
     } catch {
       this.#fail('EPIC5 is unavailable.')
       check(library, 'EPIC5 is unavailable. Try again after reconnecting.', 503)
+    }
+  }
+
+  // A Stage signup changes the live nickname without interpreting input
+  // as script source or disconnecting the guest's existing chats.
+  claimNick(nick: string) {
+    check(this.#options.guestId && this.#registered && validNick(nick), 'Invalid nickname.')
+    try {
+      this.#sendIRC('NICK ' + nick)
+      this.#events.outgoing('NICK ' + nick)
+    } catch {
+      this.#fail('The IRC connection stalled.')
     }
   }
 

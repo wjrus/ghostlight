@@ -353,7 +353,12 @@ class Relay {
   #handle(engine: Engine, frame: Event) {
     if (engine.guest)
       check(
-        frame.type === 'receive' || (frame.type === 'input' && frame.target === '#stage'),
+        frame.type === 'receive' ||
+          (frame.type === 'input' &&
+            typeof frame.target === 'string' &&
+            (validNick(frame.target) || /^#[a-zA-Z0-9_.-]{1,49}$/.test(frame.target)) &&
+            typeof frame.text === 'string' &&
+            (!frame.text.startsWith('/') || frame.text.startsWith('/me '))),
         'Invalid guest command',
       )
     if (frame.type === 'put') return engine.put(scriptInput(object(frame.script)))
@@ -406,7 +411,9 @@ export function startEngine(path: string, guests = false) {
       control.destroy()
     }
   })
-  server.maxConnections = 24
+  // Stage allows sixteen clients, each with the built-in network and
+  // three additional TLS connections. Leave space for the health probe.
+  server.maxConnections = guests ? 68 : 24
   server.listen(path)
 
   function shutdown() {
@@ -416,6 +423,11 @@ export function startEngine(path: string, guests = false) {
 
   process.on('SIGTERM', shutdown)
   process.on('SIGINT', shutdown)
+  server.once('close', () => {
+    process.off('SIGINT', shutdown)
+    process.off('SIGTERM', shutdown)
+  })
+  return server
 }
 
 if (import.meta.main) {

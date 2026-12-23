@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The account tests create durable credentials. Keep every socket, database,
+# key and TLS identity in a temporary project away from the operator's Stage.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+mkdir -p .work
+fixture=$(mktemp -d "$PWD/.work/stage-check.XXXXXXXX")
+export COMPOSE_PROJECT_NAME="ghostlight-stage-check-$(openssl rand -hex 8)"
+export STAGE_TEST_PORT
+STAGE_TEST_PORT=$(node -e "const s=require('node:net').createServer(); s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+compose=(docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f "$fixture/compose.yaml")
+cleanup() {
+  "${compose[@]}" down --volumes --remove-orphans
+  rm -f -- "$fixture"/{.dockerignore,Dockerfile,compose.yaml,start.sh,unrealircd.conf}
+  rmdir "$fixture"
+}
+cp demo/.dockerignore demo/Dockerfile demo/start.sh "$fixture/"
+# Keep the single permitted gateway address consistent in the server and
+# network configuration while allowing the real demo to continue running.
+subnet="172.30.$((67 + RANDOM % 180))"
+sed -e "s/172\.30\.66\./$subnet./g" -e "s/8788/$STAGE_TEST_PORT/g" \
+    -e 's|context: \.\.$|context: ../..|' demo/compose.yaml > "$fixture/compose.yaml"
+sed "s/172\.30\.66\./$subnet./g" demo/unrealircd.conf > "$fixture/unrealircd.conf"
+trap cleanup EXIT
+"${compose[@]}" up --build --wait --detach
+"${compose[@]}" exec -T gateway node --input-type=module < demo/verify-webirc.mjs
+node --test test/stage-browser.ts

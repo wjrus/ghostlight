@@ -1,18 +1,10 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import type { StageState } from '../../../demo/contract.ts'
 
-interface StageState {
-  nick: string
-  online: boolean
-  members: string[]
-  messages: { id: number; at: number; nick: string; text: string; action: boolean }[]
-}
+export class StageError extends Error {}
 
-class StageError extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
+export function problem(reason: unknown, fallback = 'Connection interrupted. Please try again.') {
+  return reason instanceof StageError ? reason.message : fallback
 }
 
 async function request(path: string, body?: object) {
@@ -21,23 +13,26 @@ async function request(path: string, body?: object) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(15_000),
   })
   const data = await response.json()
-  if (!response.ok) throw new StageError(response.status, data.error || 'Request failed.')
+  if (!response.ok) throw new StageError(data.error || 'Request failed.')
   return data
+}
+
+export function post(path: string, body: object) {
+  return request(path, body)
 }
 
 export function useStage() {
   const state = shallowRef<StageState>()
   const active = ref(false)
   const busy = ref<'checking' | 'joining' | 'leaving' | ''>('checking')
-  const sending = ref(false)
   const reconnecting = ref(false)
-  const draft = ref('')
   const error = ref('')
   const notice = ref('')
-  const online = computed(() => state.value?.online && !reconnecting.value && !busy.value)
+  const available = computed(() => !reconnecting.value && !busy.value)
+  const workspace = ref(0)
   let stream: EventSource | undefined
   let timer: number | undefined
   let retryDelay = 500
@@ -52,9 +47,9 @@ export function useStage() {
 
   function reset(message: string) {
     stop()
-    active.value = sending.value = reconnecting.value = false
+    active.value = reconnecting.value = false
     state.value = undefined
-    draft.value = busy.value = error.value = ''
+    busy.value = error.value = ''
     notice.value = message
     retryDelay = 500
   }
@@ -67,22 +62,27 @@ export function useStage() {
   }
 
   function connect() {
+    stop()
     active.value = true
     const events = new EventSource('/api/events')
     stream = events
     events.addEventListener('state', (event) => {
       if (stream !== events) return
       const next: StageState = JSON.parse(event.data)
-      if (state.value && next.nick !== state.value.nick) {
-        draft.value = error.value = ''
-        sending.value = false
-      }
+      const previous = state.value
+      // Discard tab-local drafts when another session takes over. In-place
+      // signup changes the guest's nick but keeps their workspace.
+      if (
+        previous &&
+        (previous.account
+          ? previous.account !== next.account
+          : !next.account && previous.nick !== next.nick)
+      )
+        workspace.value++
       state.value = next
       retryDelay = 500
       reconnecting.value = false
     })
-    // Native EventSource retries indefinitely, including after guest expiry.
-    // Check the existing cookie before opening another stream. Never auto-join.
     events.onerror = () => {
       if (stream === events) retry()
     }
@@ -95,12 +95,10 @@ export function useStage() {
       if (generation !== current) return
       busy.value = ''
       if (session.active) connect()
-      else reset(active.value ? 'Your guest session ended. Join again for a new nickname.' : '')
+      else reset(active.value ? 'Your session ended. Sign in or join again as a guest.' : '')
     } catch (reason) {
       if (generation !== current) return
-      if (!active.value)
-        error.value =
-          reason instanceof StageError ? reason.message : 'Could not check your session. Retrying…'
+      if (!active.value) error.value = problem(reason, 'Could not check your session. Retrying…')
       retry()
     }
   }
@@ -111,56 +109,57 @@ export function useStage() {
     busy.value = 'joining'
     error.value = notice.value = ''
     try {
-      await request('join', {})
-      if (current === generation) connect()
+      await post('join', {})
+      if (current === generation) {
+        busy.value = ''
+        connect()
+      }
     } catch (reason) {
-      if (current === generation)
-        error.value =
-          reason instanceof StageError ? reason.message : 'Could not join. Please try again.'
-    } finally {
-      if (current === generation) busy.value = ''
+      if (current === generation) {
+        busy.value = ''
+        error.value = problem(reason, 'Could not join. Please try again.')
+      }
     }
   }
 
-  async function leave() {
+  async function leave(disconnect = false) {
     if (!active.value || busy.value) return
     busy.value = 'leaving'
     stop()
     const current = generation
     try {
-      await request('leave', {})
-      if (current === generation) reset('You left #stage.')
+      await post('leave', { disconnect })
+      if (current === generation)
+        reset(
+          state.value?.account
+            ? disconnect
+              ? 'Signed out and disconnected until you sign in again.'
+              : 'You signed out. Your account stays connected to IRC.'
+            : 'You left #stage.',
+        )
     } catch (reason) {
       if (current !== generation) return
       busy.value = ''
-      error.value =
-        reason instanceof StageError ? reason.message : 'Could not confirm you left #stage.'
+      error.value = problem(reason, 'Could not confirm you left.')
       retry()
     }
   }
 
-  async function send() {
-    if (!online.value || sending.value) return
-    const nick = state.value?.nick
-    const text = draft.value
-    sending.value = true
-    error.value = ''
+  async function authenticate(mode: 'login' | 'signup', name: string, password: string) {
+    // Signup rotates the cookie. Retire the old stream before it can
+    // schedule a session check against the previous cookie.
+    stop()
+    const current = generation
     try {
-      await request('input', { text })
-      if (state.value?.nick === nick && draft.value === text) draft.value = ''
+      await post(mode, { name, password })
     } catch (reason) {
-      if (state.value?.nick !== nick) return
-      if (reason instanceof StageError && [401, 410].includes(reason.status)) {
-        reset('Your guest session ended. Join again for a new nickname.')
-        return
-      }
-      error.value =
-        reason instanceof StageError
-          ? reason.message
-          : 'Send unconfirmed. Check the chat before trying again.'
-    } finally {
-      if (state.value?.nick === nick) sending.value = false
+      if (current === generation && active.value) retry()
+      throw reason
     }
+    if (current !== generation) return
+    busy.value = error.value = notice.value = ''
+    reconnecting.value = true
+    connect()
   }
 
   function restore(event: PageTransitionEvent) {
@@ -181,16 +180,15 @@ export function useStage() {
 
   return {
     state,
+    workspace,
     active,
     busy,
-    online,
+    available,
     reconnecting,
-    sending,
-    draft,
     error,
     notice,
+    authenticate,
     join,
     leave,
-    send,
   }
 }

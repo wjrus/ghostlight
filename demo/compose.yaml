@@ -69,7 +69,7 @@ services:
         condition: service_healthy
       engine:
         condition: service_healthy
-    mem_limit: 256m
+    mem_limit: 512m
     pids_limit: 48
     ports:
       - "127.0.0.1:8788:8080"
@@ -79,6 +79,8 @@ services:
         # This exact IP is authorized in unrealircd.conf.
         ipv4_address: 172.30.66.10
     volumes:
+      - accounts:/data
+      - keys:/keys
       - stage:/run/stage:ro
       - control:/run/ghostlight:ro
     healthcheck:
@@ -94,11 +96,13 @@ networks:
     ipam:
       config:
         - subnet: 172.30.66.0/28
-  web:
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
+  # The gateway uses the regular public-address-only TLS dialer for
+  # account networks. Only UnrealIRCd can use the private WEBIRC path.
+  web: {}
 
 volumes:
+  accounts:
+  keys:
   control:
   # Only the public certificate and WEBIRC password cross this boundary.
   stage:
