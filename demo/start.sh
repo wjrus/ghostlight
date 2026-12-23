@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
+managed_links=${GHOSTLIGHT_MANAGED_FRIENDS:-0}
 
 # The owner controls a marker in a private tmpfs. Older gateways used "1"
 # to start the only available server, UnrealIRCd.
@@ -15,7 +16,15 @@ requested() {
     ''|unrealircd|inspircd|ergo) ;;
     *) echo 'Unsupported IRC server' >&2; exit 1 ;;
   esac
-  if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ] && [ -n "$selection" ] && [ "$selection" != unrealircd ]; then
+  want_links=${GHOSTLIGHT_FRIENDS:-0}
+  if [ "$managed_links" = 1 ]; then
+    # A concurrent daemon selection must never activate links on an
+    # incompatible server, or prevent a standalone server from running.
+    want_links=0
+    if [ -s /run/friends/enabled ] && { [ -z "$selection" ] || [ "$selection" = unrealircd ]; }; then
+      want_links=1
+    fi
+  elif [ "$want_links" = 1 ] && [ -n "$selection" ] && [ "$selection" != unrealircd ]; then
     echo 'Linked servers require UnrealIRCd' >&2
     exit 1
   fi
@@ -57,7 +66,7 @@ publish() {
 # Validate the complete input, including any extra lines, before interpolating
 # it into a daemon configuration. Match the DNS rules in irc-rules.ts.
 configured_name() {
-  if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ]; then
+  if [ "$linking" = 1 ]; then
     cat /run/friends/server-name
   else
     printf '%s\n' "${GHOSTLIGHT_SERVER_NAME:-irc.localhost}"
@@ -103,6 +112,19 @@ friends() {
     links=/opt/unrealircd/data/links.conf
   fi
   printf '@define $GHOSTLIGHT_FRIENDS "1"\ninclude "%s";\n' "$links" >> data/unrealircd.conf
+  if [ "$managed_links" = 1 ]; then
+    printf '@define $GHOSTLIGHT_MANAGED_FRIENDS "1"\n' >> data/unrealircd.conf
+  fi
+}
+
+# Never share the daemon control socket, credentials or raw RPC data.
+# An unavailable snapshot means unknown, not that all members are offline.
+live_links() {
+  if bin/friend-links > /run/friend-status/friend-links.new; then
+    mv /run/friend-status/friend-links.new /run/friend-status/friend-links
+  else
+    rm -f /run/friend-status/friend-links.new /run/friend-status/friend-links
+  fi
 }
 
 refresh_links() {
@@ -152,7 +174,7 @@ start() {
     unrealircd)
       printf '@define $WEBIRC_PASSWORD "%s"\n' "$(cat /run/stage/webirc.new)" > data/unrealircd.conf
       printf '@define $GHOSTLIGHT_SERVER_NAME "%s"\n' "$server_name" >> data/unrealircd.conf
-      if [ "${GHOSTLIGHT_FRIENDS:-}" = 1 ]; then
+      if [ "$linking" = 1 ]; then
         friends
       else
         bin/unrealircdctl gencloak | sed -n '/^set {/,$p' > data/cloak.conf
@@ -189,6 +211,9 @@ start() {
 }
 
 stop() {
+  if [ "$managed_links" = 1 ]; then
+    rm -f /run/friend-status/friend-links /run/friend-status/friend-links.new
+  fi
   if [ -n "$pid" ]; then
     kill -TERM "$pid" 2>/dev/null || :
     wait "$pid" || :
@@ -198,7 +223,7 @@ stop() {
     /run/stage/oper /run/stage/oper.new \
     /run/stage/server-name /run/stage/server-name.new \
     data/key.pem data/cert.pem data/cloak.conf data/unrealircd.conf \
-    data/links.conf data/links.new data/links.previous \
+    data/links.conf data/links.new data/links.previous data/friend-rpc.socket \
     data/inspircd/inspircd.conf data/ergo/ircd.yaml /run/stage/ready.new /run/stage/ready
   daemon=''
   links_seen=''
@@ -206,14 +231,24 @@ stop() {
 }
 
 pid=''
+linking=''
 check_in=0
 trap stop EXIT
 trap 'exit 0' INT TERM
 stop
 while :; do
   requested
-  if [ "$selection" != "$daemon" ]; then
+  if [ "$selection" != "$daemon" ] || [ "$want_links" != "$linking" ]; then
     if [ -n "$pid" ]; then stop; fi
+    linking=$want_links
+    # Keep the owner's daemon selector locked when hosting is paused.
+    if [ "$managed_links" = 1 ]; then
+      if [ "$linking" = 1 ]; then
+        printf '1\n' > /run/friend-status/linking
+      else
+        rm -f /run/friend-status/linking
+      fi
+    fi
     if [ -n "$selection" ]; then start; fi
   elif [ -n "$pid" ]; then
     if ! kill -0 "$pid" 2>/dev/null; then
@@ -237,6 +272,9 @@ while :; do
       fi
       check_in=3600
     fi
+  fi
+  if [ "$managed_links" = 1 ] && [ "$linking" = 1 ] && [ -n "$pid" ] && [ $((check_in % 5)) -eq 0 ]; then
+    live_links
   fi
   sleep 1
   if [ -n "$pid" ]; then check_in=$((check_in - 1)); fi

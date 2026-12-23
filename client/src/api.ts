@@ -11,6 +11,7 @@ import type {
   AccountPreferences,
   BackupTimes,
   CertificateInfo,
+  Friends,
   History,
   Hosting,
   Moderation,
@@ -29,6 +30,7 @@ import type {
 } from '../../contract.ts'
 
 type Get = {
+  friends: Friends
   hosting: Hosting
   moderation: Moderation
   session: Session
@@ -62,6 +64,7 @@ type Post = Record<
   | 'passkey',
   Session
 > & {
+  friends: Friends
   hosting: Hosting
   moderation: Moderation
   privacy: { removed: number }
@@ -123,7 +126,7 @@ export function setRequestIdentity(value?: string) {
 }
 
 async function sessionExpired(path: string): Promise<boolean> {
-  if (['session', 'login', 'setup', 'password', 'hosting', 'moderation'].includes(path))
+  if (['session', 'login', 'setup', 'password', 'hosting', 'friends', 'moderation'].includes(path))
     return false
   if (!identity && !['activity', 'preview', 'link-preview', 'link-thumbnail'].includes(path))
     return true

@@ -6,6 +6,7 @@ import {
   Keyboard,
   Link2,
   MessageSquare,
+  Network,
   Palette,
   HardDrive,
   Server,
@@ -23,6 +24,7 @@ const allSections = [
   { id: 'files', name: 'Shared files', icon: Folder },
   { id: 'system', name: 'System', icon: HardDrive },
   { id: 'hosting', name: 'Server hosting', icon: Server },
+  { id: 'friends', name: 'Friends', icon: Network },
   { id: 'moderation', name: 'Public accounts', icon: Users },
   { id: 'account', name: 'Account', icon: CircleUserRound },
 ] as const
@@ -35,7 +37,7 @@ const props = defineProps<{
 }>()
 const hosted = useStage().value
 const sections = allSections.filter(({ id }) => {
-  if (id === 'hosting' || id === 'moderation') return props.hosting && !hosted
+  if (id === 'hosting' || id === 'friends' || id === 'moderation') return props.hosting && !hosted
   if (id === 'previews' || id === 'files' || id === 'system') return !hosted
   return true
 })

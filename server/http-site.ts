@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { json } from './json.ts'
+import { bodyOf, json } from './json.ts'
+import { peerPath } from '../contract.ts'
 import { check, HttpError } from './validation.ts'
 import { publicOrigin } from './origin.ts'
 
@@ -48,7 +49,12 @@ export type Handler = (
 ) => Promise<void>
 
 export function createSite(
-  options: { origin: string; publicDir?: string; communityOrigin?: string },
+  options: {
+    origin: string
+    publicDir?: string
+    communityOrigin?: string
+    peerMessage?: (message: Record<string, unknown>) => Promise<unknown>
+  },
   health: () => void | Promise<void>,
   route: Handler,
 ) {
@@ -83,6 +89,19 @@ export function createSite(
       403,
     )
 
+    // Only the optional community gateway installs this machine endpoint.
+    // No session or browser headers cross into the signed peer protocol.
+    if (options.peerMessage && request.url === peerPath) {
+      check(request.method === 'POST', 'Unsupported method.', 405)
+      const h = request.headersDistinct
+      check(
+        h.host?.length === 1 && !h.origin && !h.cookie && !h.authorization && !h['sec-fetch-site'],
+        'Invalid peer headers.',
+        403,
+      )
+      check(h['content-type']?.length === 1, 'Invalid peer message.', 415)
+      return json(response, await options.peerMessage(await bodyOf(request, 64 * 1024)))
+    }
     if (get && path.startsWith('/uploads/')) return route(request, response, url)
     if (get && !path.startsWith('/api/')) {
       // The shared proxy serves /chat and its hashed assets from the same frontend.

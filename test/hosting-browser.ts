@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
-import type { Moderation } from '../contract.ts'
+import type { FriendChange, Friends, Moderation } from '../contract.ts'
 import { createStage } from '../demo/gateway.ts'
 import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
@@ -182,6 +182,259 @@ test('The owner can enable and revoke direct IRC independently of public signups
   await save()
   assert.equal(listener.address(), null)
   assert.ok((await enable.isChecked()) && (await signup.isChecked()) && !(await direct.isChecked()))
+})
+
+test('Friends explains missing host setup without offering an unusable action', async (t) => {
+  const { page, button, dialog } = await managed(t)
+  await openSettingsSection(page, 'Friends')
+  await dialog.getByText(/demo\/linking\.yaml/).waitFor()
+  assert.equal(await button('Enable server linking').count(), 0)
+  await checkAccessibility(page, 'Friends without linking')
+})
+
+// Model the other owners' votes and the independent IRC topology. No friend
+// request or measurement in the browser fixture reaches a real server.
+async function friendsFixture(t: TestContext) {
+  const { page, button, password } = await managed(t)
+  const self = {
+    name: 'west.example.org',
+    sid: '1AA',
+    pin: 'A'.repeat(43) + '=',
+    linkHost: 'irc.west.example.org',
+  }
+  const east = { name: 'east.example.org', sid: '2BB', pin: 'B'.repeat(43) + '=' }
+  const peer = { name: 'north.example.org', sid: '3CC', pin: 'C'.repeat(43) + '=' }
+  const data: Friends = { mode: 'disabled', serverName: self.name, members: [], proposals: [] }
+  const actions: FriendChange[] = []
+  await page.route('**/api/friends', (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: data })
+    const { password: entered, ...change } = request.postDataJSON()
+    if (entered !== password)
+      return route.fulfill({ status: 401, json: { error: 'Incorrect owner password.' } })
+    actions.push(change)
+    switch (change.action) {
+      case 'enable':
+        data.mode = 'alone'
+        data.self = self
+        data.coordinator = self.name
+        break
+      case 'request':
+        data.mode = 'pending'
+        data.coordinator = change.name
+        break
+      case 'cancel':
+        data.mode = 'alone'
+        data.coordinator = self.name
+        break
+      case 'disable':
+        data.mode = 'disabled'
+        break
+      case 'remove':
+        data.proposals = [
+          {
+            ...peer,
+            kind: 'remove',
+            id: '3'.repeat(64),
+            yes: 0,
+            no: 0,
+            voted: false,
+            expires: Date.now() + 86400000,
+          },
+        ]
+        break
+      case 'vote': {
+        const proposal = data.proposals.find((p) => p.id === change.id)
+        assert.ok(proposal && !proposal.voted)
+        proposal.voted = true
+        if (change.yes) proposal.yes++
+        else proposal.no++
+        break
+      }
+      default:
+        assert.fail('Unknown Friends action')
+    }
+    return route.fulfill({ json: data })
+  })
+  const secret = page.getByLabel('Owner password', { exact: true })
+  const confirm = async (label: string) => {
+    const dialog = page.getByRole('dialog', { name: label, exact: true })
+    await secret.fill(password)
+    await dialog.getByRole('button', { name: label, exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  const capture = async (name: string) => {
+    await checkAccessibility(page, name)
+    const overflow = await page
+      .locator('dialog[open] .modal-body, .friends, .friends .stack, .settings-content')
+      .evaluateAll((nodes) =>
+        nodes.some((node) => node.clientWidth && node.scrollWidth > node.clientWidth + 1),
+      )
+    assert.equal(overflow, false)
+    mkdirSync('test-results', { recursive: true })
+    await page.screenshot({ path: 'test-results/' + name + '.png' })
+  }
+  return { page, button, secret, confirm, capture, data, self, east, peer, actions }
+}
+
+test('Friends explains how to switch IRC daemons before asking for a password', async (t) => {
+  const { page, button, data } = await friendsFixture(t)
+  data.needsUnreal = true
+  await openSettingsSection(page, 'Friends')
+  await page.getByText(/Friends requires UnrealIRCd/).waitFor()
+  assert.equal(await button('Enable server linking').count(), 0)
+  data.needsUnreal = false
+  await button('Refresh friends').click()
+  await button('Enable server linking').waitFor()
+})
+
+test('Friends lets the owner enable linking, request a network by name, cancel and pause', async (t) => {
+  const { page, button, secret, confirm, capture, self, east, actions } = await friendsFixture(t)
+  await openSettingsSection(page, 'Friends')
+  const enable = button('Enable server linking')
+  await enable.press('Enter')
+  await page.getByText(/operators you trust/).waitFor()
+  assert.equal(await secret.evaluate((node) => node === document.activeElement), true)
+  await secret.fill('wrong password')
+  await secret.press('Enter')
+  await page.getByRole('alert').getByText('Incorrect owner password.').waitFor()
+  assert.equal(await secret.inputValue(), '')
+  assert.deepEqual(actions, [])
+  await confirm('Enable server linking')
+  await button('Copy name').waitFor()
+  await capture('friends-start')
+  const host = page.getByLabel('Friend’s server', { exact: true })
+  for (const invalid of [
+    '127.0.0.1',
+    self.name,
+    self.linkHost,
+    'private.local',
+    'https://chat.example.org/other',
+  ]) {
+    await host.fill(invalid)
+    await host.press('Enter')
+    await page.getByText(/Enter another server/).waitFor()
+    assert.equal(await secret.count(), 0)
+  }
+  await host.fill('https://EAST.example.org/')
+  await button('Send request').press('Enter')
+  await secret.fill('unsent')
+  await page.keyboard.press('Escape')
+  await secret.waitFor({ state: 'hidden' })
+  assert.ok(await button('Send request').evaluate((node) => node === document.activeElement))
+  await button('Send request').click()
+  assert.equal(await secret.inputValue(), '')
+  await confirm('Send request')
+  await page.getByText('Waiting for approval').waitFor()
+  assert.equal(await host.count(), 0)
+  await button('Cancel request').click()
+  await confirm('Cancel request')
+  await host.waitFor()
+  await button('Disable linking').click()
+  await page.getByText(/membership is saved/).waitFor()
+  await confirm('Disable linking')
+  await enable.waitFor()
+  assert.deepEqual(actions, [
+    { action: 'enable' },
+    { action: 'request', name: east.name },
+    { action: 'cancel' },
+    { action: 'disable' },
+  ])
+})
+
+test('Friends handles an incoming first request and a closed outgoing request', async (t) => {
+  const { page, button, confirm, data, self, east } = await friendsFixture(t)
+  data.mode = 'alone'
+  data.self = self
+  data.coordinator = self.name
+  data.needed = 1
+  data.proposals = [
+    {
+      ...east,
+      kind: 'add',
+      id: '4'.repeat(64),
+      yes: 0,
+      no: 0,
+      voted: false,
+      expires: Date.now() + 86400000,
+    },
+  ]
+  await openSettingsSection(page, 'Friends')
+  await button('Vote yes to add ' + east.name).waitFor()
+  await page.getByText(/1 yes required/).waitFor()
+  assert.equal(await button('Send request').count(), 0)
+  data.proposals = []
+  data.mode = 'outside'
+  data.coordinator = east.name
+  await button('Refresh friends').click()
+  await button('Reset request').click()
+  await confirm('Reset request')
+  await button('Send request').waitFor()
+})
+
+test('Friends distinguishes live links, verifies votes, handles missing topology and proposes removal', async (t) => {
+  const { page, button, confirm, capture, data, actions, self, east, peer } =
+    await friendsFixture(t)
+  const candidate = {
+    name: 'south.example.org',
+    sid: '4DD',
+    pin: 'D'.repeat(43) + '=',
+    kind: 'add',
+    id: '2'.repeat(64),
+    yes: 1,
+    no: 0,
+    voted: false,
+    expires: Date.now() + 21600000,
+  } as const
+  Object.assign(data, {
+    mode: 'member',
+    self,
+    coordinator: east.name,
+    needed: 2,
+    updatedAt: Date.now(),
+    members: [
+      { ...east, route: 'preferred' },
+      { ...peer, route: 'backup' },
+    ],
+    proposals: [candidate],
+    live: [east.name],
+  })
+  await openSettingsSection(page, 'Friends')
+  await page.getByText('1 of 2 linked').waitFor()
+  await page.getByText('Not linked', { exact: true }).waitFor()
+  await capture('friends-network')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await capture('friends-network-phone')
+  const yes = button('Vote yes to add ' + candidate.name)
+  await yes.click()
+  await page.getByText(candidate.pin, { exact: true }).last().waitFor()
+  await capture('friends-vote-phone')
+  await confirm('Vote yes')
+  await page.getByText('You voted').waitFor()
+  assert.equal(await yes.count(), 0)
+  data.live = undefined
+  await button('Refresh friends').click()
+  await page.getByText('Live status unavailable').waitFor()
+  assert.equal(await page.getByText('Unknown', { exact: true }).count(), 2)
+  await page.locator('summary').filter({ hasText: peer.name }).click()
+  await page.getByText('Backup route').waitFor()
+  await button('Propose removal of ' + peer.name).click()
+  await confirm('Propose removal')
+  await button('Vote no to remove ' + peer.name).click()
+  await confirm('Vote no')
+  assert.deepEqual(actions, [
+    { action: 'vote', id: candidate.id, yes: true },
+    { action: 'remove', name: peer.name },
+    { action: 'vote', id: '3'.repeat(64), yes: false },
+  ])
+  data.stale = true
+  data.proposals[0].voted = false
+  await button('Refresh friends').click()
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /updates paused/ })
+    .waitFor()
+  assert.ok(await button('Vote yes to remove ' + peer.name).isDisabled())
 })
 
 test('The owner can find public sessions and confirm server kicks, bans and unbans', async (t) => {

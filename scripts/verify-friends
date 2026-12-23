@@ -51,7 +51,8 @@ friends() {
 
 # Each daemon trusts only its own WEBIRC gateway on a second, private subnet.
 launch() {
-  local role=$1 subnet="10.241.$2"
+  local role=$1 subnet="10.241.$2" managed=0
+  if [[ "$fixture" == "$root/auto" ]]; then managed=1; fi
   sed "s/172\.30\.66\./$subnet./g" demo/unrealircd.conf > "$fixture/$role.conf"
   mkdir "$fixture/$role-tls"
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
@@ -65,6 +66,10 @@ launch() {
 services:
   unrealircd:
     image: \${FRIENDS_DAEMON_IMAGE}
+    environment:
+      GHOSTLIGHT_MANAGED_FRIENDS: "$managed"
+    tmpfs:
+      - /run/friend-status:rw,nosuid,nodev,noexec,uid=1000,gid=1000,mode=0700,size=1m
     ports: !reset []
     networks:
       friends:
@@ -118,6 +123,17 @@ for role in hub leaf; do
   chmod 644 "$fixture/$role"/{auto,restart}
   launch "$role" "$octet"
   octet=$((octet + 1))
+  # Presence of link material alone must not open the server listener.
+  compose "$role" exec -T unrealircd sh -ec '
+    test ! -e /run/friend-status/linking && test ! -e data/friend-rpc.socket &&
+      test ! -e /run/friend-status/friend-links && test ! -e data/links.conf
+  '
+  printf '1\n' > "$fixture/$role/enabled"
+  chmod 644 "$fixture/$role/enabled"
+  compose "$role" exec -T unrealircd timeout 35 sh -ec '
+    until test -s /run/friend-status/linking && test -s /run/friend-status/friend-links; do sleep 1; done
+    test "$(cat /run/friend-status/friend-links)" = "[\"$1.example.org\"]"
+  ' sh "$role"
   docker inspect --format "{{(index .NetworkSettings.Networks \"$project\").IPAddress}}" \
     "$(compose "$role" ps -q unrealircd)" > "$fixture/$role.ip"
   compose "$role" exec -T unrealircd cksum /run/stage/cert.pem > "$fixture/$role.boot"
@@ -134,3 +150,25 @@ for role in hub leaf; do
   ' sh "$(cat "$fixture/$role.boot")"
 done
 FRIENDS_FIXTURE="$fixture" node --test test/friends-integration.ts
+
+# The RPC projection shows live membership, never an optimistic copy of
+# configured routes. Removing the enable marker must close all links.
+for role in hub leaf; do
+  compose "$role" exec -T unrealircd timeout 25 sh -ec '
+    until grep -q leaf.example.org /run/friend-status/friend-links &&
+      grep -q hub.example.org /run/friend-status/friend-links; do sleep 1; done
+    cat /run/friend-status/friend-links
+  ' | node -e '
+    const names = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    require("node:assert/strict").deepEqual(names.sort(), ["hub.example.org", "leaf.example.org"])
+  '
+done
+rm "$fixture/leaf/enabled"
+compose leaf exec -T unrealircd timeout 35 sh -ec '
+  until [ ! -e /run/friend-status/linking ] && [ -s /run/stage/ready ] &&
+    [ ! -e data/friend-rpc.socket ] && [ ! -e /run/friend-status/friend-links ] &&
+    [ ! -e data/links.conf ]; do sleep 1; done
+'
+compose hub exec -T unrealircd timeout 30 sh -ec '
+  until [ "$(cat /run/friend-status/friend-links)" = "[\"hub.example.org\"]" ]; do sleep 1; done
+'

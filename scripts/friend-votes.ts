@@ -17,7 +17,7 @@ export type Register = {
   cloaks: string[]
 }
 export type Action =
-  | { type: 'request' | 'status' }
+  | { type: 'request' | 'status' | 'withdraw' }
   | { type: 'remove'; name: string }
   | { type: 'vote'; id: string; yes: boolean; signature: string }
   | { type: 'report'; reports: Report[] }
@@ -212,11 +212,14 @@ export function handle(db: Register, input: unknown, now = Date.now()) {
   }
   if (!enrolled) {
     if (action.type === 'request') propose('add', sender)
+    else if (action.type === 'withdraw')
+      db.pending = db.pending.filter((p) => p.kind !== 'add' || !same(p.member, sender))
     else requireValue(action.type === 'status', 'Only members may participate.')
     return outside()
   }
   switch (action.type) {
     case 'request':
+    case 'withdraw': // A deciding vote may already have admitted this server.
     case 'status':
       break
     case 'report':

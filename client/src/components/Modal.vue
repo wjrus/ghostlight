@@ -103,8 +103,8 @@ dialog.themes {
   height: min(780px, calc(100dvh - 36px));
 }
 dialog.settings {
-  width: min(800px, calc(100% - 36px));
-  height: min(540px, calc(100dvh - 36px));
+  width: min(900px, calc(100% - 36px));
+  height: min(640px, calc(100dvh - 36px));
 }
 .settings .modal-body,
 .themes .modal-body {

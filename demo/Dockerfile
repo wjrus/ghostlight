@@ -11,6 +11,8 @@ RUN curl -fsSL --proto '=https' --connect-timeout 12 --max-time 90 --retry 1 \
 # The default install location is $HOME/unrealircd.
 RUN HOME=/opt ./configure --enable-dynamic-linking --enable-ssl --with-system-argon2 --with-datadir=/opt/unrealircd/data \
     && make -j4 && make install
+COPY friend-links.c ./
+RUN cc -O2 -Wall -Wextra -o /opt/unrealircd/bin/friend-links friend-links.c -ljansson
 
 FROM ${DEBIAN} AS inspircd-build
 RUN apt-get update && apt-get install -y --no-install-recommends \

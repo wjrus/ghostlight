@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { legacyNamespace } from '../compat.ts'
 import { ircDaemons, displayDefaults, MAX_PASTE_BYTES, MAX_UPLOAD_BYTES } from '../contract.ts'
 import { backups } from './backup.ts'
-import { hosting, moderate, moderationChange } from './hosting.ts'
+import { friendChange, friends, hosting, moderate, moderationChange } from './hosting.ts'
 import { Auth } from './auth.ts'
 import { deviceName } from './access.ts'
 import type { Database } from './database.ts'
@@ -270,6 +270,16 @@ export function createWeb(database: Database, options: Options) {
       return
     }
     if (get) {
+      if (path === '/api/friends') {
+        check(options.hostingSocket, 'Server hosting is unavailable.', 404)
+        const result = await friends(options.hostingSocket)
+        if (result.mode === 'disabled') {
+          const current = await hosting(options.hostingSocket)
+          if (current.daemon !== 'unrealircd') result.needsUnreal = true
+        }
+        check(auth.active(session), 'Sign in again.', 401)
+        return json(response, result)
+      }
       if (path === '/api/moderation' && options.hostingSocket) {
         const result = await moderate(options.hostingSocket)
         check(auth.active(session), 'Sign in again.', 401)
@@ -357,6 +367,24 @@ export function createWeb(database: Database, options: Options) {
     const body = await bodyOf(request, bodyLimit(path))
     check(!closing, 'Shutting down.', 503)
     if (!login) check(auth.active(session), 'Sign in to continue.', 401)
+    if (path === '/api/friends') {
+      // Do not pass an owner password to the IRC service on hosts without linking.
+      check(options.hostingSocket, 'Server hosting is unavailable.', 404)
+      const change = friendChange(body)
+      await auth.reauthenticate(session, body.password, address)
+      if (change.action === 'enable') {
+        const current = await hosting(options.hostingSocket)
+        check(
+          current.daemon === 'unrealircd',
+          'Choose UnrealIRCd in Server hosting before enabling links.',
+          422,
+        )
+        check(!closing && auth.active(session), 'Sign in again.', 401)
+      }
+      const result = await friends(options.hostingSocket, change)
+      check(auth.active(session), 'Sign in again.', 401)
+      return json(response, result)
+    }
     if (path === '/api/moderation' && options.hostingSocket) {
       const change = moderationChange(body)
       await auth.reauthenticate(session, body.password, address)

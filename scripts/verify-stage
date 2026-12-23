@@ -21,11 +21,11 @@ ownerVolume=''
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans
   if [[ -n "$ownerVolume" ]]; then docker volume rm "$ownerVolume" >/dev/null; fi
-  rm -f -- "$fixture"/{.dockerignore,Dockerfile,compose.yaml,start.sh,unrealircd.conf,inspircd.conf,inspircd.sh,ergo.patch,ergo.sh,ergo.yaml}
+  rm -f -- "$fixture"/{.dockerignore,Dockerfile,compose.yaml,linking.yaml,start.sh,unrealircd.conf,friend-links.c,inspircd.conf,inspircd.sh,ergo.patch,ergo.sh,ergo.yaml}
   rmdir "$fixture"
 }
 trap cleanup EXIT
-cp demo/{.dockerignore,Dockerfile,start.sh,inspircd.sh,ergo.sh,ergo.patch} "$fixture/"
+cp demo/{.dockerignore,Dockerfile,start.sh,inspircd.sh,ergo.sh,ergo.patch,friend-links.c} "$fixture/"
 # Keep each daemon's trusted gateway address consistent with the test network.
 subnet="172.30.$((67 + RANDOM % 180))"
 sed -e "s/172\.30\.66\./$subnet./g" -e "s/8788/$STAGE_TEST_PORT/g" \
@@ -77,5 +77,39 @@ assert.match(await (await get('/')).text(), /src="site\.js"/)
 assert.ok((await get('/site.js')).ok)
 assert.match(await (await get('/chat')).text(), /name="ghostlight-build"/)
 assert.equal((await (await get('/api/session')).json()).stage.website, true)
+NODE
+
+  # Check the production socket and volume boundaries. Publish a random
+  # loopback port only. This isolated server never contacts another host.
+  printf '\nVerifying the managed Friends switch\n'
+  export GHOSTLIGHT_HUB_BIND=127.0.0.1 GHOSTLIGHT_IRC_BIND=127.0.0.1 GHOSTLIGHT_LINK_HOST=irc.example.org
+  export ORIGIN="https://$GHOSTLIGHT_SERVER_NAME" TRUSTED_PROXY=127.0.0.1
+  sed -e 's|context: \.\.$|context: ../..|' -e 's/published: "6900"/published: "0"/' \
+    demo/linking.yaml > "$fixture/linking.yaml"
+  compose+=(-f "$fixture/linking.yaml")
+  "${compose[@]}" build friends
+  "${compose[@]}" up --no-build --wait --detach
+  "${compose[@]}" exec -T friends node --input-type=module <<'NODE'
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { friends, hosting } from './server/hosting.ts'
+const socket = '/run/hosting/hosting.sock'
+async function waitFor(enabled) {
+  for (let i = 0; i < 35; ++i) {
+    const info = await hosting(socket)
+    const { live } = await friends(socket)
+    if (info.serverName === process.env.GHOSTLIGHT_SERVER_NAME &&
+        !!info.friends === enabled && (enabled ? live?.includes(info.serverName) : !live)) return
+    await sleep(1000)
+  }
+  assert.fail('Timed out waiting for the managed IRC server to apply the switch')
+}
+assert.equal((await friends(socket)).mode, 'disabled')
+const first = await friends(socket, { action: 'enable' })
+assert.equal(first.mode, 'alone')
+assert.equal(first.self.linkHost, 'irc.example.org')
+await waitFor(true)
+assert.equal((await friends(socket, { action: 'disable' })).mode, 'disabled')
+await waitFor(false)
 NODE
 fi

@@ -44,6 +44,7 @@ site/*
 !scripts/
 scripts/*
 !scripts/build-site.ts
+!scripts/friend-*.ts
 !docs/
 docs/*
 !docs/chat.png

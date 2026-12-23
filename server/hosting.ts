@@ -1,5 +1,11 @@
+import { lstatSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   ircDaemons,
+  previewHost,
+  type FriendChange,
+  type FriendIdentity,
+  type Friends,
   type IrcDaemon,
   type Hosting,
   type Moderation,
@@ -7,13 +13,13 @@ import {
 } from '../contract.ts'
 import { validHost, validNick } from '../irc-rules.ts'
 import { SessionClient } from './session-client.ts'
-import { check, object, integer, string } from './validation.ts'
+import { check, HttpError, object, integer, string } from './validation.ts'
 import { publicOrigin } from './origin.ts'
 
 // Never forward the owner's password, session or browser headers to Stage.
 async function control(
   socket: string,
-  path: '/hosting' | '/moderation',
+  path: '/hosting' | '/moderation' | '/friends',
   change?: Record<string, unknown>,
 ) {
   const client = new SessionClient(socket)
@@ -21,6 +27,7 @@ async function control(
     const reply = await client.request(path, '', change)
     if (reply.statusCode !== 200) {
       reply.resume()
+      if (path === '/friends') throw friendError(reply.statusCode)
       check(reply.statusCode !== 429, 'Ban list full. Remove an old ban first.', 429)
       check(
         reply.statusCode !== 409,
@@ -32,15 +39,193 @@ async function control(
       check(false, 'The public IRC service is unavailable.', 503)
     }
     const chunks: Buffer[] = []
+    if (path === '/friends') reply.setTimeout(8000, () => reply.destroy())
     let size = 0
     for await (const chunk of reply) {
       size += chunk.length
-      check(size <= 256 * 1024, 'Hosting response too large.', 503)
+      check(size <= (path === '/friends' ? 64 : 256) * 1024, 'Hosting response too large.', 503)
       chunks.push(chunk)
     }
     return object(JSON.parse(Buffer.concat(chunks).toString()))
   } finally {
     client.stop()
+  }
+}
+
+// The controller can relay HTTPS failures from another host. Only forward
+// known outcomes, never private paths, exception text or a remote message.
+function friendError(status?: number) {
+  switch (status) {
+    case 400:
+      return new HttpError(400, 'Check the server name and request details.')
+    case 403:
+      return new HttpError(403, 'Server linking has not been configured on this host.')
+    case 409:
+      return new HttpError(
+        409,
+        'The network changed or another action is in progress. Refresh Friends and try again.',
+      )
+    case 422:
+      return new HttpError(
+        422,
+        'Choose UnrealIRCd and set a public DNS name for your server before enabling links.',
+      )
+    case 429:
+      return new HttpError(429, 'Too many friend requests. Try again in a minute.')
+    case 502:
+      return new HttpError(
+        502,
+        'The coordinator did not accept this request. Check the address and refresh Friends.',
+      )
+    case 504:
+      return new HttpError(504, 'The coordinator timed out. Refresh Friends to check the result.')
+    default:
+      return new HttpError(
+        503,
+        'Server linking is unavailable. Check the coordinator and the local service.',
+      )
+  }
+}
+
+const proposalId = /^[a-f0-9]{64}$/
+
+// Build a fresh command so a browser cannot supply keys, peer votes, an
+// arbitrary transport destination, or owner credentials to the controller.
+export function friendChange(body: Record<string, unknown>): FriendChange {
+  const { action, id, yes } = body
+  switch (action) {
+    case 'enable':
+    case 'disable':
+    case 'cancel':
+      return { action }
+    case 'request':
+    case 'remove': {
+      const name = string(body.name, 'server name', 63).trim().toLowerCase()
+      check(previewHost(name), 'Enter a public server name without a protocol, port or path.')
+      return { action, name }
+    }
+    case 'vote':
+      check(
+        typeof id === 'string' && proposalId.test(id) && typeof yes === 'boolean',
+        'Invalid vote.',
+      )
+      return { action, id, yes }
+    default:
+      throw new HttpError(400, 'Invalid server linking action.')
+  }
+}
+
+function friendName(value: unknown) {
+  const name = string(value, 'server name', 63)
+  check(validHost(name) && name === name.toLowerCase(), 'Invalid server name.')
+  return name
+}
+
+function friendIdentity(entry: Record<string, unknown>): FriendIdentity {
+  const { name, pin, sid, linkHost } = entry
+  check(
+    typeof sid === 'string' && /^[0-9][0-9A-Z]{2}$/.test(sid) && sid !== '000',
+    'Invalid server ID.',
+  )
+  check(typeof pin === 'string' && /^[a-zA-Z0-9+/]{43}=$/.test(pin), 'Invalid server fingerprint.')
+  return {
+    name: friendName(name),
+    sid,
+    pin,
+    linkHost: linkHost === undefined ? undefined : friendName(linkHost),
+  }
+}
+
+function timestamp(value: unknown) {
+  const time = integer(value)
+  check(Number.isFinite(new Date(time).getTime()), 'Invalid date.')
+  return time
+}
+
+// Return only the view fields, even when a newer controller adds metadata.
+function friendView(data: Record<string, unknown>): Friends {
+  const {
+    mode,
+    serverName,
+    self,
+    coordinator,
+    updatedAt,
+    stale,
+    live,
+    members,
+    proposals,
+    needed,
+  } = data
+  check(
+    (mode === 'disabled' ||
+      mode === 'alone' ||
+      mode === 'pending' ||
+      mode === 'outside' ||
+      mode === 'member' ||
+      mode === 'unavailable' ||
+      mode === 'legacy') &&
+      (stale === undefined || typeof stale === 'boolean') &&
+      (live === undefined || (Array.isArray(live) && live.length <= 9)) &&
+      Array.isArray(members) &&
+      members.length <= 8 &&
+      Array.isArray(proposals) &&
+      proposals.length <= 16 &&
+      (needed === undefined ||
+        (typeof needed === 'number' && Number.isInteger(needed) && needed >= 1 && needed <= 5)),
+    'Invalid friends status.',
+  )
+  return {
+    mode,
+    stale,
+    needed,
+    serverName: serverName === undefined ? undefined : friendName(serverName),
+    self: self === undefined ? undefined : friendIdentity(object(self)),
+    coordinator: coordinator === undefined ? undefined : friendName(coordinator),
+    updatedAt: updatedAt === undefined ? undefined : timestamp(updatedAt),
+    live: live?.map(friendName),
+    members: members.map((value) => {
+      const entry = object(value)
+      const { route } = entry
+      check(route === 'preferred' || route === 'backup', 'Invalid route.')
+      return { ...friendIdentity(entry), route }
+    }),
+    proposals: proposals.map((value) => {
+      const entry = object(value)
+      const { id, kind, yes, no, voted, expires } = entry
+      check(
+        typeof id === 'string' &&
+          proposalId.test(id) &&
+          (kind === 'add' || kind === 'remove') &&
+          typeof voted === 'boolean',
+        'Invalid proposal.',
+      )
+      const counts = { yes: integer(yes), no: integer(no) }
+      check(counts.yes + counts.no <= 9, 'Invalid vote count.')
+      return { ...friendIdentity(entry), id, kind, ...counts, voted, expires: timestamp(expires) }
+    }),
+  }
+}
+
+export async function friends(hostingSocket: string, change?: FriendChange): Promise<Friends> {
+  const socket = join(dirname(hostingSocket), 'friends.sock')
+  if (!lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) {
+    if (change) throw friendError(403)
+    const info = await hosting(hostingSocket)
+    return {
+      mode: info.friends ? 'legacy' : 'unavailable',
+      serverName: info.serverName,
+      members: [],
+      proposals: [],
+    }
+  }
+  const data = await control(socket, '/friends', change).catch((error: unknown) => {
+    if (error instanceof HttpError) throw error
+    throw friendError(502)
+  })
+  try {
+    return friendView(data)
+  } catch {
+    throw new HttpError(502, 'Invalid server linking response.')
   }
 }
 

@@ -117,15 +117,15 @@ onMounted(() => update(false))
         </select>
         <small :id="picker + '-help'">{{
           current.friends
-            ? 'Linked servers use UnrealIRCd. Remove the friends configuration before switching.'
+            ? 'Linked servers use UnrealIRCd. Disable linking in Friends or remove the manual configuration before switching.'
             : current.enabled
               ? 'To switch daemons, turn off local IRC and save changes first.'
               : 'Choose the server software to use when you enable local IRC.'
         }}</small>
       </div>
       <p v-if="current.friends" class="small">
-        Server linking is configured. Use /links on Local IRC to see connected servers. Their
-        operators can see user IP addresses and moderate shared channels.
+        Check Friends or use /links on Local IRC to see linked servers. Their operators can see user
+        IP addresses and moderate shared channels.
       </p>
       <div>
         <label class="check">

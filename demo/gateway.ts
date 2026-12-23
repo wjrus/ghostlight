@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { connect } from 'node:tls'
 import { validHost, validNick } from '../irc-rules.ts'
@@ -15,7 +15,7 @@ import { bodyOf, json } from '../server/json.ts'
 import { publicOrigin } from '../server/origin.ts'
 import type { Dial } from '../server/transport.ts'
 import { deviceName } from '../server/access.ts'
-import { ircDaemons, type IrcDaemon, type Session } from '../contract.ts'
+import { ircDaemons, peerPath, type IrcDaemon, type Session } from '../contract.ts'
 import { signalDaemon, waitForDaemon } from './daemon.ts'
 import { directServer, type DirectGuest } from './direct.ts'
 import { check, HttpError } from '../server/validation.ts'
@@ -23,6 +23,34 @@ import { check, HttpError } from '../server/validation.ts'
 const host = 'irc.stage.test'
 const port = 6697
 const capacity = 16
+
+// Rebuild the request for the peer socket. Neither the caller nor any
+// submitted field can select a path, socket, or owner command.
+async function forwardPeer(control: string, host: string, message: Record<string, unknown>) {
+  const req = request({
+    socketPath: control + '/friend-peer.sock',
+    path: peerPath,
+    method: 'POST',
+    agent: false,
+    signal: AbortSignal.timeout(5000),
+    headers: { Host: host, 'Content-Type': 'application/json' },
+  })
+  try {
+    const ready = once(req, 'response')
+    req.end(JSON.stringify(message))
+    const [response] = (await ready) as [IncomingMessage]
+    if (response.statusCode !== 200) {
+      response.resume()
+      throw new HttpError(response.statusCode === 429 ? 429 : 400, 'Peer request rejected.')
+    }
+    return await bodyOf(response, 64 * 1024)
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+    throw new HttpError(503, 'Server linking unavailable.')
+  } finally {
+    req.destroy()
+  }
+}
 
 function advertisedName(runtime: string) {
   try {
@@ -128,6 +156,7 @@ interface Options {
   directPort?: number
   directListen?: { host: string; port: number }
   friends?: boolean
+  friendStatus?: string
 }
 
 function storageKey(path: string, keyPath: string) {
@@ -194,6 +223,8 @@ export function createStage(
     direct: false,
   }
   if (!control && options.daemon) settings.daemon = options.daemon
+  const linking = () =>
+    options.friends || (!!options.friendStatus && existsSync(options.friendStatus + '/linking'))
   if (options.friends && settings.daemon !== 'unrealircd') {
     accounts.close()
     throw new Error('Choose UnrealIRCd before enabling server links.')
@@ -212,7 +243,7 @@ export function createStage(
       localOnly: true,
       ownerLogin: (control && options.ownerLogin) || undefined,
       website: website || undefined,
-      friends: options.friends || undefined,
+      friends: linking() || undefined,
       networkId: 'stage',
       identity: client?.identity,
       account: client?.account,
@@ -434,7 +465,21 @@ export function createStage(
     }
   })
   const site = createSite(
-    { origin, publicDir },
+    {
+      origin,
+      publicDir,
+      peerMessage:
+        control && options.friendStatus
+          ? async (message) => {
+              check(
+                linking() && settings.daemon === 'unrealircd',
+                'Server linking unavailable.',
+                404,
+              )
+              return forwardPeer(control, new URL(origin).host, message)
+            }
+          : undefined,
+    },
     () => ready,
     async (req, res, url) => {
       await ready
@@ -649,11 +694,7 @@ export function createStage(
           } = await bodyOf(req, 1024)
           const daemon = ircDaemons.find((id) => id === requested)
           check(daemon, 'Invalid server selection.')
-          check(
-            !options.friends || daemon === 'unrealircd',
-            'Server links require UnrealIRCd.',
-            409,
-          )
+          check(!linking() || daemon === 'unrealircd', 'Server links require UnrealIRCd.', 409)
           check(daemon === settings.daemon || !settings.enabled, 'Stop the server first.', 409)
           check(
             typeof enabled === 'boolean' &&
@@ -694,7 +735,7 @@ export function createStage(
         } else check(req.method === 'GET', 'Unsupported request.', 405)
         json(res, {
           ...settings,
-          friends: options.friends || undefined,
+          friends: linking() || undefined,
           directAvailable: !!direct || undefined,
           direct: direct ? settings.direct : undefined,
           directHost: direct && directHost,
@@ -713,7 +754,7 @@ export function createStage(
       }
     })
   if (control && admin) {
-    const { runtime, friends } = options
+    const { runtime } = options
     rmSync(control + '/hosting.sock', { force: true })
     disconnectOwner = serveLocal(
       admin,
@@ -721,7 +762,7 @@ export function createStage(
       (ip) => (options.stageDial ?? stageDial)(address(ip), secure),
       runtime ? () => readFileSync(runtime + '/oper', 'utf8').trim() : undefined,
       // Legacy standalone servers advertised the private TLS hostname.
-      runtime ? () => advertisedName(runtime) ?? (friends ? '' : host) : undefined,
+      runtime ? () => advertisedName(runtime) ?? (linking() ? '' : host) : undefined,
     )
     admin.listen(control + '/hosting.sock')
   }
@@ -764,6 +805,8 @@ if (import.meta.main) {
       directPort: Number(process.env.DIRECT_PORT ?? port),
       directListen: { host: process.env.DIRECT_IPV6 === '1' ? '::' : '0.0.0.0', port },
       friends: process.env.GHOSTLIGHT_FRIENDS === '1',
+      friendStatus:
+        process.env.GHOSTLIGHT_MANAGED_FRIENDS === '1' ? '/run/friend-status' : undefined,
       control: process.env.HOSTING === '1' ? '/run/hosting' : undefined,
     },
   )

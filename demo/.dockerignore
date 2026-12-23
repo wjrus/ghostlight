@@ -1,5 +1,6 @@
 *
 !unrealircd.conf
+!friend-links.c
 !start.sh
 !inspircd.sh
 !inspircd.conf

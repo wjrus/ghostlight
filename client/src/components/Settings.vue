@@ -40,6 +40,7 @@ import PastesManager from './PastesManager.vue'
 import BackupDialog from './BackupDialog.vue'
 import AccountSecurity from './AccountSecurity.vue'
 import HostingSettings from './HostingSettings.vue'
+import FriendsSettings from './FriendsSettings.vue'
 import PublicAccounts from './PublicAccounts.vue'
 import SystemHealth from './SystemHealth.vue'
 import Modal from './Modal.vue'
@@ -403,6 +404,10 @@ async function submit(logout: boolean) {
       <template #hosting="{ active }">
         <h3 class="eyebrow">Start a server</h3>
         <HostingSettings v-if="active && hosting && !hosted" />
+      </template>
+
+      <template #friends="{ active }">
+        <FriendsSettings v-if="active && hosting && !hosted" />
       </template>
 
       <template #moderation="{ active }">

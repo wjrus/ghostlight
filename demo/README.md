@@ -12,7 +12,7 @@ Each visitor gets an isolated EPIC5 process. Your private Ghostlight keeps its o
 scripts, history and access to other IRC networks.
 
 For regular IRC clients, enable [direct TLS guests](friends.md#direct-tls-guests).
-To share a real IRC network with other owners, [link servers with friends](friends.md#link-servers-with-friends).
+To share a real IRC network with other owners, [set up Friends in Settings](friends.md#manage-friends-in-settings).
 Every peer can relay traffic. Existing members vote on new servers.
 Both features are optional and independent.
 

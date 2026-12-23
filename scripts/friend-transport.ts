@@ -5,12 +5,11 @@ import { createServer, type IncomingMessage } from 'node:http'
 import https from 'node:https'
 import { isIPv4 } from 'node:net'
 import tls from 'node:tls'
-import { previewHost, validHost } from '../contract.ts'
+import { peerPath as path, previewHost, validHost } from '../contract.ts'
 import { bodyOf, json } from '../server/json.ts'
 import { onPublicAddress, publicAddress } from '../server/transport.ts'
 import { check, HttpError } from '../server/validation.ts'
 
-const path = '/.well-known/ghostlight-friends'
 const bytes = 64 * 1024
 
 function publicName(host: string) {
@@ -99,7 +98,13 @@ export function api(host: string, handle: (payload: unknown) => unknown) {
 
       const ip = request.socket.remoteAddress
       const headers = request.headersDistinct
-      if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') return deny(403)
+      if (
+        typeof server.address() !== 'string' &&
+        ip !== '127.0.0.1' &&
+        ip !== '::1' &&
+        ip !== '::ffff:127.0.0.1'
+      )
+        return deny(403)
       if (headers.host?.length !== 1 || headers.host[0] !== host || request.url !== path)
         return deny(404)
       if (request.method !== 'POST') return deny(405)

@@ -112,4 +112,16 @@ RUN node scripts/build-site.ts
 FROM stage AS stage-with-site
 COPY --from=stage-site /build/site/dist/ public/
 
+# Opt-in operator service. Keep signing keys outside both web applications.
+FROM ${NODE_IMAGE} AS friends
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o node -g node -m 0700 /data /run/hosting /run/friends
+WORKDIR /app
+COPY package.json contract.ts irc-rules.ts ./
+COPY server/hosting.ts server/session-client.ts server/validation.ts server/json.ts server/origin.ts server/transport.ts server/irc.ts server/epic-colors.ts server/
+COPY scripts/friend-*.ts scripts/
+USER node
+CMD ["node", "scripts/friend-service.ts"]
+
 FROM web AS default

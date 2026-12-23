@@ -23,13 +23,13 @@ import {
 import { configuration, initialize } from './friend-config.ts'
 
 type Settings = { self: Member; coordinator: string; cloaks: string[] }
-type Snapshot = Exclude<ReturnType<typeof review>, { state: 'more' }>
+export type Snapshot = Exclude<ReturnType<typeof review>, { state: 'more' }>
 type Cache = { revision: string; at: number; addresses: Map<string, string> }
 
 function read(file: string) {
   return readFileSync(file, 'utf8')
 }
-function replace(file: string, data: string) {
+export function replace(file: string, data: string) {
   if (existsSync(file) && read(file) === data) return
   const temp = file + '.' + randomUUID()
   writeFileSync(temp, data, { flag: 'wx', mode: 0o600 })
@@ -67,7 +67,7 @@ export function coordinate(dir: string, input: unknown) {
   })
 }
 
-function initializePeer(dir: string, args: string[]) {
+export function initializePeer(dir: string, args: string[], linkHost?: string) {
   const [, name, sid, coordinator = name] = args
   requireValue(
     args[0] === 'peer' && (args.length === 3 || args.length === 4),
@@ -75,7 +75,6 @@ function initializePeer(dir: string, args: string[]) {
   )
   validateName(name, sid)
   validateName(coordinator, '1AA')
-  const linkHost = process.env.GHOSTLIGHT_LINK_HOST
   if (linkHost) validateName(linkHost, sid)
   requireValue(
     previewHost(name) && previewHost(coordinator) && (!linkHost || previewHost(linkHost)),
@@ -94,7 +93,7 @@ function initializePeer(dir: string, args: string[]) {
   replace(join(dir, 'links.conf'), configuration(settings, true))
   replace(join(dir, 'restart'), token + '\n')
   write(join(dir, 'auto'), { coordinator, self, cloaks })
-  console.log(coordinator === name ? 'Coordinator' : 'Peer', describe(self))
+  return { self, coordinator }
 }
 
 function describe(peer: Member) {
@@ -129,20 +128,17 @@ function show(self: Member, snapshot: Snapshot) {
     )
 }
 
-export async function operate(
-  dir: string,
-  command: string,
-  args: string[],
-  transport = { exchange, probe },
-) {
-  if (command === 'init') return initializePeer(dir, args)
+export function peerNetwork(dir: string, transport = { exchange, probe }, target?: string) {
   requireValue((lstatSync(dir).mode & 0o077) === 0, 'The directory must be private (chmod 700).')
   const settings: Settings = JSON.parse(read(join(dir, 'auto')))
   const self = identity(settings.self)
-  const { coordinator } = settings
+  const coordinator = target ?? settings.coordinator
+  validateName(coordinator, '1AA')
+  requireValue(previewHost(coordinator), 'Choose a public coordinator name.')
   const local = coordinator === self.name
   const key = readFileSync(join(dir, 'key.pem'))
-  const file = join(dir, 'checkpoint')
+  // Never apply a previous network's proof chain to a new coordinator.
+  const file = join(dir, !target || local ? 'checkpoint' : 'checkpoint-' + coordinator)
   const checkpoint = (): Checkpoint | undefined =>
     existsSync(file) ? JSON.parse(read(file)) : undefined
   async function send(action: Action, base = checkpoint()): Promise<Snapshot> {
@@ -159,11 +155,14 @@ export async function operate(
   }
 
   let cache: Cache | undefined
-  async function sync() {
+  async function sync(initial?: Snapshot) {
     const previous = checkpoint()
     const token = join(dir, 'restart')
     const before = read(token)
-    let snapshot = await send({ type: 'status' }, previous)
+    let snapshot = initial ?? (await send({ type: 'status' }, previous))
+    // A pending or declined application leaves the existing standalone
+    // daemon untouched. Only a verified removal may tear down real links.
+    if (snapshot.state === 'pending' || snapshot.state === 'outside') return snapshot
     let cloaks = settings.cloaks
     let revision = 'outside'
     let blocks: string[] = []
@@ -193,7 +192,7 @@ export async function operate(
       }
       revision = snapshot.revision
       requireValue(
-        before.trim() !== 'outside' || previous?.revision !== revision,
+        local || before.trim() !== 'outside' || previous?.revision !== revision,
         'Missing readmission proof.',
       )
       cloaks = JSON.parse(
@@ -221,19 +220,36 @@ export async function operate(
     return snapshot
   }
 
-  if (command === 'vote') {
-    const [id, choice] = args
-    requireValue(
-      args.length === 2 && (choice === 'yes' || choice === 'no'),
-      'Use vote PROPOSAL yes|no.',
-    )
+  async function cast(id: string, yes: boolean) {
     const current = await send({ type: 'status' })
     requireValue(
       current.state === 'member' &&
         current.proposals.some((p) => p.id === id && !p.voted && p.expires > Date.now()),
       'Unknown, closed or already voted proposal. Check status.',
     )
-    return show(self, await send(vote(key, id, choice === 'yes')))
+    return send(vote(key, id, yes))
+  }
+  return { self, local, coordinator, send, sync, cast }
+}
+
+export async function operate(
+  dir: string,
+  command: string,
+  args: string[],
+  transport = { exchange, probe },
+) {
+  if (command === 'init') {
+    const { self, coordinator } = initializePeer(dir, args, process.env.GHOSTLIGHT_LINK_HOST)
+    return console.log(coordinator === self.name ? 'Coordinator' : 'Peer', describe(self))
+  }
+  const { self, local, send, sync, cast } = peerNetwork(dir, transport)
+  if (command === 'vote') {
+    const [id, choice] = args
+    requireValue(
+      args.length === 2 && (choice === 'yes' || choice === 'no'),
+      'Use vote PROPOSAL yes|no.',
+    )
+    return show(self, await cast(id, choice === 'yes'))
   }
   if (command === 'propose-remove' && args.length === 1)
     return show(self, await send({ type: 'remove', name: args[0] }))

@@ -64,6 +64,43 @@ export interface ModerationChange {
   id: string
 }
 
+// POST endpoint for signed peer messages only.
+export const peerPath = '/.well-known/ghostlight-friends'
+
+// Owner-only GET /api/friends and POST /api/friends (FriendChange plus password).
+// Members excludes self. Live holds observed IRC names, including indirect
+// links. An absent live list means the current topology is unknown.
+export type FriendChange =
+  | { action: 'enable' | 'disable' | 'cancel' }
+  | { action: 'request' | 'remove'; name: string }
+  | { action: 'vote'; id: string; yes: boolean }
+export interface FriendIdentity {
+  name: string
+  sid: string
+  pin: string
+  linkHost?: string
+}
+export interface Friends {
+  mode: 'unavailable' | 'legacy' | 'disabled' | 'alone' | 'pending' | 'outside' | 'member'
+  needsUnreal?: boolean
+  serverName?: string
+  self?: FriendIdentity
+  coordinator?: string
+  updatedAt?: number
+  stale?: boolean
+  live?: string[]
+  members: (FriendIdentity & { route: 'preferred' | 'backup' })[]
+  proposals: (FriendIdentity & {
+    id: string
+    kind: 'add' | 'remove'
+    yes: number
+    no: number
+    voted: boolean
+    expires: number
+  })[]
+  needed?: number
+}
+
 // Owner-only GET /api/hosting and POST /api/hosting
 // {enabled,signup,daemon,direct?,password} -> Hosting. Stop before changing daemons.
 export const ircDaemons = ['unrealircd', 'inspircd', 'ergo'] as const

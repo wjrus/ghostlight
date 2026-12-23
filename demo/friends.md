@@ -79,7 +79,7 @@ client addresses makes everyone share an address ban.
 For a new network, use **automatic links**. Every server can relay IRC
 traffic. Choose a trusted first host to coordinate applications and votes
 over HTTPS. Its owner maintains the membership history and shared cloak keys.
-Owners run local commands to join and vote without exchanging files.
+Owners can join and vote in Settings or from the command line without exchanging files.
 Existing [manual hub and leaf](#manual-hub-and-leaf-links) networks can
 keep their current setup.
 
@@ -95,6 +95,44 @@ on the original host. Nickname reservations are local. A remote user can
 already be using the nick a member wants. A nickname alone does not prove
 someone's identity. An address ban in Public accounts applies to arrivals at
 that gateway. Operators should coordinate network-wide action separately.
+
+### Manage Friends in Settings
+
+For a new managed installation, choose UnrealIRCd in **Settings → Server
+hosting**. Add `-f demo/linking.yaml` after `-f demo/managed.yaml` in your
+public Compose command. Keep your other overlays, including direct TLS if
+used. This replaces the command-line setup below. Don't combine it with
+`demo/friends.yaml` or `demo/hub.yaml`.
+
+- Set `GHOSTLIGHT_SERVER_NAME` to your lowercase public name, for example
+  `chat.example.org`, and `ORIGIN` to `https://chat.example.org`. Forward
+  HTTPS POSTs to `/.well-known/ghostlight-friends` on the public gateway.
+  The [community proxy](../deploy/nginx-community.conf.example) already
+  does this. Keep request bodies out of proxy logs.
+- Set `GHOSTLIGHT_HUB_BIND` to a local IPv4 address and `GHOSTLIGHT_LINK_HOST`
+  to a DNS name that resolves directly to it, bypassing HTTP proxies.
+  They default to `GHOSTLIGHT_IRC_BIND` and `GHOSTLIGHT_IRC_HOST` if set.
+  Without a separate link hostname the server name must resolve directly.
+  Allow TCP 6900 between peers in both directions. This port accepts only
+  server links. Direct guest IRC is independent.
+- Update the owner installation and rebuild the public project with
+  `up --build --detach --wait`. Back up the private `link-data` and
+  `link-runtime` volumes together, encrypted. They contain the server
+  identity, keys and membership records. Keep them across upgrades.
+
+Open **Settings → Friends** on each server and enable linking. The first
+owner shares the coordinator name with **Copy name**. The other owner
+enters it under **Friend’s server** and sends a request. Compare the
+fingerprint under **Verify server** with **Your server details** on the
+applicant's host over a trusted channel before voting. The first owner
+approves the second. Later additions require more than half of all current
+servers, including offline members.
+
+**Linked** means the local IRC daemon sees that server, including through
+another member. An approved server may take a little while to connect.
+Disabling links preserves membership. Toggling linking or changing
+membership restarts Local IRC and disconnects local users. Existing
+command-line installations continue to use the steps below.
 
 ### Before linking
 
