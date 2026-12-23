@@ -17,7 +17,7 @@
 
 ### Changed
 
-- **[Project website](site/README.md).** The expanded Features section includes a collapsible WHOIS example, a search you can try and guides to scripting, guest access and server linking.
+- **[Project website](site/README.md).** The expanded Features section includes a collapsible WHOIS example, a search you can try and guides to scripting, guest access and server linking. The example preserves the IRC address behind proxies that hide email addresses.
 - **[Self-hosted communities](demo/README.md).** The public gateway now opens the IRC entrance directly at `/chat`. Only the [website build](site/README.md#serving-the-page) includes the project homepage, tour and screenshots. Rebuild the gateway and update the shared frontend together. Restarting the gateway ends guest sessions and requires members to sign in again.
 
 - **Settings.** Shared files and System have separate sections. Hosting owners can open Server hosting and Public accounts directly from the desktop sidebar or phone menu.

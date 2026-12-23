@@ -36,6 +36,9 @@ async function checkReflow(page: Page) {
 }
 
 test('static site works on phones and desktops with and without scripting', async (t) => {
+  // Keep Cloudflare from treating the IRC user and host as an email address.
+  const userHost = 'hazel@fm.example'
+  assert.ok(!readFileSync(new URL('index.html', site), 'utf8').includes(userHost))
   const assets = new Map(readdirSync(site).map((file) => ['/' + file, new URL(file, site)]))
   const browser = await launchBrowser()
   // macOS WebKit uses Option+Tab for links with default keyboard navigation.
@@ -105,6 +108,7 @@ test('static site works on phones and desktops with and without scripting', asyn
     const features = page.locator('#features')
     const whois = features.locator('summary', { hasText: 'WHOIS' })
     const channels = features.getByText('@#radio +#vinyl')
+    assert.ok(await features.getByText(userHost, { exact: true }).isVisible())
     assert.ok(await channels.isVisible())
     await whois.press('Enter')
     assert.ok(await channels.isHidden())
