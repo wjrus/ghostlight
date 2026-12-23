@@ -173,3 +173,45 @@ test('keep other joins, manual output, chat and unrelated channel activity visib
     4,
   ])
 })
+
+test('personal joins include EPIC mode defaults with the matching mode and creation details', () => {
+  const first = event(1, join)
+  const warning = event(3, 'Defaulting +z to CHANMODE type D', { kind: 'output' })
+  const mode = output(5, 'Mode for channel #RADIO is "+stnzc"')
+  const date = { ...created, id: 6, time: mode.time }
+  const summarize = (details, unread = -1) =>
+    activityRows([first, users, ...details], unread, new Set()).map(
+      (row) => row.summary ?? row.message.id,
+    )
+  for (const defaults of [
+    [warning],
+    [warning, { ...warning, id: 4, text: 'Defaulting +c to CHANMODE type D' }],
+  ]) {
+    const details = [...defaults, mode, date]
+    assert.deepEqual(summarize(details), ['Joined #radio'])
+    const input = [first, users, ...details]
+    assert.deepEqual(
+      activityRows(input, -1, new Set([1])).map((row) => row.message),
+      input,
+    )
+  }
+  // Mode defaults have no channel name of their own. Require the complete reply.
+  assert.deepEqual(summarize([warning]), ['Joined #radio', 3])
+  assert.deepEqual(summarize([warning, mode, date], 3), ['Joined #radio', 3, 5, 6])
+  assert.deepEqual(summarize([warning, mode, date], 4), ['Joined #radio', 6])
+  assert.deepEqual(summarize([warning, output(5, 'Mode for channel #else is "+z"')]), [
+    'Joined #radio',
+    3,
+    5,
+  ])
+  for (const change of [
+    { kind: 'message' },
+    { kind: 'notice' },
+    { highlight: true },
+    { text: 'Defaulting +z to CHANMODE type D instead' },
+    { networkId: 'elsewhere' },
+    { target: '#else' },
+  ]) {
+    assert.deepEqual(summarize([{ ...warning, ...change }, mode, date]), ['Joined #radio', 3, 5, 6])
+  }
+})

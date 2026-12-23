@@ -13,9 +13,13 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
   const original = log
     .locator('.line')
     .filter({ hasText: 'Alice (alice@example.org) has joined channel #radio' })
-  const details = ['Topic for #radio:', 'Users on #radio:', 'Mode for channel #radio is'].map(
-    (text) => log.locator('.line').filter({ hasText: text }),
-  )
+  const details = [
+    'Topic for #radio:',
+    'Users on #radio:',
+    'Defaulting +z to CHANMODE type D',
+    'Mode for channel #radio is "+ntz"',
+    'Channel #radio was created at',
+  ].map((text) => log.locator('.line').filter({ hasText: text }))
   assert.equal(await show.getAttribute('aria-expanded'), 'false')
   for (const line of [original, ...details]) assert.equal(await line.count(), 0)
   const stamp = await joined.locator('time').getAttribute('datetime')
@@ -35,6 +39,7 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
     await capture('join-expanded-phone')
     await hide.press('Enter')
     await show.waitFor()
+    for (const line of details) assert.equal(await line.count(), 0)
   } finally {
     await page.setViewportSize(viewport)
   }

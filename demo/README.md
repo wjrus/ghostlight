@@ -84,13 +84,15 @@ a public account. Each role can be open in its own tab.
    below. Keep both ports on loopback. Build both projects from the same
    checkout and keep the owner, gateway and daemon at compatible revisions.
 2. Install the [shared nginx configuration](../deploy/nginx-community.conf.example)
-   with your hostname, certificates and ports. It routes `/owner` and
-   `/owner/api/` to the owner, `/`, `/chat` and `/api/` to the public gateway,
-   and sends each API only its own cookies. The maps go in the nginx `http`
-   context. Keep any certificate renewal and trusted proxy settings. Validate
-   with `nginx -t` before reloading. When using a separate frontend service,
-   give it its own port and send `/owner` (as `/`), `/assets/`, `/build.txt`
-   and `/notifications.js` to it. The owner API and uploads stay on web.
+   with your hostname, certificates and ports. It routes `/owner/api/` to
+   the owner and `/` and `/api/` to the public gateway. Each API gets only
+   its own cookies. The maps go in the nginx `http` context. Keep certificate
+   renewal and trusted proxy settings. Validate with `nginx -t` before reloading.
+   Both `/owner` and the three `/chat` routes serve the same browser build
+   from the owner's web service. When using a separate frontend service,
+   send all four entry points (as `/`), `/assets/`, `/build.txt` and
+   `/notifications.js` to its port. This lets you update the browser client
+   for everyone without interrupting public sessions.
 3. Check both `/api/session` and `/owner/api/session` in a fresh browser.
    Only the former has a `stage` object. Both state endpoints must return
    401 before sign-in. Test the role switch from `/chat?signin=1` and

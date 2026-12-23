@@ -12,6 +12,7 @@ import { syntheticIRC } from './irc-server.ts'
 import { clip, portrait, sunset } from './preview-sample.ts'
 
 const irc = await syntheticIRC()
+irc.unknownModeOnce('#radio')
 const store = new Store(':memory:', randomBytes(32))
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })[Symbol.asyncIterator]()
 const digest = (await input.next()).value

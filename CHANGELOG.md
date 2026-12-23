@@ -25,7 +25,9 @@
 
 ### Fixed
 
-- **WHOIS.** The reply card labels user modes, connection details and secure connections, including TLS information when the server supplies it.
+- **Shared client updates.** The [nginx example](deploy/nginx-community.conf.example) serves chat and owner sign-in from one frontend. Apply the new `/chat` routes to keep both workspaces in sync during browser updates.
+- **Channel joins.** EPIC5’s mode fallback lines, channel modes and creation time now stay together in the expandable join row, including in saved history.
+- **WHOIS.** The reply card labels user modes, server notice masks, operator roles, security groups, WebIRC gateways, connection details and secure connections, including TLS information when the server supplies it.
 
 ## [0.1.0-beta.8](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.8) — 2026-12-22
 

@@ -49,6 +49,7 @@ export async function syntheticIRC(trust = true) {
   const received: string[] = []
   let linesReceived = 0
   let holdNick: ((accept: () => void) => void) | undefined
+  let unknownModeChannel: string | undefined
   const identity = certificates()
   if (trust) setDefaultCACertificates([identity.cert])
   const server = createServer(identity, (socket) => {
@@ -126,7 +127,14 @@ export async function syntheticIRC(trust = true) {
         else numeric('305', ':You are no longer marked as being away')
       }
       if (command === 'PART') send(':' + nick + '!alice@example.org PART ' + target + ' :Leaving')
-      if (command === 'MODE' && target?.startsWith('#')) numeric('324', target + ' +nt')
+      if (command === 'MODE' && target?.startsWith('#')) {
+        if (target === unknownModeChannel) {
+          unknownModeChannel = undefined
+          // +z is absent from CHANMODES, so EPIC emits its own warning.
+          numeric('324', target + ' +ntz')
+          numeric('329', target + ' 1797388596')
+        } else numeric('324', target + ' +nt')
+      }
       if (command === 'USERHOST') numeric('302', ':' + nick + '=+' + user + '@example.org')
       if (command === 'WHO') numeric('315', target + ' :End of WHO')
       if (command === 'QUIT') socket.end()
@@ -151,6 +159,9 @@ export async function syntheticIRC(trust = true) {
     dial,
     inspectCertificate,
     lineCount: () => linesReceived,
+    unknownModeOnce: (channel: string) => {
+      unknownModeChannel = channel
+    },
     holdNextNick: () =>
       new Promise<() => void>((resolve) => {
         holdNick = resolve

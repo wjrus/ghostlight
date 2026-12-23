@@ -59,8 +59,16 @@ export function whoisFields(nick: string, text: string): WhoisField[] {
   if (secure) return [{ label: 'Security', value: 'Secure connection' + (secure[1] ?? '') }]
   const certificate = /^has (old )?client certificate fingerprint (\S+)$/i.exec(body)
   if (certificate) return [{ label: certificate[1] ? 'Old cert' : 'Cert', value: certificate[2]! }]
-  const modes = /^is using modes (\+[a-z0-9]*(?: \+[a-z0-9]+)?)$/i.exec(body)
-  if (modes) return [{ label: 'Modes', value: modes[1]! }]
+  const modes = /^is using modes (\+[a-z0-9]*)(?: (\+?[a-z0-9]+))?$/i.exec(body)
+  if (modes) {
+    const fields = [{ label: 'Modes', value: modes[1]! }]
+    if (modes[2]) fields.push({ label: 'Snomask', value: modes[2] })
+    return fields
+  }
+  const operator = /^is an (IRC Operator(?: \([^()]+\)(?: \[[^\]]+\])?)?)$/i.exec(body)
+  if (operator) return [{ label: 'Operator', value: operator[1]! }]
+  const groups = /^is in security-groups: ([\w.-]+(?:, *[\w.-]+)*)$/i.exec(body)
+  if (groups) return [{ label: 'Groups', value: groups[1]!.replace(/, */g, ', ') }]
   const account = whoisAccount(line)
   if (account) return [{ label: 'Account', value: account }]
   // UnrealIRCd sends both the hostmask and address in 378. Avoid showing
@@ -77,6 +85,18 @@ export function whoisFields(nick: string, text: string): WhoisField[] {
   if (host) return [{ label: 'Real host', value: host[1]! }]
   const gateway = /^\* \* is connected via the (\S+) WebIRC gateway$/i.exec(body)
   if (gateway) return [{ label: 'Gateway', value: gateway[1]! + ' (WEBIRC)' }]
+  // UnrealIRCd can mask either gateway address or send the IP in both slots.
+  const webirc =
+    /^(\S+) (\*|[a-f0-9.:]+) is connecting via (?:WebIRC gateway (\S+)|a WebIRC gateway)$/i.exec(
+      body,
+    )
+  if (webirc) {
+    const fields = [{ label: 'Gateway', value: webirc[3] ? webirc[3] + ' (WEBIRC)' : 'WEBIRC' }]
+    const via = new Set([webirc[1]!, webirc[2]!])
+    via.delete('*')
+    if (via.size) fields.push({ label: 'Via', value: [...via].join(' ') })
+    return fields
+  }
   const away = /^is away: (.+)$/.exec(body)
   if (away) return [{ label: 'Away', value: away[1]! }]
   return []

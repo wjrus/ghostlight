@@ -50,7 +50,13 @@ function joinEnd(messages: Message[], start: number, unreadIndex: number) {
     listed ||= names[2]!.split(/\s+/).some((name) => fold(name.replace(/^[~&@%+]+/, '')) === nick)
   }
   if (!listed) return
-  take(/^\*\*\* Mode for channel (\S+) is ".*"$/)
+  // EPIC can print one fallback per unadvertised mode before the 324 reply.
+  // These lines have no target in their text, so require the matching reply.
+  const beforeModes = end
+  while (take(/^Defaulting [+-][a-zA-Z] to CHANMODE type D$/)) {
+    // take advances the cursor.
+  }
+  if (!take(/^\*\*\* Mode for channel (\S+) is ".*"$/)) end = beforeModes
   take(/^\*\*\* Channel (\S+) was created at .+$/)
   return end
 }

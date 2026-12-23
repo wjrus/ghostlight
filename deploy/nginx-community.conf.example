@@ -45,6 +45,10 @@ server {
     proxy_cache off;
     proxy_read_timeout 120s;
 
+    # Use one browser build for both entry points and their hashed assets.
+    location = /chat { proxy_pass http://127.0.0.1:8787/; }
+    location = /chat/ { proxy_pass http://127.0.0.1:8787/; }
+    location = /chat.html { proxy_pass http://127.0.0.1:8787/; }
     location = /owner { proxy_pass http://127.0.0.1:8787/; }
     location /owner/api/ {
         client_max_body_size 8m;

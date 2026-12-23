@@ -77,6 +77,39 @@ test('WHOIS recognizes server-specific security, mode and connection details', (
   assert.deepEqual(whoisFields('Nova', '*** Other is connecting from *@192.0.2.58 192.0.2.58'), [])
 })
 
+test('operator WHOIS shows server notices, privileges, security groups and gateway details', () => {
+  const fields = (body) => whoisFields('Nova', '*** NOVA ' + body + ' ')
+  assert.deepEqual(fields('is using modes +ioxz bcdkOS'), [
+    { label: 'Modes', value: '+ioxz' },
+    { label: 'Snomask', value: 'bcdkOS' },
+  ])
+  for (const suffix of ['', ' (admin)', ' (admin) [example-admin]']) {
+    assert.deepEqual(fields('is an IRC Operator' + suffix), [
+      { label: 'Operator', value: 'IRC Operator' + suffix },
+    ])
+  }
+  assert.deepEqual(fields('is in security-groups: unknown-users,webirc-users,tls-users'), [
+    { label: 'Groups', value: 'unknown-users, webirc-users, tls-users' },
+  ])
+  const gateway = ' is connecting via WebIRC gateway example'
+  const name = { label: 'Gateway', value: 'example (WEBIRC)' }
+  assert.deepEqual(fields('192.0.2.1 192.0.2.1' + gateway), [
+    name,
+    { label: 'Via', value: '192.0.2.1' },
+  ])
+  assert.deepEqual(fields('proxy.example.org 2001:db8::3' + gateway), [
+    name,
+    { label: 'Via', value: 'proxy.example.org 2001:db8::3' },
+  ])
+  assert.deepEqual(fields('* *' + gateway), [name])
+  assert.deepEqual(fields('* * is connecting via a WebIRC gateway'), [
+    { label: 'Gateway', value: 'WEBIRC' },
+  ])
+  assert.deepEqual(fields('is an IRC Operator (admin) [example] custom reply'), [])
+  assert.deepEqual(fields('is in security-groups: a,b custom reply'), [])
+  assert.deepEqual(whoisFields('Other', '*** Nova is an IRC Operator'), [])
+})
+
 test('channel controls retain status prefixes and target only valid channel names', () => {
   assert.deepEqual(whoisChannels('@+#radio +#chat #music @&local #bad:name other'), [
     { token: '@+#radio', channel: '#radio' },

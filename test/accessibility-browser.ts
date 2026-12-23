@@ -187,7 +187,10 @@ test(
         '*** Nova is user@cloak.example.org (Nova Example)',
         '*** on channels: @#radio +#music #fixture',
         '*** Nova has been idle 17 minutes, signed on at Thu Jan 01 12:34:56 2026',
-        '*** Nova is using modes +ixz',
+        '*** Nova is using modes +ioxz bcd',
+        '*** Nova is an IRC Operator (admin) [example-admin]',
+        '*** Nova is in security-groups: unknown-users,webirc-users,tls-users',
+        '*** Nova 192.0.2.1 192.0.2.1 is connecting via WebIRC gateway example',
         '*** Nova is connecting from *@192.0.2.58 192.0.2.58',
         '*** Nova is using a Secure Connection [TLSv1.3/TLS_AES_256_GCM_SHA384]',
         '*** nova End of /WHOIS list.',
@@ -275,11 +278,21 @@ test(
       'Idle',
       'Signed on',
       'Modes',
+      'Snomask',
+      'Operator',
+      'Groups',
+      'Gateway',
+      'Via',
       'IP',
       'Security',
     ])
-    assert.deepEqual((await replies.locator('dd').allTextContents()).slice(-3), [
-      '+ixz',
+    assert.deepEqual((await replies.locator('dd').allTextContents()).slice(-8), [
+      '+ioxz',
+      'bcd',
+      'IRC Operator (admin) [example-admin]',
+      'unknown-users, webirc-users, tls-users',
+      'example (WEBIRC)',
+      '192.0.2.1',
       '192.0.2.58',
       'Secure connection [TLSv1.3/TLS_AES_256_GCM_SHA384]',
     ])
@@ -288,14 +301,32 @@ test(
       .locator('dd')
       .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().left))
     assert.equal(new Set(columns).size, 1, 'WHOIS values share a column across messages')
-    assert.equal(await replies.getByRole('button', { name: 'Message actions' }).count(), 7)
+    assert.equal(await replies.getByRole('button', { name: 'Message actions' }).count(), 10)
     assert.equal(await button('@#radio').getAttribute('title'), 'Open #radio')
-    assert.ok(await log.evaluate((el) => el.scrollHeight <= el.clientHeight))
+    await log.screenshot({ path: 'test-results/operator-whois.png' })
+    await page.setViewportSize(narrow)
+    await t.waitFor(async () => {
+      assert.ok(
+        await replies.evaluateAll(
+          (items) => items.length === 10 && items.every((el) => el.scrollWidth <= el.clientWidth),
+        ),
+      )
+    })
+    await replies
+      .getByText('Groups', { exact: true })
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await log.screenshot({ path: 'test-results/operator-whois-phone.png' })
+    // Keep this a non-scrolling transcript for the keyboard test, including the operator rows.
+    await page.setViewportSize({ ...desktop, height: 1080 })
+    await t.waitFor(async () =>
+      assert.ok(await log.evaluate((el) => el.scrollHeight <= el.clientHeight)),
+    )
     await button('Hide WHOIS output').press('Enter')
     await button('Show WHOIS output').waitFor()
     assert.equal(await replies.locator('dt').count(), 0)
     await button('Show WHOIS output').press('Space')
     await button('@#radio').waitFor()
+    await page.setViewportSize(desktop)
     await button('Hide WHO output').click()
     await button('Search messages').click()
     await page.getByLabel('Search this chat').fill('away@studio')
