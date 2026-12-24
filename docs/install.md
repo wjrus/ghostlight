@@ -10,7 +10,7 @@ For a guided first install, start with [Install Ghostlight](https://ghostlight.c
 - Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the four containers, whose memory limits total 1,472 MiB.
 - A browser and a private terminal. EPIC5, Node and SQLite run in the containers.
 
-For an existing install, [upgrade in place](#upgrading-an-existing-installation). For a specific host, see [Unraid](unraid.md), [managed Compose](cloud.md) or [prebuilt images](images.md).
+For a home server with a reverse proxy, start with [LAN and Nginx Proxy Manager](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
 
 ## Run locally
 
@@ -28,7 +28,7 @@ Without Git, [download the source ZIP](https://github.com/wjrus/ghostlight/archi
 The last command creates the owner once. Use a private interactive terminal and enter the same password of at least 12 characters twice. Keystrokes stay hidden. Keep the password in a password manager. This command cannot reset an existing account.
 
 - **On this computer**, open [localhost:8787](http://localhost:8787) and sign in.
-- **On another computer**, [forward the port through SSH](#connect-over-ssh) or [configure HTTPS](#use-https).
+- **On another computer**, [forward the port through SSH](#connect-over-ssh), [set up a LAN or VPN address](lan.md) or [configure HTTPS](#use-https).
 
 If the setup page is already open, select **Check again**. After signing in, choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). The standard installation runs a private client. Hosting guests requires the [managed public services](../demo/README.md#start-a-server-from-your-settings).
 
@@ -43,6 +43,8 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 user@server.
 An IP address works too. Leave the terminal open and visit [localhost:8787](http://localhost:8787). Press Ctrl+C to close the tunnel when you’re done. Ghostlight stays connected. Other people cannot open image or paste links pointing at your localhost. Use a reachable HTTPS address to share links or receive background push notifications.
 
 ## Use HTTPS
+
+For private access from a phone or laptop, follow [Use Ghostlight on a LAN or VPN](lan.md). It covers Nginx Proxy Manager, a dedicated Docker network and the standalone download.
 
 If you use Cloudflare DNS and want to keep inbound ports closed, follow the [Cloudflare Tunnel guide](cloudflare.md). Its Compose override includes a private gateway.
 
@@ -70,6 +72,8 @@ A proxy inside another container needs the [private proxy network](cloud.md) ins
 Sign in at your HTTPS address. Register passkeys and enable notifications at the address you plan to keep. Uploaded links and paste URLs use that origin.
 
 ## Self-host the beta
+
+For the [history, privacy and restore fixes](../CHANGELOG.md) added after Beta 9, [build the current source](#run-locally). The Beta 9 download and images still run the original release.
 
 [Ghostlight 0.1.0 Beta 9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
 

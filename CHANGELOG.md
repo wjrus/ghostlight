@@ -6,6 +6,7 @@
 
 ### Added
 
+- [LAN and Nginx Proxy Manager setup](docs/lan.md) covers HTTPS, private Docker networking, client addresses, logging and live updates. The proxy override adds `ghostlight-owner` as an alias for `web` on its private network.
 - [Server hosting](demo/README.md#server-identity-and-announcements) lets owners set the IRC network name, welcome channel, public greeting and formatted message of the day. New browser workspaces and direct IRC guests automatically join the welcome channel (default `#stage`). Existing profiles keep their rooms.
 - Owners can review and send a network-wide IRC notice to everyone online, including guests and users on linked servers.
 
@@ -14,6 +15,17 @@
 - The [Guides page](https://ghostlight.chat/guides.html) now includes all 12 printable explainers alongside the step-by-step instructions. Existing bookmarks still work.
 - Server hosting, Friends and public moderation now use your signed-in owner session without asking for the password again. Account security and portable backups still require confirmation.
 - Upgrade the private installation and managed public stack together. The upgrade reconnects IRC, ends guest sessions and signs members out. Later edits to the server identity keep IRC connections open.
+
+### Fixed
+
+- Portable backups restore notes and watches for closed conversations after history pruning. This also works with existing archives. Search finds restored messages even when their IDs were used by a previous network.
+- Closing a chat or removing a network on another device cancels open deletion reviews and room edits before they can affect another conversation.
+
+### Security
+
+- Sensitive conversations recognize equivalent nicknames and channel names on the connected IRC network. Review older history and exported backups for messages previously recorded under alternate spellings. The update leaves existing copies untouched.
+- History deletion covers messages waiting for storage to recover. Both panes keep link previews off when a preference save is delayed or fails.
+- Disabling community hosting closes all browser sessions and stops managed IRC even if a member workspace fails to save. Retrying the switch checks shutdown again.
 
 ## [0.1.0-beta.9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) — 2026-12-23
 

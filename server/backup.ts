@@ -97,13 +97,13 @@ export function backups(stores: Stores, sessions: SessionClient, reloaded: () =>
       )
       const prepared = await privateCall<PreparedSettings>('prepare', settings)
       restore(stores, source, prepared, () => !response.destroyed && active())
+      reloaded()
       // The commit is durable even if the socket drops. The next session
       // request or IRC startup reconciles all offline profiles.
       const loaded = await privateCall('adopt').then(
         () => true,
         () => false,
       )
-      reloaded()
       json(response, { ok: true, loaded })
     } finally {
       plain?.fill(0)

@@ -342,17 +342,26 @@ export function createStage(
     promise.then(done, done)
     return promise
   }
-  function stop(client: Client, pause = false) {
-    if (!clients.delete(client)) return
-    let stopped
+  async function finish(client: Client, pause: boolean) {
     try {
       release(client)
       save(client, !pause)
     } finally {
       // A storage failure must never keep a kicked connection alive.
-      stopped = track(client.stop())
+      await client.stop()
     }
-    return stopped
+  }
+  function stop(client: Client, pause = false) {
+    if (clients.delete(client)) return track(finish(client, pause))
+  }
+  async function stopAll() {
+    // Revoke every browser and finish every cleanup before reporting a failed save.
+    const results = await Promise.allSettled([...clients].map((client) => stop(client)))
+    check(
+      results.every((result) => result.status === 'fulfilled'),
+      'Could not close all workspaces.',
+      503,
+    )
   }
   const panel = moderation(accounts, key, clients, sessions, stop, guests)
   function assign(
@@ -911,10 +920,14 @@ export function createStage(
             }
             Object.assign(settings, { enabled, signup, daemon, direct: native })
             if (!enabled || !native) direct?.close()
-            if (changed && !enabled) {
+            if (!enabled) {
               disconnectOwner?.()
-              await Promise.all([...clients].map((client) => stop(client)))
-              await select()
+              try {
+                await stopAll()
+              } finally {
+                // Reconcile the daemon even on a retry after the settings were saved.
+                await select()
+              }
             } else if (changed) {
               await resume()
             }
@@ -970,9 +983,12 @@ export function createStage(
       if (admin) admin.close()
       const closing = site.close()
       await Promise.allSettled([ready, ...pending])
-      await Promise.all([...clients].map((client) => stop(client)))
-      await closing
-      accounts.close()
+      try {
+        await stopAll()
+      } finally {
+        await closing
+        accounts.close()
+      }
     },
   }
 }
@@ -1005,6 +1021,14 @@ if (import.meta.main) {
   )
   await stage.ready
   stage.server.listen(8080, '0.0.0.0')
-  process.once('SIGTERM', () => void stage.close())
-  process.once('SIGINT', () => void stage.close())
+  async function shutdown() {
+    try {
+      await stage.close()
+    } catch {
+      console.error('Community shutdown failed. Check workspace storage.')
+      process.exitCode = 1
+    }
+  }
+  process.once('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
 }

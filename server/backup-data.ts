@@ -324,6 +324,18 @@ export function restore(
       const allowed = (row: Record<string, unknown>) =>
         !row.target ||
         !sensitive.has(keyOf(string(row.networkId, 'network', 64), targetName(row.target)))
+      // Notes and scoped watches can outlive a pruned chat. Give the normal
+      // validators a conversation only for this operation. Keep the original
+      // pruned state, including at the archive's maximum chat count.
+      function withChat(row: Record<string, unknown>, apply: () => void) {
+        const network = string(row.networkId, 'network', 64)
+        const target = targetName(row.target)
+        const key = ascii(target)
+        const { changes } = sql.run`INSERT INTO chats(network,key,target)
+          VALUES(${network},${key},${target}) ON CONFLICT(network,key) DO NOTHING`
+        apply()
+        if (changes) sql.run`DELETE FROM chats WHERE network=${network} AND key=${key}`
+      }
       for (const note of rows(header.notes, 256)) {
         if (!allowed(note)) continue
         if (
@@ -333,7 +345,9 @@ export function restore(
         )
           continue
         check(note.kind === 'chat' || note.kind === 'nick' || note.kind === 'message', badFile)
-        personal.change({ ...note, version: '' })
+        const save = () => personal.change({ ...note, version: '' })
+        if (note.kind === 'chat') withChat(note, save)
+        else save()
       }
       for (const row of rows(header.snoozes, 6144)) {
         if (allowed(row) && integer(row.until) > Date.now())
@@ -341,8 +355,10 @@ export function restore(
       }
       for (const { id: _, ...search } of rows(header.searches, 24)) watches.change({ search })
       for (const { id: _, ...watch } of rows(header.watches, 32)) {
-        if (allowed(watch) && (!watch.expiresAt || integer(watch.expiresAt) > Date.now()))
-          watches.change({ watch })
+        if (!allowed(watch) || (watch.expiresAt && integer(watch.expiresAt) <= Date.now())) continue
+        const save = () => watches.change({ watch })
+        if (watch.target !== undefined) withChat(watch, save)
+        else save()
       }
       for (const { network, key } of hidden)
         sql.run`UPDATE chats SET hidden=1 WHERE network=${network} AND key=${key}`

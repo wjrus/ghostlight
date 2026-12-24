@@ -25,6 +25,7 @@ Visit [Guides](https://ghostlight.chat/guides.html) for one-page explainers and 
 | --- | --- |
 | Docker Desktop or a Linux server | [Install from source](install.md#run-locally) or [download the beta](install.md#self-host-the-beta) |
 | A VPS with SSH | [Connect privately](install.md#connect-over-ssh) |
+| A home server and Nginx Proxy Manager | [Use HTTPS on a LAN or VPN](lan.md) |
 | A domain and a reverse proxy | [Use HTTPS](install.md#use-https) |
 | A Cloudflare domain and a server behind a router | [Use Cloudflare Tunnel](cloudflare.md) |
 | A cloud provider with persistent Compose apps | [Connect its private proxy](cloud.md) |

@@ -1,4 +1,5 @@
 import type { Message } from '../contract.ts'
+import { fold } from './irc.ts'
 import type { Updates } from './network.ts'
 import type { Store } from './store.ts'
 
@@ -20,7 +21,7 @@ export class PendingHistory {
   readonly #id: string
   readonly #updates: Updates
   readonly #saveProfile: () => void
-  readonly #pending: Pending[] = []
+  #pending: Pending[] = []
   readonly #opens = new Set<string>()
   #profileDirty = false
   #bytes = 0
@@ -79,6 +80,22 @@ export class PendingHistory {
 
   closed(target: string) {
     this.#opens.delete(target)
+  }
+
+  // Both the retry timer and a graceful shutdown drain this queue. Match
+  // SQLite's boundaries using the original arrival time. A single-message
+  // deletion never matches a buffered line because it has no ID yet.
+  erase(target: string, from: number, before: number) {
+    if (!this.#pending.length) return 0
+    const key = fold(target, 'ascii')
+    const count = this.#pending.length
+    this.#pending = this.#pending.filter(({ entry, time, bytes }) => {
+      if (fold(entry.target, 'ascii') !== key) return true
+      if (time < from || time >= before) return true
+      this.#bytes -= bytes
+      return false
+    })
+    return count - this.#pending.length
   }
 
   record(entry: Entry, onlyOpen = false) {

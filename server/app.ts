@@ -140,6 +140,7 @@ export function createWeb(database: Database, options: Options) {
   const watches = new Watches(database, webKey(dataKey, 'watches'), personal.blocked)
   const monitor = new WatchService(database, sessions, watches, () => events.watchesChanged())
   const backup = backups({ database, personal, watches }, sessions, () => {
+    history.discardPending()
     monitor.refresh()
     events.watchesChanged()
     events.readingChanged()

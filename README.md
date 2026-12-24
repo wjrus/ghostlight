@@ -38,7 +38,7 @@ Open [Catch up](docs/using.md#catch-up-and-find-a-message) on your phone and tap
 
 ## Run your own
 
-Start with Docker Compose on a laptop, a home server or a small VPS. The default install keeps the web port private. You can add HTTPS when you want to reach it from anywhere.
+Start with Docker Compose on a laptop, a home server or a small VPS. The default install keeps the web port private. **Using Nginx Proxy Manager at home?** Follow the [LAN and VPN guide](docs/lan.md) before starting the containers.
 
 For a fresh install from source, run these commands in a private terminal.
 
@@ -56,6 +56,7 @@ Choose your password, then open [localhost:8787](http://localhost:8787). On a re
 | My own public IRC community | [Optional server and guest access](demo/README.md) |
 | A network with friends or native IRC clients | [Server links and TLS guests](demo/friends.md) |
 | My computer or a VPS | [Install with Docker Compose](docs/install.md) |
+| A home server behind Nginx Proxy Manager | [Use HTTPS on a LAN or VPN](docs/lan.md) |
 | A managed server with a built-in HTTPS address | [Cloud and PaaS guide](docs/cloud.md) |
 | A domain on Cloudflare and no open inbound ports | [Cloudflare Tunnel](docs/cloudflare.md) |
 | An Unraid server | [Unraid and appdata](docs/unraid.md) |

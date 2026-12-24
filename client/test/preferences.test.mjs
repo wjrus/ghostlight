@@ -188,7 +188,7 @@ test('media-only exceptions follow just one network and channel, even with disab
 })
 
 test('explicit channel preview choices win over old image-only flags and follow the current chat', async (t) => {
-  const { broadcast, active, requests, channelMode } = preferences(t)
+  const { broadcast, active, requests, channelMode, channelModeFor } = preferences(t)
   const current = broadcast(3, {
     channelPreviews: { 'one/#radio': 'off' },
     imagesOnly: { 'one/#radio': true },
@@ -199,10 +199,13 @@ test('explicit channel preview choices win over old image-only flags and follow 
   assert.equal(channelMode.value, 'collapsed')
   active.value = { ...room, networkId: 'two' }
   assert.equal(channelMode.value, 'default')
+  const watched = { ...room, target: '#radio' }
+  assert.equal(channelModeFor(watched), 'collapsed')
   requests[0].resolve(
     Response.json({ ...current, revision: 4, channelPreviews: { 'one/#radio': 'collapsed' } }),
   )
   await setImmediate()
+  assert.equal(channelModeFor(watched), 'collapsed')
   active.value = room
   assert.equal(channelMode.value, 'collapsed')
 })

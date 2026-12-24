@@ -1,12 +1,16 @@
-# Apply after ../compose.yaml with Docker Compose 2.24.4 or newer.
-# The platform terminates HTTPS and routes all paths to web:8080.
+# Apply last with Docker Compose 2.24.4 or newer. Only the trusted proxy
+# and this web service should share the external network. See lan.md.
 services:
   web:
     environment:
-      ORIGIN: ${ORIGIN:?Set the public HTTPS origin without a trailing slash}
+      ORIGIN: ${ORIGIN:?Set the HTTPS origin without a trailing slash}
     ports: !reset []
     expose: ["8080"]
-    networks: [default, proxy]
+    networks:
+      default: {}
+      proxy:
+        aliases:
+          - ${GHOSTLIGHT_PROXY_ALIAS:-ghostlight-owner}
 
   frontend:
     ports: !reset []
@@ -14,4 +18,4 @@ services:
 networks:
   proxy:
     external: true
-    name: ${GHOSTLIGHT_PROXY_NETWORK:?Set the private network used by the platform proxy}
+    name: ${GHOSTLIGHT_PROXY_NETWORK:?Set the private network used by the proxy}

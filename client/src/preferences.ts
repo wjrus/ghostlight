@@ -211,18 +211,21 @@ export function usePreferences(
     previewsCollapsed: setting('previewsCollapsed'),
     collapseActivity: setting('collapseActivity'),
   })
+  // Both panes must honor pending opt-outs, including after a failed save
+  // and while the acknowledged revision is ahead of the event stream.
+  function channelModeFor(address?: Address): ChannelPreviewMode {
+    if (!address || address.target === '*') return 'default'
+    const key = chatKey(address)
+    const pending = queue.value
+      .flatMap((patch) => patch.channels ?? [])
+      .findLast((entry) => chatKey(entry) === key)
+    if (pending) return pending.mode ?? (pending.imagesOnly ? 'media' : 'default')
+    return (
+      saved.value?.channelPreviews?.[key] ?? (saved.value?.imagesOnly[key] ? 'media' : 'default')
+    )
+  }
   const channelMode = computed<ChannelPreviewMode>({
-    get: () => {
-      if (!active.value || active.value.target === '*') return 'default'
-      const key = chatKey(active.value)
-      const pending = queue.value
-        .flatMap((patch) => patch.channels ?? [])
-        .findLast((entry) => chatKey(entry) === key)
-      if (pending) return pending.mode ?? (pending.imagesOnly ? 'media' : 'default')
-      return (
-        saved.value?.channelPreviews?.[key] ?? (saved.value?.imagesOnly[key] ? 'media' : 'default')
-      )
-    },
+    get: () => channelModeFor(active.value),
     set(mode) {
       if (active.value && active.value.target !== '*')
         change({ channels: [{ ...active.value, mode }] })
@@ -276,6 +279,7 @@ export function usePreferences(
     rooms,
     change,
     channelMode,
+    channelModeFor,
     mutedNicks,
     mute,
     networks,

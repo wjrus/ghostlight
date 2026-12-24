@@ -145,6 +145,7 @@ export class HistoryQuery {
   #low = 0
   #high = 0
   #disabled = false
+  #restored = false
 
   constructor(db: DatabaseSync) {
     this.#db = db
@@ -168,14 +169,18 @@ export class HistoryQuery {
         const size = Number(db.prepare('PRAGMA temp.page_size').get()?.page_size)
         if (pages * size >= 24 * 1024 * 1024) {
           if (newest - this.#high < 2000) return false
-          db.exec('DROP TABLE temp.trigrams')
           this.#low = this.#high = 0
         }
       }
-      if (!this.#high)
-        db.exec(
-          "CREATE VIRTUAL TABLE temp.trigrams USING fts5(text,content='',tokenize='trigram',detail='none',columnsize=0)",
+      if (!this.#high) {
+        this.#restored = Boolean(
+          db.prepare("SELECT 1 FROM sqlite_schema WHERE name='backup_status'").get() &&
+          db.prepare('SELECT 1 FROM backup_status WHERE restored>0').get(),
         )
+        db.exec(
+          "DROP TABLE IF EXISTS temp.trigrams; CREATE VIRTUAL TABLE temp.trigrams USING fts5(text,content='',tokenize='trigram',detail='none',columnsize=0)",
+        )
+      }
       const newer = this.#high && newest > this.#high
       const batch = db
         .prepare(
@@ -218,7 +223,7 @@ export class HistoryQuery {
     }
     const tables = db
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list','history_policy')",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('muted_messages','message_lookups','reading_list','history_policy','backup_status')",
       )
       .all()
       .map((row) => row.name)
@@ -347,7 +352,19 @@ export class HistoryQuery {
     // Trigrams select candidates only. instr() above verifies the entire
     // literal, including punctuation, against the live row.
     const chars = [...text]
-    if (this.#high && (links || chars.length >= 3)) {
+    // The one permitted restore inserts explicit IDs and can reuse the IDs
+    // of a deleted network. Check the marker in the same read snapshot.
+    // Rebuild outside this rolled-back transaction on the next warm batch.
+    const searchable = links || chars.length >= 3
+    if (
+      searchable &&
+      this.#high &&
+      !this.#restored &&
+      tables.includes('backup_status') &&
+      db.prepare('SELECT 1 FROM backup_status WHERE restored>0').get()
+    )
+      this.#low = this.#high = 0
+    if (this.#high && searchable) {
       const quote = (part: string[]) => '"' + part.join('').replaceAll('"', '""') + '"'
       const terms = new Set<string>()
       if (links) terms.add('"://"')

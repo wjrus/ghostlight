@@ -150,6 +150,7 @@ const {
   rooms,
   change,
   channelMode,
+  channelModeFor,
   mutedNicks,
   mute,
   networks,
@@ -246,17 +247,12 @@ const split = computed(
     !watchChat.value.history?.sensitive &&
     !chat.value?.history?.sensitive,
 )
-const watchPreferences = computed(() => {
-  if (!previewsAvailable.value) return channelPreferences(preferences, 'off')
-  const key = watchAddress.value && chatKey(watchAddress.value)
-  const choices = state.value?.preferences
-  return channelPreferences(
+const watchPreferences = computed(() =>
+  channelPreferences(
     preferences,
-    key
-      ? (choices?.channelPreviews?.[key] ?? (choices?.imagesOnly[key] ? 'media' : 'default'))
-      : 'default',
-  )
-})
+    previewsAvailable.value ? channelModeFor(watchAddress.value) : 'off',
+  ),
+)
 function watchRoom(address: Address) {
   watchAddress.value = address
   close()
@@ -287,8 +283,20 @@ watch(active, (address, previous) => {
 watch(watchChat, (value) => {
   if (!value || value.history?.sensitive) watchAddress.value = undefined
 })
-function saveRoom(options: RoomOptions) {
-  if (active.value) change({ room: { ...active.value, options } })
+// A close or removal on another device can change the selection while a
+// dialog is open. Never carry its edits or confirmation to the fallback chat.
+watch(
+  () => active.value && chatKey(active.value),
+  () => {
+    const type = panel.value?.type
+    if (type === 'room' || type === 'privacy' || type === 'statistics' || type === 'previews')
+      close()
+  },
+  { flush: 'sync' },
+)
+function saveRoom(address: Address, options: RoomOptions) {
+  if (active.value && chatKey(active.value) === chatKey(address))
+    change({ room: { ...address, options } })
   close()
 }
 const reminder = shallowRef<Message>()

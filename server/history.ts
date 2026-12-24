@@ -65,4 +65,12 @@ export class HistoryReader {
     this.#stopped = true
     await this.#worker?.terminate()
   }
+
+  discardPending() {
+    // Worker request IDs keep increasing, so late replies cannot satisfy
+    // a new read of the restored workspace.
+    for (const pending of this.#pending.values())
+      pending.reject(new HttpError(409, 'History changed. Try again.'))
+    this.#pending.clear()
+  }
 }

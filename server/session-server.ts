@@ -83,7 +83,7 @@ export async function startSessions(store: Store, socketPath: string, options: B
     }
     const session = networks.get(body.networkId)
     if (path === '/api/privacy') {
-      const result = store.historyPolicy.change(session.id, body)
+      const result = session.changeHistory(body)
       events.reset()
       return result
     }

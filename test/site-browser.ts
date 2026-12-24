@@ -111,6 +111,8 @@ async function checkExplainers(page: Page, javaScriptEnabled: boolean) {
 }
 
 async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: string) {
+  const lan = 'https://github.com/wjrus/ghostlight/blob/main/docs/lan.md'
+  await page.locator(`#install a[href="${lan}"]`).waitFor()
   const home = await page.locator('[id]').evaluateAll((elements) => elements.map((el) => el.id))
   const links = await page
     .locator('a[href^="/guides.html#"]')
@@ -131,6 +133,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
   assert.deepEqual(new Set(stories.map(({ guide }) => guide)), new Set(topics))
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Guides' }).click()
   assert.equal(page.url(), origin + '/guides.html')
+  await page.locator(`#install a[href="${lan}"]`).waitFor()
   assert.equal((await page.locator('#install pre code').allTextContents()).join('\n'), commands)
   const host = page.locator('#host details')
   await host.locator('summary').press('Enter')

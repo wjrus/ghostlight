@@ -10,6 +10,7 @@ import {
 } from '../contract.ts'
 import { collect, contents, restore } from '../server/backup-data.ts'
 import { badFile, decryptBackup, encryptBackup, maxPlain, tooLarge } from '../server/backup-file.ts'
+import { HistoryReader } from '../server/history.ts'
 import { PersonalStore } from '../server/personal.ts'
 import { portableSettings, prepareSettings } from '../server/portable.ts'
 import { changeReading, readingList } from '../server/reading-list.ts'
@@ -178,6 +179,17 @@ test('two installations exchange only selected data, replacing keys and enforcin
   assert.ok(((await http('health', undefined, cookie)).json as SystemHealth).backup?.exportedAt)
   const upload = (bytes: Buffer, phrase = passphrase) =>
     target.http('restore', payload(target.password, phrase, bytes), dest, binary)
+  const discarded = t.mock.method(HistoryReader.prototype, 'discardPending')
+  const request = SessionClient.prototype.request
+  let discardedBeforeAdoption = false
+  t.mock.method(
+    SessionClient.prototype,
+    'request',
+    function (this: SessionClient, ...args: Parameters<typeof request>) {
+      if (args[0] === '/portable/adopt') discardedBeforeAdoption = discarded.mock.callCount() === 1
+      return request.apply(this, args)
+    },
+  )
   const altered = Buffer.from(file)
   altered[altered.length - 1] ^= 1
   assert.equal((await upload(altered)).status, 400)
@@ -193,7 +205,9 @@ test('two installations exchange only selected data, replacing keys and enforcin
   assert.equal((await upload(invalid)).status, 400)
   for (const table of ['networks', 'scripts', 'messages', 'personal_notes', 'watches'])
     assert.equal(target.store.db.prepare('SELECT count(*) n FROM ' + table).get()?.n, 0)
+  assert.equal(discarded.mock.callCount(), 0)
   assert.equal((await upload(file)).status, 200)
+  assert.ok(discardedBeforeAdoption)
   const restored = target.store.networks()[0]!.config
   assert.equal(restored.autoConnect, false)
   assert.equal(restored.skipCertificateVerification, false)

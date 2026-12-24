@@ -13,7 +13,12 @@ const days = ref(props.chat.history?.days ?? 0)
 const permanent = ref(!!props.chat.history?.permanent)
 const sensitive = ref(!!props.chat.history?.sensitive)
 const eraseExisting = ref(false)
-const revision = props.network.history?.revision ?? 0
+const reviewed = {
+  networkId: props.network.id,
+  target: props.chat.target,
+  revision: props.network.history?.revision ?? 0,
+}
+const messageId = props.message?.id
 const limits = [1, 7, 30, 90, 365]
 const action = ref<'save' | 'erase' | undefined>(props.message ? 'erase' : undefined)
 const scope = ref<'message' | 'before' | 'since' | 'all'>(props.message ? 'message' : 'all')
@@ -60,15 +65,13 @@ async function save() {
             scope: scope.value,
             value:
               scope.value === 'message'
-                ? props.message?.id
+                ? messageId
                 : scope.value === 'all'
                   ? undefined
                   : +new Date(date.value + 'T00:00:00'),
           }
     await post('privacy', {
-      networkId: props.network.id,
-      target: props.chat.target,
-      revision,
+      ...reviewed,
       action: action.value,
       confirm: true,
       ...details,

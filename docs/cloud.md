@@ -20,7 +20,7 @@ Keep one copy of each service on the same machine. The containers share local Do
    GHOSTLIGHT_PROXY_NETWORK=private-app-proxy
    ```
 
-3. Route all paths to **`http://web:8080`** on that network. Preserve the original `Host` and overwrite `X-Real-IP` with the client address. Stream `/api/events` without buffering, allow 8 MiB uploads, and disable caching and access logs for private URLs. The override removes host port bindings. Only `web` joins the proxy network.
+3. Route all paths to **`http://ghostlight-owner:8080`** on that network. Existing routes to `http://web:8080` still work where the service name is unique. For a proxy serving multiple installations, [give each one a distinct alias](lan.md#multiple-installations). Preserve the original `Host` and overwrite `X-Real-IP` with the client address. Stream `/api/events` without buffering, allow 8 MiB uploads, and disable caching and access logs for private URLs. The override removes host port bindings. Only `web` joins the proxy network.
 4. Deploy with builds enabled. If you have a [published image tag](images.md), you can instead put `docs/compose.ghcr.yaml` between the base and cloud files, set `GHOSTLIGHT_IMAGE_TAG` and use the platform’s pull-only mode.
 5. Check that `web`, `irc`, `engine` and `lab` are healthy. Visit `/healthz` on the public hostname and expect `{"ok":true}`. A signed-out request to `/api/state` should return HTTP 401.
 

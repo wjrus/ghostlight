@@ -19,7 +19,7 @@ const props = defineProps<{
   previews?: boolean
 }>()
 const emit = defineEmits<{
-  save: [options: RoomOptions]
+  save: [address: Address, options: RoomOptions]
   close: []
   insert: [value: string]
   split: []
@@ -28,6 +28,7 @@ const emit = defineEmits<{
   privacy: []
   previews: []
 }>()
+const address = props.address
 const pinned = ref(props.options?.pinned ?? false)
 const group = ref(props.options?.group ?? '')
 const notifications = ref(props.options?.notifications ?? 'default')
@@ -42,7 +43,7 @@ function submit() {
     problem.value = 'Use at most 12 phrases with up to 64 characters each.'
     return
   }
-  emit('save', {
+  emit('save', address, {
     pinned: pinned.value,
     group: group.value.trim(),
     notifications: notifications.value,

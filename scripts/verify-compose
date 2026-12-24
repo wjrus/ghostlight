@@ -3,7 +3,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 unset ORIGIN COMPOSE_PROFILES GHOSTLIGHT_IMAGE_TAG GHOSTLIGHT_APPDATA GHOSTLIGHT_PROXY_NETWORK GHOSTLIGHT_IMAGE_PREFIX
-unset GHOSTLIGHT_TUNNEL_TOKEN_FILE
+unset GHOSTLIGHT_TUNNEL_TOKEN_FILE GHOSTLIGHT_PROXY_ALIAS
 export WEB_PORT=17887
 config() {
   docker compose --env-file /dev/null -p ghostlight-check -f compose.yaml "$@" config --format json
@@ -28,6 +28,16 @@ done
 export GHOSTLIGHT_IMAGE_TAG=sha-test GHOSTLIGHT_APPDATA=/mnt/cache/appdata/ghostlight
 export GHOSTLIGHT_PROXY_NETWORK=fixture-proxy ORIGIN=https://chat.example.org
 
+# A proxy serving several private installations needs an unambiguous upstream
+# name for each one. No service should publish a host port in this setup.
+GHOSTLIGHT_PROXY_ALIAS=second-owner config -f docs/compose.cloud.yaml | jq -e '
+  .networks.proxy.external and .networks.proxy.name == env.GHOSTLIGHT_PROXY_NETWORK and
+  (.services | keys == ["engine","irc","lab","web"] and
+    all(.[]; .ports == null) and
+    .web.networks.proxy.aliases == ["second-owner"] and
+    (.irc.networks | keys == ["default"]))
+' >/dev/null
+
 # Compose 2.38 omits false and Compose 5.8 omits true. Calibrate against both
 # explicit values and fail if the installed renderer cannot distinguish them.
 bind_fixture() {
@@ -44,7 +54,7 @@ existing=$(bind_fixture | jq -ce '
   .services.check.volumes | map({key: .target, value: .bind}) | from_entries |
   select(."/existing" != ."/create") | ."/existing" | select(type == "object")
 ')
-for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid cloud'; do
+for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'unraid cloud' 'ghcr unraid cloud'; do
   files=()
   for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
   config --profile frontend "${files[@]}" | jq -e --arg options "$combination" --argjson existing "$existing" '
@@ -64,6 +74,9 @@ for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'ghcr unraid clo
      else all(.[]; .build) end) and
     (if enabled("cloud") then
        all(.[]; .ports == null) and
+       (.web.networks | keys == ["default","proxy"]) and
+       .web.networks.proxy.aliases == ["ghostlight-owner"] and
+       .web.expose == ["8080"] and
        [to_entries[] | select(.value.networks | has("proxy")) | .key] == ["web"]
      else .web.ports[0].host_ip == "127.0.0.1" end) and
     (if enabled("unraid") then

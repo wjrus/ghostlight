@@ -16,7 +16,15 @@ import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, plainText, type EpicDisplay } from './irc.ts'
 import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
-import { check, HttpError, inputText, stageCommand, stageRoom, string } from './validation.ts'
+import {
+  check,
+  HttpError,
+  inputText,
+  stageCommand,
+  stageRoom,
+  string,
+  targetName,
+} from './validation.ts'
 
 export interface Updates {
   changed: () => void
@@ -111,11 +119,13 @@ export class NetworkSession {
       this.#config
     const chats = this.#store.chats(this.id).map((chat) => {
       const channel = this.#irc.channels.get(this.#irc.fold(chat.target))
+      const sensitive =
+        this.#store.historyPolicy.sensitiveTarget(this.id, chat.target, this.#irc) !== undefined
       return {
         ...chat,
-        topic: chat.history?.sensitive ? '' : (channel?.topic ?? ''),
+        topic: sensitive ? '' : (channel?.topic ?? ''),
         joined: Boolean(channel),
-        members: chat.history?.sensitive ? [] : this.#irc.members(chat.target),
+        members: sensitive ? [] : this.#irc.members(chat.target),
       }
     })
     return {
@@ -394,7 +404,7 @@ export class NetworkSession {
     // person. Warn in the original conversation without merging identities.
     const previous = change.renamed?.from ?? change.quit
     if (previous && !change.self) {
-      this.#history.record(
+      this.#record(
         {
           target: previous,
           kind: 'event',
@@ -466,11 +476,19 @@ export class NetworkSession {
 
   #display(event: EpicDisplay) {
     const message = this.#irc.display(event)
-    if (!message) return
-    if (
+    if (message) this.#record(message)
+  }
+
+  #record(message: Omit<Message, 'id' | 'networkId' | 'time'>, onlyOpen = false) {
+    // Resolve sensitive aliases before either the hosted or owner overflow
+    // checks can redirect a line to the console, or a storage retry queues it.
+    const sensitive = this.#store.historyPolicy.sensitiveTarget(this.id, message.target, this.#irc)
+    if (sensitive === null) return
+    if (sensitive) message.target = sensitive
+    else if (
+      !onlyOpen &&
       this.#options.guestId &&
       message.target !== '*' &&
-      !this.#store.historyPolicy.get(this.id, message.target)?.sensitive &&
       !this.#store.isOpen(this.id, message.target)
     ) {
       // An unsolicited DM or a numeric about a channel we never joined must
@@ -487,7 +505,7 @@ export class NetworkSession {
       if (plain.includes(password) || message.text.includes(password))
         message.text = plain.replaceAll(password, '[redacted]')
     }
-    this.#history.record(message)
+    this.#history.record(message, onlyOpen)
   }
 
   #closed(error: string, permanent: boolean) {
@@ -794,6 +812,19 @@ export class NetworkSession {
   read(target: string, through: number) {
     if (this.#store.read(this.id, target, through))
       this.#updates.counts(this.#store.counts(this.id, target))
+  }
+
+  changeHistory(body: Record<string, unknown>) {
+    // The transaction validates the deletion and commits before we touch
+    // the retry queue. A failed change leaves all pending messages intact.
+    const result = this.#store.historyPolicy.change(this.id, body)
+    const scope = body.action === 'erase' ? body.scope : body.eraseExisting ? 'all' : undefined
+    if (scope === 'all' || scope === 'before' || scope === 'since') {
+      const from = scope === 'since' ? Number(body.value) : 0
+      const before = scope === 'before' ? Number(body.value) : Infinity
+      result.removed += this.#history.erase(targetName(body.target), from, before)
+    }
+    return result
   }
 
   script(change: ScriptFile | string) {

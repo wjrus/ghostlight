@@ -1,6 +1,6 @@
 import type { HistoryPolicy } from '../contract.ts'
 import { validChannel } from '../irc-rules.ts'
-import { fold } from './irc.ts'
+import { fold, type IrcState } from './irc.ts'
 import type { Store } from './store.ts'
 import { check, integer, targetName } from './validation.ts'
 
@@ -17,6 +17,7 @@ function limit(value: unknown) {
 export class HistoryPolicies {
   readonly #store: Store
   readonly #current = new Map<string, Map<string, HistoryPolicy>>()
+  readonly #sensitive = new Map<string, Map<string, string[]>>()
   constructor(store: Store) {
     this.#store = store
     store.db.exec(`CREATE TABLE IF NOT EXISTS history_policy(
@@ -43,21 +44,49 @@ export class HistoryPolicies {
     const rows = this.#store.sql.all`SELECT * FROM history_policy`
     if (rows.some((row) => row.permanent)) this.#indexLogs()
     this.#current.clear()
+    this.#sensitive.clear()
     for (const row of rows) {
       const network = String(row.network)
+      const key = String(row.key)
       const entries = this.#current.get(network) ?? new Map<string, HistoryPolicy>()
-      entries.set(String(row.key), {
+      entries.set(key, {
         days: Number(row.days),
         sensitive: Boolean(row.sensitive),
         ...(row.permanent && { permanent: true }),
         revision: Number(row.revision),
       })
       this.#current.set(network, entries)
+      if (row.sensitive) {
+        // Index the broadest possible equivalence class. An ISUPPORT change
+        // can narrow it without changing any durable ASCII chat keys.
+        const aliases = this.#sensitive.get(network) ?? new Map<string, string[]>()
+        const folded = fold(key, 'rfc1459')
+        const names = aliases.get(folded) ?? []
+        names.push(key)
+        aliases.set(folded, names)
+        this.#sensitive.set(network, aliases)
+      }
     }
   }
 
   get(network: string, target = '') {
     return this.#current.get(network)?.get(fold(target, 'ascii'))
+  }
+
+  // Prefer the exact private view. If multiple saved views match a third
+  // spelling, discard the line to avoid publishing it to the wrong view.
+  sensitiveTarget(network: string, target: string, irc: IrcState) {
+    const names = this.#sensitive.get(network)?.get(fold(target, 'rfc1459'))
+    if (!names) return
+    if (this.get(network, target)?.sensitive) return target
+    const live = irc.fold(target)
+    let result: string | undefined
+    for (const key of names) {
+      if (irc.fold(key) !== live) continue
+      if (result) return null
+      result = key
+    }
+    return result
   }
 
   #save(

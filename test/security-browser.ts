@@ -9,6 +9,7 @@ import { checkAccessibility } from './accessibility.ts'
 import { browserFixture } from './browser-fixture.ts'
 import { network } from './fixture.ts'
 import { openSettingsSection } from './settings.ts'
+import './chat-settings-browser.ts'
 
 test('a new owner restores a downloaded backup from first run and stays offline', async (t) => {
   const source = await browserFixture(t, (store) => {

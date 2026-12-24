@@ -72,7 +72,7 @@ Use the server’s SSH address over your LAN or VPN. Replace `tower.local` with 
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 root@tower.local
 ```
 
-Keep the tunnel running and sign in at [http://localhost:8787](http://localhost:8787). Closing the tunnel leaves your IRC connections running. For HTTPS through an existing private proxy, follow the [proxy setup](cloud.md) and append `:docs/compose.cloud.yaml` to `COMPOSE_FILE`.
+Keep the tunnel running and sign in at [http://localhost:8787](http://localhost:8787). Closing the tunnel leaves your IRC connections running. For HTTPS through Nginx Proxy Manager, follow the [LAN guide](lan.md). Keep the Unraid storage override before the proxy override.
 
 For public HTTPS without port forwarding, follow the [Cloudflare Tunnel guide](cloudflare.md). Keep the Unraid storage override before the tunnel override.
 
