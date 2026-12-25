@@ -86,6 +86,7 @@ async function submit() {
   <Teleport to=".workspace">
     <Modal
       :title="action === 'identity' ? 'Server identity' : 'Server announcement'"
+      :size="action === 'identity' ? 'large' : 'medium'"
       @close="close"
     >
       <form ref="form" class="stack" @submit.prevent="!review && submit()">

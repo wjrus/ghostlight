@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.10...main)
 
+### Fixed
+
+- The MOTD editor and preview keep ASCII art aligned and show each line as entered. Turn on **Wrap lines** to read long paragraphs without changing the saved message.
+
 ## [0.1.0-beta.10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) — 2026-12-25
 
 Beta 10 fixes gaps in sensitive chat privacy, history deletion and backup restores. It adds a LAN installation guide for Nginx Proxy Manager and lets community hosts customize their IRC welcome and send network-wide announcements.

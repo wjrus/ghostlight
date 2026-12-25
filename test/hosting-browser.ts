@@ -586,6 +586,45 @@ test('Older hosts default to UnrealIRCd and cannot confirm a daemon switch', asy
   assert.equal(await dialog.getByText('Server settings saved.').count(), 0)
 })
 
+test('MOTD art keeps its columns and blank lines on desktop and phones', async (t) => {
+  const { page, button } = await managed(t)
+  await openSettingsSection(page, 'Server hosting')
+  await button('Server identity').click()
+  const dialog = page.getByRole('dialog', { name: 'Server identity' })
+  const motd = dialog.getByLabel('Message of the day (MOTD)')
+  const preview = dialog.getByRole('region', { name: 'MOTD preview' })
+  const border = '+' + '-'.repeat(78) + '+'
+  const title = '|' + ' '.repeat(34) + 'GHOSTLIGHT' + ' '.repeat(34) + '|'
+  const rows = [border, title, border, '', '  *  '.repeat(60)]
+  const draft = rows.join('\n').replace('GHOSTLIGHT', '\x0311GHOST\x0fLIGHT')
+  await motd.fill(draft)
+  await preview.waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const lines = preview.locator(':scope > div')
+  assert.deepEqual(await lines.allTextContents(), rows)
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const heights = await lines.evaluateAll((els) => els.map((el) => el.clientHeight))
+    assert.ok(heights.every((height) => height === heights[0] && height > 0))
+    for (const field of [motd, preview])
+      assert.ok(await field.evaluate((el) => el.scrollWidth > el.clientWidth))
+    assert.ok(
+      await dialog.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    )
+  }
+  const wrap = dialog.getByRole('checkbox', { name: 'Wrap lines' })
+  await wrap.check()
+  for (const field of [motd, preview])
+    assert.ok(await field.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await wrap.uncheck()
+  assert.equal(await motd.inputValue(), draft)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await motd.fill(Array(16).fill(border).join('\n'))
+  assert.ok(await preview.evaluate((el) => el.scrollHeight <= el.clientHeight))
+  for (const field of [motd, preview])
+    assert.ok(await field.evaluate((el) => el.scrollWidth <= el.clientWidth))
+})
+
 test('Server identity edits keep MOTD formatting local until confirmed and prefill new profiles', async (t) => {
   const { page, button, control, store } = await managed(t)
   await openSettingsSection(page, 'Server hosting')

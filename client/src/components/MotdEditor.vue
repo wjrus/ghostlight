@@ -10,6 +10,7 @@ import { useMessageColors } from '../useThemes.ts'
 const text = defineModel<string>({ required: true })
 const id = useId()
 const editor = ref<HTMLTextAreaElement>()
+const wrap = ref(false)
 const colorsFor = useMessageColors()
 const formats = [
   { style: 'bold', label: 'Bold', icon: Bold },
@@ -42,7 +43,7 @@ function color(event: Event) {
 </script>
 
 <template>
-  <div class="field">
+  <div class="field" :class="{ wrap }">
     <label class="label" :for="id">Message of the day (MOTD)</label>
     <div class="row tools" role="group" aria-label="MOTD formatting">
       <button
@@ -63,17 +64,19 @@ function color(event: Event) {
           {{ name }}
         </option>
       </select>
+      <label class="check"><input v-model="wrap" type="checkbox" /> Wrap lines</label>
     </div>
     <textarea
       ref="editor"
       :id="id"
       v-model="text"
-      rows="3"
+      rows="5"
+      :wrap="wrap ? 'soft' : 'off'"
       autocomplete="off"
       autocapitalize="off"
       :spellcheck="false"
       :aria-describedby="id + '-help'"
-      placeholder="Leave blank for the default MOTD"
+      placeholder="Leave blank for default"
     ></textarea>
     <small :id="id + '-help'">
       Up to 16 lines of 300 UTF-8 bytes each, including formatting. Select text to style it or
@@ -101,20 +104,37 @@ function color(event: Event) {
   width: auto;
   padding-block: 6px;
 }
+.tools .check {
+  margin-inline-start: auto;
+  min-height: 32px;
+}
 .field textarea,
 .preview {
-  font: 14px/1.5 var(--mono);
+  font: 14px/1.4 var(--mono);
+  font-variant-ligatures: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
+}
+.field textarea {
+  resize: vertical;
+}
+.wrap textarea,
+.wrap .preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .preview {
   border-radius: var(--round);
   padding: 10px 12px;
   background: var(--chat-bg);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: auto;
-  max-height: 20dvh;
 }
 .preview div {
   min-height: 1lh;
+}
+@media (max-width: 720px) and (pointer: coarse) {
+  .field textarea {
+    font-size: 16px;
+  }
 }
 </style>
