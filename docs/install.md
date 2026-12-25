@@ -73,11 +73,11 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 ## Self-host the beta
 
-For the [history, privacy and restore fixes](../CHANGELOG.md) added after Beta 9, [build the current source](#run-locally). The Beta 9 download and images still run the original release.
+[Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
 
-[Ghostlight 0.1.0 Beta 9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
+Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS.
 
-Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. Then run `docker compose up --build --detach --wait` in that directory. On a fresh installation, run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally).
+For a fresh local installation, run `docker compose up --build --detach --wait` in that directory. Run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally). For a [LAN proxy](lan.md#connect-the-two-compose-projects) or an [upgrade](#upgrading-an-existing-installation), follow the steps for that installation before starting any containers.
 
 ### Create a private setup file
 
@@ -103,11 +103,17 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 **Keep the project name from your running installation.** Compose uses it to find your volumes. Fresh source installs default to `ghostlight` and new standalone builds to `ghostlight-selfhost`. Earlier beta installs have different defaults. For hosts using `scripts/deploy`, follow the [managed upgrade](operations.md#upgrading-to-ghostlight) instead.
 
+**Upgrading from Beta 9 to Beta 10 reconnects IRC.** If you host a community, update both projects in the same maintenance window. Guests lose their sessions and members need to sign in again. Review older history and exported backups for sensitive messages recorded under alternate spellings of nicknames or channels. The update leaves those copies untouched.
+
 1. Read the [changelog](../CHANGELOG.md), finish any unsent messages and [back up the database, uploads and keys](#back-up-and-restore). Save the current Compose files and private `.env` for rollback.
 2. **Before updating**, find your running project in `docker compose ls`. Set `COMPOSE_PROJECT_NAME` in `.env` to that exact name, or keep supplying it with `-p` on every Compose command. Run `docker compose ps` and confirm you see the existing services.
-3. Update the same checkout with `git pull --ff-only` or replace the versioned Compose download with the one for the release you chose. When moving to Ghostlight, rename any app-specific variables to `GHOSTLIGHT_APPDATA`, `GHOSTLIGHT_PROXY_NETWORK`, `GHOSTLIGHT_IMAGE_TAG` and `GHOSTLIGHT_IMAGE_PREFIX` as applicable. Keep existing storage paths and proxy settings. For [images](images.md), use a published tag and matching files. Leave `ORIGIN` and `WEB_PORT` unchanged.
+3. Update your installation while keeping the existing storage paths, proxy settings, `ORIGIN` and `WEB_PORT`. When moving to Ghostlight, rename any app-specific variables to `GHOSTLIGHT_APPDATA`, `GHOSTLIGHT_PROXY_NETWORK`, `GHOSTLIGHT_IMAGE_TAG` and `GHOSTLIGHT_IMAGE_PREFIX` as applicable.
+   - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
+   - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
+   - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [LAN proxy override](lan.md#connect-the-two-compose-projects) to match.
+   - **[Prebuilt images](images.md#upgrade-or-roll-back)** — Update the Compose files and `GHOSTLIGHT_IMAGE_TAG` together.
 4. Check `docker compose config` privately. Verify the project name, volumes and bind mounts still point to the same data and keys. Leave the database and its journal files in place. Ghostlight opens the existing database under its original filename.
-5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For a full source upgrade from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.
+5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, [pull and start the new images](images.md#install-from-a-published-tag). For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.
 
    ```sh
    docker compose build &&

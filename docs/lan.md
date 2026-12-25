@@ -32,10 +32,10 @@ networks:
     name: ghostlight-edge
 ```
 
-In **Ghostlight**, use Compose 2.24.4 or newer. Start from current source for the [privacy and restore fixes](../CHANGELOG.md) added after Beta 9. On a fresh machine, run the following commands in a private terminal.
+In **Ghostlight**, use Compose 2.24.4 or newer. For a fresh installation from the Beta 10 source, run the following commands in a private terminal.
 
 ```sh
-git clone https://github.com/wjrus/ghostlight.git
+git clone --branch v0.1.0-beta.10 https://github.com/wjrus/ghostlight.git
 cd ghostlight
 ```
 
@@ -47,9 +47,9 @@ GHOSTLIGHT_PROXY_NETWORK=ghostlight-edge
 COMPOSE_FILE=compose.yaml:docs/compose.cloud.yaml
 ```
 
-- **Beta 9 standalone download.** [Verify the release files](install.md#self-host-the-beta). Save [the proxy override from main](https://raw.githubusercontent.com/wjrus/ghostlight/main/docs/compose.cloud.yaml) as `compose.cloud.yaml` beside `docker-compose.yml`. Review it and confirm it includes `ghostlight-owner`. Set `COMPOSE_FILE=docker-compose.yml:compose.cloud.yaml`. The base file still builds the pinned release.
-- **[GHCR images](images.md) or [Unraid](unraid.md).** Keep your base, image and storage files in their original order. Append the proxy override last. For a Beta 9 checkout, use the separate copy above and append `:compose.cloud.yaml`. Beta 9’s bundled override only supplies the service name `web`.
-- **Existing installation.** Use the [web-only update](#change-an-existing-installation) below.
+- **Beta 10 standalone download.** [Verify the release files](install.md#self-host-the-beta) before starting. Save [the matching proxy override](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.10/docs/compose.cloud.yaml) as `compose.cloud.yaml` beside `docker-compose.yml`. Review it and set `COMPOSE_FILE=docker-compose.yml:compose.cloud.yaml` in that directory’s `.env`.
+- **[GHCR images](images.md) or [Unraid](unraid.md).** Keep your base, image and storage files in their original order. Append `:docs/compose.cloud.yaml` to `COMPOSE_FILE`.
+- **Existing installation.** Follow the [upgrade steps](install.md#upgrading-an-existing-installation) when changing versions. For a proxy change on the same build, use the [web-only update](#change-an-existing-installation) below.
 
 Inspect `docker compose config` privately. Only `web` should join the proxy network. No service should publish host ports. For a fresh installation, run the following in a private terminal. For [prebuilt images](images.md#install-from-a-published-tag), replace the first command with the pull and start commands.
 

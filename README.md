@@ -6,7 +6,7 @@ Ghostlight is a self-hosted IRC client that stays connected across devices. Run 
 
 Open your browser on the train and pick up the conversation you left on your desktop. Your aliases, hooks and ignore rules are still running.
 
-[Website](https://ghostlight.chat/) · [Guides](https://ghostlight.chat/guides.html) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md) · [Printable explainers (PDF)](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.9/ghostlight-explainers.pdf)
+[Website](https://ghostlight.chat/) · [Guides](https://ghostlight.chat/guides.html) · [Technical reference](docs/README.md) · [What’s new](CHANGELOG.md) · [Printable explainers (PDF)](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/ghostlight-explainers.pdf)
 
 ![Ghostlight on desktop with an inline sunset photo, a highlighted mention, a channel list and a live roster](docs/chat.png)
 
@@ -66,7 +66,7 @@ When you first sign in, [compare the three options](https://ghostlight.chat/guid
 
 The default installation serves your private client. Adding the optional public server gives visitors a chat entrance. Neither installation hosts the Ghostlight project website.
 
-Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
+Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 
 ## Try an alias in `#lab`
 

@@ -2,30 +2,40 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.9...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.10...main)
+
+## [0.1.0-beta.10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) — 2026-12-25
+
+Beta 10 fixes gaps in sensitive chat privacy, history deletion and backup restores. It adds a LAN installation guide for Nginx Proxy Manager and lets community hosts customize their IRC welcome and send network-wide announcements.
+
+[Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/docker-compose.yml) · [Print all 12 explainers](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/ghostlight-explainers.pdf) · [Compare with Beta 9](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.9...v0.1.0-beta.10)
+
+### Upgrading from Beta 9
+
+- [Back up the database, uploads and keys](docs/install.md#back-up-and-restore). Keep the same Compose project and volumes, [upgrade in place](docs/install.md#upgrading-an-existing-installation) and skip owner setup. For [prebuilt images](docs/images.md), use `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.10` with the matching Compose files.
+- **Plan for all IRC networks to reconnect.** Reload each browser after the upgrade. If you host a community, [back up and upgrade the public stack](demo/README.md#storage-and-upgrades) alongside the private installation. Keep your Compose overlays. Replacing the gateway ends guest sessions and signs members out.
 
 ### Added
 
-- [LAN and Nginx Proxy Manager setup](docs/lan.md) covers HTTPS, private Docker networking, client addresses, logging and live updates. The proxy override adds `ghostlight-owner` as an alias for `web` on its private network.
-- [Server hosting](demo/README.md#server-identity-and-announcements) lets owners set the IRC network name, welcome channel, public greeting and formatted message of the day. New browser workspaces and direct IRC guests automatically join the welcome channel (default `#stage`). Existing profiles keep their rooms.
-- Owners can review and send a network-wide IRC notice to everyone online, including guests and users on linked servers.
+- [LAN and Nginx Proxy Manager setup](docs/lan.md) covers HTTPS, private Docker networking, client addresses, logging and live updates. The proxy override adds `ghostlight-owner` as an alias for `web` on its private network. Use `GHOSTLIGHT_PROXY_ALIAS` to give each installation a distinct name. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
+- [Server hosting](demo/README.md#server-identity-and-announcements) lets owners change the IRC network name, welcome channel, public greeting and formatted message of the day without disconnecting users. New browser workspaces and direct IRC guests automatically join the welcome channel (default `#stage`). Existing profiles keep their rooms. Only the host can moderate the welcome channel. [`9e5cbfa`](https://github.com/wjrus/ghostlight/commit/9e5cbfae123f3552b0a2b0cfa9514436b374fa9f)
+- **Announce** lets owners review and send a live IRC notice to everyone online, including guests and users on linked servers. [`9e5cbfa`](https://github.com/wjrus/ghostlight/commit/9e5cbfae123f3552b0a2b0cfa9514436b374fa9f)
 
 ### Changed
 
-- The [Guides page](https://ghostlight.chat/guides.html) now includes all 12 printable explainers alongside the step-by-step instructions. Existing bookmarks still work.
-- Server hosting, Friends and public moderation now use your signed-in owner session without asking for the password again. Account security and portable backups still require confirmation.
-- Upgrade the private installation and managed public stack together. The upgrade reconnects IRC, ends guest sessions and signs members out. Later edits to the server identity keep IRC connections open.
+- The [Guides page](https://ghostlight.chat/guides.html) now includes all 12 printable explainers alongside the step-by-step instructions. Existing bookmarks still work. [`a58735f`](https://github.com/wjrus/ghostlight/commit/a58735ff52fd3757fc14955bc95d0fdf567e747f)
+- Server hosting, Friends and public moderation now use your signed-in owner session without asking for the password again. Account security and portable backups still require your password. [`9e5cbfa`](https://github.com/wjrus/ghostlight/commit/9e5cbfae123f3552b0a2b0cfa9514436b374fa9f)
 
 ### Fixed
 
-- Portable backups restore notes and watches for closed conversations after history pruning. This also works with existing archives. Search finds restored messages even when their IDs were used by a previous network.
-- Closing a chat or removing a network on another device cancels open deletion reviews and room edits before they can affect another conversation.
+- Portable backups restore notes and watches for closed conversations after history pruning. This also works with existing archives. Search finds restored messages even when a previous network used the same message IDs. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
+- Closing a chat or removing a network on another device cancels open deletion reviews and room edits before they can affect another conversation. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
 
 ### Security
 
-- Sensitive conversations recognize equivalent nicknames and channel names on the connected IRC network. Review older history and exported backups for messages previously recorded under alternate spellings. The update leaves existing copies untouched.
-- History deletion covers messages waiting for storage to recover. Both panes keep link previews off when a preference save is delayed or fails.
-- Disabling community hosting closes all browser sessions and stops managed IRC even if a member workspace fails to save. Retrying the switch checks shutdown again.
+- Sensitive conversations recognize equivalent nicknames and channel names on the connected IRC network. **Review older history and exported backups** for messages previously recorded under alternate spellings. The update leaves existing copies untouched. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
+- History deletion covers messages waiting for storage to recover. Both panes honor your choice to disable link previews even if saving the preference takes time or fails. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
+- Disabling community hosting closes all community browser sessions and stops managed IRC even if a member workspace fails to save. Retrying the switch checks shutdown again. [`f2282fb`](https://github.com/wjrus/ghostlight/commit/f2282fb5986625dfa2f2cf789286549f6ba013d5)
 
 ## [0.1.0-beta.9](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.9) — 2026-12-23
 
