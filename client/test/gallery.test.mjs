@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { boxBetween, clampPoint, viewport } from '../src/annotation.ts'
-import { emptyDraft } from '../src/composer.ts'
+import { bytesLeft, emptyDraft } from '../src/composer.ts'
+import { expectedImageUrl } from '../src/uploads.ts'
 import {
   checkPictures,
   movePicture,
@@ -51,6 +52,21 @@ test('any invalid line prevents the entire image group from uploading', () => {
     assert.equal(checkPictures(items, target, origin)?.index, 1)
   }
   assert.equal(checkPictures([photo('one'), photo('two')], target, origin), undefined)
+})
+
+test('inline images count both separators and cannot turn a caption into a command', () => {
+  const caption = 'x'.repeat(bytesLeft(target, expectedImageUrl(origin, 'image/png')) - 2)
+  const item = photo(caption)
+  item.image.linkAt = 2
+  const issue = () => checkPictures([item], target, origin)
+  assert.equal(issue(), undefined)
+  item.text += '🙂'
+  assert.match(issue().message, /4 UTF-8 bytes/)
+  for (const text of ['/quit', '  /msg bob hi', ' /me waves']) {
+    item.text = text
+    item.image.linkAt = text.length
+    assert.match(issue().message, /EPIC5 command/)
+  }
 })
 
 test('reverse selections cover whole pixels and subsequent edits are clamped to the crop', () => {

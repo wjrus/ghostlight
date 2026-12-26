@@ -56,7 +56,11 @@ export function checkPictures(
     if (/[\r\n\0]/.test(text)) return { index, message: 'Use one line for each image caption.' }
     const left = bytesLeft(
       target,
-      imageMessage(image.published ?? expectedImageUrl(origin, image.type, shareId), text),
+      imageMessage(
+        image.published ?? expectedImageUrl(origin, image.type, shareId),
+        text,
+        image.linkAt,
+      ),
     )
     if (left < 0) return { index, message: 'Shorten this caption by ' + -left + ' UTF-8 bytes.' }
   }

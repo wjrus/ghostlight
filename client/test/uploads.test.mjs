@@ -9,6 +9,18 @@ import { checkImage, expectedImageUrl, imageMessage, validUploadUrl } from '../s
 const origin = 'https://irc.example.org'
 const key = 'aB4_7-zQ'.repeat(4)
 
+test('a pasted link goes at the UTF-16 caret, separated from either side of the caption', () => {
+  const url = expectedImageUrl(origin, 'image/png')
+  const start = 'Look 🙂'
+  assert.equal(imageMessage(url, start, start.length), start + ' ' + url)
+  assert.equal(imageMessage(url, start + 'here', start.length), start + ' ' + url + ' here')
+  assert.equal(imageMessage(url, 'look  here', 5), 'look ' + url + ' here')
+  assert.equal(imageMessage(url, '  look    here  ', 8), 'look  ' + url + '  here')
+  assert.equal(imageMessage(url, '  /quit', 7), url + ' /quit')
+  assert.equal(imageMessage(url, 'here', 0), url + ' here')
+  assert.equal(imageMessage(url, '', 0), url)
+})
+
 test('attachments count the full URL and UTF-8 caption against the normal IRC limit', () => {
   for (const [type, extension] of [
     ['image/jpeg', 'jpg'],

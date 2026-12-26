@@ -23,8 +23,8 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
   page.on('request', track)
   try {
     const original = await box.inputValue()
-    await box.fill('First image')
-    await box.evaluate(async (entry) => {
+    await box.fill('First replace image')
+    await box.evaluate(async (entry: HTMLTextAreaElement) => {
       const canvas = document.createElement('canvas')
       canvas.width = 800
       canvas.height = 500
@@ -41,10 +41,15 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
         if (!blob) throw new Error('Missing image')
         clipboardData.items.add(new File([blob], 'sample.png', { type: 'image/png' }))
       }
+      entry.setSelectionRange(6, 14)
       entry.dispatchEvent(
         new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
       )
     })
+    await button('Image 1 of 2').click()
+    assert.equal(await box.inputValue(), 'First image')
+    await box.press('Home')
+    await box.pressSequentially('My ')
     await button('Image 2 of 2').click()
     await box.fill('Second image')
     await lifetime.selectOption('24')
@@ -96,7 +101,7 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
     await capture('image-group-phone')
     await page.reload()
     await button('Image 2 of 2').click()
-    assert.equal(await box.inputValue(), 'First image')
+    assert.equal(await box.inputValue(), 'My First image')
     assert.equal(await lifetime.inputValue(), '720')
     await button('Image 1 of 2').click()
     assert.equal(await box.inputValue(), 'Second image')
@@ -111,7 +116,7 @@ export async function exerciseGallery(page: Page, capture: (name: string) => Pro
     assert.equal(requests[0].headers()['x-ghostlight-lifetime'], '24')
     assert.equal(requests[2].headers()['x-ghostlight-lifetime'], '720')
     assert.match(requests[1].postDataJSON().text, / Second image$/)
-    assert.match(requests[3].postDataJSON().text, / First image$/)
+    assert.match(requests[3].postDataJSON().text, /^My First https?:\/\/\S+ image$/)
     const pixels = await page.evaluate(async (url) => {
       const blob = await (await fetch(url)).blob()
       const bitmap = await createImageBitmap(blob)

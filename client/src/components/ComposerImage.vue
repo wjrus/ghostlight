@@ -50,7 +50,10 @@ function select(index: number) {
   emit('select')
 }
 function finish(result?: PreparedImage) {
-  if (result) props.draft.image = result
+  if (result && image.value?.state === 'ready') {
+    result.linkAt = image.value.linkAt
+    props.draft.image = result
+  }
   props.draft.editingImage = undefined
   emit('select')
 }

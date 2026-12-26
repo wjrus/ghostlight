@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- Pasting an image puts its link at the cursor or replaces the selected text when you send. The position survives switching chats and reloading the tab.
 - The MOTD editor and preview keep ASCII art aligned and show each line as entered. Turn on **Wrap lines** to read long paragraphs without changing the saved message.
 
 ## [0.1.0-beta.10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) — 2026-12-25

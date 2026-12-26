@@ -115,6 +115,7 @@ const left = computed(() => {
       ? imageMessage(
           expectedImageUrl(location.origin, image.type, hosted.value?.shareId),
           props.draft.text,
+          image.linkAt,
         )
       : props.draft.text
   return bytesLeft(props.chat.target, text)
@@ -344,7 +345,7 @@ function paste(event: ClipboardEvent) {
     return
   }
   event.preventDefault()
-  void attach(files)
+  void attach(files, entry.value)
 }
 
 function drag(event: DragEvent) {

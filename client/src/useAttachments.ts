@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount } from 'vue'
+import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import type { Chat } from '../../contract.ts'
 import { errorText, uploadImage } from './api.ts'
 import type { CaptionedImage, Draft } from './composer.ts'
@@ -45,7 +45,16 @@ export function useAttachments(
   )
   const count = computed(() => pictures(props.draft).length)
 
-  async function attach(files: FileList) {
+  // Keep the link ahead of text typed at the paste point. If the edit
+  // precedes the link, move it with the unchanged right-hand caption.
+  watch([attached, () => props.draft.text], ([image, text], [previous, before]) => {
+    if (previous !== image || image?.state !== 'ready' || !image.linkAt) return
+    if (text.startsWith(before.slice(0, image.linkAt))) return
+    const right = before.slice(image.linkAt)
+    image.linkAt = text.endsWith(right) ? text.length - right.length : text.length
+  })
+
+  async function attach(files: FileList, field?: HTMLTextAreaElement) {
     if (!allowUploads.value) return
     const draft = props.draft
     if (!files.length || draft.busy || draft.unsent || draft.editingImage || preparing.value) return
@@ -65,27 +74,51 @@ export function useAttachments(
       draft.failure = 'Finish this multiline draft before attaching an image.'
       return
     }
+    const existing = !!draft.image
+    // Only the first image inherits this draft. Later images get new captions.
+    const selection =
+      !existing && field && field.value === draft.text
+        ? { start: field.selectionStart, end: field.selectionEnd, text: field.value }
+        : undefined
     draft.failure = ''
     draft.preparingImages = true
-    const existing = !!draft.image
     if (!existing) draft.image = { state: 'preparing' }
+    const pending = draft.image
+    const added: CaptionedImage[] = []
     refocus()
     try {
-      const added: CaptionedImage[] = []
       // Copy the FileList before the picker is cleared, then decode one
       // file at a time. A failed batch leaves the previous draft intact.
       for (const file of Array.from(files))
         added.push({ image: await prepareDraftImage(file), text: '' })
-      const current = existing ? pictures(draft) : []
-      if (!existing) added[0]!.text = draft.text
-      selectPicture(draft, current.concat(added), current.length)
-      if (mounted) refocus()
     } catch (error) {
+      if (draft.image !== pending) return
       if (!existing) draft.image = undefined
+      draft.preparingImages = undefined
       draft.failure =
         error instanceof ImageError ? error.message : 'Couldn’t read this image. Try another file.'
-    } finally {
-      draft.preparingImages = undefined
+      return
+    }
+    if (draft.image !== pending || draft.private) return
+    draft.preparingImages = undefined
+    const current = existing ? pictures(draft) : []
+    const first = added[0]!
+    if (!existing) first.text = draft.text
+    if (selection && first.image.state === 'ready') {
+      const { text, start, end } = selection
+      if (draft.text !== text) {
+        draft.image = undefined
+        draft.failure = 'The draft changed while preparing the image. Paste it again.'
+        return
+      }
+      first.text = text.slice(0, start) + text.slice(end)
+      first.image.linkAt = start
+    }
+    selectPicture(draft, current.concat(added), current.length)
+    if (selection && selection.start !== selection.end) {
+      await nextTick()
+      if (mounted && props.draft === draft && field === document.activeElement)
+        field?.setSelectionRange(selection.start, selection.start)
     }
   }
 
@@ -97,9 +130,10 @@ export function useAttachments(
     refocus()
   }
 
-  function stillHere() {
+  function stillHere(draft: Draft) {
     return (
       mounted &&
+      props.draft === draft &&
       allowUploads.value &&
       !props.chat.history?.sensitive &&
       !props.draft.private &&
@@ -119,7 +153,7 @@ export function useAttachments(
       !props.online
     )
       return
-    if (!stillHere()) {
+    if (!stillHere(draft)) {
       draft.failure = 'Choose a conversation or join this channel before sharing an image.'
       return
     }
@@ -139,27 +173,35 @@ export function useAttachments(
       // receipt stops the queue, leaving unsent items in the original chat.
       for (let index = 0; index < items.length; index++) {
         if (index) await new Promise((resolve) => window.setTimeout(resolve, 800))
-        if (!stillHere()) return
+        if (!stillHere(draft)) return
         selectPicture(draft, pictures(draft), 0)
-        const image = draft.image
-        if (image?.state !== 'ready') return
+        const { image, text: caption } = items[index]!
+        if (image.state !== 'ready' || draft.image !== image || draft.text !== caption) return
         image.published ??= await uploadImage(image.blob, draft.lifetime, hosted.value?.shareId)
-        const text = imageMessage(image.published, draft.text)
         await nextTick()
-        if (!stillHere()) {
+        if (draft.image !== image) return
+        if (!stillHere(draft) || draft.text !== caption) {
           draft.failure = 'Image uploaded. The link is in this draft and hasn’t been sent.'
           return
         }
-        await props.send(text)
-        draft.text = ''
+        await props.send(imageMessage(image.published, caption, image.linkAt))
+        if (draft.image !== image) return
+        if (draft.text === caption) draft.text = ''
         removePicture(draft)
-        if (mounted) sent()
+        if (mounted && draft === props.draft) sent()
       }
     } catch (error) {
       draft.failure = errorText(error)
     } finally {
-      if (!draft.gallery && draft.image?.state === 'ready' && draft.image.published) {
-        draft.text = imageMessage(draft.image.published, draft.text)
+      const { image, text } = items.at(-1)!
+      if (
+        !draft.gallery &&
+        draft.image === image &&
+        draft.text === text &&
+        image.state === 'ready' &&
+        image.published
+      ) {
+        draft.text = imageMessage(image.published, text, image.linkAt)
         removePicture(draft)
       }
       draft.busy = false

@@ -36,6 +36,7 @@ interface SnapshotImage {
   index: number
   key: string
   lifetime?: number
+  linkAt?: number
 }
 
 interface SnapshotItem {
@@ -100,7 +101,12 @@ export function prepareReloadDrafts(drafts: Map<string, Draft>) {
       if (!copy) break
       copies.push({
         text: item.text,
-        image: { index: images.length + sealed.length, key: copy.key, lifetime: item.lifetime },
+        image: {
+          index: images.length + sealed.length,
+          key: copy.key,
+          lifetime: item.lifetime,
+          linkAt: item.image.linkAt,
+        },
       })
       sealed.push(copy.data)
     }
@@ -162,7 +168,9 @@ async function restoreAttachments(
     for (const { text, image } of items) {
       if (draft.image !== pending) return
       const blob = Array.isArray(blobs) ? blobs[image.index] : undefined
-      pictures.push({ text, lifetime: image.lifetime, image: await recoverImage(image.key, blob) })
+      const recovered = await recoverImage(image.key, blob)
+      recovered.linkAt = image.linkAt
+      pictures.push({ text, lifetime: image.lifetime, image: recovered })
     }
     if (draft.image === pending) selectPicture(draft, pictures, index)
   } catch {
@@ -193,6 +201,8 @@ function savedPictures(value: unknown, target: string, used: Set<number>) {
       used.has(image.index) ||
       indexes.has(image.index) ||
       typeof image.key !== 'string' ||
+      (image.linkAt !== undefined &&
+        (!Number.isInteger(image.linkAt) || image.linkAt < 0 || image.linkAt > item.text.length)) ||
       (image.lifetime !== undefined &&
         !imageLifetimes.some((option) => option.hours === image.lifetime))
     )

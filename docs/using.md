@@ -212,6 +212,8 @@ The update button warns if anything cannot be saved. This includes slash command
 
 See [Share photos and pastes](https://ghostlight.chat/guides.html#media) for the upload and expiration steps. Each message can include up to four PNG, JPEG or WebP images. Review and reorder them before sending. Press **Escape** or select **Remove image** to cancel. The preview stays in your browser until you send.
 
+Paste an image where you want its link in the message. The link takes the place of any selected text and appears when you send. If you paste several images, the first uses your draft and each additional image gets its own caption.
+
 The local editor can crop, draw, add arrows and highlight. Drag or tap the start and end points separately. With the keyboard, move with the arrow keys and press Space at each point. Hold Shift for larger steps or press Escape to cancel a pending edit. **Use opaque black pixels to redact sensitive details.** Highlighting leaves the text visible. Apply and review your edits before sending.
 
 Each image is limited to 8 MiB, 24 megapixels and 8192 pixels per side. The browser redraws the pixels before upload to omit the original filename and metadata. Animated images become still images.

@@ -12,6 +12,8 @@ type Mime = keyof typeof formats
 
 export interface PreparedImage {
   state: 'ready'
+  // Clipboard images reserve a position in their caption until Send creates the URL.
+  linkAt?: number
   // Keep a confirmed upload attached when an interrupted batch still has
   // more files. A manual retry can reuse the link without creating a copy.
   published?: string
@@ -63,8 +65,16 @@ export function expectedImageUrl(origin: string, type: Mime, shareId?: string) {
   return uploadPrefix(origin, shareId) + 'x'.repeat(32) + '.' + formats[type]
 }
 
-export function imageMessage(url: string, caption: string) {
-  return caption.trim() ? url + ' ' + caption.trim() : url
+export function imageMessage(url: string, caption: string, linkAt = 0) {
+  const text = caption.trim()
+  if (!text) return url
+  const at = linkAt - (caption.length - caption.trimStart().length)
+  // Commands are rejected before upload. Never place a slash at the start of a retry either.
+  if (at <= 0 || text.startsWith('/')) return url + ' ' + text
+  if (at >= text.length) return text + ' ' + url
+  const before = text.slice(0, at)
+  const after = text.slice(at)
+  return before + (/\s$/.test(before) ? '' : ' ') + url + (/^\s/.test(after) ? '' : ' ') + after
 }
 
 // Do not hand pasted HTML, SVG or a mislabeled file to the image decoder.
