@@ -5,6 +5,8 @@ import type { Page } from 'playwright-core'
 
 export async function exerciseJoin(page: Page, capture: (name: string) => Promise<void>) {
   const viewport = page.viewportSize()!
+  const modes = page.locator('.chat-heading .channel-modes')
+  await modes.filter({ hasText: '+ntz' }).waitFor()
   const log = page.getByRole('log', { name: '#radio' })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const joined = log.locator('.activity-group').filter({ hasText: 'Joined #radio' })
@@ -26,6 +28,7 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
   const stamp = await joined.locator('time').getAttribute('datetime')
   try {
     await page.setViewportSize({ width: 320, height: 640 })
+    await modes.waitFor({ state: 'detached' })
     await joined.scrollIntoViewIfNeeded()
     assert.ok(await joined.evaluate((row) => row.scrollWidth <= row.clientWidth))
     const times = await log
@@ -44,6 +47,7 @@ export async function exerciseJoin(page: Page, capture: (name: string) => Promis
   } finally {
     await page.setViewportSize(viewport)
   }
+  await modes.filter({ hasText: '+ntz' }).waitFor()
 
   // The summary and its first event share an ID. Context must reveal the event itself.
   await button('Search messages').click()
@@ -125,4 +129,11 @@ export async function exerciseActivity(
   await close.click()
   await show.waitFor()
   assert.ok(await chat.isVisible())
+
+  const modes = page.locator('.chat-heading .channel-modes')
+  receive(':op!u@example.org MODE #radio +m')
+  await modes.filter({ hasText: /m$/ }).waitFor()
+  receive(':op!u@example.org MODE #radio -m')
+  await modes.filter({ hasText: /m$/ }).waitFor({ state: 'detached' })
+  assert.ok(await modes.isVisible())
 }

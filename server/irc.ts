@@ -155,6 +155,7 @@ interface ChannelUser {
 interface Channel {
   target: string
   topic: string
+  modes: string
   users: Map<string, ChannelUser>
   // Keep published lists immutable. Session streams can then recognize
   // unchanged rosters without sorting and comparing them on every update.
@@ -279,7 +280,15 @@ export class IrcState {
       }
     }
     this.remap(mapping)
-    for (const channel of this.channels.values()) delete channel.roster
+    for (const channel of this.channels.values()) {
+      delete channel.roster
+      channel.modes = [...channel.modes]
+        .filter(
+          (flag) =>
+            !this.options.prefixModes.includes(flag) && !this.options.chanModes[0].includes(flag),
+        )
+        .join('')
+    }
   }
 
   private remap(next: CaseMap) {
@@ -324,8 +333,12 @@ export class IrcState {
     }
   }
 
-  private mode(channel: Channel, flags: string, params: string[]) {
+  private mode(channel: Channel, flags: string, params: string[], snapshot: boolean) {
+    if (!/^[+-][A-Za-z+-]*$/.test(flags)) return false
     const [list, always, onlyAdding] = this.options.chanModes
+    // A 324 replaces the channel flags. Only live MODE changes affect members.
+    // Never keep parameters here: they may include the channel key.
+    const modes = new Set(snapshot ? '' : channel.modes)
     let adding = true,
       i = 0,
       changed = false
@@ -333,6 +346,7 @@ export class IrcState {
       if (flag === '+' || flag === '-') {
         adding = flag === '+'
       } else if (this.options.prefixModes.includes(flag)) {
+        if (snapshot) continue
         const key = this.fold(params[i++] ?? '')
         const user = channel.users.get(key)
         if (!user || user.modes.includes(flag) === adding) continue
@@ -340,15 +354,18 @@ export class IrcState {
         delete channel.roster
         channel.names?.add(key)
         changed = true
-      } else if (
-        list.includes(flag) ||
-        always.includes(flag) ||
-        (adding && onlyAdding.includes(flag))
-      ) {
+      } else if (list.includes(flag)) {
         i++
+      } else {
+        if (always.includes(flag) || (adding && onlyAdding.includes(flag))) i++
+        if (adding) modes.add(flag)
+        else modes.delete(flag)
       }
     }
-    return changed
+    const next = [...modes].join('')
+    if (next === channel.modes) return changed
+    channel.modes = next
+    return true
   }
 
   private away(nick: string, away: boolean) {
@@ -456,9 +473,13 @@ export class IrcState {
         delete channel.names
         return { changed: true }
       }
+      case '324':
       case 'MODE': {
-        const channel = this.channels.get(this.fold(p[0] ?? ''))
-        if (channel && p[1]) return { changed: this.mode(channel, p[1], p.slice(2)) }
+        const index = command === '324' ? 1 : 0
+        const channel = this.channels.get(this.fold(p[index] ?? ''))
+        const flags = p[index + 1]
+        if (channel && flags)
+          return { changed: this.mode(channel, flags, p.slice(index + 2), command === '324') }
         break
       }
       case '331':
@@ -489,7 +510,7 @@ export class IrcState {
     const key = this.fold(target)
     let channel = this.channels.get(key)
     if (!channel && self && this.channels.size < maxChannels) {
-      channel = { target, topic: '', users: new Map() }
+      channel = { target, topic: '', modes: '', users: new Map() }
       this.channels.set(key, channel)
     }
     if (!channel || (!self && this.available() <= 0)) return { changed: false }

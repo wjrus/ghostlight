@@ -342,6 +342,7 @@ export interface Chat {
   target: string // '*' for network, #channel, or nickname
   kind: 'server' | 'channel' | 'query'
   topic: string
+  modes?: string // Active channel flags such as +nt, without arguments.
   joined: boolean
   members: Member[]
   unread: number

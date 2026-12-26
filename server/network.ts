@@ -124,6 +124,7 @@ export class NetworkSession {
       return {
         ...chat,
         topic: sensitive ? '' : (channel?.topic ?? ''),
+        modes: !sensitive && channel?.modes ? '+' + channel.modes : undefined,
         joined: Boolean(channel),
         members: sensitive ? [] : this.#irc.members(chat.target),
       }

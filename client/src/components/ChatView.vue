@@ -209,6 +209,12 @@ function clearScreen() {
             }}</span>
           </h1>
           <ConnectionDetails :network="network" compact />
+          <code
+            v-if="!narrow && channel && connected && online && chat.joined && chat.modes"
+            class="channel-modes truncate"
+            :title="'Channel modes ' + chat.modes"
+            ><span class="sr-only">Channel modes </span>{{ chat.modes }}</code
+          >
         </div>
         <div class="byline">
           <button
@@ -496,6 +502,12 @@ function clearScreen() {
 }
 .heading-status {
   gap: 2px;
+}
+.channel-modes {
+  flex: none;
+  max-width: 40%;
+  color: var(--muted);
+  font: 13px var(--mono);
 }
 h1 {
   min-width: 0;

@@ -80,6 +80,8 @@ Use the sliders beside a network heading to connect, disconnect or change your n
 
 Use **Join channel → Browse channels** to request a list. Enter part of a name before requesting to narrow the results in EPIC5. Up to 1,000 standard directory rows are shown. Filter by name or topic, sort by population or name and select **Join** to review the channel. EPIC5’s normal output also appears in the console. Scripts that suppress or reformat replies can affect these views.
 
+On desktop, the flags beside the connection dot (for example, `+nt`) show the channel’s current modes. They update as the server reports changes. The header omits mode arguments such as channel keys and hides modes in sensitive chats.
+
 Open **Chat options → Manage channel** to read modes, edit the topic, inspect supported bans, exceptions, invite exceptions or quiets, and review moderation commands. The controls use the mode groups and ranks the server advertises. You may need channel privileges. On a community server, only the host can moderate the welcome channel. Read the proposed EPIC5 command before confirming it. Aliases and hooks can affect the result.
 
 Select a nickname to see shared channels, recent messages and optional WHOIS output. Select the status dot beside the chat name for network limits, uptime, connection history and the last heartbeat.

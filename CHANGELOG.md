@@ -4,6 +4,10 @@
 
 ## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.10...main)
 
+### Added
+
+- The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. Mode arguments, including channel keys, stay out of the header. Upgrading the IRC service reconnects networks. Replacing the community gateway ends guest sessions and signs members out.
+
 ### Fixed
 
 - Pasting an image puts its link at the cursor or replaces the selected text when you send. The position survives switching chats and reloading the tab.
