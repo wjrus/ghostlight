@@ -274,6 +274,34 @@ test(
 const customScript = readFileSync(new URL('../epic/custom.epic', import.meta.url))
 
 test(
+  'sv sends the client versions only to the selected channel or query',
+  { timeout: 5000 },
+  async (t) => {
+    const { home, wire, display, input, receive, quit } = await fixture(t)
+    writeFileSync(home + '/custom.epic', customScript)
+    receive(':alice!user@example.org JOIN :#one', ':alice!user@example.org JOIN :#gone')
+    await display.until((row) => row.level === 'JOINS' && row.target === '#gone')
+    receive(':alice!user@example.org PART #gone')
+    await display.until((row) => row.level === 'PARTS')
+
+    input('*', '/load custom.epic')
+    input('#one', '/sv')
+    input('#gone', '/sv')
+    input('bob', '/sv')
+    input('*', '/sv')
+    input('*', '/quote PING :done')
+    await wire.until((line) => line === 'PING :done')
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+    const message = `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/${version}`
+    assert.deepEqual(
+      wire.seen.filter((line) => /^(PRIVMSG|NOTICE) /.test(line)),
+      [`PRIVMSG #one :${message}`, `PRIVMSG bob :${message}`],
+    )
+    await quit('/quit Done', 'QUIT :Done')
+  },
+)
+
+test(
   'shrug sends a single literal message to the selected joined channel',
   { timeout: 5000 },
   async (t) => {

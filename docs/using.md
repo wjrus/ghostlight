@@ -373,7 +373,7 @@ Open **Networks** to compare the saved file with the last load reports. Choose o
 
 ### Custom aliases and colors
 
-See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug` and `/webinfo`. The [script guide](scripts.md) covers updating the shared aliases. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
+See [custom.epic](../epic/custom.epic) for `/rainbow`, `/shrug`, `/sv` and `/webinfo`. The [script guide](scripts.md) covers updating the shared aliases. You can also add plain-text panels and shortcuts to **Chat options**. Shortcuts insert a command in the composer for review.
 
 Chat, script output and server messages of the day can use ANSI and EPIC5 `Ctrl-X` foreground and background colors. The browser displays basic, bright, 256-color and RGB text. Cursor movement and other terminal commands are filtered out. [Load the custom aliases](scripts.md) and try `/rainbow Hello` in a joined channel or private chat.
 

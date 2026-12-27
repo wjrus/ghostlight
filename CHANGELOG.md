@@ -6,6 +6,7 @@
 
 ### Added
 
+- `/sv` shares your EPIC5 and Ghostlight versions in the current channel or private chat. [Import and load the updated sample script](docs/scripts.md) without reconnecting. Update its Ghostlight version when you upgrade.
 - The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. Mode arguments, including channel keys, stay out of the header. Upgrading the IRC service reconnects networks. Replacing the community gateway ends guest sessions and signs members out.
 
 ### Fixed

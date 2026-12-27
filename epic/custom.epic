@@ -1,5 +1,14 @@
 alias webinfo {echo $J as $N}
 
+# EPIC5 supplies its own version. Keep the Ghostlight release in sync with package.json.
+alias sv {
+    if (strlen($T)) {
+        //send ircII $J \($V\) [$info(I)] Ghostlight/0.1.0-beta.10
+    } else {
+        //echo Use /sv in a joined channel or private chat.
+    }
+}
+
 alias shrug {
     if (ischannel($C)) {
         //say ¯\\_(ツ)_/¯${strlen($*) ? [ $*] : []}

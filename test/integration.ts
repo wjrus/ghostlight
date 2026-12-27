@@ -249,6 +249,11 @@ test(
       () => seen('#fixture', '\x18{#ff0000,}H\x18{#ff8700,}i\x18{#,}\x0f'),
       'rainbow colors after network edits',
     )
+    await say('#fixture', '/sv')
+    await until(
+      () => irc.received.some((line) => line.startsWith('PRIVMSG #fixture :ircII EPIC5-')),
+      'version alias after network edits',
+    )
     irc.send(':bob!b@example.org PRIVMSG #fixture :synthetic-\x1b[31mpass')
     await until(() => seen('#fixture', '[redacted]'), 'credential split by color')
     irc.send(':irc.example.org 372 Alice :- \x1b[1;31mWelcome\x1b[0m back')
@@ -309,6 +314,10 @@ test(
     await until(
       () => irc.received.includes('PRIVMSG #fixture :¯\\_(ツ)_/¯'),
       'updated script autoload',
+    )
+    await until(
+      async () => (await state()).epic?.aliases.includes('sv') === true,
+      'version alias metadata after reconnect',
     )
     assert.ok(await seen('#fixture', 'Hello Alice!'))
     await say('#fixture', '/hello')
