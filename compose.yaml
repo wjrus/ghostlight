@@ -21,6 +21,8 @@ services:
     build:
       context: .
       target: engine
+      args:
+        GHOSTLIGHT_COMMIT: "${GHOSTLIGHT_LAB_RELEASE:-${GHOSTLIGHT_RELEASE:-${GHOSTLIGHT_COMMIT:-}}}"
     network_mode: none
     mem_limit: 192m
     pids_limit: 32
@@ -45,6 +47,8 @@ services:
     build:
       context: .
       target: engine
+      args:
+        GHOSTLIGHT_COMMIT: "${GHOSTLIGHT_ENGINE_RELEASE:-${GHOSTLIGHT_RELEASE:-${GHOSTLIGHT_COMMIT:-}}}"
     network_mode: none
     mem_limit: 384m
     pids_limit: 96

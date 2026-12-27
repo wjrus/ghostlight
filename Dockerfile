@@ -28,6 +28,8 @@ COPY licenses/ licenses/
 # A checkout made with umask 077 is readable only by root after COPY.
 # Normalize the packaged code, leaving all state and socket paths private.
 RUN chmod -R a+rX package.json *.ts server runner licenses
+ARG GHOSTLIGHT_COMMIT=""
+ENV GHOSTLIGHT_COMMIT=${GHOSTLIGHT_COMMIT}
 USER node
 CMD ["node", "runner/main.ts"]
 

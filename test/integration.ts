@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { TLSSocket } from 'node:tls'
 import type { CertificateInfo, History, Network, ScriptInfo, State } from '../contract.ts'
+import manifest from '../package.json' with { type: 'json' }
 import { signoffs } from '../signoffs.ts'
 import { network, fixture } from './fixture.ts'
 import { syntheticIRC } from './irc-server.ts'
@@ -52,7 +53,8 @@ test(
     await call('script', script)
     const custom = (await call('script', {
       name: 'custom.epic',
-      content: 'alias webinfo {echo Before reload}\n',
+      content:
+        'alias webinfo {echo Before reload}\neval echo Build $GHOSTLIGHT_VERSION $GHOSTLIGHT_COMMIT\n',
       autoload: true,
       updatedAt: 0,
     })) as ScriptInfo
@@ -102,6 +104,9 @@ test(
       'autoloaded alias metadata',
     )
     const autoloaded = (await state()).epic!
+    assert.ok(autoloaded.variables?.includes('GHOSTLIGHT_VERSION'))
+    assert.ok(autoloaded.variables?.includes('GHOSTLIGHT_COMMIT'))
+    assert.ok(await seen('*', `Build ${manifest.version} 0123456789abcdef0123456789abcdef01234567`))
     assert.equal(
       autoloaded.loads.find((entry) => entry.name === custom.name)?.updatedAt,
       custom.updatedAt,
@@ -251,7 +256,10 @@ test(
     )
     await say('#fixture', '/sv')
     await until(
-      () => irc.received.some((line) => line.startsWith('PRIVMSG #fixture :ircII EPIC5-')),
+      () =>
+        irc.received.includes(
+          `PRIVMSG #fixture :ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/${manifest.version} [0123456789ab]`,
+        ),
       'version alias after network edits',
     )
     irc.send(':bob!b@example.org PRIVMSG #fixture :synthetic-\x1b[31mpass')

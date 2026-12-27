@@ -47,6 +47,8 @@ services:
     build:
       context: ..
       target: engine
+      args:
+        GHOSTLIGHT_COMMIT: "${GHOSTLIGHT_COMMIT:-}"
     command: ["node", "runner/main.ts", "--guests"]
     network_mode: none
     mem_limit: 384m

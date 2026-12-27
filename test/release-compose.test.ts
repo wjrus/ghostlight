@@ -11,6 +11,10 @@ test('the single-file release pins every build and keeps sandboxing, loopback an
   const contexts = [...compose.matchAll(/^      context: (.*)$/gm)].map((match) => match[1])
   assert.deepEqual(contexts, Array(5).fill('https://github.com/wjrus/ghostlight.git#' + sha))
   assert.deepEqual(
+    [...compose.matchAll(/^        GHOSTLIGHT_COMMIT: "(.*)"$/gm)].map((match) => match[1]),
+    [sha, sha],
+  )
+  assert.deepEqual(
     [...compose.matchAll(/^      target: (.*)$/gm)].map((match) => match[1]),
     ['engine', 'engine', 'irc', 'web', 'frontend'],
   )

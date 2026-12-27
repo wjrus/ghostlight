@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
+import manifest from '../package.json' with { type: 'json' }
 import { ircPorts, validHost, validNick } from '../irc-rules.ts'
 import { lines, send, socketPath, wireBytes, write, type FromRunner } from '../protocol.ts'
 import {
@@ -20,6 +21,8 @@ import {
 process.umask(0o077)
 const epic = '/opt/epic'
 const stock = epic + '/share/epic5/script'
+const revision = process.env.GHOSTLIGHT_COMMIT ?? ''
+const commit = /^[0-9a-f]{40}$/.test(revision) ? revision : ''
 
 type Identity = { nick: string; username: string; realname: string; host: string; port: number }
 type Script = ReturnType<typeof scriptInput>
@@ -198,6 +201,9 @@ class Engine {
     const startup = [
       'load ' + stock + '/builtins',
       '^on send_public -"*"', // Preserve structured outgoing chat metadata.
+      // Register the public build fields in Explore before any user script runs.
+      '@ GHOSTLIGHT_VERSION = getenv(GHOSTLIGHT_VERSION)',
+      ...(commit ? ['@ GHOSTLIGHT_COMMIT = getenv(GHOSTLIGHT_COMMIT)'] : []),
       '^set load_path ' + this.scripts + ':' + stock,
     ]
     for (const script of scripts) {
@@ -221,6 +227,8 @@ class Engine {
           IRCPATH: stock,
           IRCUSER: username,
           IRCNAME: realname,
+          GHOSTLIGHT_VERSION: manifest.version,
+          GHOSTLIGHT_COMMIT: commit,
           GHOSTLIGHT_MULTIPLE: '1',
           GHOSTLIGHT_GUEST: this.guest ? '1' : undefined,
           GHOSTLIGHT_MEMBER: this.#sandbox ? '1' : undefined,

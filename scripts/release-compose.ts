@@ -16,6 +16,7 @@ export function standaloneCompose(source: string, sha: string): string {
     .replace('name: ghostlight\n', 'name: ghostlight-selfhost\n')
     .replace(/^    image: .+\n/gm, '')
     .replace(/^      context: \.$/gm, '      context: ' + context)
+    .replace(/^        GHOSTLIGHT_COMMIT: .*$/gm, `        GHOSTLIGHT_COMMIT: "${sha}"`)
     // Older release commits predate WEB_PORT interpolation in the source file.
     .replaceAll('http://localhost:8787}', 'http://localhost:${WEB_PORT:-8787}}')
   return `# Ghostlight · single-owner installation

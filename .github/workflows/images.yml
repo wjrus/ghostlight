@@ -78,6 +78,7 @@ jobs:
             tags=(--tag "$prefix-$target:$tag")
             if [[ -n ${VERSION_TAG:-} ]]; then tags+=(--tag "$prefix-$target:$VERSION_TAG"); fi
             docker buildx build --platform linux/amd64,linux/arm64 --target "$target" \
+              --build-arg "GHOSTLIGHT_COMMIT=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               "${tags[@]}" "${output[@]}" .

@@ -3,6 +3,9 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 project="ghostlight-check-$(openssl rand -hex 8)"
+# Exercise the independent production pins without using the checkout's revision.
+export GHOSTLIGHT_ENGINE_RELEASE=0123456789abcdef0123456789abcdef01234567
+export GHOSTLIGHT_LAB_RELEASE=abcdef0123456789abcdef0123456789abcdef01
 compose=(docker compose -p "$project")
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans

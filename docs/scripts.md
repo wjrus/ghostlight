@@ -12,11 +12,23 @@
 | `/sv` | Shares the EPIC5 and Ghostlight versions in the selected joined channel or private chat. |
 | `/webinfo` | Shows the EPIC5 version and current nickname locally in the active chat. |
 
-For example, `/sv` sends `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/0.1.0-beta.10`. EPIC5 supplies its version (`$J`), release date (`$V`) and commit number (`$info(I)`). When you upgrade Ghostlight, update the `Ghostlight/` label in your saved script and reload it.
+For example, `/sv` sends `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/0.1.0-beta.10 [0123456789ab]`. EPIC5 supplies its version (`$J`), release date (`$V`) and commit number (`$info(I)`). The sample shortens the Ghostlight commit to 12 characters and omits it when unavailable.
 
 In the network console or a channel you have left, `/sv` and `/shrug` show a local reminder. Neither falls back to a previous channel. In private chats, `/shrug` also stays local.
 
 `/rainbow <text>` pairs native EPIC5 `Ctrl-X` colors with matching ANSI 256-color sequences. It sends no mIRC color codes. About 33 ASCII letters fit on a typical IRC line, depending on the destination. EPIC5 rejects longer lines without splitting them. Clients that lack support for these codes may show the codes as text.
+
+## Use the Ghostlight version in a script
+
+`$GHOSTLIGHT_VERSION` holds the running Ghostlight engine’s package version. `$GHOSTLIGHT_COMMIT` holds its full 40-character Git commit ID when the build provides one. Both are available before your autoload scripts run. A browser-only update keeps the engine running, so its version and commit can differ from the browser’s.
+
+To see both values locally, enter `/eval echo $GHOSTLIGHT_VERSION $GHOSTLIGHT_COMMIT` in the network console. Inside an alias they expand directly.
+
+```irc
+alias mybuild {echo Ghostlight $GHOSTLIGHT_VERSION $GHOSTLIGHT_COMMIT}
+```
+
+The [managed deployment](operations.md), release Compose download and published images supply the commit automatically. To include it in a source build from a clean checkout, run `GHOSTLIGHT_COMMIT="$(git rev-parse HEAD)" docker compose build engine lab`. Leave it unset if the revision is unknown or private.
 
 ## Update aliases without disconnecting
 

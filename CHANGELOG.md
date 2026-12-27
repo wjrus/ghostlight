@@ -6,7 +6,7 @@
 
 ### Added
 
-- `/sv` shares your EPIC5 and Ghostlight versions in the current channel or private chat. [Import and load the updated sample script](docs/scripts.md) without reconnecting. Update its Ghostlight version when you upgrade.
+- EPIC5 scripts can read the engine’s `$GHOSTLIGHT_VERSION` and, when available, `$GHOSTLIGHT_COMMIT`. [Load the updated sample script](docs/scripts.md) to share both builds with `/sv` in a channel or private chat. Upgrading the engine reconnects IRC. Later script edits can load without reconnecting.
 - The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. Mode arguments, including channel keys, stay out of the header. Upgrading the IRC service reconnects networks. Replacing the community gateway ends guest sessions and signs members out.
 
 ### Fixed

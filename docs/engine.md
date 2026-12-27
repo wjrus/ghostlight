@@ -50,6 +50,12 @@ registration. The runner consumes this line. The `irc` service handles the
 external connection and TLS. Scripts can read the configured hostname and
 port, while EPIC5’s socket address and native TLS status describe the relay.
 
+The runner passes the package version and validated build commit to EPIC5 in
+its explicit environment. It registers [the build variables](scripts.md#use-the-ghostlight-version-in-a-script)
+before autoload, including in the draft lab and hosted member interpreters.
+Only a full lowercase hexadecimal Git commit is accepted. Each runner uses
+its own image’s metadata, including when an individual engine is staged.
+
 - The first network uses route 1. To attach a subsequent network the runner
   writes `+route<TAB>host<TAB>port<TAB>nick<TAB>username<TAB>realname<LF>`
   to standard input. The adapter reads these fields as data.

@@ -40,7 +40,7 @@ test('headless mode requires the separate display descriptor', () => {
   assert.match(result.stderr, /display pipe on fd 3/)
 })
 
-async function fixture(t) {
+async function fixture(t, build = {}) {
   const home = mkdtempSync('/tmp/ghostlight-test-')
   const server = createServer()
   t.after(() => {
@@ -75,6 +75,7 @@ async function fixture(t) {
         IRCPATH: home + ':' + stock,
         IRCUSER: 'sample',
         IRCNAME: 'Alice Example',
+        ...build,
         GHOSTLIGHT_SCRIPT_DIR: realpathSync(home),
         GHOSTLIGHT_RELAY_PORT: String(server.address().port),
       },
@@ -277,7 +278,10 @@ test(
   'sv sends the client versions only to the selected channel or query',
   { timeout: 5000 },
   async (t) => {
-    const { home, wire, display, input, receive, quit } = await fixture(t)
+    const { home, wire, display, input, receive, quit } = await fixture(t, {
+      GHOSTLIGHT_VERSION: '0.2.0-beta.3',
+      GHOSTLIGHT_COMMIT: '0123456789abcdef0123456789abcdef01234567',
+    })
     writeFileSync(home + '/custom.epic', customScript)
     receive(':alice!user@example.org JOIN :#one', ':alice!user@example.org JOIN :#gone')
     await display.until((row) => row.level === 'JOINS' && row.target === '#gone')
@@ -289,13 +293,22 @@ test(
     input('#gone', '/sv')
     input('bob', '/sv')
     input('*', '/sv')
+    input('*', '/setenv -GHOSTLIGHT_COMMIT')
+    input('bob', '/sv')
+    input('*', '/setenv -GHOSTLIGHT_VERSION')
+    input('bob', '/sv')
     input('*', '/quote PING :done')
     await wire.until((line) => line === 'PING :done')
-    const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-    const message = `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/${version}`
+    const base = 'ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight'
+    const message = base + '/0.2.0-beta.3 [0123456789ab]'
     assert.deepEqual(
       wire.seen.filter((line) => /^(PRIVMSG|NOTICE) /.test(line)),
-      [`PRIVMSG #one :${message}`, `PRIVMSG bob :${message}`],
+      [
+        `PRIVMSG #one :${message}`,
+        `PRIVMSG bob :${message}`,
+        `PRIVMSG bob :${base}/0.2.0-beta.3`,
+        `PRIVMSG bob :${base}`,
+      ],
     )
     await quit('/quit Done', 'QUIT :Done')
   },
