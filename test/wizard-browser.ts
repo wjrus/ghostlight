@@ -1,9 +1,11 @@
 /// <reference lib="dom" />
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright-core'
+import { wizardRelease } from '../scripts/wizard-release.ts'
+import { renderCompose, type WizardRelease } from '../site/wizard-compose.ts'
 import { checkAccessibility, launchBrowser } from './accessibility.ts'
 
 const site = new URL('../site/dist/', import.meta.url)
@@ -33,12 +35,14 @@ async function checkError(page: Page, id: string) {
   assert.ok((await error.innerText()).trim())
 }
 
-test('personal install choices stay in the browser and produce a usable Compose download', async (t) => {
+async function wizard(t: TestContext) {
   const browser = await launchBrowser()
   t.after(() => browser.close())
   const assets = new Set(readdirSync(site).map((file) => '/' + file))
   const errors: string[] = []
-  async function open(javaScriptEnabled: boolean) {
+  t.after(() => assert.deepEqual(errors, []))
+  mkdirSync('test-results', { recursive: true })
+  return async function open(javaScriptEnabled: boolean, fixture?: string) {
     const page = await browser.newPage({ javaScriptEnabled, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
     page.on('pageerror', (error) => errors.push(error.message))
@@ -56,7 +60,9 @@ test('personal install choices stay in the browser and produce a usable Compose 
         return route.abort()
       }
       return route.fulfill({
-        path: fileURLToPath(new URL(url.pathname.slice(1), site)),
+        ...(fixture && url.pathname === '/wizard.js'
+          ? { body: fixture, contentType: 'text/javascript' }
+          : { path: fileURLToPath(new URL(url.pathname.slice(1), site)) }),
         headers: {
           'Content-Security-Policy':
             "default-src 'self'; base-uri 'none'; form-action 'self'; script-src 'self'",
@@ -74,10 +80,13 @@ test('personal install choices stay in the browser and produce a usable Compose 
         },
       })
     })
-    await page.goto(install)
+    await page.goto(install + (fixture ? '#upgrade' : ''))
     return page
   }
+}
 
+test('personal install choices stay in the browser and produce a usable Compose download', async (t) => {
+  const open = await wizard(t)
   const manual = await open(false)
   assert.ok(await manual.locator('#wizard').isHidden())
   assert.ok(await manual.getByRole('link', { name: 'use prebuilt images manually' }).isVisible())
@@ -101,7 +110,6 @@ test('personal install choices stay in the browser and produce a usable Compose 
     assert.equal(await page.locator('#port').inputValue(), '8787')
     assert.equal(await yaml.inputValue(), '')
   }
-  mkdirSync('test-results', { recursive: true })
   assert.ok(await page.locator('#fallback').isHidden())
   await checkLayout(page, 'host')
   await next.press('Enter')
@@ -220,5 +228,116 @@ test('personal install choices stay in the browser and produce a usable Compose 
     await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]),
     [0, 0, ''],
   )
-  assert.deepEqual(errors, [])
+  await page.getByRole('link', { name: 'Upgrade', exact: true }).press('Enter')
+  await page.locator('#import-title:focus').waitFor()
+  await checkLayout(page, 'check')
+  const check = page.getByRole('button', { name: 'Check for updates' })
+  await check.click()
+  await page.locator('#import-error:focus').waitFor()
+  const picker = page.locator('#current-file')
+  const upload = (text: string) =>
+    picker.setInputFiles({
+      name: 'compose.yaml',
+      mimeType: 'application/yaml',
+      buffer: Buffer.from(text),
+    })
+  await upload('x'.repeat(65537))
+  await check.click()
+  assert.match(await page.locator('#import-error').innerText(), /64 KiB/)
+  await upload(lan + '# synthetic-private-value\n')
+  await check.click()
+  await page.locator('#import-error:focus').waitFor()
+  assert.match(await page.locator('#import-error').innerText(), /unmodified/)
+  assert.doesNotMatch(await page.locator('body').innerText(), /synthetic-private-value/)
+  assert.equal(await page.locator('#download').getAttribute('href'), null)
+  await upload(lan)
+  await check.press('Enter')
+  await page.getByRole('heading', { name: 'Your file is up to date.' }).waitFor()
+  assert.equal(await picker.inputValue(), '')
+  assert.equal(await page.locator('#summary-project').innerText(), 'radio-club')
+  assert.equal(await page.locator('#summary-address').innerText(), 'https://chat.example.org')
+  assert.equal(await page.locator('#summary-access').innerText(), 'LAN proxy · 192.168.1.20:8787')
+  assert.equal(await page.locator('#summary-storage').innerText(), '/mnt/cache/appdata/radio')
+  assert.ok(await page.locator('#output').isHidden())
+  assert.equal(await page.locator('#download').getAttribute('href'), null)
+  await checkLayout(page, 'current')
+  await page.getByRole('button', { name: 'Check another file' }).click()
+  assert.ok(await page.locator('#import-title:focus').isVisible())
+  await page.goBack()
+  await page.locator('#host-title:focus').waitFor()
+  assert.equal(page.url(), install)
+  assert.ok(await page.locator('#import').isHidden())
+  assert.equal(await page.locator('#summary-project').innerText(), 'ghostlight-selfhost')
+})
+
+test('a new release upgrades saved YAML in place without repeating owner setup', async (t) => {
+  const open = await wizard(t)
+  const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const { previous = [], ...current }: WizardRelease & { previous?: WizardRelease[] } = JSON.parse(
+    read('site/wizard-release.json'),
+  )
+  const history = [current, ...previous]
+  const beta = history.find((item) => item.version === '0.1.0-beta.10')
+  assert.ok(beta)
+  // Simulate the next publication without distributing any unpublished images.
+  const next = {
+    ...wizardRelease(read('compose.yaml'), '1.2.3', 'a'.repeat(40)),
+    cloudflare: read('docs/compose.cloudflare.yaml'),
+    caddyfile: read('docs/Caddyfile.cloudflare'),
+  }
+  const module = read('site/dist/wizard.js')
+    .replace(/^export const release = .*$/m, () => 'export const release = ' + JSON.stringify(next))
+    .replace(
+      /^export const previous = .*$/m,
+      () => 'export const previous = ' + JSON.stringify(history),
+    )
+  const page = await open(true, module)
+  const options = {
+    project: 'radio-club',
+    access: 'lan' as const,
+    lanIp: '192.168.1.20',
+    origin: 'https://chat.example.org',
+    port: '9876',
+    appdata: '/mnt/cache/appdata/radio',
+    network: '',
+    tokenFile: '',
+  }
+  const source = renderCompose(beta, options)
+  const updated = renderCompose(next, options)
+  await page
+    .locator('#current-file')
+    .setInputFiles({ name: 'invalid.yml', mimeType: 'text/plain', buffer: Buffer.from('invalid') })
+  await page.locator('#paste summary').press('Enter')
+  await page.locator('#current-yaml').fill(source.trimEnd())
+  assert.equal(await page.locator('#current-file').inputValue(), '')
+  await page.getByRole('button', { name: 'Check for updates' }).press('Enter')
+  await page.getByRole('heading', { name: 'Your upgrade is ready.' }).waitFor()
+  assert.equal(await page.locator('#current-yaml').inputValue(), '')
+  assert.equal(await page.locator('#preview textarea').inputValue(), updated)
+  const instructions = page.locator('#instructions')
+  assert.deepEqual(await instructions.locator('code').allTextContents(), [
+    'docker compose ps',
+    'docker compose rm --stop --force lab',
+    'docker compose pull && docker compose up -d --wait',
+  ])
+  assert.doesNotMatch(await instructions.innerText(), /--create|--remove-orphans|down -v/)
+  await checkLayout(page, 'upgrade')
+  const download = page.waitForEvent('download')
+  await page.locator('#download').click()
+  assert.equal(readFileSync(await (await download).path(), 'utf8'), updated)
+  await page.locator('#manager').selectOption('stack')
+  assert.match(await instructions.innerText(), /existing stack named radio-club/)
+  assert.doesNotMatch(await instructions.innerText(), /docker compose|--create/)
+  await page.locator('#copy').click()
+  assert.equal(await page.locator('body').getAttribute('data-copied'), updated)
+  await page.getByRole('link', { name: 'New install' }).click()
+  await page.locator('#host-title:focus').waitFor()
+  assert.equal(await page.locator('#download').getAttribute('href'), null)
+  assert.equal(await page.locator('#preview textarea').inputValue(), '')
+  assert.equal(await page.locator('#summary-address').textContent(), '')
+  assert.deepEqual(
+    await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]),
+    [0, 0, ''],
+  )
+  assert.equal(page.url(), install + '#new')
 })

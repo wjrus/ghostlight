@@ -32,12 +32,16 @@
     <main id="main" class="wrap">
       <div class="heading">
         <p class="eyebrow">Self-hosting</p>
-        <h1>Install Ghostlight<em>.</em></h1>
-        <p>
+        <h1><span id="action">Install</span> Ghostlight<em>.</em></h1>
+        <p id="intro">
           Get one Docker Compose file for your own private IRC client. Your answers stay in this
           tab.
         </p>
       </div>
+      <nav id="modes" aria-label="Setup options" hidden>
+        <a href="#new">New install</a>
+        <a href="#upgrade">Upgrade</a>
+      </nav>
       <div id="fallback">
         <p>
           The file generator needs JavaScript. You can also
@@ -54,6 +58,41 @@
             <li><span>2</span> Access</li>
             <li><span>3</span> Install</li>
           </ol>
+          <section id="import" aria-labelledby="import-title" hidden>
+            <h2 id="import-title" tabindex="-1">Check your Compose file</h2>
+            <p class="hint" id="import-hint">
+              Use the original <code>compose.yaml</code> from the wizard. If you edited it or use
+              extra Compose files, follow the manual upgrade guide below.
+            </p>
+            <label class="picker">
+              <span>Current Compose file</span>
+              <input
+                type="file"
+                id="current-file"
+                accept=".yaml,.yml"
+                aria-describedby="import-hint"
+              />
+            </label>
+            <details id="paste">
+              <summary>Or paste the YAML</summary>
+              <textarea
+                id="current-yaml"
+                aria-label="Current Compose YAML"
+                rows="7"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                wrap="off"
+              ></textarea>
+            </details>
+            <p class="error" id="import-error" tabindex="-1" role="alert" hidden></p>
+            <p class="hint">Keep passwords, tokens and <code>.env</code> files out of this page.</p>
+            <div class="actions">
+              <button class="cta primary" type="submit">
+                Check for updates <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
           <section aria-labelledby="host-title">
             <h2 id="host-title" tabindex="-1">Where will Ghostlight run?</h2>
             <p class="hint">Choose an always-on machine to stay on IRC while your laptop sleeps.</p>
@@ -258,40 +297,52 @@
             <p id="file-hint" class="hint">
               Save it as <code>compose.yaml</code> in a new, empty folder on your Docker host.
             </p>
-            <div class="actions">
-              <a class="cta primary" id="download" download="compose.yaml"
-                ><svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" /></svg
-                >Download compose.yaml</a
-              >
-              <button class="cta" type="button" id="copy">Copy YAML</button>
+            <div id="output">
+              <div class="actions">
+                <a class="cta primary" id="download" download="compose.yaml"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" /></svg
+                  >Download compose.yaml</a
+                >
+                <button class="cta" type="button" id="copy">Copy YAML</button>
+              </div>
+              <p id="feedback" role="status"></p>
+              <details id="preview">
+                <summary>Review compose.yaml</summary>
+                <textarea
+                  aria-label="Generated Compose file"
+                  rows="14"
+                  readonly
+                  spellcheck="false"
+                  wrap="off"
+                ></textarea>
+              </details>
+              <h3 id="instructions-title">Start Ghostlight</h3>
+              <label data-mode="upgrade" hidden
+                >How do you manage Ghostlight?
+                <select id="manager">
+                  <option value="terminal">Docker Compose in a terminal</option>
+                  <option value="stack">Stack manager (Portainer or Dockge)</option>
+                </select>
+              </label>
+              <ol id="instructions"></ol>
+              <p class="hint" data-mode="new">
+                Keep this file, project name and storage together for upgrades.
+                <a href="/guides.html#first-run">What to do after sign-in</a>
+              </p>
             </div>
-            <p id="feedback" role="status"></p>
-            <details id="preview">
-              <summary>Review compose.yaml</summary>
-              <textarea
-                aria-label="Generated Compose file"
-                rows="14"
-                readonly
-                spellcheck="false"
-                wrap="off"
-              ></textarea>
-            </details>
-            <h3>Start Ghostlight</h3>
-            <ol id="instructions"></ol>
-            <p class="hint">
-              Keep this file, project name and storage together for upgrades.
-              <a href="/guides.html#first-run">What to do after sign-in</a>
-            </p>
             <div class="actions">
-              <button class="cta back" type="button">Edit choices</button>
-              <button id="restart" type="button">Start over</button>
+              <button class="cta back" data-mode="new" type="button">Edit choices</button>
+              <button id="restart" data-mode="new" type="button">Start over</button>
+              <button id="another" class="cta" data-mode="upgrade" type="button" hidden>
+                Check another file
+              </button>
             </div>
           </section>
         </div>
         <aside aria-labelledby="summary-title">
           <div class="stage-art">
-            <p class="eyebrow">Personal install</p>
+            <p class="eyebrow" id="summary-kind">Personal install</p>
             <h2 id="summary-title">Your setup</h2>
           </div>
           <dl>
@@ -299,36 +350,47 @@
               <dt>Release</dt>
               <dd><a id="release">Ghostlight</a></dd>
             </div>
-            <div>
+            <div data-mode="new">
               <dt>Host</dt>
               <dd id="summary-host"></dd>
             </div>
-            <div>
+            <div class="imported" hidden>
+              <dt>Your file</dt>
+              <dd id="summary-version"></dd>
+            </div>
+            <div class="imported" hidden>
+              <dt>Address</dt>
+              <dd id="summary-address"></dd>
+            </div>
+            <div class="setting">
               <dt>Access</dt>
               <dd id="summary-access"></dd>
             </div>
-            <div>
+            <div class="setting">
               <dt>Storage</dt>
               <dd id="summary-storage"></dd>
             </div>
-            <div>
+            <div class="setting">
               <dt>Project</dt>
               <dd id="summary-project"></dd>
             </div>
           </dl>
-          <p>
+          <p data-mode="upgrade" hidden>
+            The wizard compares your file with published releases. It can’t see your running
+            containers or changes made outside the file.
+          </p>
+          <p data-mode="new">
             Requires <a href="https://docs.docker.com/compose/install/">Docker Compose</a> 2.24.4 or
             newer with Linux containers. Images are prebuilt for AMD64 and ARM64.
           </p>
         </aside>
       </form>
       <p class="other">
-        Already running Ghostlight?
-        <a
-          href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#upgrading-an-existing-installation"
-          >Upgrade in place</a
+        Using a custom setup?
+        <a href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#upgrade-manually"
+          >Manual upgrade guide</a
         >
-        to keep your data. <a href="/guides.html#install">Build from source</a>
+        <a href="/guides.html#install">Build from source</a>
       </p>
     </main>
     <footer class="wrap">

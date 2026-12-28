@@ -28,8 +28,10 @@ and preview the landing page on its own.
 npm run site:preview
 ```
 
-Open `/install.html` on the preview server to try the install wizard. For guest
-chat and sign-in alongside the website, use the combined build below.
+Open `/install.html` on the preview server to try the install wizard. Under
+**Upgrade** (`/install.html#upgrade`), choose a downloaded file or paste its
+YAML and select **Check for updates**. The browser checks the file locally.
+For guest chat and sign-in alongside the website, use the combined build below.
 
 After editing the page or shared screenshots, rebuild and run the Chrome
 checks for navigation, keyboard access, narrow screens, clipboard fallback
@@ -51,6 +53,8 @@ the browser and takes no passwords or tokens.
 After publishing a release and [verifying anonymous image pulls](../docs/images.md#publish-from-a-fork-or-the-upstream-repository),
 set `release` to the full 40-character public release commit SHA. Run this
 from a checkout containing that commit and the [snapshot generator](../scripts/wizard-release.ts).
+The generator retains previous releases automatically so **Upgrade** can
+recognize older files. Keep the current snapshot in place until the command succeeds.
 
 ```sh
 (
@@ -64,9 +68,10 @@ from a checkout containing that commit and the [snapshot generator](../scripts/w
 
 Review the snapshot diff, update the version references in the installation guides,
 rebuild the site and run the [browser checks](#preview-and-test). Test a download
-in a fresh directory before committing the verified snapshot. Updating the public
-website is a separate step. Once it’s live, link the guides directly to
-`https://ghostlight.chat/install.html` and remove the preview wording.
+in a fresh directory and check a file from the previous wizard release before
+committing the verified snapshot. Updating the public website is a separate
+step. Once it’s live, link the guides directly to `https://ghostlight.chat/install.html`
+and `/install.html#upgrade` and remove the preview wording.
 
 ## Serving the page
 

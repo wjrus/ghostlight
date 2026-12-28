@@ -136,6 +136,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
   assert.equal(page.url(), origin + '/guides.html')
   await page.locator(`#install a[href="${lan}"]`).waitFor()
   await page.locator('#install a[href="/install.html"]').waitFor()
+  await page.locator('#install a[href="/install.html#upgrade"]').waitFor()
   assert.equal((await page.locator('#install pre code').allTextContents()).join('\n'), commands)
   const host = page.locator('#host details')
   await host.locator('summary').press('Enter')
@@ -280,6 +281,10 @@ test('static site works on phones and desktops with and without scripting', asyn
     }
     const install = page.getByRole('link', { name: 'Install Ghostlight', exact: true })
     assert.equal(await install.getAttribute('href'), '/install.html')
+    assert.equal(
+      await page.getByRole('link', { name: 'Upgrade', exact: true }).getAttribute('href'),
+      '/install.html#upgrade',
+    )
     const commands = await page.locator('.terminal code').innerText()
     await page.getByRole('link', { name: 'Features', exact: true }).click()
     assert.equal(new URL(page.url()).hash, '#features')

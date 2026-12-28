@@ -1,23 +1,40 @@
-import { release, renderCompose, validateOptions } from './wizard.js'
+import {
+  maxComposeBytes,
+  previous,
+  release,
+  renderCompose,
+  upgradeCompose,
+  validateOptions,
+} from './wizard.js'
 
 const byId = (id) => document.getElementById(id)
 const form = byId('wizard')
-const sections = [...form.querySelectorAll('section')]
+const sections = [...form.querySelectorAll('section:not(#import)')]
 const steps = [...form.querySelectorAll('.progress li')]
-const file = form.querySelector('textarea')
+const file = byId('preview').querySelector('textarea')
+const picker = byId('current-file')
+const paste = byId('current-yaml')
 const download = byId('download')
 const guides = 'https://github.com/wjrus/ghostlight/blob/main/docs/'
+const intro = byId('intro').textContent
 let step = 0
+let upgrading = false
+let checked
 
-function showStep(index) {
+function showStep(index, focus = true) {
   step = index
+  const current = upgrading && step === 0 ? byId('import') : sections[step]
+  byId('import').hidden = current !== byId('import')
+  steps[0].parentElement.hidden = upgrading
   sections.forEach((section, i) => {
-    section.hidden = i !== step
+    section.hidden = section !== current
     if (i === step) steps[i].setAttribute('aria-current', 'step')
     else steps[i].removeAttribute('aria-current')
   })
-  sections[step].querySelector('h2').focus()
-  steps[0].parentElement.scrollIntoView({ block: 'start' })
+  if (focus) {
+    current.querySelector('h2').focus({ preventScroll: true })
+    form.scrollIntoView({ block: 'start' })
+  }
 }
 
 function options() {
@@ -68,15 +85,22 @@ function update() {
   byId('summary-host').textContent = form.querySelector(
     '[name=host]:checked + svg + strong',
   ).textContent
-  byId('summary-access').textContent = {
-    local: 'Localhost',
+  summary({ access, appdata: bind ? appdata || 'Host folder' : '', project })
+}
+
+function summary({ access, appdata, project, network, lanIp, port }) {
+  const label = {
+    local: upgrading ? 'Localhost or SSH' : 'Localhost',
     ssh: 'SSH tunnel',
     lan: 'LAN proxy',
     docker: 'Docker proxy',
     proxy: 'Local proxy',
     cloudflare: 'Cloudflare Tunnel',
   }[access]
-  byId('summary-storage').textContent = bind ? appdata || 'Host folder' : 'Docker volumes'
+  const upstream =
+    network || (lanIp ? lanIp + ':' + port : access === 'proxy' && port ? '127.0.0.1:' + port : '')
+  byId('summary-access').textContent = upstream ? label + ' · ' + upstream : label
+  byId('summary-storage').textContent = appdata || 'Docker volumes'
   byId('summary-project').textContent = project || 'Choose a name'
 }
 
@@ -109,47 +133,48 @@ function validate(settings) {
 }
 
 // Keep generated commands and addresses as text, including in the clipboard fallback.
+const list = byId('instructions')
+function item(text, command) {
+  const li = document.createElement('li')
+  li.textContent = text
+  if (command) {
+    const block = document.createElement('div')
+    block.className = 'command'
+    const pre = document.createElement('pre')
+    const code = document.createElement('code')
+    code.textContent = command
+    pre.append(code)
+    const copy = document.createElement('button')
+    copy.type = 'button'
+    copy.setAttribute('aria-live', 'polite')
+    copy.textContent = 'Copy'
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(command)
+        copy.textContent = 'Copied'
+      } catch {
+        window.getSelection().selectAllChildren(code)
+        copy.textContent = 'Selected for copying'
+      }
+      setTimeout(() => (copy.textContent = 'Copy'), 2500)
+    })
+    block.append(pre, copy)
+    li.append(block)
+  }
+  list.append(li)
+  return li
+}
+function guide(li, path, label) {
+  const link = document.createElement('a')
+  link.href = guides + path
+  link.textContent = label
+  link.target = '_blank'
+  link.rel = 'noreferrer'
+  li.append(' ', link)
+}
+
 function instructions({ host, access, port, origin, lanIp, network, tokenFile, project, appdata }) {
-  const list = byId('instructions')
   list.replaceChildren()
-  function item(text, command) {
-    const li = document.createElement('li')
-    li.textContent = text
-    if (command) {
-      const block = document.createElement('div')
-      block.className = 'command'
-      const pre = document.createElement('pre')
-      const code = document.createElement('code')
-      code.textContent = command
-      pre.append(code)
-      const copy = document.createElement('button')
-      copy.type = 'button'
-      copy.setAttribute('aria-live', 'polite')
-      copy.textContent = 'Copy'
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(command)
-          copy.textContent = 'Copied'
-        } catch {
-          window.getSelection().selectAllChildren(code)
-          copy.textContent = 'Selected for copying'
-        }
-        setTimeout(() => (copy.textContent = 'Copy'), 2500)
-      })
-      block.append(pre, copy)
-      li.append(block)
-    }
-    list.append(li)
-    return li
-  }
-  function guide(li, path, label) {
-    const link = document.createElement('a')
-    link.href = guides + path
-    link.textContent = label
-    link.target = '_blank'
-    link.rel = 'noreferrer'
-    li.append(' ', link)
-  }
   const stack = host === 'stack'
   const tunnel = access === 'cloudflare'
   const proxy = ['lan', 'docker', 'proxy'].includes(access)
@@ -281,17 +306,139 @@ function instructions({ host, access, port, origin, lanIp, network, tokenFile, p
   )
 }
 
+function upgradeInstructions() {
+  const stack = byId('manager').value === 'stack'
+  const project = checked.options.project
+  list.replaceChildren()
+  guide(
+    item(
+      'Save your current YAML and back up the data, keys and notifications folders or volumes. Expect a brief IRC reconnect.',
+    ),
+    'install.md#back-up-and-restore',
+    'Backup guide',
+  )
+  if (stack) {
+    item(
+      'Open the existing stack named ' +
+        project +
+        '. Compare its storage and address with the release check. If the name or settings differ, stop and follow the manual upgrade guide.',
+    )
+    item(
+      'Replace the YAML in that stack, pull the new images and update it in place. Keep all volumes.',
+    )
+    if (checked.retireLab)
+      item(
+        'The lab service has been retired. If its container remains after the update, remove only that container. Keep its volume for rollback.',
+      )
+  } else {
+    item(
+      'In the folder with your old compose.yaml, confirm you see your running ' +
+        project +
+        ' containers. If the project or storage differs, stop and use the manual upgrade guide.',
+      'docker compose ps',
+    )
+    if (checked.retireLab)
+      item(
+        'Before replacing the old file, remove the retired lab container. This keeps its volume for rollback.',
+        'docker compose rm --stop --force lab',
+      )
+    item(
+      'Replace compose.yaml in that same folder with the download. Pull the images and wait for the services to become healthy.',
+      'docker compose pull && docker compose up -d --wait',
+    )
+  }
+  item(
+    'Open ' +
+      checked.options.origin +
+      ' as usual and check your networks. If you see the setup screen, stop and verify the project and storage before continuing. Keep your existing owner account.',
+  )
+}
+
+function prepareFile(yaml) {
+  file.value = yaml
+  download.href = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' }))
+}
+
+function showUpgrade() {
+  const { from, options, yaml } = checked
+  byId('summary-version').textContent = 'v' + from.version
+  byId('summary-address').textContent = options.origin
+  for (const row of form.querySelectorAll('.setting, .imported')) row.hidden = false
+  summary(options)
+  byId('output').hidden = !yaml
+  byId('ready-title').textContent = yaml ? 'Your upgrade is ready.' : 'Your file is up to date.'
+  byId('file-hint').textContent = yaml
+    ? 'Upgrade from v' +
+      from.version +
+      ' to v' +
+      release.version +
+      '. Your project, storage and connection settings stay the same. ' +
+      (checked.retireLab
+        ? 'Keep your old file in place until the instructions say to replace it.'
+        : 'Save your old file before replacing it.')
+    : 'This file already uses v' +
+      release.version +
+      ', the latest release in the wizard. You can keep it as is.'
+  if (yaml) {
+    prepareFile(yaml)
+    upgradeInstructions()
+  }
+  showStep(2)
+}
+
+async function checkFile() {
+  const selected = picker.files[0]
+  const warning = byId('import-error')
+  function problem(message) {
+    warning.textContent = message
+    warning.hidden = false
+    warning.focus()
+  }
+  if (!selected && !paste.value.trim())
+    return problem('Choose a Compose file or paste its YAML first.')
+  if (selected && selected.size > maxComposeBytes)
+    return problem('Choose a wizard file up to 64 KiB.')
+  let source = paste.value
+  if (selected) {
+    try {
+      source = await selected.text()
+    } catch {
+      if (picker.files[0] === selected)
+        problem('Could not read the file. Choose it again or paste the YAML.')
+      return
+    }
+    // A new selection, a paste or a mode switch supersedes a pending read.
+    if (picker.files[0] !== selected) return
+  }
+  try {
+    checked = upgradeCompose(source, release, previous)
+  } catch (error) {
+    return problem(error.message)
+  }
+  picker.value = ''
+  paste.value = ''
+  showUpgrade()
+}
+
 function discardFile() {
   if (download.hasAttribute('href')) URL.revokeObjectURL(download.href)
   download.removeAttribute('href')
   file.value = ''
   byId('preview').open = false
   byId('feedback').textContent = ''
-  byId('instructions').replaceChildren()
+  list.replaceChildren()
 }
 
 form.addEventListener('input', (event) => {
   clearErrors()
+  if (upgrading) {
+    if (event.target === paste) picker.value = ''
+    if (event.target === picker) {
+      paste.value = ''
+      byId('paste').open = false
+    }
+    return
+  }
   if (event.target.name === 'host') {
     if (event.target.value === 'unraid') {
       byId('storage').open = true
@@ -304,14 +451,14 @@ form.addEventListener('submit', (event) => {
   event.preventDefault()
   if (step === 2) return
   clearErrors()
+  if (upgrading) return checkFile()
   const settings = options()
   if (!validate(settings)) return
   if (step === 1) {
     try {
       const yaml = renderCompose(release, settings)
       instructions(settings)
-      file.value = yaml
-      download.href = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' }))
+      prepareFile(yaml)
     } catch {
       const warning = byId('generation-error')
       warning.hidden = false
@@ -329,13 +476,44 @@ for (const back of form.querySelectorAll('.back')) {
     showStep(step - 1)
   })
 }
-byId('restart').addEventListener('click', () => {
+function start(focus = true) {
+  upgrading = location.hash === '#upgrade'
+  checked = undefined
   form.reset()
   discardFile()
   clearErrors()
   byId('storage').open = false
+  byId('paste').open = false
+  for (const link of byId('modes').querySelectorAll('a')) {
+    if ((link.hash === '#upgrade') === upgrading) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  }
+  byId('action').textContent = upgrading ? 'Upgrade' : 'Install'
+  document.title = byId('action').textContent + ' Ghostlight — Docker Compose wizard'
+  byId('intro').textContent = upgrading
+    ? 'Keep your settings and get the latest Compose file. Your file stays in this tab.'
+    : intro
+  byId('summary-kind').textContent = upgrading ? 'Upgrade' : 'Personal install'
+  byId('summary-title').textContent = upgrading ? 'Release check' : 'Your setup'
+  const mode = upgrading ? 'upgrade' : 'new'
+  for (const element of form.querySelectorAll('[data-mode]'))
+    element.hidden = element.dataset.mode !== mode
+  for (const row of form.querySelectorAll('.imported')) row.hidden = true
+  for (const row of form.querySelectorAll('.setting')) row.hidden = upgrading
+  byId('summary-version').textContent = byId('summary-address').textContent = ''
+  byId('output').hidden = false
+  byId('ready-title').textContent = 'Your Compose file is ready.'
+  byId('instructions-title').textContent = upgrading
+    ? 'Update your installation'
+    : 'Start Ghostlight'
   update()
-  showStep(0)
+  showStep(0, focus)
+}
+byId('manager').addEventListener('change', upgradeInstructions)
+byId('restart').addEventListener('click', () => start())
+byId('another').addEventListener('click', () => start())
+window.addEventListener('hashchange', () => {
+  if (['', '#new', '#upgrade'].includes(location.hash)) start()
 })
 byId('copy').addEventListener('click', async () => {
   try {
@@ -350,6 +528,7 @@ byId('copy').addEventListener('click', async () => {
 })
 byId('release').textContent = 'v' + release.version
 byId('release').href = 'https://github.com/wjrus/ghostlight/releases/tag/v' + release.version
-update()
 form.hidden = false
+byId('modes').hidden = false
 byId('fallback').hidden = true
+start(false)

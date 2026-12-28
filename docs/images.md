@@ -42,6 +42,8 @@ The fourth image runs only with the `frontend` profile. These images cover the p
 
 ## Upgrade or roll back
 
+For a single unchanged wizard file, [check it for updates in the wizard](install.md#upgrade-a-wizard-installation). Its image tags are pinned directly in the YAML. The steps below apply to the manual two-file installation.
+
 [Pin the existing Compose project name](install.md#upgrading-an-existing-installation) and keep the Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention. Update both Compose files and `GHOSTLIGHT_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. A full stack replacement can reconnect all networks. Avoid automatic per-container updates that mix versions.
 
 If a pull fails, keep the running stack and check the repository prefix, tag and [package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Public images support anonymous pulls. For private packages use Docker’s credential store. Keep tokens out of `.env`. If an update fails after startup, restore the matching files and previous tag, check data compatibility and repeat step 3. Never delete volumes to resolve a pull error.

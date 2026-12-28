@@ -33,7 +33,7 @@ For a new private workspace, the upcoming [install wizard](install.md#install-wi
 | A cloud provider with persistent Compose apps | [Connect its private proxy](cloud.md) |
 | An Unraid server | [Set up appdata on a storage pool](unraid.md) |
 | A registry tag or a fork to publish | [Use GHCR images](images.md) |
-| An older installation | [Upgrade in place](install.md#upgrading-an-existing-installation) |
+| An existing installation | [Check a wizard file for updates](install.md#upgrade-a-wizard-installation) or [upgrade manually](install.md#upgrade-manually) |
 
 ## Use the client
 

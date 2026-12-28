@@ -240,3 +240,74 @@ networks:
   if (source.includes('${')) throw new Error('Unexpected Compose variable.')
   return '# Ghostlight v' + release.version + '\n' + source
 }
+
+export const maxComposeBytes = 65536
+
+function normalizeCompose(source: string) {
+  if (
+    typeof source !== 'string' ||
+    source.length > maxComposeBytes ||
+    new TextEncoder().encode(source).byteLength > maxComposeBytes
+  )
+    throw new Error('Choose a Compose file no larger than 64 KiB.')
+
+  // Ignore only transport differences. Preserve indentation, comments and
+  // spaces on every nonblank line, including the first and last ones.
+  const lines = source
+    .replace(/^\uFEFF/, '')
+    .replaceAll('\r\n', '\n')
+    .split('\n')
+  let start = 0
+  let end = lines.length
+  while (start < end && /^[ \t]*$/.test(lines[start])) start++
+  while (end > start && /^[ \t]*$/.test(lines[end - 1])) end--
+  return lines.slice(start, end).join('\n') + '\n'
+}
+
+// Read only the fields written by the wizard. Verify the entire file against
+// a trusted snapshot before displaying or reusing any of these values.
+function readOptions(source: string): WizardOptions {
+  const project = source.match(/^name: "([^"\r\n]{1,63})"$/m)?.[1] ?? ''
+  const origin = source.match(/^      ORIGIN: "([^"\r\n]{1,267})"$/m)?.[1] ?? ''
+  const appdata = source.match(/^        source: "([^"\r\n]{1,1024})\/data"$/m)?.[1] ?? ''
+  const network = source.match(/^    name: "([^"\r\n]{1,63})"$/m)?.[1] ?? ''
+  const tokenFile = source.match(/^    file: "([^"\r\n]{1,1024})"$/m)?.[1] ?? ''
+  const binding = source.match(/^      - "([\d.]{7,15}):(\d{1,5}):8080"$/m)
+  const port = binding?.[2] ?? ''
+  const lanIp = binding && binding[1] !== '127.0.0.1' ? binding[1] : ''
+  // SSH forwarding and local access generate the same loopback binding.
+  let access: WizardOptions['access'] = 'local'
+  if (tokenFile) access = 'cloudflare'
+  else if (network) access = 'docker'
+  else if (lanIp) access = 'lan'
+  else if (origin.startsWith('https://')) access = 'proxy'
+  return { project, origin, appdata, network, tokenFile, port, lanIp, access }
+}
+
+function hasLab(release: WizardRelease) {
+  return release.compose.split('\nvolumes:\n', 1)[0].includes('\n  lab:\n')
+}
+
+export function upgradeCompose(
+  source: string,
+  release: WizardRelease,
+  previous: readonly WizardRelease[] = [],
+) {
+  const canonical = normalizeCompose(source)
+  const header = canonical.split('\n', 1)[0]
+  const from = [release, ...previous].find((item) => header === '# Ghostlight v' + item.version)
+  const options = readOptions(canonical)
+  if (
+    !from ||
+    Object.keys(validateOptions(options)).length ||
+    renderCompose(from, options) !== canonical
+  )
+    throw new Error('Choose an unmodified compose.yaml from a supported version of this wizard.')
+
+  return {
+    from,
+    options,
+    yaml: from === release ? null : renderCompose(release, options),
+    retireLab: hasLab(from) && !hasLab(release),
+  }
+}

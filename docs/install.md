@@ -113,6 +113,23 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 **Keep the project name from your running installation.** Compose uses it to find your volumes. Fresh source installs default to `ghostlight` and new standalone builds to `ghostlight-selfhost`. Earlier beta installs have different defaults. For hosts using `scripts/deploy`, follow the [managed upgrade](operations.md#upgrading-to-ghostlight) instead.
 
+### Upgrade a wizard installation
+
+Use **Upgrade** in the [wizard preview](../site/README.md#preview-and-test) only if you run one unchanged wizard file. Choose your current `compose.yaml` or paste its YAML, then select **Check for updates**. Keep passwords, tokens and `.env` files out of the form. The check runs in your browser without uploading the file or contacting Docker.
+
+**Up to date** means your file matches the wizard’s current release (Beta 10). No file changes are needed. The wizard cannot see which images are running. Use the [manual instructions](#upgrade-manually) for edited, unknown or newer files, extra Compose overrides or manual installs.
+
+For a recognized older file, the wizard offers a new download with pinned images. Choose how you manage Ghostlight to see the steps for your terminal or stack manager.
+
+1. Read the [changelog](../CHANGELOG.md), save a copy of the old YAML and [back up the database, uploads, pastes and both keys](#back-up-and-restore). The encrypted export omits uploads and credentials. Check compatibility before downgrading. Older versions can prune permanent channel logs.
+2. Check the actual stack name and settings in your manager or run `docker compose ls`, `docker compose ps` and `docker compose config` privately in the existing directory. Check for overrides, including `.env`, `-p` and `-f`. Compare the new file with the running configuration. Keep the same project, volumes, storage paths, proxy settings and tunnel token file path.
+3. Update in place and expect IRC to reconnect.
+   - **Terminal, including Unraid** — Only if the wizard says the upgrade retires `lab`, run `docker compose rm --stop --force lab` with the old file first. Save the new download as `compose.yaml` in the existing directory. Run `docker compose pull && docker compose up -d --wait`.
+   - **Stack manager** — Replace the YAML in the existing stack and redeploy under the same name. If the upgrade retires `lab` and its container remains, remove only that container.
+4. Check service health and sign in with your existing account. Skip owner creation. If setup appears, stop and recheck the project name and mounts. Never delete volumes to fix an upgrade.
+
+### Upgrade manually
+
 **Upgrading from Beta 9 to Beta 10 reconnects IRC.** If you host a community, update both projects in the same maintenance window. Guests lose their sessions and members need to sign in again. Review older history and exported backups for sensitive messages recorded under alternate spellings of nicknames or channels. The update leaves those copies untouched.
 
 1. Read the [changelog](../CHANGELOG.md), finish any unsent messages and [back up the database, uploads and keys](#back-up-and-restore). Save the current Compose files and private `.env` for rollback.
@@ -122,7 +139,7 @@ Open the file locally, choose a password and delete the file. The link contains 
    - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
    - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
    - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [proxy override](lan.md#choose-the-upstream) to match.
-   - **Wizard installation** — Keep the same project or stack name, storage paths, volumes and access settings. Compare the new file with your saved copy before updating the existing stack. Keep the old file for rollback and skip owner creation.
+   - **Customized wizard file** — Compare your file with the target release, preserve your edits and update all image pins together. Check compatibility before downgrading. Skip owner creation.
    - **[Prebuilt images](images.md#upgrade-or-roll-back)** — Update the Compose files and `GHOSTLIGHT_IMAGE_TAG` together.
 4. Check `docker compose config` privately. Verify the project name, volumes and bind mounts still point to the same data and keys. Leave the database and its journal files in place. Ghostlight opens the existing database under its original filename.
 5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, including wizard files, run `docker compose pull && docker compose up --no-build --detach --wait` or update the existing stack in your manager. For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.

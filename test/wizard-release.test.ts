@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { wizardRelease } from '../scripts/wizard-release.ts'
+import { refreshWizard, wizardRelease } from '../scripts/wizard-release.ts'
 
 const source = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8')
 const sha = 'a'.repeat(40)
@@ -51,4 +51,42 @@ test('the wizard refuses ambiguous releases or unexpected Docker builds', () => 
     source.replace('  frontend:', '  additional:\n  frontend:'),
   ])
     assert.throws(() => wizardRelease(changed, version, sha), /Compose layout/)
+})
+
+function snapshot(version: string, digit: string) {
+  return {
+    ...wizardRelease(source, version, digit.repeat(40)),
+    cloudflare: 'cloudflare ' + version,
+    caddyfile: 'caddyfile ' + version,
+  }
+}
+
+test('refresh retains the original templates once each in descending release order', () => {
+  const nine = snapshot('0.1.0-beta.9', '9')
+  const ten = snapshot('0.1.0-beta.10', 'a')
+  const stable = snapshot('0.1.0', 'b')
+  const beta = snapshot('0.1.1-beta.1', 'c')
+  assert.deepEqual(refreshWizard(nine, nine), nine)
+  const first = refreshWizard(nine, ten)
+  assert.deepEqual(first, { ...ten, previous: [nine] })
+  assert.deepEqual(refreshWizard(first, ten), first)
+  const second = refreshWizard(first, stable)
+  assert.deepEqual(refreshWizard(second, beta), { ...beta, previous: [stable, ten, nine] })
+  const candidate = snapshot('0.1.0-rc.1', 'd')
+  assert.equal(refreshWizard(first, candidate).version, candidate.version)
+  assert.throws(() => refreshWizard(candidate, ten))
+  assert.throws(() => refreshWizard(stable, candidate))
+})
+
+test('refresh refuses downgrades, conflicting release pins and malformed history', () => {
+  const nine = snapshot('0.1.0-beta.9', '9')
+  const ten = snapshot('0.1.0-beta.10', 'a')
+  const eleven = snapshot('0.1.0-beta.11', 'b')
+  const current = refreshWizard(nine, ten)
+  assert.throws(() => refreshWizard(ten, nine))
+  assert.throws(() => refreshWizard(current, { ...ten, sha: eleven.sha }))
+  assert.throws(() => refreshWizard(current, { ...eleven, sha: nine.sha }))
+  assert.throws(() => refreshWizard(current, { ...ten, compose: 'changed' }))
+  assert.throws(() => refreshWizard({ ...eleven, previous: [current] }, eleven))
+  assert.throws(() => refreshWizard({ ...ten, previous: [nine, nine] }, eleven))
 })
