@@ -1,0 +1,10 @@
+# For a reverse proxy on another machine. Restrict the published port to
+# the proxy before starting. See lan.md for the network and firewall setup.
+services:
+  web:
+    environment:
+      ORIGIN: ${ORIGIN:?Set the public HTTPS origin without a trailing slash}
+    ports: !override
+      - target: 8080
+        published: "${WEB_PORT:-8787}"
+        host_ip: "${GHOSTLIGHT_LAN_IP:?Set the private IPv4 address of the Ghostlight host}"

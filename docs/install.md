@@ -10,7 +10,7 @@ For a guided first install, start with [Install Ghostlight](https://ghostlight.c
 - Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers, whose memory limits total 1,280 MiB.
 - A browser and a private terminal. EPIC5, Node and SQLite run in the containers.
 
-For a home server with a reverse proxy, start with [LAN and Nginx Proxy Manager](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
+For remote access to your home server, start with the [Nginx Proxy Manager guide](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
 
 ## Run locally
 
@@ -28,7 +28,7 @@ Without Git, [download the source ZIP](https://github.com/wjrus/ghostlight/archi
 The last command creates the owner once. Use a private interactive terminal and enter the same password of at least 12 characters twice. Keystrokes stay hidden. Keep the password in a password manager. This command cannot reset an existing account.
 
 - **On this computer**, open [localhost:8787](http://localhost:8787) and sign in.
-- **On another computer**, [forward the port through SSH](#connect-over-ssh), [set up a LAN or VPN address](lan.md) or [configure HTTPS](#use-https).
+- **On another computer**, [forward the port through SSH](#connect-over-ssh) or [configure HTTPS](#use-https).
 
 If the setup page is already open, select **Check again**. After signing in, choose [Join an IRC network](https://ghostlight.chat/guides.html#join), [Host a community](https://ghostlight.chat/guides.html#host) or [Restore a backup](https://ghostlight.chat/guides.html#restore). The standard installation runs a private client. Hosting guests requires the [managed public services](../demo/README.md#start-a-server-from-your-settings).
 
@@ -44,7 +44,7 @@ An IP address works too. Leave the terminal open and visit [localhost:8787](http
 
 ## Use HTTPS
 
-For private access from a phone or laptop, follow [Use Ghostlight on a LAN or VPN](lan.md). It covers Nginx Proxy Manager, a dedicated Docker network and the standalone download.
+If your gateway forwards TCP 443 to Nginx Proxy Manager, [add a Proxy Host for Ghostlight](lan.md). Use the same public HTTPS address at home and away. The guide covers NPM on another LAN machine and on the same Docker host.
 
 If you use Cloudflare DNS and want to keep inbound ports closed, follow the [Cloudflare Tunnel guide](cloudflare.md). Its Compose override includes a private gateway.
 
@@ -67,7 +67,7 @@ irc.example.org {
 }
 ```
 
-A proxy inside another container needs the [private proxy network](cloud.md) instead of the host’s loopback address. The [managed nginx example](operations.md) uses the optional split frontend and **two** ports. A shared hostname with public chat needs [separate routing](../demo/README.md#one-domain-for-everyone) for each account type.
+A proxy in another container can use a [private Docker network](cloud.md) on the same host or a [restricted LAN port](lan.md#npm-on-another-lan-machine) on a different host. The [managed nginx example](operations.md) uses the optional split frontend and **two** ports. A shared hostname with public chat needs [separate routing](../demo/README.md#one-domain-for-everyone) for each account type.
 
 Sign in at your HTTPS address. Register passkeys and enable notifications at the address you plan to keep. Uploaded links and paste URLs use that origin.
 
@@ -77,7 +77,7 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS.
 
-For a fresh local installation, run `docker compose up --build --detach --wait` in that directory. Run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally). For a [LAN proxy](lan.md#connect-the-two-compose-projects) or an [upgrade](#upgrading-an-existing-installation), follow the steps for that installation before starting any containers.
+For a fresh local installation, run `docker compose up --build --detach --wait` in that directory. Run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally). For [Nginx Proxy Manager](lan.md#choose-the-upstream) or an [upgrade](#upgrading-an-existing-installation), follow the steps for that installation before starting any containers.
 
 ### Create a private setup file
 
@@ -111,7 +111,7 @@ Open the file locally, choose a password and delete the file. The link contains 
 3. Update your installation while keeping the existing storage paths, proxy settings, `ORIGIN` and `WEB_PORT`. When moving to Ghostlight, rename any app-specific variables to `GHOSTLIGHT_APPDATA`, `GHOSTLIGHT_PROXY_NETWORK`, `GHOSTLIGHT_IMAGE_TAG` and `GHOSTLIGHT_IMAGE_PREFIX` as applicable.
    - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
    - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
-   - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [LAN proxy override](lan.md#connect-the-two-compose-projects) to match.
+   - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [proxy override](lan.md#choose-the-upstream) to match.
    - **[Prebuilt images](images.md#upgrade-or-roll-back)** — Update the Compose files and `GHOSTLIGHT_IMAGE_TAG` together.
 4. Check `docker compose config` privately. Verify the project name, volumes and bind mounts still point to the same data and keys. Leave the database and its journal files in place. Ghostlight opens the existing database under its original filename.
 5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, [pull and start the new images](images.md#install-from-a-published-tag). For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.

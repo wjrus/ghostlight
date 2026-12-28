@@ -3,7 +3,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 unset ORIGIN COMPOSE_PROFILES GHOSTLIGHT_IMAGE_TAG GHOSTLIGHT_APPDATA GHOSTLIGHT_PROXY_NETWORK GHOSTLIGHT_IMAGE_PREFIX
-unset GHOSTLIGHT_TUNNEL_TOKEN_FILE GHOSTLIGHT_PROXY_ALIAS
+unset GHOSTLIGHT_TUNNEL_TOKEN_FILE GHOSTLIGHT_PROXY_ALIAS GHOSTLIGHT_LAN_IP
 export WEB_PORT=17887
 config() {
   docker compose --env-file /dev/null -p ghostlight-check -f compose.yaml "$@" config --format json
@@ -34,7 +34,7 @@ for mode in standalone managed; do
   ' >/dev/null
 done
 
-for option in ghcr cloud unraid cloudflare; do
+for option in ghcr cloud unraid cloudflare lan; do
   if config -f "docs/compose.$option.yaml" >/dev/null 2>&1; then
     echo "Missing $option settings must fail before startup." >&2
     exit 1
@@ -42,6 +42,24 @@ for option in ghcr cloud unraid cloudflare; do
 done
 export GHOSTLIGHT_IMAGE_TAG=sha-test GHOSTLIGHT_APPDATA=/mnt/cache/appdata/ghostlight
 export GHOSTLIGHT_PROXY_NETWORK=fixture-proxy ORIGIN=https://chat.example.org
+
+# A proxy on another machine needs exactly one binding on the selected
+# interface. Neither setting may silently fall back to a local default.
+if config -f docs/compose.lan.yaml >/dev/null 2>&1 ||
+   ORIGIN= GHOSTLIGHT_LAN_IP=192.0.2.20 config -f docs/compose.lan.yaml >/dev/null 2>&1; then
+  echo 'The LAN proxy requires a host address and a public origin.' >&2
+  exit 1
+fi
+for combination in lan 'ghcr lan' 'unraid lan' 'ghcr unraid lan'; do
+  files=()
+  for option in $combination; do files+=(-f "docs/compose.$option.yaml"); done
+  GHOSTLIGHT_LAN_IP=192.0.2.20 config "${files[@]}" | jq -e '
+    .services |
+    .web.environment.ORIGIN == env.ORIGIN and
+    ([.[] | .ports[]?] | length == 1) and
+    (.web.ports[0] | .host_ip == "192.0.2.20" and .published == "17887" and .target == 8080)
+  ' >/dev/null
+done
 
 # A proxy serving several private installations needs an unambiguous upstream
 # name for each one. No service should publish a host port in this setup.
@@ -135,4 +153,4 @@ for combination in cloudflare 'ghcr cloudflare' 'unraid cloudflare' 'ghcr unraid
       any(.web.volumes[]; .target == "/data" and (.type == "bind") == ($options | contains("unraid"))))
   ' >/dev/null || { echo "Invalid Compose configuration for $combination" >&2; exit 1; }
 done
-echo 'Default, GHCR, proxy, Unraid and Cloudflare Tunnel Compose configurations passed.'
+echo 'Default, community, GHCR, shared and LAN proxy, Unraid and Cloudflare Tunnel Compose configurations passed.'
