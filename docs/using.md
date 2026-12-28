@@ -352,7 +352,7 @@ on -connect "*" { echo Connected to $0 on $1 }
 
 ### Save, load and restore
 
-**Save** syncs the source. To run it, select an online network if prompted and choose **Save & load**. For a saved revision, choose **Load** or type `/load hello.epic` with your filename. Commands in the file run in the selected network’s context. EPIC5 shares aliases, hooks, variables and settings across networks, so load the file just once. Loading keeps connections intact. Saving or deleting a file leaves live definitions in place until you redefine or remove them.
+**Save** syncs the source. While connected to IRC, choose **Save & load** to run it. For a saved revision, choose **Load** or type `/load hello.epic` with your filename. **Scripts are global across all your networks and channels.** One EPIC5 process loads each file once. Commands that run immediately use the active connection. Loading keeps connections intact. Saving or deleting a file leaves live definitions in place until you redefine or remove them.
 
 After the example loads successfully, type `/webhello` in chat. The greeting shows the EPIC5 version without sending a message to IRC.
 
@@ -366,7 +366,7 @@ Where available, **Reconnect this network** in network settings leaves other con
 
 In **EPIC5 scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands.
 
-Open **Networks** to compare the saved file with the last load reports. Choose one online network, select **Review load**, then **Load script**. Check the report and jump to the first reported line in the editor if necessary.
+Open **Load report** to compare the saved file with the last load. To run it again, choose **Review load**, then **Load script**. Check the report and jump to the first reported line in the editor if necessary.
 
 **Console** runs commands in the selected network’s server window. Review the destination and command carefully. A command or alias can send messages, change shared settings or disconnect you. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
 

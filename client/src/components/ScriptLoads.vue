@@ -1,38 +1,34 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Network, ScriptInfo } from '../../../contract.ts'
-import { ApiError, errorText, post } from '../api.ts'
 import { loadState } from '../script-tools.ts'
-import { useStage } from '../useStage.ts'
 
-const hosted = useStage()
-const props = defineProps<{ script: ScriptInfo; networks: Network[]; changed: boolean }>()
-const busy = defineModel<boolean>('busy', { required: true })
-const selected = defineModel<string>('selected', { required: true })
-const result = ref<{ id: string; before?: number; problem?: string }>()
-const rows = computed(() =>
-  props.networks.map((network) => {
-    const { label, report } = loadState(network, props.script)
-    const last = result.value?.id === network.id ? result.value : undefined
-    return {
-      network,
-      label,
-      report,
-      last,
-      pending: last && !last.problem && last.before === report?.reportedAt,
-    }
-  }),
-)
-const target = computed(() =>
-  rows.value.find((row) => row.network.id === selected.value && row.network.status === 'online'),
-)
+const props = defineProps<{
+  script: ScriptInfo
+  context?: Network
+  changed: boolean
+  busy: boolean
+  sent: string
+}>()
+const emit = defineEmits<{ load: [] }>()
+const state = computed(() => loadState(props.context, props.script))
 const review = ref<Pick<Network, 'id' | 'name' | 'connectedAt'>>()
-const info = ref('')
+const problem = ref('')
 function prepare() {
-  if (props.changed || busy.value || !target.value) return
-  const { id, name, connectedAt } = target.value.network
+  if (props.changed || props.busy || !props.context) return
+  const { id, name, connectedAt } = props.context
   review.value = { id, name, connectedAt }
-  info.value = ''
+  problem.value = ''
+}
+function load() {
+  if (props.busy || props.changed || !review.value) return
+  const { id, connectedAt } = review.value
+  review.value = undefined
+  if (props.context?.id !== id || props.context.connectedAt !== connectedAt) {
+    problem.value = 'The connection changed. Review the script again.'
+    return
+  }
+  emit('load')
 }
 const date = new Intl.DateTimeFormat([], {
   month: 'short',
@@ -41,34 +37,9 @@ const date = new Intl.DateTimeFormat([], {
   minute: '2-digit',
   second: '2-digit',
 })
-async function load() {
-  if (busy.value || props.changed || !review.value) return
-  const { id, connectedAt } = review.value
-  const row = target.value
-  const { name, updatedAt } = props.script
-  review.value = undefined
-  if (!row || row.network.id !== id || row.network.connectedAt !== connectedAt) {
-    info.value = 'The connection changed. Review your selection again.'
-    return
-  }
-  busy.value = true
-  result.value = { id, before: row.report?.reportedAt }
-  try {
-    await post('load', { networkId: id, name, updatedAt })
-    info.value = 'Sent /load using ' + row.network.name + '.'
-  } catch (error) {
-    const problem =
-      error instanceof ApiError && error.status < 500
-        ? errorText(error)
-        : 'Delivery uncertain. Check EPIC5 before trying again.'
-    result.value = { id, problem }
-  } finally {
-    busy.value = false
-  }
-}
 </script>
 <template>
-  <section class="rollout stack" aria-label="Load reports">
+  <section class="stack" aria-label="Load report">
     <div>
       <h3>{{ script.name || 'New script' }}</h3>
       <p v-if="changed" class="small">Save your changes before loading.</p>
@@ -77,51 +48,22 @@ async function load() {
         {{ script.autoload ? 'Autoload on' : 'Autoload off' }}
       </p>
     </div>
-    <p v-if="!hosted" class="small">
-      Choose the network for commands in this file. EPIC5 loads the script once and shares aliases,
-      hooks and settings across networks.
-      <template v-if="networks.some((item) => item.individualEngine)">
-        Individually staged engines load scripts separately.
+    <p class="small" role="status">
+      {{ state.label }}
+      <template v-if="state.report">
+        · {{ date.format(state.report.reportedAt) }} ·
+        <span v-if="state.report.errors" class="danger">
+          {{ state.report.errors }} loader {{ state.report.errors === 1 ? 'error' : 'errors' }}
+        </span>
+        <template v-else>No loader errors</template>
       </template>
     </p>
-    <div class="rows" role="radiogroup" aria-label="Network context for loading">
-      <label
-        class="check"
-        v-for="{ network, label, report, last, pending } of rows"
-        :key="network.id"
-      >
-        <input
-          type="radio"
-          name="script-network"
-          v-model="selected"
-          :aria-label="'Load using ' + network.name"
-          :value="network.id"
-          :disabled="busy || changed || !!review || network.status !== 'online'"
-        />
-        <span class="grow">
-          <b>{{ network.name }}{{ network.individualEngine ? ' · Separate engine' : '' }}</b>
-          <span v-if="last?.problem" class="danger">{{ last.problem }}</span>
-          <span v-if="pending" class="small">Waiting for a new EPIC5 report…</span>
-          <span v-else class="small"
-            >{{ label
-            }}<template v-if="report">
-              · {{ date.format(report.reportedAt) }} ·
-              <span :class="{ danger: report.errors }">{{
-                report.errors
-                  ? report.errors + ' loader ' + (report.errors === 1 ? 'error' : 'errors')
-                  : 'No loader errors'
-              }}</span></template
-            ></span
-          >
-        </span>
-      </label>
-      <p v-if="!rows.length" class="small">Connect a network to load this script.</p>
-    </div>
-    <p v-if="info" role="status" class="small">{{ info }}</p>
+    <p v-if="sent" class="small" role="status">{{ sent }}</p>
+    <p v-if="problem" class="danger" role="alert">{{ problem }}</p>
     <template v-if="review">
       <p class="small">
-        Run <code>/load {{ script.name }}</code> using {{ review.name }}. This can send messages or
-        change live connections.
+        Run <code>/load {{ script.name }}</code> once. Commands that run immediately use
+        {{ review.name }} and can send messages or change live connections.
       </p>
       <div class="actions">
         <button type="button" class="quiet" @click="review = undefined">Cancel</button>
@@ -131,15 +73,19 @@ async function load() {
       </div>
     </template>
     <template v-else>
-      <p class="small">
-        Loading runs saved code immediately. Reports show what EPIC5 read. A hook can intercept a
-        load before EPIC5 reports it.
+      <p v-if="!context" class="small">Connect to IRC to load this script.</p>
+      <p v-else class="small">
+        <template v-if="context.individualEngine"
+          >This load uses a separately staged EPIC5 process.</template
+        >
+        <template v-else>EPIC5 loads the script once for your whole workspace.</template>
+        A hook can intercept a load before EPIC5 reports it.
       </p>
       <div class="actions">
         <button
           class="button primary"
           type="button"
-          :disabled="busy || changed || !target"
+          :disabled="busy || changed || !context"
           @click="prepare"
         >
           Review load
@@ -149,7 +95,7 @@ async function load() {
   </section>
 </template>
 <style scoped>
-.rollout {
+.stack {
   gap: 13px;
   overflow-wrap: anywhere;
   grid-template-columns: minmax(0, 1fr);
@@ -157,24 +103,5 @@ async function load() {
 h3 {
   font-size: 16px;
   margin-bottom: 5px;
-}
-.rows {
-  overflow: auto;
-  max-height: min(320px, 39dvh);
-}
-.rows label {
-  padding: 12px;
-  background: var(--input);
-}
-.rows label + label {
-  border-top: 1px solid var(--line);
-}
-b,
-.small,
-.danger {
-  display: block;
-}
-.small .danger {
-  display: inline;
 }
 </style>

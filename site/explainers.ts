@@ -219,7 +219,7 @@ export const sections: { name: string; stories: Story[] }[] = [
         questions: [
           [
             'How do I run the greeting?',
-            'Open EPIC5 scripts and choose Try an example. Review the code and select an online network if prompted. Choose Save & load and check the load report, then type /webhello in chat. The example uses echo, so only you see the greeting.',
+            'Open EPIC5 scripts and choose Try an example. Review the code. Choose Save & load and check the load report, then type /webhello in chat. The example uses echo, so only you see the greeting.',
           ],
           [
             'Why doesn’t saving change chat?',

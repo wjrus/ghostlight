@@ -11,6 +11,7 @@
 
 ### Changed
 
+- The script editor shows one **Load report** for all networks and channels. Scripts still load once in the shared EPIC5 process.
 - The [Nginx Proxy Manager guide](docs/lan.md) now covers remote access through a gateway that forwards HTTPS to NPM. A new optional [Compose override](docs/compose.lan.yaml) lets a proxy on another LAN machine reach Ghostlight. The default web port stays on loopback.
 
 ### Fixed

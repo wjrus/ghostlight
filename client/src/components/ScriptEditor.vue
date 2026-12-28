@@ -17,14 +17,14 @@ import ScriptSource from './ScriptSource.vue'
 import ScriptConsole from './ScriptConsole.vue'
 import ScriptExplorer from './ScriptExplorer.vue'
 import ScriptLoads from './ScriptLoads.vue'
-import { inlineHelp, type Definition } from '../script-tools.ts'
+import { inlineHelp, scriptContext, type Definition } from '../script-tools.ts'
 import type { Address } from '../chat.ts'
 
 const props = defineProps<{ scripts: ScriptInfo[]; networks: Network[]; networkId?: string }>()
 const emit = defineEmits<{ close: []; choose: [address: Address] }>()
 const ask = useConfirm()
 const hosted = useStage()
-const tools = { source: 'Source', inspect: 'Explore', loads: 'Networks', console: 'Console' }
+const tools = { source: 'Source', inspect: 'Explore', loads: 'Load report', console: 'Console' }
 const tool = ref<keyof typeof tools>('source')
 const consoleView = ref<InstanceType<typeof ScriptConsole>>()
 defineExpose({ append: (message: Message) => consoleView.value?.append(message) })
@@ -47,8 +47,9 @@ const issues = {
   file: 'Could not open a script',
   nested: 'Error in another script loaded here',
 }
-const selected = ref(props.networkId ?? props.networks[0]?.id ?? '')
-const network = computed(() => props.networks.find((entry) => entry.id === selected.value))
+const context = computed(() => scriptContext(props.networks, props.networkId))
+const consoleId = ref(props.networkId ?? context.value?.id ?? props.networks[0]?.id ?? '')
+const consoleNetwork = computed(() => props.networks.find((entry) => entry.id === consoleId.value))
 const busy = ref(false)
 const problem = ref('')
 const outcome = ref('')
@@ -71,7 +72,7 @@ const stale = computed(
     (latest.value ? latest.value.updatedAt > saved.value.updatedAt : listed.value),
 )
 const report = computed(() =>
-  network.value?.epic?.loads.find((entry) => entry.name === saved.value.name),
+  context.value?.epic?.loads.find((entry) => entry.name === saved.value.name),
 )
 const currentReport = computed(
   () => report.value && report.value.updatedAt === saved.value.updatedAt && !stale.value,
@@ -79,7 +80,7 @@ const currentReport = computed(
 const errorLine = computed(() =>
   currentReport.value && !dirty.value ? report.value?.line : undefined,
 )
-watch([selected, () => report.value?.reportedAt, () => network.value?.status], () => {
+watch([() => context.value?.id, () => report.value?.reportedAt], () => {
   sent.value = ''
 })
 
@@ -102,12 +103,12 @@ async function definition(item: Definition) {
   await jump(item.line)
 }
 async function openConsole() {
-  const networkId = network.value?.id
-  if (networkId && (await mayDiscard()) && network.value?.id === networkId)
+  const networkId = consoleNetwork.value?.id
+  if (networkId && (await mayDiscard()) && consoleNetwork.value?.id === networkId)
     emit('choose', { networkId, target: '*' })
 }
-watch(network, (owner) => {
-  if (!owner) selected.value = props.networks[0]?.id ?? ''
+watch(consoleNetwork, (owner) => {
+  if (!owner) consoleId.value = context.value?.id ?? props.networks[0]?.id ?? ''
 })
 
 function stamp(time: number) {
@@ -240,6 +241,7 @@ async function importFile(file?: File) {
 async function persist(load: boolean) {
   if (busy.value || stale.value) return
   const value = draft.value
+  const connection = load ? context.value : undefined
   outcome.value = problem.value = ''
   if (!validScriptName(value.name)) {
     problem.value =
@@ -257,17 +259,22 @@ async function persist(load: boolean) {
       reset({ ...info, content: value.content.replaceAll(/\r\n?/g, '\n') })
       outcome.value = 'Saved ' + info.name + '.'
     }
-    if (load && network.value) {
-      const destination = network.value
-      sent.value = 'Sending /load to ' + destination.name + '…'
+    if (connection) {
+      if (
+        connection.id !== context.value?.id ||
+        connection.connectedAt !== context.value.connectedAt
+      ) {
+        problem.value = 'The connection changed. Review the script before loading again.'
+        return
+      }
+      sent.value = 'Sending /load…'
       await post('load', {
-        networkId: destination.id,
+        networkId: connection.id,
         name: value.name,
         updatedAt: saved.value.updatedAt,
       })
       outcome.value = ''
-      if (sent.value)
-        sent.value = 'Sent /load ' + value.name + ' to ' + destination.name + '. No new report yet.'
+      if (sent.value) sent.value = 'Sent /load ' + value.name + '. No new report yet.'
     }
   } catch (error) {
     sent.value = ''
@@ -397,15 +404,12 @@ onBeforeUnmount(() => {
             {{ label }}
           </button>
         </div>
-        <div
-          class="row"
-          v-if="!hosted?.localOnly && networks.length && (tool === 'inspect' || tool === 'console')"
-        >
+        <div class="row" v-if="!hosted?.localOnly && networks.length > 1 && tool === 'console'">
           <span class="small">Network</span>
           <select
-            v-model="selected"
+            v-model="consoleId"
             class="control grow"
-            aria-label="Network context"
+            aria-label="Console network"
             :disabled="busy"
           >
             <option v-for="item in networks" :key="item.id" :value="item.id">
@@ -417,24 +421,25 @@ onBeforeUnmount(() => {
           v-if="tool === 'inspect'"
           :draft="draft"
           :scripts="scripts"
-          :epic="network?.epic"
+          :epic="context?.epic"
           @jump="definition"
         />
         <ScriptLoads
           v-else-if="tool === 'loads'"
-          v-model:busy="busy"
-          v-model:selected="selected"
+          :busy="busy"
+          :sent="sent"
           :script="saved"
-          :networks="networks"
+          :context="context"
           :changed="dirty || !!stale || !saved.updatedAt"
+          @load="persist(true)"
         />
         <template v-else-if="tool === 'console'">
           <ScriptConsole
-            v-if="network"
-            :key="network.id"
+            v-if="consoleNetwork"
+            :key="consoleNetwork.id"
             ref="consoleView"
             v-model:busy="busy"
-            :network="network"
+            :network="consoleNetwork"
             @open="openConsole"
           />
           <p v-else class="small">Connect a network to use the console.</p>
@@ -541,14 +546,16 @@ onBeforeUnmount(() => {
           <p class="small">
             Only load scripts you trust. They can send messages as you.
             <template v-if="hosted">
-              Your devices share one EPIC5 session. Loaded scripts can keep running after you sign
-              out.
+              Scripts are global across your channels and can keep running after you sign out.
             </template>
-            <template v-else-if="network?.individualEngine">
-              This network uses a separate interpreter.
+            <template v-else-if="context?.individualEngine">
+              This load uses a separately staged EPIC5 process.
             </template>
             <template v-else>
-              Networks share aliases, hooks and settings. The selected network runs the script.
+              Scripts are global across all your networks and channels.
+              <template v-if="context && networks.length > 1">
+                Commands that run immediately use {{ context.name }}.
+              </template>
             </template>
           </p>
           <p v-if="stale && !busy" class="alert" role="alert">
@@ -557,8 +564,8 @@ onBeforeUnmount(() => {
           <p v-if="problem" class="alert" role="alert">{{ problem }}</p>
           <p v-if="outcome" class="success" role="status">{{ outcome }}</p>
           <p v-if="sent && !dirty" class="small report" role="status">{{ sent }}</p>
-          <p v-if="report && network" class="small report" role="status">
-            Last EPIC5 report on {{ network.name }} · {{ stamp(report.reportedAt) }} ·
+          <p v-if="report" class="small report" role="status">
+            Last EPIC5 report · {{ stamp(report.reportedAt) }} ·
             {{
               currentReport ? 'Saved revision' : 'Earlier revision from ' + stamp(report.updatedAt)
             }}
@@ -576,17 +583,6 @@ onBeforeUnmount(() => {
             <template v-else>No loader errors reported</template>
           </p>
           <div class="footer row">
-            <select
-              v-if="!hosted?.localOnly && networks.length"
-              v-model="selected"
-              class="control grow"
-              aria-label="Network context for loading"
-              :disabled="busy"
-            >
-              <option v-for="item in networks" :key="item.id" :value="item.id">
-                {{ item.name }}{{ item.status === 'online' ? '' : ' · ' + item.status }}
-              </option>
-            </select>
             <button
               class="button"
               :class="{ primary: !networks.length }"
@@ -600,12 +596,8 @@ onBeforeUnmount(() => {
               v-if="networks.length"
               class="button primary"
               type="button"
-              :title="
-                network?.status === 'online'
-                  ? 'Load using this network'
-                  : 'Connect a network to load this script'
-              "
-              :disabled="busy || network?.status !== 'online' || !!stale || !draft.content"
+              :title="context ? 'Load once in EPIC5' : 'Connect to IRC to load this script'"
+              :disabled="busy || !context || !!stale || !draft.content"
               @click="persist(true)"
             >
               <Play /> {{ dirty ? 'Save & load' : 'Load' }}
@@ -624,6 +616,9 @@ onBeforeUnmount(() => {
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+.footer {
+  justify-content: flex-end;
 }
 .tools {
   display: flex;
@@ -788,9 +783,6 @@ onBeforeUnmount(() => {
   }
   .footer {
     flex-wrap: wrap;
-  }
-  .footer select {
-    flex: 1 0 100%;
   }
   .footer button {
     flex: auto;

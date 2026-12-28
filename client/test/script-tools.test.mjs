@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { outline, runtimeNames, commandIssue, inlineHelp, loadState } from '../src/script-tools.ts'
+import {
+  outline,
+  runtimeNames,
+  commandIssue,
+  inlineHelp,
+  loadState,
+  scriptContext,
+} from '../src/script-tools.ts'
 
 test('literal navigation retains line numbers and file revision without bodies or patterns', () => {
   const code = [
@@ -47,6 +54,19 @@ test('live inspector supports older interpreters and shows no variable values', 
     { kind: 'Variable', name: 'TEST' },
     { kind: 'Setting', name: 'BEEP' },
   ])
+})
+test('one global load uses the active IRC connection or a live shared fallback', () => {
+  const first = { id: 'a', status: 'online' }
+  const active = { id: 'b', status: 'online' }
+  const offline = { id: 'c', status: 'offline' }
+  const staged = { id: 'd', status: 'online', individualEngine: true }
+  assert.equal(scriptContext([first, active], active.id), active)
+  assert.equal(scriptContext([offline, first], offline.id), first)
+  assert.equal(scriptContext([staged, first]), first)
+  assert.equal(scriptContext([staged, first], staged.id), staged)
+  assert.equal(scriptContext([offline]), undefined)
+  assert.equal(scriptContext([]), undefined)
+  assert.equal(loadState(undefined, {}).label, 'Offline')
 })
 test('a saved revision and a reported load are independent', () => {
   const script = { name: 'tools.epic', updatedAt: 77 }

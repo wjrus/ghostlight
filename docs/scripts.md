@@ -36,9 +36,9 @@ Owners and [registered members](../demo/README.md#member-access) can use the scr
 
 1. Save a plain-text copy of `custom.epic`. Open **EPIC5 scripts** and compare any saved edits before importing. Choose **Import script**, select the file and review the draft. If the name already exists, choose **Import to draft** and merge any changes you want to keep.
 2. To restore these aliases automatically, enable **Autoload once when EPIC5 starts**.
-3. Select one online network if prompted and choose **Save & load**. For an unchanged saved file, choose **Load** or type `/load custom.epic`. After a successful load report, enter `/webinfo` in chat to see your EPIC5 version and nickname locally. Owners can try this on a second network. Community accounts share one local connection across signed-in devices.
+3. While connected to IRC, choose **Save & load**. For an unchanged saved file, choose **Load** or type `/load custom.epic`. After a successful load report, enter `/webinfo` in chat to see your EPIC5 version and nickname locally. Owners can try this on a second network. Community accounts share one local connection across signed-in devices.
 
-Saving syncs the file. Loading runs it once in the selected network’s context, keeping IRC connections and joined channels intact. Redefining an alias replaces it everywhere that shares the interpreter. If you remove one from the file, also run `/alias -name` once to retire the old definition. An [individually staged engine](operations.md#stage-an-individual-engine) needs its own load.
+Saving syncs the file. EPIC5 loads the file once. **Scripts are global across all your networks and channels.** Redefining an alias replaces it everywhere in the shared process. If you remove one from the file, also run `/alias -name` once to retire the old definition. An [individually staged engine](operations.md#stage-an-individual-engine) needs its own load.
 
 When editing the repository copy, run `scripts/verify-engine` from the repository root to check outgoing messages, live replacement and autoload on a synthetic IRC server. Updating the checkout leaves existing live interpreters unchanged.
 
@@ -46,7 +46,7 @@ When editing the repository copy, run `scripts/verify-engine` from the repositor
 
 ## Check a load or restore a revision
 
-The editor shows the selected network’s last EPIC5 report and whether it matches the saved revision. A sent `/load` can be intercepted by a hook. Wait for a new report before assuming EPIC5 read the file. **Go to line** jumps to the first reported error when the text still matches. EPIC5 may apply some definitions before an error, and later calls to an alias can still fail after a clean load.
+**Load report** shows whether the last EPIC5 load matches the saved revision. A sent `/load` can be intercepted by a hook. Wait for a new report before assuming EPIC5 read the file. **Go to line** jumps to the first reported error when the text still matches. EPIC5 may apply some definitions before an error, and later calls to an alias can still fail after a clean load.
 
 Open **Revision history** to choose among the last ten saved revisions. Community accounts also have a shared 512 KiB budget for encrypted revisions across their own files. Older revisions drop off first. **Restore to draft** brings back the text for review and keeps the current saved autoload setting. Choose **Save** or **Save & load** to create a new revision. Deleting a script removes its revision history.
 

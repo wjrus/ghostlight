@@ -145,7 +145,7 @@ const limit = 80
             </div>
           </template>
           <p v-if="!state.length" class="small">
-            {{ epic ? 'No live names match.' : 'Select an online network.' }}
+            {{ epic ? 'No live names match.' : 'Connect to IRC to see live names.' }}
           </p>
         </div>
       </div>

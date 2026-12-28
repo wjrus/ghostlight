@@ -321,6 +321,8 @@ test(
     await button(alice, 'Try an example').click()
     await alice.getByLabel(/Autoload/).check()
     assert.equal(await button(alice, 'Test draft').count(), 0)
+    await alice.getByText(/Scripts are global across your channels/).waitFor()
+    assert.equal(await button(alice, 'Networks').count(), 0)
     await button(alice, 'Save & load').click()
     await alice.locator('.report').filter({ hasText: 'No loader errors reported' }).waitFor()
     await alice.screenshot({ path: 'test-results/member-scripts.png' })

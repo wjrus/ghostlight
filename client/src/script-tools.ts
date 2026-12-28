@@ -86,9 +86,20 @@ export function runtimeNames(epic: EpicRuntime) {
   return result
 }
 
-export function loadState(network: Network, script: ScriptInfo) {
+// A single /load updates the shared interpreter. Commands executed as the
+// file is read still need a live IRC connection.
+export function scriptContext(networks: Network[], activeId?: string): Network | undefined {
+  const online = networks.filter((network) => network.status === 'online')
+  return (
+    online.find((network) => network.id === activeId) ??
+    online.find((network) => !network.individualEngine) ??
+    online[0]
+  )
+}
+
+export function loadState(network: Network | undefined, script: ScriptInfo) {
+  if (network?.status !== 'online') return { label: 'Offline' }
   const report = network.epic?.loads.find((item) => item.name === script.name)
-  if (network.status !== 'online') return { label: 'Offline' }
   if (!report) return { label: 'No load report' }
   const current = report.updatedAt === script.updatedAt
   const label = current ? 'Saved revision' : 'Different revision'
