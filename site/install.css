@@ -1,0 +1,457 @@
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+main.wrap {
+  container-type: inline-size;
+  max-width: 66rem;
+  margin-block: clamp(1.6rem, 3vw, 3.2rem) 3rem;
+  line-height: 1.5;
+}
+.heading {
+  margin-bottom: 2rem;
+}
+h1 {
+  font-size: clamp(2.6rem, 6vw, 4.45rem);
+  margin: 0.6rem 0 1rem;
+}
+.heading p:last-child {
+  color: var(--muted);
+  font-size: 1.14rem;
+  text-wrap: pretty;
+}
+main a:not(.cta) {
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+main a:not(.cta):hover {
+  color: var(--paper);
+}
+form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: start;
+}
+.progress {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  list-style: none;
+  margin: 0 0 1.9rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+.progress li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.progress li:not(:last-child) {
+  flex: 1;
+}
+.progress li:not(:last-child)::after {
+  content: '';
+  height: 1px;
+  background: #444653;
+  flex: 1;
+  margin-inline: 0.25rem 0.85rem;
+}
+.progress span {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  aspect-ratio: 1;
+  border: 1px solid #616374;
+  border-radius: 50%;
+  font: 0.9rem var(--mono);
+}
+.progress [aria-current] {
+  color: var(--amber);
+}
+.progress [aria-current] span {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--night);
+}
+h2 {
+  font-size: clamp(1.6rem, 3.4vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+h2:focus {
+  outline: none;
+}
+h3 {
+  margin: 2rem 0 0.9rem;
+  font-weight: 600;
+  font-size: 1.4rem;
+}
+.hint,
+.other,
+aside p:not(.eyebrow),
+.fields p {
+  color: var(--muted);
+}
+.hint {
+  margin-top: 0.65rem;
+}
+.choices {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0;
+  margin: 1.35rem 0;
+  border: none;
+  min-width: 0;
+}
+.hosts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.choices label {
+  display: grid;
+  align-content: start;
+  padding: 1rem 1.15rem;
+  background: #181a25;
+  border: 1px solid #525569;
+  border-radius: 0.8rem;
+  cursor: pointer;
+}
+.choices label:hover {
+  border-color: var(--muted);
+}
+.choices label:has(:checked) {
+  border-color: var(--amber);
+  background: #27221e;
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.choices label:has(:focus-visible) {
+  outline: 3px solid #7ff1d5;
+  outline-offset: 3px;
+}
+input {
+  accent-color: var(--amber);
+}
+.choices input {
+  margin: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  justify-self: end;
+  grid-area: 1/2;
+  outline: none;
+}
+.choices svg {
+  grid-area: 1/1;
+  color: var(--muted);
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-bottom: 0.7rem;
+  stroke-width: 1.6;
+}
+.choices :checked + svg {
+  color: var(--amber);
+}
+.choices strong {
+  font-size: 1.095rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.hosts strong,
+.hosts label span {
+  grid-column: 1/-1;
+}
+.choices label span {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin-top: 0.15rem;
+}
+.methods label {
+  grid-template-columns: 1.15rem 1fr;
+  column-gap: 0.95rem;
+}
+.methods input {
+  grid-area: 1/1;
+  margin-top: 0.2rem;
+}
+.methods label span {
+  grid-column: 2;
+}
+summary {
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--paper);
+  padding-block: 0.5rem;
+}
+summary::marker {
+  color: var(--amber);
+}
+summary:hover {
+  color: var(--amber);
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.15rem;
+  margin: 0.6rem 0;
+}
+.fields label {
+  font-weight: 550;
+  display: block;
+}
+.fields p {
+  font-size: 0.945rem;
+  margin-top: 0.45rem;
+}
+.fields input:not([type='checkbox']),
+select,
+textarea {
+  background: #191b25;
+  border: 1px solid #787c90;
+  color: var(--paper);
+  font:
+    1rem 'Plex Sans',
+    sans-serif;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+}
+.fields input::placeholder {
+  color: #a7aaba;
+  opacity: 1;
+}
+.fields label.toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.toggle input {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  margin: 0;
+}
+#port {
+  max-width: 8rem;
+}
+.fields [aria-invalid] {
+  border-color: #ff998d;
+}
+.error,
+.fields .error {
+  color: #ffada4;
+}
+aside {
+  background: #161923;
+  border: 1px solid #363949;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.stage-art {
+  padding: 1.7rem 1.35rem;
+  background:
+    linear-gradient(90deg, #151723 12%, #151723db 45%, transparent 100%),
+    url('stage.webp') no-repeat 76% 42%/170% auto;
+}
+.stage-art .eyebrow {
+  font-size: 0.77rem;
+}
+.stage-art h2 {
+  margin-top: 0.5rem;
+  font-size: 1.55rem;
+}
+dl {
+  margin-inline: 1.35rem;
+}
+dl div {
+  padding-block: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  font-size: 0.95rem;
+  border-bottom: 1px solid var(--line);
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  font-weight: 550;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+aside p:last-child {
+  padding: 1.3rem;
+  font-size: 0.93rem;
+}
+.actions {
+  margin-top: 1.55rem;
+}
+.cta.primary:hover {
+  color: var(--night);
+}
+#feedback:not(:empty) {
+  margin-top: 0.65rem;
+  color: #86ebcf;
+}
+#preview {
+  margin-top: 0.8rem;
+}
+textarea,
+pre,
+code {
+  font-family: var(--mono);
+  font-size: 0.91rem;
+}
+textarea {
+  line-height: 1.5;
+  resize: vertical;
+  white-space: pre;
+  overflow: auto;
+}
+.command {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.85rem;
+  padding: 0.55rem 0.85rem;
+  background: #191b25;
+  border-radius: 0.5rem;
+  margin: 0.7rem 0;
+}
+.command button {
+  min-height: 2.4rem;
+  color: var(--amber);
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+.command button:hover {
+  text-decoration: underline;
+}
+pre {
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#instructions {
+  padding-left: 1.4rem;
+}
+#instructions li {
+  padding-left: 0.45rem;
+  margin-bottom: 1.25rem;
+}
+#instructions li::marker {
+  color: var(--amber);
+  font-weight: 600;
+}
+.other {
+  margin-top: 2.25rem;
+}
+.other a:last-child {
+  display: inline-block;
+  margin-left: 0.6rem;
+}
+footer {
+  border-top: 1px solid var(--line);
+}
+@container (width < 58rem) {
+  form {
+    grid-template-columns: minmax(0, 1fr) 16.6rem;
+    gap: 1.45rem;
+  }
+}
+@container (width < 48rem) {
+  form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .other a:last-child {
+    display: block;
+    margin-left: 0;
+  }
+  .heading p:last-child {
+    font-size: 1rem;
+  }
+  aside {
+    margin-top: 0.7rem;
+  }
+  .stage-art {
+    padding: 1rem 1.35rem;
+  }
+}
+.work {
+  container-type: inline-size;
+}
+@container (width < 32rem) {
+  .hosts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hosts label {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 1.15rem;
+    column-gap: 0.85rem;
+  }
+  .hosts label strong,
+  .hosts label span {
+    grid-column: 2;
+  }
+  .hosts svg {
+    margin: 0.1rem 0 0;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .hosts input {
+    grid-column: 3;
+    margin-top: 0.16rem;
+  }
+  .choices label {
+    padding: 0.8rem;
+  }
+  .choices {
+    gap: 0.65rem;
+    margin: 1rem 0;
+  }
+  .progress li {
+    gap: 0.35rem;
+    font-size: 0.94rem;
+  }
+  .progress li:not(:last-child)::after {
+    margin-inline: 0 0.36rem;
+  }
+  .progress span {
+    width: 1.55rem;
+  }
+  .progress {
+    margin-bottom: 1.3rem;
+  }
+  .heading {
+    margin-bottom: 1.5rem;
+  }
+  .actions {
+    gap: 0.55rem;
+  }
+}
+@container (width < 17rem) {
+  .progress li {
+    flex-direction: column;
+    flex: 1;
+  }
+  .progress li:not(:last-child)::after,
+  .hosts svg {
+    display: none;
+  }
+  .hosts label {
+    grid-template-columns: minmax(0, 1fr) 1.15rem;
+  }
+  .hosts label strong,
+  .hosts label span {
+    grid-column: 1;
+  }
+  .hosts input {
+    grid-column: 2;
+  }
+  .cta {
+    padding-inline: 0.55rem;
+    max-width: 100%;
+  }
+}

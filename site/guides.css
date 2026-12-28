@@ -100,6 +100,17 @@ nav a[aria-current] {
   letter-spacing: -0.04em;
   margin-top: 0;
 }
+#install p:not(.companion) + p {
+  margin-top: 1em;
+}
+#install h3 {
+  color: var(--paper);
+  font-weight: 600;
+  margin-top: 1.6em;
+}
+#install h3 + ol {
+  margin-top: 0.65em;
+}
 .guides ol {
   padding-inline-start: 1.7em;
   margin-block: 1.4em;

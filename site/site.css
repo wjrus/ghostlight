@@ -431,9 +431,6 @@ h2 {
 .install p:not(.eyebrow) + p {
   margin-top: 1rem;
 }
-.install .cta {
-  margin-top: 2rem;
-}
 .install .wrap > div {
   min-width: 0;
 }

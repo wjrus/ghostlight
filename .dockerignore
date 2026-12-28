@@ -46,6 +46,11 @@ site/*
 !site/site.css
 !site/brand.css
 !site/site.js
+!site/install.html
+!site/install.css
+!site/install.js
+!site/wizard-compose.ts
+!site/wizard-release.json
 !scripts/
 scripts/*
 !scripts/build-site.ts

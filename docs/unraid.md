@@ -12,6 +12,8 @@ Choose a private [share](https://docs.unraid.net/unraid-os/using-unraid-to/manag
 
 ## Set up a new installation
 
+If you used the [install wizard](install.md#install-with-the-wizard), follow its commands to prepare the pool folders and start Ghostlight. Skip the checkout and overrides below. Then [connect from your computer](#connect-from-your-computer) using the address the wizard shows.
+
 In the Unraid terminal, set `pool` and `appdata` to your actual paths. These commands require a mounted pool and an existing share directory. They stop before changing an existing `ghostlight` directory. Only the three new storage directories belong to the container user (UID and GID 1000).
 
 ```sh

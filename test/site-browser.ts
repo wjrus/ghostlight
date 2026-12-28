@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright-core'
 import { sections } from '../site/explainers.ts'
 import { checkAccessibility, launchBrowser } from './accessibility.ts'
+import './wizard-browser.ts'
 
 const site = new URL('../site/dist/', import.meta.url)
 const origin = 'https://ghostlight.test'
@@ -134,6 +135,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Guides' }).click()
   assert.equal(page.url(), origin + '/guides.html')
   await page.locator(`#install a[href="${lan}"]`).waitFor()
+  await page.locator('#install a[href="/install.html"]').waitFor()
   assert.equal((await page.locator('#install pre code').allTextContents()).join('\n'), commands)
   const host = page.locator('#host details')
   await host.locator('summary').press('Enter')
@@ -152,6 +154,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
         [
           '/chat',
           '/chat?signin=1',
+          '/install.html',
           ...stories.map((story) => '/explainers/' + story.id + '.html'),
         ].includes(url.pathname + url.search),
         href,
@@ -165,7 +168,7 @@ async function checkGuides(page: Page, javaScriptEnabled: boolean, commands: str
     assert.equal(new URL(page.url()).hash, '#' + id)
     assert.equal(await guide.getAttribute('id'), id)
     assert.ok(
-      await guide.getByRole('heading').evaluate((el) => {
+      await guide.getByRole('heading', { level: 2 }).evaluate((el) => {
         const { top, bottom } = el.getBoundingClientRect()
         return top >= 0 && bottom <= innerHeight
       }),
@@ -262,7 +265,10 @@ test('static site works on phones and desktops with and without scripting', asyn
     for (const link of links) {
       if (link.startsWith('#')) assert.equal(await page.locator(link).count(), 1)
       else if (link.startsWith('/'))
-        assert.ok([...routes.values(), '/guides.html'].includes(link.split('#')[0]), link)
+        assert.ok(
+          [...routes.values(), '/guides.html', '/install.html'].includes(link.split('#')[0]),
+          link,
+        )
       else if (!link.includes('://')) assert.ok(assets.has('/' + link), link)
     }
     await page.setViewportSize({ width: 390, height: 844 })
@@ -273,7 +279,7 @@ test('static site works on phones and desktops with and without scripting', asyn
       await page.goto(origin)
     }
     const install = page.getByRole('link', { name: 'Install Ghostlight', exact: true })
-    assert.equal(await install.getAttribute('href'), '#install')
+    assert.equal(await install.getAttribute('href'), '/install.html')
     const commands = await page.locator('.terminal code').innerText()
     await page.getByRole('link', { name: 'Features', exact: true }).click()
     assert.equal(new URL(page.url()).hash, '#features')
@@ -346,7 +352,9 @@ test('static site works on phones and desktops with and without scripting', asyn
     await page.keyboard.press(tab)
     assert.ok(await install.evaluate((el) => el === document.activeElement))
     await page.keyboard.press('Enter')
-    assert.equal(new URL(page.url()).hash, '#install')
+    await page.waitForURL(origin + '/install.html')
+    await page.locator('#wizard').waitFor()
+    await page.goto(origin)
     await page.getByRole('link', { name: 'Tour', exact: true }).focus()
     await page.keyboard.press('Enter')
     assert.equal(new URL(page.url()).hash, '#tour')

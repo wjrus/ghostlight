@@ -21,6 +21,8 @@ Visit [Guides](https://ghostlight.chat/guides.html) for one-page explainers and 
 
 ## Pick a host
 
+For a new private workspace, the upcoming [install wizard](install.md#install-with-the-wizard) prepares a single Compose file with prebuilt images and instructions for your host.
+
 | I have… | Guide |
 | --- | --- |
 | Docker Desktop or a Linux server | [Install from source](install.md#run-locally) or [download the beta](install.md#self-host-the-beta) |

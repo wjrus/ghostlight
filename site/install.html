@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Install Ghostlight — Docker Compose wizard</title>
+    <meta
+      name="description"
+      content="Choose your host and how you’ll connect. Download one Docker Compose file to run your own persistent IRC client with prebuilt Ghostlight images."
+    />
+    <meta name="theme-color" content="#0e0f17" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://ghostlight.chat/install.html" />
+    <link rel="icon" href="/ghostlight.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/brand.css" />
+    <link rel="stylesheet" href="/install.css" />
+    <script type="module" src="/install.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap">
+      <a class="brand" href="/"
+        ><img src="/ghostlight.svg" width="44" height="44" alt="" />Ghostlight</a
+      >
+      <nav aria-label="Main">
+        <a href="/#tour">Tour</a>
+        <a href="/guides.html">Guides</a>
+        <a class="sign-in" href="/chat?signin=1">Sign in</a>
+      </nav>
+    </header>
+    <main id="main" class="wrap">
+      <div class="heading">
+        <p class="eyebrow">Self-hosting</p>
+        <h1>Install Ghostlight<em>.</em></h1>
+        <p>
+          Get one Docker Compose file for your own private IRC client. Your answers stay in this
+          tab.
+        </p>
+      </div>
+      <div id="fallback">
+        <p>
+          The file generator needs JavaScript. You can also
+          <a href="https://github.com/wjrus/ghostlight/blob/main/docs/images.md"
+            >use prebuilt images manually</a
+          >
+          or <a href="/guides.html#install">build from source</a>.
+        </p>
+      </div>
+      <form id="wizard" autocomplete="off" novalidate hidden>
+        <div class="work">
+          <ol class="progress" aria-label="Installation steps">
+            <li aria-current="step"><span>1</span> Host</li>
+            <li><span>2</span> Access</li>
+            <li><span>3</span> Install</li>
+          </ol>
+          <section aria-labelledby="host-title">
+            <h2 id="host-title" tabindex="-1">Where will Ghostlight run?</h2>
+            <p class="hint">Choose an always-on machine to stay on IRC while your laptop sleeps.</p>
+            <fieldset class="choices hosts" aria-labelledby="host-title">
+              <label>
+                <input type="radio" name="host" value="desktop" checked />
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M12 17v4m-5 0h10" />
+                </svg>
+                <strong>This computer</strong><span>Docker Desktop or local Linux</span>
+              </label>
+              <label>
+                <input type="radio" name="host" value="server" />
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="2" y="3" width="20" height="8" rx="2" />
+                  <rect x="2" y="13" width="20" height="8" rx="2" />
+                  <path d="M6 7h.5M6 17h.5M11 7h7m-7 10h7" />
+                </svg>
+                <strong>Server or NAS</strong><span>Docker Compose in a terminal</span>
+              </label>
+              <label>
+                <input type="radio" name="host" value="unraid" />
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
+                </svg>
+                <strong>Unraid</strong><span>Keep appdata on a storage pool</span>
+              </label>
+              <label>
+                <input type="radio" name="host" value="stack" />
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" />
+                </svg>
+                <strong>Stack manager</strong><span>Paste YAML into Portainer or Dockge</span>
+              </label>
+            </fieldset>
+            <details id="storage">
+              <summary>Project name and storage</summary>
+              <div class="fields">
+                <div>
+                  <label
+                    >Project name<input
+                      id="project"
+                      value="ghostlight-selfhost"
+                      maxlength="63"
+                      aria-describedby="project-hint project-error"
+                  /></label>
+                  <p id="project-hint">
+                    Use a new name for each installation. Keep this name for future updates.
+                  </p>
+                  <p id="project-error" class="error" hidden></p>
+                </div>
+                <div id="bind-choice">
+                  <label class="toggle"
+                    ><input type="checkbox" id="bind" /> Store files in a folder on the Docker
+                    host</label
+                  >
+                  <p id="named-hint">
+                    Docker manages persistent volumes for your data and keys by default.
+                  </p>
+                </div>
+                <div id="folder" hidden>
+                  <label
+                    >Appdata folder<input
+                      id="appdata"
+                      placeholder="/srv/ghostlight"
+                      aria-describedby="folder-hint appdata-error"
+                  /></label>
+                  <p id="folder-hint">
+                    Choose a new, dedicated folder on local storage. You’ll prepare the subfolders
+                    before startup.
+                  </p>
+                  <p id="unraid-hint" hidden>
+                    Use the physical pool path, such as <code>/mnt/cache/appdata/ghostlight</code>.
+                    Keep it off the array and out of the mover.
+                  </p>
+                  <p class="error" id="appdata-error" hidden></p>
+                </div>
+              </div>
+            </details>
+            <div class="actions">
+              <button class="cta primary" type="submit">
+                Continue to access <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+          <section aria-labelledby="access-title" hidden>
+            <h2 id="access-title" tabindex="-1">How will you connect?</h2>
+            <fieldset class="choices methods" aria-labelledby="access-title">
+              <label>
+                <input type="radio" name="method" value="private" checked />
+                <strong id="private-title">On this computer</strong>
+                <span id="private-hint">Use localhost. No domain or public ports needed.</span>
+              </label>
+              <label>
+                <input type="radio" name="method" value="https" />
+                <strong>Reverse proxy</strong>
+                <span>Use an HTTPS address with Nginx Proxy Manager, Caddy or nginx.</span>
+              </label>
+              <label>
+                <input type="radio" name="method" value="cloudflare" />
+                <strong>Cloudflare Tunnel</strong>
+                <span>Use a domain on Cloudflare without forwarding a port.</span>
+              </label>
+            </fieldset>
+            <div class="fields">
+              <div id="proxy" hidden>
+                <label
+                  >Where is your reverse proxy?
+                  <select id="route">
+                    <option value="lan">On another LAN machine</option>
+                    <option value="docker">In Docker on the same host</option>
+                    <option value="proxy">On the same host, outside Docker</option>
+                  </select>
+                </label>
+              </div>
+              <div id="address" hidden>
+                <label
+                  >Ghostlight HTTPS address<input
+                    type="url"
+                    id="origin"
+                    placeholder="https://chat.example.org"
+                    aria-describedby="address-hint origin-error"
+                /></label>
+                <p id="address-hint">
+                  Enter the address you will open in your browser, without a path.
+                </p>
+                <p class="error" id="origin-error" hidden></p>
+              </div>
+              <div id="lan" hidden>
+                <label
+                  >Ghostlight host’s LAN IP<input
+                    id="lanIp"
+                    placeholder="192.168.1.20"
+                    aria-describedby="lan-hint lanIp-error"
+                /></label>
+                <p id="lan-hint">
+                  Use a private IPv4 address. Before starting, restrict this port to the proxy on a
+                  trusted network.
+                  <a
+                    href="https://github.com/wjrus/ghostlight/blob/main/docs/lan.md#npm-on-another-lan-machine"
+                    target="_blank"
+                    rel="noreferrer"
+                    >Check the firewall steps</a
+                  >.
+                </p>
+                <p class="error" id="lanIp-error" hidden></p>
+              </div>
+              <div id="docker" hidden>
+                <label
+                  >External Docker network<input
+                    id="network"
+                    value="ghostlight-edge"
+                    aria-describedby="network-hint network-error"
+                /></label>
+                <p id="network-hint">
+                  Use a dedicated network shared only with the proxy. No host port will open.
+                </p>
+                <p class="error" id="network-error" hidden></p>
+              </div>
+              <div id="tunnel" hidden>
+                <label
+                  >Token file path on the Docker host<input
+                    id="tokenFile"
+                    placeholder="/home/alice/.ghostlight-tunnel/token"
+                    aria-describedby="token-hint tokenFile-error"
+                /></label>
+                <p id="token-hint">
+                  <strong>Never paste your token here.</strong> Enter the absolute path to the
+                  <a
+                    href="https://github.com/wjrus/ghostlight/blob/main/docs/cloudflare.md#save-the-connector-token"
+                    target="_blank"
+                    rel="noreferrer"
+                    >private token file</a
+                  >. Cloudflare terminates HTTPS and can read your traffic.
+                </p>
+                <p class="error" id="tokenFile-error" hidden></p>
+              </div>
+              <div id="binding">
+                <label
+                  >Web port<input
+                    id="port"
+                    inputmode="numeric"
+                    value="8787"
+                    aria-describedby="port-hint port-error"
+                /></label>
+                <p id="port-hint">Keep 8787 unless another app uses it.</p>
+                <p class="error" id="port-error" hidden></p>
+              </div>
+            </div>
+            <p id="generation-error" class="error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" class="cta back">Back</button>
+              <button type="submit" class="cta primary">
+                Create Compose file <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+          <section aria-labelledby="ready-title" hidden>
+            <h2 id="ready-title" tabindex="-1">Your Compose file is ready.</h2>
+            <p id="file-hint" class="hint">
+              Save it as <code>compose.yaml</code> in a new, empty folder on your Docker host.
+            </p>
+            <div class="actions">
+              <a class="cta primary" id="download" download="compose.yaml"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" /></svg
+                >Download compose.yaml</a
+              >
+              <button class="cta" type="button" id="copy">Copy YAML</button>
+            </div>
+            <p id="feedback" role="status"></p>
+            <details id="preview">
+              <summary>Review compose.yaml</summary>
+              <textarea
+                aria-label="Generated Compose file"
+                rows="14"
+                readonly
+                spellcheck="false"
+                wrap="off"
+              ></textarea>
+            </details>
+            <h3>Start Ghostlight</h3>
+            <ol id="instructions"></ol>
+            <p class="hint">
+              Keep this file, project name and storage together for upgrades.
+              <a href="/guides.html#first-run">What to do after sign-in</a>
+            </p>
+            <div class="actions">
+              <button class="cta back" type="button">Edit choices</button>
+              <button id="restart" type="button">Start over</button>
+            </div>
+          </section>
+        </div>
+        <aside aria-labelledby="summary-title">
+          <div class="stage-art">
+            <p class="eyebrow">Personal install</p>
+            <h2 id="summary-title">Your setup</h2>
+          </div>
+          <dl>
+            <div>
+              <dt>Release</dt>
+              <dd><a id="release">Ghostlight</a></dd>
+            </div>
+            <div>
+              <dt>Host</dt>
+              <dd id="summary-host"></dd>
+            </div>
+            <div>
+              <dt>Access</dt>
+              <dd id="summary-access"></dd>
+            </div>
+            <div>
+              <dt>Storage</dt>
+              <dd id="summary-storage"></dd>
+            </div>
+            <div>
+              <dt>Project</dt>
+              <dd id="summary-project"></dd>
+            </div>
+          </dl>
+          <p>
+            Requires <a href="https://docs.docker.com/compose/install/">Docker Compose</a> 2.24.4 or
+            newer with Linux containers. Images are prebuilt for AMD64 and ARM64.
+          </p>
+        </aside>
+      </form>
+      <p class="other">
+        Already running Ghostlight?
+        <a
+          href="https://github.com/wjrus/ghostlight/blob/main/docs/install.md#upgrading-an-existing-installation"
+          >Upgrade in place</a
+        >
+        to keep your data. <a href="/guides.html#install">Build from source</a>
+      </p>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="/"
+        ><img src="/ghostlight.svg" width="36" height="36" alt="" />Ghostlight</a
+      >
+      <nav aria-label="Footer">
+        <a href="/guides.html">Guides</a><a href="https://github.com/wjrus/ghostlight">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

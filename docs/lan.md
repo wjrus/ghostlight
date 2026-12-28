@@ -20,6 +20,8 @@ Replace the example addresses with yours. The sign-in page is public, and your w
 
 ## Choose the upstream
 
+The [install wizard](install.md#install-with-the-wizard) includes the upstream settings in one file. Follow the firewall or shared network instructions below, skip the checkout, `.env` and overrides, then start Ghostlight with the wizard’s commands and [configure NPM](#configure-nginx-proxy-manager).
+
 Use Docker Compose 2.24.4 or newer. For a new source installation, clone the repository and work in its root. For an [existing installation](#change-an-existing-installation), keep your current directory, project name and volumes.
 
 ```sh
@@ -30,6 +32,8 @@ cd ghostlight
 Choose **one** upstream. For [separate LAN machines](#npm-on-another-lan-machine), use Ghostlight’s private IP and port. On [one Docker host](#connect-the-two-compose-projects), use a shared Docker network. In both cases, `ORIGIN` is the exact public HTTPS address you enter in the browser, without a path or trailing slash.
 
 ### NPM on another LAN machine
+
+With a wizard file, go directly to the firewall step marked **Before starting**.
 
 The default web port listens on loopback. Use [compose.lan.yaml](compose.lan.yaml) to [replace that binding](https://docs.docker.com/reference/compose-file/merge/#replace-value) with one on the **Ghostlight machine’s** private address. Never use `0.0.0.0` or a public address here. Put these settings in `.env` beside `compose.yaml`.
 
@@ -62,7 +66,7 @@ networks:
     name: ghostlight-edge
 ```
 
-In Ghostlight’s `.env`, select the [shared network override](compose.cloud.yaml).
+For manual installations, select the [shared network override](compose.cloud.yaml) in Ghostlight’s `.env`. The wizard includes this network in the download.
 
 ```dotenv
 ORIGIN=https://chat.example.org

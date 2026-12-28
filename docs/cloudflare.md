@@ -12,7 +12,7 @@ Cloudflare terminates browser TLS and can read requests and responses, including
 
 Use an always-on Docker host with Compose 2.24.4 or newer and a domain on Cloudflare. Allow outbound access to Cloudflare on port 7844 as well as the [usual connections](install.md#what-you-need). Choose a **named, remotely managed tunnel**. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations) lack the server-sent events Ghostlight uses for live chat.
 
-For a fresh install, check out [Ghostlight Beta 10](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.10) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
+For a fresh manual install, check out [Ghostlight Beta 10](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.10) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
 
 If you already have an installation, [keep its Compose project and storage](install.md#upgrading-an-existing-installation), back it up and skip owner creation. Keep the same HTTPS hostname when possible. Changing it can require signing in again, registering passkeys and enabling push on each device.
 
@@ -42,6 +42,8 @@ For example, run this in a private Bash terminal on Linux with rootful Docker. T
 ```
 
 Compose mounts the file read-only in `cloudflared` alone. With rootless Docker or user namespaces, grant read access to the host identity mapped to container UID 65532. Keep the parent directory private.
+
+**Using the [install wizard](install.md#install-with-the-wizard)?** Enter just the absolute file path after the equals sign. The generated file includes the gateway configuration and connector. Follow the wizard’s startup commands, create your owner account and [route the hostname](#route-the-hostname). Skip the manual Compose settings below.
 
 ## Start Ghostlight
 

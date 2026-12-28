@@ -1,4 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sections } from '../site/explainers.ts'
@@ -19,8 +20,20 @@ for (const file of [
   'guides.css',
   'explainers.css',
   'site.js',
+  'install.html',
+  'install.css',
+  'install.js',
 ])
   copy('site/' + file)
+
+// Serve the tested renderer and its published release snapshot together.
+// No registry requests or host environment values enter the browser build.
+const release = JSON.parse(readFileSync(join(root, 'site/wizard-release.json'), 'utf8'))
+const wizard = stripTypeScriptTypes(readFileSync(join(root, 'site/wizard-compose.ts'), 'utf8'))
+writeFileSync(
+  join(output, 'wizard.js'),
+  wizard + '\nexport const release = ' + JSON.stringify(release) + '\n',
+)
 for (const file of ['chat.png', 'mobile.png', 'inbox.png', 'scripts.png', 'statistics.png'])
   copy('docs/' + file)
 for (const file of [

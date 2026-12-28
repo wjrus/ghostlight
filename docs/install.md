@@ -2,15 +2,25 @@
 
 [Project overview](../README.md) · [Documentation](README.md) · [Troubleshooting](#troubleshooting)
 
-For a guided first install, start with [Install Ghostlight](https://ghostlight.chat/guides.html#install). The standard installation serves one private owner across devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps. To welcome guests and members on your own IRC server, keep a source checkout for the [separate public services](../demo/README.md#start-a-server-from-your-settings).
+For a new private workspace, [use the install wizard](#install-with-the-wizard) or [build from source](#run-locally). The standard installation serves one private owner across devices. Use an always-on machine if you want IRC to stay connected while your laptop sleeps. To welcome guests and members on your own IRC server, keep a source checkout for the [separate public services](../demo/README.md#start-a-server-from-your-settings).
 
 ## What you need
 
 - A machine running [Docker with the Compose plugin](https://docs.docker.com/compose/install/). Check with `docker compose version`. Use a current Compose v2 or newer. The optional overrides require 2.24.4 or newer.
-- Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers, whose memory limits total 1,280 MiB.
-- A browser and a private terminal. EPIC5, Node and SQLite run in the containers.
+- Local persistent storage, Internet access to pull or build images and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers on `main`, whose memory limits total 1,280 MiB.
+- A browser and a private interactive terminal or stack manager console. EPIC5, Node and SQLite run in the containers.
 
 For remote access to your home server, start with the [Nginx Proxy Manager guide](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
+
+## Install with the wizard
+
+The upcoming **Install Ghostlight** wizard on the [website](https://ghostlight.chat/) generates one `compose.yaml` in your browser for a **new private installation**. [Preview it locally](../site/README.md#preview-and-test) or [install the images manually](images.md#install-from-a-published-tag). The wizard currently pins [Beta 10](#self-host-the-beta), which includes a fourth service for script testing.
+
+1. Choose your host. Keep the default Docker volumes or choose a local folder, including [Unraid appdata](unraid.md#before-you-start). Use a new project name if you already have a Ghostlight installation.
+2. Choose how you’ll connect. Use local access on the Docker machine or [SSH](#connect-over-ssh) from another computer. For HTTPS, choose a reverse proxy or [Cloudflare Tunnel](cloudflare.md). [Nginx Proxy Manager](lan.md#choose-the-upstream) can reach Ghostlight over a restricted LAN port or a private Docker network. Keep passwords and tokens out of the wizard. Cloudflare needs a [separate token file](cloudflare.md#save-the-connector-token) on the Docker host.
+3. Review the YAML. Download it into an empty directory on the Docker host or copy it into a new stack. Follow the generated startup instructions. The file already includes your choices, so skip the separate Compose overrides in the manual guides.
+4. Create the owner once. In a private terminal on the host, run `docker compose exec web node server/owner.ts --create`. In a stack manager, run `node server/owner.ts --create` in the private interactive console of the `web` container instead.
+5. Open the address shown for your setup. If you chose SSH, keep the tunnel open while using `localhost` on your laptop. Sign in and [join an IRC network](https://ghostlight.chat/guides.html#join).
 
 ## Run locally
 
@@ -48,7 +58,7 @@ If your gateway forwards TCP 443 to Nginx Proxy Manager, [add a Proxy Host for G
 
 If you use Cloudflare DNS and want to keep inbound ports closed, follow the [Cloudflare Tunnel guide](cloudflare.md). Its Compose override includes a private gateway.
 
-Use an existing reverse proxy or a provider-issued hostname. Set the exact public address in a file called `.env` beside `compose.yaml`. For example, with a certificate for `irc.example.org`, use the following line.
+The [wizard](#install-with-the-wizard) already includes your address and port. Skip to the proxy settings below. For a manual install, set the exact public address in a file called `.env` beside `compose.yaml`. For example, with a certificate for `irc.example.org`, use the following line.
 
 ```dotenv
 ORIGIN=https://irc.example.org
@@ -112,9 +122,10 @@ Open the file locally, choose a password and delete the file. The link contains 
    - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
    - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
    - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [proxy override](lan.md#choose-the-upstream) to match.
+   - **Wizard installation** — Keep the same project or stack name, storage paths, volumes and access settings. Compare the new file with your saved copy before updating the existing stack. Keep the old file for rollback and skip owner creation.
    - **[Prebuilt images](images.md#upgrade-or-roll-back)** — Update the Compose files and `GHOSTLIGHT_IMAGE_TAG` together.
 4. Check `docker compose config` privately. Verify the project name, volumes and bind mounts still point to the same data and keys. Leave the database and its journal files in place. Ghostlight opens the existing database under its original filename.
-5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, [pull and start the new images](images.md#install-from-a-published-tag). For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.
+5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, including wizard files, run `docker compose pull && docker compose up --no-build --detach --wait` or update the existing stack in your manager. For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.
 
    ```sh
    docker compose build &&

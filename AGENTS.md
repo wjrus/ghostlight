@@ -43,6 +43,7 @@ npm audit --audit-level=high && npm --prefix client audit --audit-level=high
 npm run check && npm run lint && npm test
 npm --prefix client run lint && npm --prefix client test && npm --prefix client run build
 npm run site:build
+node --test test/wizard-config.ts
 node --test test/security-browser.ts test/accessibility-browser.ts test/site-browser.ts test/hosting-browser.ts test/community-browser.ts test/network-form-browser.ts
 scripts/verify-compose
 scripts/verify-deploy
@@ -62,6 +63,8 @@ Follow [docs/operations.md](docs/operations.md) for the host layout, health chec
 - Verify the active release, all four service health checks, public HTTPS, anonymous API rejection and the served browser build. For web or frontend changes confirm unchanged start times of unaffected services and live IRC connections. Keep the pinned images and volumes needed for rollback. Never remove deployment volumes.
 
 ## Packaging a public release
+
+After publishing and verifying the release images, [refresh the install wizard](site/README.md#update-the-wizard-release) from that public commit. Keep the previous published snapshot in place until the new images are available. The website is deployed separately.
 
 Push the tested commit to `main` before pushing its new version tag. The tag starts the [GHCR image workflow](docs/images.md) automatically. Wait for it to succeed and verify anonymous pulls of all four images before publishing the GitHub release. Host deployment remains separate. Use [the installation guides](docs/README.md) to keep source, image, cloud and Unraid paths consistent. Keep screenshots synthetic.
 

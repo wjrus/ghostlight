@@ -6,6 +6,7 @@
 
 ### Added
 
+- The [website installation wizard](docs/install.md#install-with-the-wizard) creates a single `compose.yaml` with prebuilt images for a new private installation. Choose your host, storage and how you’ll connect. All choices stay in your browser. Existing installations should [upgrade in place](docs/install.md#upgrading-an-existing-installation).
 - EPIC5 scripts can read the engine’s `$GHOSTLIGHT_VERSION` and, when available, `$GHOSTLIGHT_COMMIT`. [Load the updated sample script](docs/scripts.md) to share both builds with `/sv` in a channel or private chat. Upgrading the engine reconnects IRC. Later script edits can load without reconnecting.
 - The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. Mode arguments, including channel keys, stay out of the header. Upgrading the IRC service reconnects networks. Replacing the community gateway ends guest sessions and signs members out.
 

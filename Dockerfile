@@ -114,6 +114,7 @@ CMD ["node", "demo/gateway.ts"]
 FROM client-build AS stage-site
 WORKDIR /build
 COPY site/index.html site/guides.html site/explainers.ts site/site.css site/guides.css site/explainers.css site/site.js site/
+COPY site/install.html site/install.css site/install.js site/wizard-compose.ts site/wizard-release.json site/
 COPY scripts/build-site.ts scripts/
 COPY docs/chat.png docs/mobile.png docs/inbox.png docs/scripts.png docs/statistics.png docs/
 RUN node scripts/build-site.ts && chmod -R a+rX site/dist

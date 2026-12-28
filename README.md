@@ -38,9 +38,9 @@ Open [Catch up](docs/using.md#catch-up-and-find-a-message) on your phone and tap
 
 ## Run your own
 
-Start with Docker Compose on a laptop, a home server or a small VPS. The default install keeps the web port private. To reach your home server while you’re away, follow the [Nginx Proxy Manager guide](docs/lan.md) before starting the containers.
+For a new private workspace on a computer, NAS or VPS, the upcoming [install wizard](docs/install.md#install-with-the-wizard) prepares one `compose.yaml` with prebuilt images and instructions for your setup. [Preview the wizard locally](site/README.md#preview-and-test) or [use the published images directly](docs/images.md#install-from-a-published-tag). Already running Ghostlight? [Upgrade in place](docs/install.md#upgrading-an-existing-installation).
 
-For a fresh install from source, run these commands in a private terminal.
+To build from source, run these commands in a private terminal. The default install keeps the web port private. For remote access through [Nginx Proxy Manager](docs/lan.md), follow that guide before starting the containers.
 
 ```sh
 git clone https://github.com/wjrus/ghostlight.git

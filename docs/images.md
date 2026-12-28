@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-For [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10), use the [matching source tree](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.10) and the image tag below. Check the release notes for availability of the AMD64 and ARM64 images.
+For a fresh private installation, the upcoming [install wizard](install.md#install-with-the-wizard) combines the pinned images and your settings in one Compose file. For a manual installation of [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10), use the matching files below. Check the release notes for availability of the AMD64 and ARM64 images.
 
 **Beta 3 installs and rollbacks.** The `epicweb-*` images have been retired. Use the [standalone Compose file](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) to build [Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) from source. If you already have the Beta 3 source tree, remove `docs/compose.ghcr.yaml` from `COMPOSE_FILE`, [keep the same project and storage](install.md#upgrading-an-existing-installation) and run `docker compose up --build --detach --wait`. Replacing the IRC service or engine reconnects your networks.
 
@@ -10,7 +10,7 @@ For [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/
 
 Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Choose a version from the release notes or use `sha-` followed by the full 40-character Git commit ID. There is no default `latest` tag.
 
-1. Get [compose.yaml](../compose.yaml) and [docs/compose.ghcr.yaml](compose.ghcr.yaml) **from that same commit**. Keep the relative paths.
+1. For Beta 10, save [compose.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.10/compose.yaml) and [docs/compose.ghcr.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.10/docs/compose.ghcr.yaml), keeping the second file in `docs/`. For any other tag, get both files **from that exact revision**.
 2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. For a different release, change the tag and both Compose files together. On Windows use `;` between file paths. For a fork set `GHOSTLIGHT_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
 
    ```dotenv
@@ -54,6 +54,7 @@ Pushing a new version tag starts the [Build container images workflow](../.githu
 2. Push the tested commit to `main`, then push its tag using `v` followed by the version in both `package.json` files. The workflow checks the Compose configurations and native integration. Before signing in to GHCR, it checks that the tag matches the package versions and points to the exact build commit in the history of `main`.
 3. Wait for the [multi-platform build](https://docs.docker.com/build/ci/github-actions/multi-platform/) to finish. It publishes all four Linux AMD64 and ARM64 images under both the version and `sha-<full-commit-id>` tags. The run summary prints the version after inspecting the manifests. A failed run can leave a partial set of images. Rerun the failed workflow before distributing the tag.
 4. Check the visibility of each package. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) is separate from the repository’s visibility. Before announcing a public tag, test all four pulls without registry credentials and complete a fresh installation using that revision.
+5. After publishing the upstream release, [refresh the install wizard](../site/README.md#update-the-wizard-release) with the verified public commit.
 
 For a manual build, choose **Actions → Build container images → Run workflow**. Leave **Publish** off for a build that only populates the builder cache. On `main`, check **Publish** to publish the commit SHA tag. Check **Also tag** to include the version tag when it already points at that same commit.
 
