@@ -14,7 +14,7 @@ For remote access to your home server, start with the [Nginx Proxy Manager guide
 
 ## Install with the wizard
 
-The upcoming **Install Ghostlight** wizard on the [website](https://ghostlight.chat/) generates one `compose.yaml` in your browser for a **new private installation**. The [local preview](../site/README.md#preview-and-test) in the Beta 11 source still pins [Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10), which includes a fourth service for script testing. To install Beta 11 now, use the [prebuilt images](images.md#install-from-a-published-tag) or the [standalone download](#self-host-the-beta).
+Open [Install Ghostlight](https://ghostlight.chat/install.html) for a **new private installation**. The wizard generates one `compose.yaml` in your browser with the prebuilt Beta 11 images. If you already have a wizard file, [upgrade in place](#upgrade-a-wizard-installation).
 
 1. Choose your host. Keep the default Docker volumes or choose a local folder, including [Unraid appdata](unraid.md#before-you-start). Use a new project name if you already have a Ghostlight installation.
 2. Choose how you’ll connect. Use local access on the Docker machine or [SSH](#connect-over-ssh) from another computer. For HTTPS, choose a reverse proxy or [Cloudflare Tunnel](cloudflare.md). [Nginx Proxy Manager](lan.md#choose-the-upstream) can reach Ghostlight over a restricted LAN port or a private Docker network. Keep passwords and tokens out of the wizard. Cloudflare needs a [separate token file](cloudflare.md#save-the-connector-token) on the Docker host.
@@ -115,9 +115,9 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 ### Upgrade a wizard installation
 
-Use **Upgrade** in the [wizard preview](../site/README.md#preview-and-test) only if you run one unchanged wizard file. Choose your current `compose.yaml` or paste its YAML, then select **Check for updates**. Keep passwords, tokens and `.env` files out of the form. The check runs in your browser without uploading the file or contacting Docker.
+Open [Upgrade](https://ghostlight.chat/install.html#upgrade) if you run one unchanged wizard file. Choose your current `compose.yaml` or paste its YAML, then select **Check for updates**. Keep passwords, tokens and `.env` files out of the form. The check runs in your browser without uploading the file or contacting Docker.
 
-**Up to date** means your file matches the release shown in the wizard. The wizard cannot see which images are running. If the preview still shows Beta 10, wait for the wizard update or [upgrade manually](#upgrade-manually). Use the manual instructions for edited, unknown or newer files, extra Compose overrides or manual installs.
+**Up to date** means your file matches the release shown in the wizard. The wizard cannot see which images are running. [Upgrade manually](#upgrade-manually) for edited, unknown or newer files, extra Compose overrides or manual installs.
 
 For a recognized older file, the wizard offers a new download with pinned images. Choose how you manage Ghostlight to see the steps for your terminal or stack manager.
 

@@ -21,7 +21,7 @@ Visit [Guides](https://ghostlight.chat/guides.html) for one-page explainers and 
 
 ## Pick a host
 
-For a new private workspace, the upcoming [install wizard](install.md#install-with-the-wizard) prepares a single Compose file with prebuilt images and instructions for your host.
+For a new private workspace, the [install wizard](https://ghostlight.chat/install.html) prepares a single Compose file with prebuilt images and instructions for your host.
 
 | I have… | Guide |
 | --- | --- |
@@ -33,7 +33,7 @@ For a new private workspace, the upcoming [install wizard](install.md#install-wi
 | A cloud provider with persistent Compose apps | [Connect its private proxy](cloud.md) |
 | An Unraid server | [Set up appdata on a storage pool](unraid.md) |
 | A registry tag or a fork to publish | [Use GHCR images](images.md) |
-| An existing installation | [Check a wizard file for updates](install.md#upgrade-a-wizard-installation) or [upgrade manually](install.md#upgrade-manually) |
+| An existing installation | [Check a wizard file for updates](https://ghostlight.chat/install.html#upgrade) or [upgrade manually](install.md#upgrade-manually) |
 
 ## Use the client
 

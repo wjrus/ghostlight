@@ -38,9 +38,9 @@ Open [Catch up](docs/using.md#catch-up-and-find-a-message) on your phone and tap
 
 ## Run your own
 
-For a new private workspace on a computer, NAS or VPS, the upcoming [install wizard](docs/install.md#install-with-the-wizard) prepares one `compose.yaml` with prebuilt images and instructions for your setup. [Preview the wizard locally](site/README.md#preview-and-test) or [use the published images directly](docs/images.md#install-from-a-published-tag).
+For a new private workspace on a computer, NAS or VPS, open the [install wizard](https://ghostlight.chat/install.html). It prepares one `compose.yaml` with prebuilt images and instructions for your setup. [Read the walkthrough](docs/install.md#install-with-the-wizard) or [use the published images directly](docs/images.md#install-from-a-published-tag).
 
-Already running Ghostlight? [Check an existing wizard file for updates](docs/install.md#upgrade-a-wizard-installation) or [upgrade manually](docs/install.md#upgrade-manually).
+Already running Ghostlight? [Check an existing wizard file for updates](https://ghostlight.chat/install.html#upgrade) or [upgrade manually](docs/install.md#upgrade-manually).
 
 To build from source, run these commands in a private terminal. The default install keeps the web port private. For remote access through [Nginx Proxy Manager](docs/lan.md), follow that guide before starting the containers.
 

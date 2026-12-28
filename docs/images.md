@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-For a fresh private installation, the upcoming [install wizard](install.md#install-with-the-wizard) combines the pinned images and your settings in one Compose file. For a manual installation of [Ghostlight 0.1.0 Beta 11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11), use the matching files below. Check the release notes for availability of the AMD64 and ARM64 images.
+For a fresh private installation, the [install wizard](https://ghostlight.chat/install.html) combines the pinned images and your settings in one Compose file. For a manual installation of [Ghostlight 0.1.0 Beta 11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11), use the matching files below. Images are available for Linux on AMD64 and ARM64.
 
 **Beta 3 installs and rollbacks.** The `epicweb-*` images have been retired. Use the [standalone Compose file](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) to build [Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) from source. If you already have the Beta 3 source tree, remove `docs/compose.ghcr.yaml` from `COMPOSE_FILE`, [keep the same project and storage](install.md#upgrading-an-existing-installation) and run `docker compose up --build --detach --wait`. Replacing the IRC service or engine reconnects your networks.
 
@@ -42,7 +42,7 @@ The fourth image runs only with the `frontend` profile. These images cover the p
 
 ## Upgrade or roll back
 
-For a single unchanged wizard file, [check it for updates in the wizard](install.md#upgrade-a-wizard-installation). Its image tags are pinned directly in the YAML. The steps below apply to the manual two-file installation.
+For a single unchanged wizard file, [check it for updates in the wizard](https://ghostlight.chat/install.html#upgrade). Its image tags are pinned directly in the YAML. The steps below apply to the manual two-file installation.
 
 [Pin the existing Compose project name](install.md#upgrading-an-existing-installation) and keep the Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention.
 
