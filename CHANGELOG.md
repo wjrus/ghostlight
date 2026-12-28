@@ -14,6 +14,10 @@
 - Pasting an image puts its link at the cursor or replaces the selected text when you send. The position survives switching chats and reloading the tab.
 - The MOTD editor and preview keep ASCII art aligned and show each line as entered. Turn on **Wrap lines** to read long paragraphs without changing the saved message.
 
+### Removed
+
+- **Test draft** and the `lab` container are gone from both owner and community installations. Saving, loading and autoload still work. For [self-hosted](docs/install.md#upgrading-an-existing-installation) and [community](demo/README.md#storage-and-upgrades) upgrades, remove the old container with the previous Compose files and keep the volumes. The managed owner deploy handles this automatically. Expect IRC to reconnect. Replacing the community gateway ends guest sessions and signs members out.
+
 ## [0.1.0-beta.10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) — 2026-12-25
 
 Beta 10 fixes gaps in sensitive chat privacy, history deletion and backup restores. It adds a LAN installation guide for Nginx Proxy Manager and lets community hosts customize their IRC welcome and send network-wide announcements.

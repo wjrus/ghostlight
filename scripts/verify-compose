@@ -14,10 +14,25 @@ config | jq -e '
   .volumes.data.name == "ghostlight-check_data" and
   .volumes.keys.name == "ghostlight-check_keys" and
   .volumes.notifications.name == "ghostlight-check_notifications" and
-  (.services | keys == ["engine","irc","lab","web"] and
+  (.services | keys == ["engine","irc","web"] and
    .web.environment.ORIGIN == "http://localhost:17887" and
    .web.ports[0].published == "17887" and .web.ports[0].host_ip == "127.0.0.1")
 ' >/dev/null
+
+# Both community configurations use one networkless runner, isolated from
+# the owner's engine even when the gateway shares a hosting socket.
+for mode in standalone managed; do
+  files=(-f demo/compose.yaml)
+  if [[ $mode == managed ]]; then files+=(-f demo/managed.yaml); fi
+  HOSTING_VOLUME=fixture-hosting docker compose --env-file /dev/null -p stage-check "${files[@]}" config --format json | jq -e '
+    (.volumes | has("lab") | not) and
+    (.services | keys == ["engine","gateway","unrealircd"] and
+      .engine.network_mode == "none" and .engine.read_only and
+      .engine.command[-1] == "--guests" and
+      (.engine.volumes | length == 1 and .[0].source == "control") and
+      any(.gateway.volumes[]; .source == "control" and .target == "/run/ghostlight" and .read_only))
+  ' >/dev/null
+done
 
 for option in ghcr cloud unraid cloudflare; do
   if config -f "docs/compose.$option.yaml" >/dev/null 2>&1; then
@@ -32,7 +47,7 @@ export GHOSTLIGHT_PROXY_NETWORK=fixture-proxy ORIGIN=https://chat.example.org
 # name for each one. No service should publish a host port in this setup.
 GHOSTLIGHT_PROXY_ALIAS=second-owner config -f docs/compose.cloud.yaml | jq -e '
   .networks.proxy.external and .networks.proxy.name == env.GHOSTLIGHT_PROXY_NETWORK and
-  (.services | keys == ["engine","irc","lab","web"] and
+  (.services | keys == ["engine","irc","web"] and
     all(.[]; .ports == null) and
     .web.networks.proxy.aliases == ["second-owner"] and
     (.irc.networks | keys == ["default"]))
@@ -61,16 +76,16 @@ for combination in ghcr cloud unraid 'ghcr cloud' 'ghcr unraid' 'unraid cloud' '
     def enabled($name): $options | split(" ") | index($name) != null;
     def mount($target): .volumes[] | select(.target == $target);
     .services |
-    keys == ["engine","frontend","irc","lab","web"] and
+    keys == ["engine","frontend","irc","web"] and
     all(.[]; .read_only and .cap_drop == ["ALL"] and .healthcheck) and
-    .engine.network_mode == "none" and .lab.network_mode == "none" and
-    .engine.volumes[0].source == "control" and .lab.volumes[0].source == "lab" and
-    (.irc | mount("/run/ghostlight").read_only and mount("/run/lab").read_only) and
+    .engine.network_mode == "none" and
+    (.engine.volumes | length == 1 and .[0].source == "control") and
+    (.irc | mount("/run/ghostlight").read_only) and
     (.web | mount("/run/sessions").read_only) and
     .web.environment.ORIGIN == env.ORIGIN and
     (if enabled("ghcr") then
        all(to_entries[]; .value.build == null and
-         .value.image == ("ghcr.io/wjrus/ghostlight-" + (if .key=="lab" then "engine" else .key end) + ":sha-test"))
+         .value.image == ("ghcr.io/wjrus/ghostlight-" + .key + ":sha-test"))
      else all(.[]; .build) end) and
     (if enabled("cloud") then
        all(.[]; .ports == null) and
@@ -103,9 +118,9 @@ for combination in cloudflare 'ghcr cloudflare' 'unraid cloudflare' 'ghcr unraid
     .networks.origin.internal and .networks.tunnel.internal and
     .secrets.tunnel_token.file == env.GHOSTLIGHT_TUNNEL_TOKEN_FILE and
     (.services |
-      keys == ["cloudflared","engine","gateway","irc","lab","web"] and
+      keys == ["cloudflared","engine","gateway","irc","web"] and
       all(.[]; .ports == null and .read_only and .cap_drop == ["ALL"] and .healthcheck) and
-      .engine.network_mode == "none" and .lab.network_mode == "none" and
+      .engine.network_mode == "none" and
       .web.environment.ORIGIN == env.ORIGIN and
       (.web.networks | keys == ["default","origin"]) and
       (.irc.networks | keys == ["default"]) and

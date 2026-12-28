@@ -11,8 +11,7 @@ import { test } from 'node:test'
 import { chromium, type Page } from 'playwright-core'
 import { checkAccessibility } from './accessibility.ts'
 import { openSettingsSection, selectSettingsSection } from './settings.ts'
-import { exerciseScriptTools } from './script-tools-browser.ts'
-import { exerciseTrial, exerciseWebUI } from './trial-browser.ts'
+import { exerciseScriptTools, exerciseWebUI } from './script-tools-browser.ts'
 import { exerciseActivity, exerciseJoin } from './activity-browser.ts'
 import { exercisePersonal } from './personal-browser.ts'
 import { exerciseWatches } from './watches-browser.ts'
@@ -206,9 +205,7 @@ test(
   async (t) => {
     const image = process.env.TEST_IMAGE
     const volume = process.env.TEST_CONTROL
-    const lab = process.env.TEST_LAB
-    if (!image || !volume || !lab || volume === lab)
-      throw new Error('Use scripts/verify-engine --browser')
+    if (!image || !volume) throw new Error('Use scripts/verify-engine --browser')
     const probe = createServer().listen(0, '127.0.0.1')
     await once(probe, 'listening')
     const { port } = probe.address() as AddressInfo
@@ -232,8 +229,6 @@ test(
         '/tmp:rw,nosuid,nodev,noexec,size=32m',
         '--mount',
         `type=volume,src=${volume},dst=/run/ghostlight,readonly`,
-        '--mount',
-        `type=volume,src=${lab},dst=/run/lab,readonly`,
         '--mount',
         `type=bind,src=${resolve('client/dist')},dst=/app/public,readonly`,
         '--publish',
@@ -348,6 +343,7 @@ test(
     await checkNickname('Alice')
     await button('EPIC5 scripts').click()
     await button('Try an example').click()
+    assert.equal(await button('Test draft').count(), 0)
     await page.getByLabel(/Autoload/).check()
     await button('Save & load').click()
     const editor = label('EPIC5 script')
@@ -356,7 +352,6 @@ test(
     await page.locator('.mirror .command').filter({ hasText: 'alias' }).waitFor()
     await capture('scripts')
     await exerciseScriptTools(page, capture)
-    await exerciseTrial(page, capture)
     await editor.fill('# first\nalias invalid {echo <img src=x>\n')
     assert.equal(await page.locator('.mirror img').count(), 0)
     await label('Wrap lines').check()

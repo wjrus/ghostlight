@@ -124,3 +124,46 @@ export async function exerciseScriptTools(page: Page, capture: (name: string) =>
     page.off('request', track)
   }
 }
+
+export async function exerciseWebUI(page: Page, send: (line: string) => Promise<void>) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const box = page.getByLabel('Compose as Alice', { exact: true })
+  for (const text of [
+    '/alias studio {echo Studio $*}',
+    '/webui status ok On air',
+    '/webui badge Live',
+    '/webui button studio Check studio',
+    '/webui context studio Studio member',
+    '/webui form studio choice one|two Select room',
+  ]) {
+    const ack = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/input')
+    await send(text)
+    assert.ok((await ack).ok())
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLTextAreaElement>('[aria-label="Compose as Alice"]')?.value ===
+        '',
+    )
+  }
+  const bar = page.getByRole('group', { name: 'EPIC5 script actions' })
+  await bar.getByText('On air').waitFor()
+  await page.locator('.network-name .badge').filter({ hasText: 'Live' }).waitFor()
+  await button('Check studio').click()
+  assert.equal(await box.inputValue(), '/studio')
+  await box.clear()
+  await button('Select room…').click()
+  await page.getByRole('combobox', { name: 'Select room', exact: true }).selectOption('two')
+  await button('Insert command').click()
+  assert.equal(await box.inputValue(), '/studio two')
+  await box.clear()
+  await page
+    .getByRole('log', { name: '#radio' })
+    .getByRole('button', { name: 'bob', exact: true })
+    .first()
+    .click()
+  await button('EPIC5 · Studio member').click()
+  assert.equal(await box.inputValue(), '/studio bob')
+  await box.clear()
+  await send('/webui clear')
+  await bar.waitFor({ state: 'detached' })
+}

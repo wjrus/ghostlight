@@ -12,7 +12,7 @@ The engine builds [EPIC5 3.0.3](https://ftp.epicsol.org/pub/epic/EPIC5-PRODUCTIO
 
 Keep the [EPIC5 copyright and conditions](../licenses/epic5.txt) and [file-specific notices for the adapted sources](../licenses/epic5-adaptations.txt). Include the notices, conditions and disclaimer with binaries as well as source distributions. Using the authors’ names to endorse or promote a derived product requires prior written permission.
 
-The engine and script lab images include the stock scripts and copyright file under `/opt/epic/share/epic5/`. The original source archive at `/opt/epic/share/doc/epic5/epic5-3.0.3.tar.xz` preserves additional notices, including those in cJSON, glob and compat. Keep the archive with these images.
+The engine image includes the stock scripts and copyright file under `/opt/epic/share/epic5/`. The original source archive at `/opt/epic/share/doc/epic5/epic5-3.0.3.tar.xz` preserves additional notices, including those in cJSON, glob and compat. Keep the archive with this image.
 
 This product includes software developed by the University of California, Berkeley and its contributors.
 

@@ -300,10 +300,9 @@ switch and save. Changes apply without an IRC restart and survive upgrades.
   browser’s subscription. The member notification worker uses the `/chat` scope.
 
 Each account has its own [EPIC5 interpreter](../docs/engine.md#stage-guests-and-accounts).
-Script availability depends on both the live and draft runners passing
-their sandbox checks. On an unsupported host, guests and members can still
-chat using the built-in command set. Saved scripts stay in the encrypted
-workspace and do not run.
+The community engine must pass its sandbox check to enable member scripts.
+On an unsupported host, guests and members can still chat using the built-in
+command set. Saved scripts stay in the encrypted workspace and do not run.
 
 ## Storage and upgrades
 
@@ -316,12 +315,17 @@ gateway’s separate Web Push identity. Keep these private. Stop the gateway and
 back up both volumes together before upgrading. Losing either volume can make
 saved accounts unrecoverable.
 
-Keep the same public project name and volumes when upgrading an older
-Stage installation. Apply the [community nginx example](../deploy/nginx-community.conf.example)
+Keep the same public project name, volumes and Compose overlays. If the old
+project includes `lab` and the new one does not, use the old public Compose
+command with `rm --stop --force lab` in place of `up --build --detach --wait`
+before replacing the files. This removes only the retired container. Keep
+its volume for rollback.
+
+Apply the [community nginx example](../deploy/nginx-community.conf.example)
 so `/shared/` and `/api/upload` reach the gateway with an 8 MiB upload allowance.
-Allow 1 MiB for JSON requests to `/api/script` and `/api/trial`.
-Keep `/uploads/` on the owner service. Rebuild the gateway, engine, new networkless
-lab and IRC supervisor together, then update the owner installation to expose the switches.
+Allow 1 MiB for JSON requests to `/api/script`. Keep `/uploads/` on the owner
+service. Rebuild the gateway, engine and IRC supervisor together, then
+update the owner installation to the same revision.
 This reconnects IRC and ends guest sessions. Existing hosted servers default
 to UnrealIRCd until you choose another daemon. Existing Stage rooms and
 transcripts migrate into the full workspace when each account resumes. Old external network

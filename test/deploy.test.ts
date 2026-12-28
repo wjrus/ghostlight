@@ -75,5 +75,5 @@ test('deploy requires a clean checkout before SSH and pins both helpers to the a
   const output = (file: string) => readFileSync(join(home, file), 'utf8')
   assert.equal(output('archive').trim(), git('rev-parse', 'HEAD').trim())
   assert.equal(output('activation'), original.toString())
-  assert.match(output('calls'), /none lab,engine,irc,web,frontend\n$/)
+  assert.match(output('calls'), /none engine,irc,web,frontend\n$/)
 })

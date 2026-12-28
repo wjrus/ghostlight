@@ -32,7 +32,6 @@ export interface BridgeOptions {
   hostingSocket?: string
   guestId?: string
   member?: () => boolean
-  memberLab?: string
   allowStageNick?: (name: string) => boolean
   stageIdentity?: () => ServerIdentity
   identSocket?: string

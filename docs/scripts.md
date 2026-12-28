@@ -28,15 +28,15 @@ To see both values locally, enter `/eval echo $GHOSTLIGHT_VERSION $GHOSTLIGHT_CO
 alias mybuild {echo Ghostlight $GHOSTLIGHT_VERSION $GHOSTLIGHT_COMMIT}
 ```
 
-The [managed deployment](operations.md), release Compose download and published images supply the commit automatically. To include it in a source build from a clean checkout, run `GHOSTLIGHT_COMMIT="$(git rev-parse HEAD)" docker compose build engine lab`. Leave it unset if the revision is unknown or private.
+The [managed deployment](operations.md), release Compose download and published images supply the commit automatically. To include it in a source build from a clean checkout, run `GHOSTLIGHT_COMMIT="$(git rev-parse HEAD)" docker compose build engine`. Leave it unset if the revision is unknown or private.
 
 ## Update aliases without disconnecting
 
 Owners and [registered members](../demo/README.md#member-access) can use the script editor. Guest sessions have no editor. **Only load trusted scripts.** They can read your traffic and send commands after you close the browser. Private owner scripts can run programs in the engine container. The [member sandbox](engine.md#stage-guests-and-accounts) supports EPIC5 aliases, hooks and timers while blocking shell commands, new sockets and access to files outside the script libraries.
 
 1. Save a plain-text copy of `custom.epic`. Open **EPIC5 scripts** and compare any saved edits before importing. Choose **Import script**, select the file and review the draft. If the name already exists, choose **Import to draft** and merge any changes you want to keep.
-2. Choose **Test draft**, enter `/webinfo` and select **Run in lab**. Look for the EPIC5 version and the nickname Alice. The lab uses a temporary interpreter in `#lab` without connecting to your live networks. Close the test and enable **Autoload once when EPIC5 starts** to restore these aliases automatically.
-3. Select one online network if prompted and choose **Save & load**. For an unchanged saved file, choose **Load** or type `/load custom.epic`. Run `/webinfo` in chat to check your live nickname. Owners can try this on a second network. Community accounts share one local connection across signed-in devices.
+2. To restore these aliases automatically, enable **Autoload once when EPIC5 starts**.
+3. Select one online network if prompted and choose **Save & load**. For an unchanged saved file, choose **Load** or type `/load custom.epic`. After a successful load report, enter `/webinfo` in chat to see your EPIC5 version and nickname locally. Owners can try this on a second network. Community accounts share one local connection across signed-in devices.
 
 Saving syncs the file. Loading runs it once in the selected network’s context, keeping IRC connections and joined channels intact. Redefining an alias replaces it everywhere that shares the interpreter. If you remove one from the file, also run `/alias -name` once to retire the old definition. An [individually staged engine](operations.md#stage-an-individual-engine) needs its own load.
 

@@ -75,6 +75,10 @@ test(
     const seen = async (target: string, text: string) =>
       (await history(target)).some((m) => m.text === text)
     await until(async () => (await channel())?.members.length === 3, 'automatic JOIN and NAMES')
+    // A stale editor must never be able to run a draft on the live network.
+    const trial = { networkId, content: 'msg #fixture unexpected-draft', inputs: [] }
+    assert.equal((await app.http('trial', trial, cookie)).status, 404)
+    assert.ok(!irc.received.some((line) => line.includes('unexpected-draft')))
     assert.equal((await channel())?.topic, 'Ghostlight integration test')
     const initial = await state()
     assert.deepEqual(initial.features, [

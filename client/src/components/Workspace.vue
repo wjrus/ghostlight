@@ -60,7 +60,6 @@ import { canRunAction, type SwitchAction } from '../quick-switch.ts'
 import { shortcutFor, type ShortcutTarget } from '../shortcuts.ts'
 import { provideShortcuts } from '../useShortcuts.ts'
 import QuickSwitch from './QuickSwitch.vue'
-import ScriptTrial from './ScriptTrial.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import Drafts from './Drafts.vue'
 import Settings, { type SettingsPage } from './Settings.vue'
@@ -1356,8 +1355,7 @@ function mention(nick: string) {
       :networks="state.networks"
       :network-id="network?.id"
       @close="close"
-      ><template #sandbox="{ draft, busy }"><ScriptTrial :draft="draft" :busy="busy" /></template
-    ></ScriptEditor>
+    />
     <Modal
       v-else-if="panel?.type === 'network' && (!panel.id || modalNetwork)"
       :title="panel.id ? 'Network settings' : 'Add network'"

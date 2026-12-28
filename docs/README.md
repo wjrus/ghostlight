@@ -13,7 +13,7 @@ Visit [Guides](https://ghostlight.chat/guides.html) for one-page explainers and 
 | Connect to an existing network | [Networks and rooms](https://ghostlight.chat/explainers/join.html) | [Join IRC](https://ghostlight.chat/guides.html#join) |
 | Move my workspace | [What a backup contains](https://ghostlight.chat/explainers/restore.html) | [Restore a backup](https://ghostlight.chat/guides.html#restore) |
 | Share a photo or a long message | [Uploads and pastes](https://ghostlight.chat/explainers/media.html) | [Share in chat](https://ghostlight.chat/guides.html#media) |
-| Create a shortcut | [How EPIC5 scripts work](https://ghostlight.chat/explainers/scripts.html) | [Test an alias](https://ghostlight.chat/guides.html#scripts) |
+| Create a shortcut | [How EPIC5 scripts work](https://ghostlight.chat/explainers/scripts.html) | [Try an alias](https://ghostlight.chat/guides.html#scripts) |
 | Invite people to my server | [Hosting a community](https://ghostlight.chat/explainers/host.html) | [Open a server](https://ghostlight.chat/guides.html#host) |
 | Manage guests and members | [Looking after a room](https://ghostlight.chat/explainers/moderation.html) | [Manage access](https://ghostlight.chat/guides.html#host) |
 | Use a native IRC client | [Direct TLS access](https://ghostlight.chat/explainers/direct.html) | [Enable direct IRC](https://ghostlight.chat/guides.html#direct) |

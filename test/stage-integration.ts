@@ -3,7 +3,7 @@ import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { test, type TestContext } from 'node:test'
@@ -42,15 +42,9 @@ async function setup(t: TestContext, managed = false, scripts = true) {
       return socket
     }
   process.env.STAGE_ENGINE_SOCKET = join(directory, 'guests.sock')
-  const runner = startEngine(process.env.STAGE_ENGINE_SOCKET, true)
-  await once(runner, 'listening')
-  const memberLab = join(directory, 'member-lab.sock')
-  const lab = startEngine(memberLab, 'member-lab')
-  await once(lab, 'listening')
   async function start() {
     const gateway = createStage(origin, undefined, proxy, {
       path,
-      memberLab: scripts ? memberLab : join(directory, 'offline.sock'),
       stageDial,
       control: managed ? directory : undefined,
     })
@@ -59,12 +53,15 @@ async function setup(t: TestContext, managed = false, scripts = true) {
     await once(gateway.server, 'listening')
     return gateway
   }
+  // A runner unavailable during the startup probe can still serve literal
+  // commands once it comes online. Scripting stays off until a fresh probe.
+  const unprobed = scripts ? undefined : await start()
+  const runner = startEngine(process.env.STAGE_ENGINE_SOCKET, true)
+  await once(runner, 'listening')
   let gateway: ReturnType<typeof createStage>
   t.after(async () => {
     await gateway?.close()
     stage.stop()
-    lab.close()
-    await once(lab, 'close')
     runner.close()
     await once(runner, 'close')
     if (previousSocket) process.env.STAGE_ENGINE_SOCKET = previousSocket
@@ -72,7 +69,7 @@ async function setup(t: TestContext, managed = false, scripts = true) {
     setDefaultCACertificates(original)
     rmSync(directory, { recursive: true, force: true })
   })
-  gateway = await start()
+  gateway = unprobed ?? (await start())
   const identities = new Map<string, string>()
   async function call(
     route: string,
@@ -259,13 +256,17 @@ test('Stage /quit sends one literal line, keeps the workspace and supports recon
   await call('state', undefined, cookie, 401)
 })
 
-test('An unavailable lab keeps signed-in members on literal commands and refuses script APIs', async (t) => {
+test('A failed sandbox probe keeps signed-in members on literal commands and refuses script APIs', async (t) => {
   const { call, guest, stage, history, identities } = await setup(t, false, false)
   const visitor = await guest()
   const other = await guest()
   const profile = { name: 'Riley', password: password() }
   for (const signedIn of [false, true]) {
     const cookie = signedIn ? (await call('signup', profile, visitor)).cookie : visitor
+    assert.equal(
+      ((await call('session', undefined, cookie)).json as Session).stage?.scripts,
+      undefined,
+    )
     for (const route of [
       'network',
       'remove',
@@ -281,7 +282,7 @@ test('An unavailable lab keeps signed-in members on literal commands and refuses
     ]) {
       await call(route, network, cookie, 403)
     }
-    // Losing the script lab does not remove member previews. A request
+    // Losing script support does not remove member previews. A request
     // without a URL returns no content and never contacts an external host.
     await call('preview', {}, cookie, signedIn ? 204 : 403)
     await call('input', { ...dm, text: '/server irc.example.org' }, cookie, 400)
@@ -1073,8 +1074,41 @@ test('A signed-in member can look up IRC details and join rooms from EPIC5', asy
     assert.ok(sent.includes(expected), 'Expected ' + expected)
 })
 
-test('A signed-in member can program one live EPIC5 and test drafts separately', async (t) => {
-  const { call, stage, wait, guest, restart, path } = await setup(t)
+test('Owner and community runners reject legacy draft starts before attaching EPIC5', async (t) => {
+  const directory = mkdtempSync('/tmp/ghostlight-runner-')
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  for (const guests of [false, true]) {
+    const path = join(directory, guests ? 'community.sock' : 'owner.sock')
+    const runner = startEngine(path, guests)
+    await once(runner, 'listening')
+    const client = connect(path)
+    try {
+      client.setTimeout(2000, () => client.destroy(new Error('Runner accepted a draft')))
+      client.resume()
+      const frame = {
+        type: 'start',
+        isolated: true,
+        ...(guests && { guestId: randomBytes(16).toString('hex'), member: true }),
+        host: 'irc.example.org',
+        port: 6697,
+        nick: 'Alice',
+        username: 'alice',
+        realname: 'Alice',
+        scripts: [],
+      }
+      client.write(JSON.stringify(frame) + '\n')
+      await once(client, 'close')
+      assert.equal(client.bytesRead, 0)
+    } finally {
+      client.destroy()
+      runner.close()
+      await once(runner, 'close')
+    }
+  }
+})
+
+test('A signed-in member can program one confined EPIC5 across devices', async (t) => {
+  const { call, stage, wait, guest, restart, path, history } = await setup(t)
   const profile = { name: 'Cooper', password: password() }
   const visitor = await guest()
   const script = {
@@ -1113,18 +1147,15 @@ test('A signed-in member can program one live EPIC5 and test drafts separately',
     assert.ok(stage.received.includes('PRIVMSG #stage :private-greeting together')),
   )
   assert.equal(stage.received.filter((s) => s.startsWith('WEBIRC ')).length, 1)
-  const draft = await call(
-    'trial',
-    { content: 'alias greet {msg #lab rehearsal}', inputs: ['/exec echo example', '/greet'] },
-    second,
+  await call('trial', { ...script, inputs: ['/greet rehearsal'] }, second, 403)
+  await input('/exec echo example')
+  await t.waitFor(async () =>
+    assert.match(
+      await history(second, target),
+      /Running programs is unavailable on hosted accounts/,
+    ),
   )
-  assert.match(draft.raw, /PRIVMSG #lab :rehearsal/)
-  assert.match(draft.raw, /Running programs is unavailable on hosted accounts/)
   assert.ok(!stage.received.some((line) => line.includes('rehearsal')))
-  await input('/greet afterlab')
-  await t.waitFor(() =>
-    assert.ok(stage.received.includes('PRIVMSG #stage :private-greeting afterlab')),
-  )
   await input(
     '/alias forbidden {quote NICK Admin;quote MODE #stage +i;quote JOIN &other;quote OPER ignored none;quote PRIVMSG #other :unjoined;quote KICK #stage bob;msg #stage still-here}',
   )

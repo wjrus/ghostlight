@@ -24,32 +24,25 @@ export interface Snapshot {
   messages?: StageLine[]
 }
 
-// Ask each runner which sandbox it actually started. Old runners, missing
-// volumes and unsupported kernels keep the literal command dispatcher.
-export async function memberScripts(lab: string) {
-  function supports(path: string, expected: string) {
-    return new Promise<boolean>((resolve) => {
-      const socket = connect(path)
-      function finish(ok = false) {
-        socket.destroy()
-        resolve(ok)
-      }
-      socket.once('close', () => finish())
-      socket.once('error', () => finish())
-      socket.setTimeout(2000, () => finish())
-      socket.once('connect', () => send(socket, { type: 'capabilities' }))
-      lines(
-        socket,
-        128,
-        (line) => finish(JSON.parse(line.toString()).sandbox === expected),
-        () => finish(),
-      )
-    })
-  }
-  return (
-    (await supports(process.env.STAGE_ENGINE_SOCKET ?? socketPath, 'members')) &&
-    (await supports(lab, 'member-lab'))
-  )
+// Only a live runner that confirms its native sandbox can enable member scripts.
+export function memberScripts() {
+  return new Promise<boolean>((resolve) => {
+    const socket = connect(process.env.STAGE_ENGINE_SOCKET ?? socketPath)
+    function finish(ok = false) {
+      socket.destroy()
+      resolve(ok)
+    }
+    socket.once('close', () => finish())
+    socket.once('error', () => finish())
+    socket.setTimeout(2000, () => finish())
+    socket.once('connect', () => send(socket, { type: 'capabilities' }))
+    lines(
+      socket,
+      128,
+      (line) => finish(JSON.parse(line.toString()).sandbox === 'members'),
+      () => finish(),
+    )
+  })
 }
 
 interface Options {
@@ -58,7 +51,7 @@ interface Options {
   sharing?: MemberSharing
   features: () => MemberFeatures
   pushIdentity?: WebIdentity
-  memberLab?: string
+  scriptsEnabled: boolean
   ip: string
   origin: string
   stageDial: (ip: string) => Dial
@@ -144,8 +137,7 @@ export async function startClient(options: Options) {
   const socket = directory + '/session.sock'
   const sessions = await startSessions(store, socket, {
     guestId: randomBytes(16).toString('hex'),
-    member: options.memberLab ? () => !!account : undefined,
-    memberLab: options.memberLab,
+    member: options.scriptsEnabled ? () => !!account : undefined,
     engineSocket: process.env.STAGE_ENGINE_SOCKET,
     allowStageNick: (name) => options.allowNick(name, account),
     stageIdentity: options.identity,
@@ -228,7 +220,7 @@ export async function startClient(options: Options) {
       files = options.sharing?.member(account)
       schedule()
       stage.claimNick(name)
-      if (options.memberLab) stage.promote()
+      if (options.scriptsEnabled) stage.promote()
     },
     // WEBIRC is sent once per connection. The dial callback reads this
     // address on the next attempt, including a background reconnect.

@@ -35,7 +35,7 @@ The command above checks out the [Beta 10 release](https://github.com/wjrus/ghos
 
 ### Build on Unraid
 
-Save the path and Compose file order in the checkout. The [Unraid override](compose.unraid.yaml) binds the three directories above. The isolated EPIC5 engine and script lab keep separate named volumes for their private Unix sockets.
+Save the path and Compose file order in the checkout. The [Unraid override](compose.unraid.yaml) binds the three directories above. The EPIC5 engine uses a named volume for its private Unix socket.
 
 ```sh
 cd "$GHOSTLIGHT_APPDATA/source" &&
@@ -58,7 +58,7 @@ cd "$GHOSTLIGHT_APPDATA/source" &&
 
 ### Finish setup
 
-Check `docker compose ps` for four healthy services. In a private, unrecorded terminal, create your owner password once.
+Check `docker compose ps` for three healthy services on `main` or four on Beta 10. In a private, unrecorded terminal, create your owner password once.
 
 ```sh
 docker compose exec web node server/owner.ts --create

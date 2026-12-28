@@ -7,8 +7,8 @@ export function standaloneCompose(source: string, sha: string): string {
   const context = 'https://github.com/wjrus/ghostlight.git#' + sha
   if (
     !source.startsWith('name: ghostlight\n') ||
-    source.match(/^      context: \.$/gm)?.length !== 5 ||
-    source.match(/^    image: .+$/gm)?.length !== 5
+    source.match(/^      context: \.$/gm)?.length !== 4 ||
+    source.match(/^    image: .+$/gm)?.length !== 4
   )
     throw new Error('Review the changed Compose layout before packaging a release.')
 
@@ -31,6 +31,8 @@ export function standaloneCompose(source: string, sha: string): string {
 #   docker compose build
 #   docker compose stop web
 #   docker compose up --no-build --detach --wait
+# If the old project includes lab, run docker compose rm --stop --force lab
+# with its old Compose file before switching to this one. Keep the volumes.
 # For a new installation only, create the owner in a private terminal
 #   docker compose exec web node server/owner.ts --create
 # Or create a private one-time setup page

@@ -52,7 +52,7 @@ port, while EPIC5’s socket address and native TLS status describe the relay.
 
 The runner passes the package version and validated build commit to EPIC5 in
 its explicit environment. It registers [the build variables](scripts.md#use-the-ghostlight-version-in-a-script)
-before autoload, including in the draft lab and hosted member interpreters.
+before autoload in both owner and hosted member interpreters.
 Only a full lowercase hexadecimal Git commit is accepted. Each runner uses
 its own image’s metadata, including when an individual engine is staged.
 
@@ -112,35 +112,31 @@ alias webhello {echo Hello from $J!}
 echo Loaded /webhello
 ```
 
-## Draft tests
-
-A second instance of the runner runs in the networkless `lab` container. The IRC service can reach its private control socket at `/run/lab/engine.sock`. A draft test never uses the live control socket. It sends a synthetic welcome and join to a fresh EPIC5 process, loads only the draft and captures a bounded sample of display and outgoing lines. Closing the control connection retires the process group. The runner cannot reach saved scripts, storage keys or IRC sockets.
-
 The adapter also publishes bounded names for registered hooks, variables and settings. It omits bodies, argument values and registration masks. [Declarative script controls](scripts.md#add-commands-and-panels-to-chat-options) use plain text and alias names. The UI asks the user to review generated commands before sending.
 
 ## Stage guests and accounts
 
-[Ghostlight Stage](../demo/README.md) starts its own live runner with
-`--guests` and a separate, networkless `--member-lab` runner. Each live
-connection gets a fresh interpreter with a private startup directory.
-Browser sessions for one account share that connection. Guest input goes
+[Ghostlight Stage](../demo/README.md) starts its own networkless runner with
+`--guests`. Each connection gets a fresh interpreter with a private startup
+directory. Browser sessions for one account share that connection. Guest input goes
 through a literal command dispatcher. After signup the gateway promotes
 the same confined worker behind any queued guest input. Sign-in to an
 existing account never imports guest scripts, settings or history.
 
 The runner probes the native sandbox before advertising member scripting.
-Both runners must pass. On Linux x86-64 and ARM64 the adapter connects to
-its one supervisor relay, then applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html)
+On Linux x86-64 and ARM64 the adapter connects to its one supervisor
+relay, then applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html)
 (ABI 3 or newer), resource limits and a [seccomp allowlist](https://docs.kernel.org/userspace-api/seccomp_filter.html)
 before loading scripts. Scripts can read their own library and stock scripts.
 Shell execution, filesystem writes and new network sockets are unavailable.
-Script testing has its own control volume. The private owner and public
-runners reject each other’s session types. A failed capability check leaves
-the limited chat commands available. If the editor is missing after signup,
-run `/opt/epic/bin/epic5 --check-member-sandbox` inside each public runner.
-Exit status zero means the check passed. The gateway probes both sockets
-at startup. After correcting a runner problem, [restart the public gateway](../demo/README.md#storage-and-upgrades)
-to repeat the probes. This interrupts community IRC sessions.
+The private owner and public runners reject each other’s session types.
+A failed capability check leaves the limited chat commands available.
+
+If the editor is missing after signup, run `/opt/epic/bin/epic5 --check-member-sandbox`
+inside the public `engine` container. Exit status zero means the check passed.
+The gateway checks the runner’s capabilities at startup. After fixing the
+engine, [restart the public gateway](../demo/README.md#storage-and-upgrades)
+to repeat the check. This interrupts community IRC sessions.
 
 The gateway validates outgoing IRC commands after alias expansion and hooks.
 It enforces nickname reservations, room membership, lobby protections and

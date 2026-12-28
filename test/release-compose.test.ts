@@ -9,14 +9,14 @@ const sha = 'a'.repeat(40)
 test('the single-file release pins every build and keeps sandboxing, loopback and storage', () => {
   const compose = standaloneCompose(source, sha)
   const contexts = [...compose.matchAll(/^      context: (.*)$/gm)].map((match) => match[1])
-  assert.deepEqual(contexts, Array(5).fill('https://github.com/wjrus/ghostlight.git#' + sha))
+  assert.deepEqual(contexts, Array(4).fill('https://github.com/wjrus/ghostlight.git#' + sha))
   assert.deepEqual(
     [...compose.matchAll(/^        GHOSTLIGHT_COMMIT: "(.*)"$/gm)].map((match) => match[1]),
-    [sha, sha],
+    [sha],
   )
   assert.deepEqual(
     [...compose.matchAll(/^      target: (.*)$/gm)].map((match) => match[1]),
-    ['engine', 'engine', 'irc', 'web', 'frontend'],
+    ['engine', 'irc', 'web', 'frontend'],
   )
   assert.doesNotMatch(compose, /^    image:|GHOSTLIGHT_RELEASE/m)
   assert.match(compose, /^name: ghostlight-selfhost$/m)
@@ -41,7 +41,6 @@ test('the IRC socket is private and only the session service mounts the engine s
   const frontend = compose.slice(compose.indexOf('\n  frontend:'), compose.indexOf('\nvolumes:'))
   for (const mount of [
     'control:/run/ghostlight:ro',
-    'lab:/run/lab:ro',
     'sessions:/run/sessions',
     'keys:/keys',
     'data:/data',
@@ -50,36 +49,24 @@ test('the IRC socket is private and only the session service mounts the engine s
   assert.doesNotMatch(irc, /ports:/)
   assert.ok(web.includes('sessions:/run/sessions:ro'))
   assert.ok(web.includes('data:/data'))
-  assert.doesNotMatch(web, /control:|keys:|lab:/)
+  assert.doesNotMatch(web, /control:|keys:/)
   assert.doesNotMatch(frontend, /volumes:/)
 })
 
-test('script trials use their own restricted runner and isolated read-only socket mount', () => {
+test('the sole EPIC5 service is networkless and mounts only its control volume', () => {
   const compose = standaloneCompose(source, sha)
-  const section = (name: string, next: string) =>
-    compose.slice(compose.indexOf('\n  ' + name + ':'), compose.indexOf('\n  ' + next + ':'))
-  const lab = section('lab', 'engine')
-  const engine = section('engine', 'irc')
-  const irc = section('irc', 'web')
-  assert.match(source, /image: .*?-lab:\$\{GHOSTLIGHT_LAB_RELEASE:-/)
-  assert.match(lab, /<<: \*restricted/)
-  assert.match(lab, /network_mode: none/)
-  assert.match(lab, /target: engine/)
-  assert.match(lab, /mem_limit: 192m/)
-  assert.match(lab, /pids_limit: 32/)
-  assert.match(lab, /cpus: 0\.5/)
-  assert.match(lab, /size=16m/)
-  assert.match(lab, /\/run\/ghostlight\/engine\.sock/)
+  const engine = compose.slice(compose.indexOf('\n  engine:'), compose.indexOf('\n  irc:'))
+  assert.doesNotMatch(compose, /lab:|\/run\/lab|GHOSTLIGHT_LAB/)
+  assert.match(engine, /<<: \*restricted/)
+  assert.match(engine, /network_mode: none/)
+  assert.match(engine, /target: engine/)
+  assert.match(engine, /mem_limit: 384m/)
+  assert.match(engine, /pids_limit: 96/)
+  assert.match(engine, /cpus: 1/)
+  assert.match(engine, /\/run\/ghostlight\/engine\.sock/)
   assert.deepEqual(
-    [...lab.matchAll(/^      - (.+)$/gm)].map((match) => match[1]),
-    ['lab:/run/ghostlight', '/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777'],
+    [...engine.matchAll(/^      - (.+)$/gm)].map((match) => match[1]),
+    ['control:/run/ghostlight', '/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777'],
   )
-  assert.doesNotMatch(
-    lab,
-    /ports:|network[s]?:|environment:|depends_on:|control:|data:|keys:|sessions:|notifications:/,
-  )
-  assert.doesNotMatch(engine, /lab:/)
-  assert.match(irc, /lab:\/run\/lab:ro/)
-  assert.equal(compose.match(/ - lab:\//g)?.length, 2)
-  assert.match(compose, /^  lab:$/m)
+  assert.doesNotMatch(engine, /ports:|networks?:|environment:|depends_on:/)
 })

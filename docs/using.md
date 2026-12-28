@@ -29,7 +29,7 @@ New owner accounts start with [Join an IRC network](https://ghostlight.chat/guid
 
 Owners can open **Settings → Server hosting → Server identity** to choose the network name, a welcome channel (`#stage` by default), the greeting before sign-in and a formatted IRC message of the day. New workspaces and direct guests join the welcome channel automatically. Existing profiles keep their channels. Use **Announce** to [review and send a notice](../demo/README.md#server-identity-and-announcements) to everyone online across linked servers. Look for a notice from Ghostlight, usually in the server console.
 
-On community servers, [image uploads, shared pastes, previews and background notifications](../demo/README.md#member-access) start enabled for registered members. The host can disable each feature. Guests have a limited set of chat commands. Members can [try an alias in the lab](https://ghostlight.chat/guides.html#scripts) when the server supports script isolation.
+On community servers, [image uploads, shared pastes, previews and background notifications](../demo/README.md#member-access) start enabled for registered members. The host can disable each feature. Guests have a limited set of chat commands. Members can [try an alias](https://ghostlight.chat/guides.html#scripts) when the server supports script isolation.
 
 In the owner workspace, **Add network** lists existing connections under **Saved profiles**. Choose one to edit or connect it in place. Saved passwords stay on the server. **Custom network** accepts a hostname or a hostname and supported port. Pasting a port leaves TLS and verification settings unchanged. You can join channels later with `/join #room` or [browse the directory](#channel-directory-and-controls).
 
@@ -343,17 +343,18 @@ The archive excludes IRC credentials, certificate exceptions, uploads, paste fil
 
 **Only load scripts you trust.** They can read your IRC traffic, send commands as you and keep running after you sign out. Private owner scripts can access all networks sharing the interpreter and run programs inside the engine container. [Hosted scripts](engine.md#stage-guests-and-accounts) run on one local network and cannot start programs or open additional sockets.
 
-Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. The library holds up to 32 files totaling 1 MiB, with a 128 KiB limit per file. Paste these definitions into the editor. In **Test draft**, enter `/webhello` and `/wave Bob` on separate lines and choose **Run in lab**. The first command prints a local message and the second sends an action in the lab. The hook runs on future connections.
+Open **EPIC5 scripts** to write a file, choose **Import script** or drop a UTF-8 file into the editor. The library holds up to 32 files totaling 1 MiB, with a 128 KiB limit per file. For a first script, choose **Try an example** or paste these definitions into a new file. Both use `echo` to display messages locally.
 
 ```irc
 alias webhello { echo Hello from $J! }
-alias wave { me waves at $* }
 on -connect "*" { echo Connected to $0 on $1 }
 ```
 
 ### Save, load and restore
 
-**Save** syncs the source. Select an online network and choose **Save & load**, select **Load** for a saved revision or type `/load hello.epic` with your filename. Commands in the file run in the selected network’s context. EPIC5 shares aliases, hooks, variables and settings across networks, so load the file just once. Loading keeps connections intact. Saving or deleting a file leaves live definitions in place until you redefine or remove them.
+**Save** syncs the source. To run it, select an online network if prompted and choose **Save & load**. For a saved revision, choose **Load** or type `/load hello.epic` with your filename. Commands in the file run in the selected network’s context. EPIC5 shares aliases, hooks, variables and settings across networks, so load the file just once. Loading keeps connections intact. Saving or deleting a file leaves live definitions in place until you redefine or remove them.
+
+After the example loads successfully, type `/webhello` in chat. The greeting shows the EPIC5 version without sending a message to IRC.
 
 Enable **Autoload** and save to load the file once when EPIC5 starts with the first network. Scripts run in filename order. Use a `CONNECT` hook like the one above for work that should run every time a network connects. If the action belongs to only one server, check the server in your hook.
 
@@ -361,13 +362,11 @@ Where available, **Reconnect this network** in network settings leaves other con
 
 **Revision history** keeps up to ten earlier encrypted copies per script. Community accounts keep at most 512 KiB of encrypted revisions across files. Restoring a revision opens a draft for review. Save and load it explicitly. Deleting a script also deletes its revision history.
 
-### Explore and test a draft
+### Explore live scripts and load reports
 
 In **EPIC5 scripts**, search **Explore** to find live aliases, hook names and counts, variables and settings. The lists omit variable values and hook bodies. Choose a matching literal declaration to jump to the source. The editor shows usage hints for common commands.
 
 Open **Networks** to compare the saved file with the last load reports. Choose one online network, select **Review load**, then **Load script**. Check the report and jump to the first reported line in the editor if necessary.
-
-**Test draft** runs the current editor text in a separate container with no external network access. EPIC5 starts with a synthetic conversation between Alice and Bob in `#lab`. Enter up to eight commands or messages to try after loading. Compare display output with lines the interpreter would send. Each run starts fresh and leaves the saved library and live networks alone. The test uses the draft and built-in library only. It stops collecting after one second of output, 200 lines or 64 KiB. A test cannot predict how a real server or another loaded script will respond. Only run trusted scripts, and keep secrets out of test text.
 
 **Console** runs commands in the selected network’s server window. Review the destination and command carefully. A command or alias can send messages, change shared settings or disconnect you. Use [script controls](scripts.md#add-commands-and-panels-to-chat-options) to add status, shortcuts and small forms to chat.
 

@@ -59,13 +59,13 @@ For [Unraid](unraid.md), keep `GHOSTLIGHT_APPDATA` and insert `docs/compose.unra
 ```sh
 docker compose config --quiet
 docker compose pull
-docker compose up --no-build --detach --wait web lab
+docker compose up --no-build --detach --wait web
 docker compose exec web node server/owner.ts --create
 docker compose up --no-build --detach --wait
 docker compose ps
 ```
 
-To build from source, omit the GHCR file and image tag, skip the pull and replace `--no-build` with `--build`. Expect six healthy services and no published ports. The connector should now show as healthy in Cloudflare.
+To build from source, omit the GHCR file and image tag, skip the pull and replace `--no-build` with `--build`. Expect five healthy services on `main` or six on Beta 10, with no published ports. The connector should now show as healthy in Cloudflare.
 
 ## Route the hostname
 

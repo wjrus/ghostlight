@@ -13,12 +13,14 @@ upload=".upload-$suffix.tar"
 candidate=".env-$suffix"
 link=".current-$suffix"
 stage=
-services=(lab engine irc web frontend)
+services=(engine irc web frontend)
 project=ghostlight
 changed=()
 legacy=0
 declare -A prior pinned preserved attempted=()
 unset GHOSTLIGHT_RELEASE GHOSTLIGHT_LAB_RELEASE GHOSTLIGHT_ENGINE_RELEASE GHOSTLIGHT_IRC_RELEASE GHOSTLIGHT_WEB_RELEASE GHOSTLIGHT_FRONTEND_RELEASE
+# Keep retired services available for rollback until the final health checks.
+export COMPOSE_REMOVE_ORPHANS=false
 up=(up --no-deps --pull never --no-build --detach --wait --wait-timeout 90)
 
 fail() {
@@ -39,7 +41,7 @@ rollback() {
   local service failed=0
   # Retire newly introduced services first. In particular, never bring a
   # legacy web process back while the new IRC owner could still be online.
-  for service in frontend web irc engine lab; do
+  for service in frontend web irc engine; do
     if [[ ${attempted[$service]:-} && ! ${prior[$service]:-} ]]; then
       if ! next rm --stop --force "$service"; then
         if [[ $service == irc && $legacy == 1 ]]; then
@@ -58,6 +60,9 @@ rollback() {
       old "${up[@]}" "$service" || failed=1
     fi
   done
+  if [[ ${attempted[lab]:-} ]]; then
+    old "${up[@]}" lab || failed=1
+  fi
   return "$failed"
 }
 
@@ -142,7 +147,7 @@ for service in "${services[@]}"; do
       preserved[$service]=$state
     fi
   else
-    [[ $previous == none || $service == lab || $service == irc || $service == frontend ]] || fail "Missing previous $service definition."
+    [[ $previous == none || $service == irc || $service == frontend ]] || fail "Missing previous $service definition."
     if [[ $previous != none && $service == irc ]]; then legacy=1; fi
     id=$(next ps --all --quiet "$service")
     [[ -z $id ]] || fail "Unexpected existing $service container."
@@ -159,12 +164,6 @@ next config --quiet
 if (( ${#changed[@]} )); then
   printf 'Building %s.\n' "${changed[*]}"
   next build "${changed[@]}"
-  # The lab is independent. Validate its sandbox before stopping any
-  # existing IRC owner, even on the first upgrade from four services.
-  if [[ ! ${preserved[lab]:-} ]]; then
-    attempted[lab]=1
-    next "${up[@]}" lab
-  fi
   if [[ $previous != none && ( ! ${preserved[engine]:-} || ! ${preserved[irc]:-} ) ]]; then
     printf 'IRC connections will reconnect after this runtime update.\n'
   fi
@@ -179,7 +178,6 @@ if (( ${#changed[@]} )); then
     old stop irc
   fi
   for service in "${changed[@]}"; do
-    if [[ $service == lab ]]; then continue; fi
     attempted[$service]=1
     next "${up[@]}" "$service"
   done
@@ -191,6 +189,17 @@ for service in "${services[@]}"; do
     printf 'Verified %s container and start time unchanged.\n' "$service"
   fi
 done
+
+# Only retire the old draft runner after its replacement stack is healthy.
+# Keep its image and volume. Rollback restores it only if it was running.
+if grep -q '^lab ' <<< "$old_hashes"; then
+  id=$(old ps --all --quiet lab)
+  if [[ -n $id ]]; then
+    running=$(old ps --status running --quiet lab)
+    if [[ -n $running ]]; then attempted[lab]=1; fi
+    old rm --stop --force lab
+  fi
+fi
 
 ln -s "$dir" "$link"
 cp "$candidate" "$dir/.release-$suffix"

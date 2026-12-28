@@ -7,7 +7,7 @@ For a guided first install, start with [Install Ghostlight](https://ghostlight.c
 ## What you need
 
 - A machine running [Docker with the Compose plugin](https://docs.docker.com/compose/install/). Check with `docker compose version`. Use a current Compose v2 or newer. The optional overrides require 2.24.4 or newer.
-- Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the four containers, whose memory limits total 1,472 MiB.
+- Local persistent storage, Internet access for the build and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers, whose memory limits total 1,280 MiB.
 - A browser and a private terminal. EPIC5, Node and SQLite run in the containers.
 
 For a home server with a reverse proxy, start with [LAN and Nginx Proxy Manager](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
@@ -23,7 +23,7 @@ docker compose up --build --detach --wait
 docker compose exec web node server/owner.ts --create
 ```
 
-Without Git, [download the source ZIP](https://github.com/wjrus/ghostlight/archive/refs/heads/main.zip), extract it and run the last two commands from the folder containing `compose.yaml`. The first build downloads and verifies EPIC5, compiles it and builds the web app. When it finishes, `docker compose ps` should show four healthy services.
+Without Git, [download the source ZIP](https://github.com/wjrus/ghostlight/archive/refs/heads/main.zip), extract it and run the last two commands from the folder containing `compose.yaml`. The first build downloads and verifies EPIC5, compiles it and builds the web app. When it finishes, `docker compose ps` should show three healthy services (`web`, `irc` and `engine`).
 
 The last command creates the owner once. Use a private interactive terminal and enter the same password of at least 12 characters twice. Keystrokes stay hidden. Keep the password in a password manager. This command cannot reset an existing account.
 
@@ -54,7 +54,7 @@ Use an existing reverse proxy or a provider-issued hostname. Set the exact publi
 ORIGIN=https://irc.example.org
 ```
 
-Leave off paths and trailing slashes. For the standard four-service installation, start with `docker compose up --build --detach --wait` or, if the stack is already running, update just the web container with `docker compose up --detach --no-deps --wait web`.
+Leave off paths and trailing slashes. For the standard three-service installation, start with `docker compose up --build --detach --wait` or, if the stack is already running, update just the web container with `docker compose up --detach --no-deps --wait web`.
 
 Route **all paths** to `http://127.0.0.1:8787` from a proxy on the same host. Terminate TLS there. Preserve the original Host header, replace X-Real-IP with the client address, disable caching and access logs for private URLs, and allow 8 MiB uploads. Stream `/api/events` without buffering. A minimal [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) site for a host with DNS and ports 80 and 443 available looks like this.
 
@@ -73,7 +73,7 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 ## Self-host the beta
 
-[Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) includes a standalone Compose file that builds from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
+[Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) includes a standalone Compose file that builds from the exact release commit. Beta 10 still runs a fourth service for script testing, bringing its memory limits to 1,472 MiB. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
 
 Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS.
 
@@ -107,6 +107,7 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 1. Read the [changelog](../CHANGELOG.md), finish any unsent messages and [back up the database, uploads and keys](#back-up-and-restore). Save the current Compose files and private `.env` for rollback.
 2. **Before updating**, find your running project in `docker compose ls`. Set `COMPOSE_PROJECT_NAME` in `.env` to that exact name, or keep supplying it with `-p` on every Compose command. Run `docker compose ps` and confirm you see the existing services.
+   - **Moving from a release with `lab` to one without it?** Use the old Compose files and project name to run `docker compose rm --stop --force lab` before updating. This removes only the retired container. Keep all volumes for rollback. The upgrade replaces the engine and IRC service, so expect a reconnect. If you host a community, [retire its old container](../demo/README.md#storage-and-upgrades) separately.
 3. Update your installation while keeping the existing storage paths, proxy settings, `ORIGIN` and `WEB_PORT`. When moving to Ghostlight, rename any app-specific variables to `GHOSTLIGHT_APPDATA`, `GHOSTLIGHT_PROXY_NETWORK`, `GHOSTLIGHT_IMAGE_TAG` and `GHOSTLIGHT_IMAGE_PREFIX` as applicable.
    - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
    - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
@@ -123,7 +124,7 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 6. Check `docker compose ps`, reload each browser and sign in if prompted. Check network connections in **Settings → System → System health**. If you see an unexpected setup screen, stop and recheck the project and mounts before creating an account. Never use `docker compose down -v` on an installation you want to keep.
 
-For changes confined to the web app and browser in a four-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
+For changes confined to the web app and browser in a three-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
 
 If you host a community, [back up and update the public project](../demo/README.md#storage-and-upgrades) separately. Keep its Compose overlays. The public gateway and browser need compatible versions. Replacing the gateway ends guest sessions and signs out member browsers.
 

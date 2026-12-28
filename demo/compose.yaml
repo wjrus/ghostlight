@@ -42,7 +42,7 @@ services:
       start_period: 5s
       retries: 3
 
-  engine: &public-runner
+  engine:
     <<: *restricted
     build:
       context: ..
@@ -65,18 +65,6 @@ services:
       start_period: 5s
       retries: 3
 
-  # Drafts never run on the live interpreter or mount its control volume.
-  lab:
-    <<: *public-runner
-    command: ["node", "runner/main.ts", "--member-lab"]
-    mem_limit: 128m
-    pids_limit: 32
-    cpus: 0.5
-    volumes:
-      - lab:/run/ghostlight
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777
-
   gateway:
     <<: *restricted
     build:
@@ -89,8 +77,6 @@ services:
       unrealircd:
         condition: service_healthy
       engine:
-        condition: service_healthy
-      lab:
         condition: service_healthy
     mem_limit: 768m
     pids_limit: 64
@@ -108,7 +94,6 @@ services:
       - keys:/keys
       - stage:/run/stage:ro
       - control:/run/ghostlight:ro
-      - lab:/run/lab:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 15s
@@ -129,7 +114,6 @@ volumes:
   accounts:
   keys:
   control:
-  lab:
   # The gateway reads the certificate, WEBIRC password and readiness marker.
   stage:
     driver: local

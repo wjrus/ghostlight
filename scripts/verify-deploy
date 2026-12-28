@@ -20,13 +20,19 @@ set -euo pipefail
 if [[ $1 == image ]]; then echo "${!#}"; exit; fi
 if [[ $1 == container ]]; then cat "running-${!#}"; exit; fi
 [[ $1 == compose && $2 == -p && $3 == "$expected_project" && $4 == --profile && $5 == frontend ]]
+[[ $COMPOSE_REMOVE_ORPHANS == false ]]
 env_file=$9
 file=${11}
 shift 11
 service=${!#}
+if [[ $service == lab ]]; then grep -q '^lab ' "$file" || exit 1; fi
 case $1 in
   config) if [[ $2 == --hash ]]; then cat "$file"; fi ;;
-  ps) if [[ -f running-$service ]]; then printf '%s\n' "$service"; fi ;;
+  ps)
+    if [[ -f running-$service || ( $2 == --all && -f stopped-$service ) ]]; then
+      printf '%s\n' "$service"
+    fi
+    ;;
   build) printf '%s\n' "$*" >>actions; [[ ! ${FAIL_BUILD:-} ]] ;;
   stop) echo "stop $service" >>actions; rm -f "running-$service" ;;
   up)
@@ -35,14 +41,16 @@ case $1 in
       $1=="GHOSTLIGHT_RELEASE" || $1=="PRIOR_RELEASE" ||
       $1=="GHOSTLIGHT"key || $1=="PRIOR"key {tag=$2} END {print tag}' "$env_file")
     echo "up $service $tag" >>actions
-    echo "$service now healthy $expected_project-$service:$tag" >"running-$service"
+    health=healthy
+    if [[ ${FAIL_HEALTH:-} == "$service:$tag" ]]; then health=unhealthy; fi
+    echo "$service now $health $expected_project-$service:$tag" >"running-$service"
     [[ ${FAIL_SERVICE:-} != "$service:$tag" ]]
     ;;
   rm)
-    [[ $2 == --stop && $3 == --force ]]
+    [[ $# == 4 && $2 == --stop && $3 == --force ]]
     echo "rm $service" >>actions
     [[ ${FAIL_REMOVE:-} != "$service" ]] || exit 1
-    rm -f "running-$service"
+    rm -f "running-$service" "stopped-$service"
     ;;
   *) exit 2 ;;
 esac
@@ -65,13 +73,13 @@ deploy() {
 }
 expect() { printf '%s\n' "$@" | diff -u - actions || { cat report; exit 1; }; }
 
-printf 'lab l\nengine a\nirc i\nweb b\nfrontend c\n' >source/compose.yaml
+printf 'engine a\nirc i\nweb b\nfrontend c\n' >source/compose.yaml
 
 # An incomplete first installation removes only the new services, in reverse order.
 export expected_project=ghostlight
-FAIL_SERVICE="web:$(release 10)" deploy 10 lab,engine,irc,web,frontend failure
-expect 'build lab engine irc web frontend' "up lab $(release 10)" "up engine $(release 10)" "up irc $(release 10)" \
-  "up web $(release 10)" 'rm web' 'rm irc' 'rm engine' 'rm lab'
+FAIL_SERVICE="web:$(release 10)" deploy 10 engine,irc,web,frontend failure
+expect 'build engine irc web frontend' "up engine $(release 10)" "up irc $(release 10)" \
+  "up web $(release 10)" 'rm web' 'rm irc' 'rm engine'
 
 # Inherit a different project and old pin prefix across upgrades and rollbacks.
 expected_project=previous-site
@@ -86,11 +94,11 @@ grep -q 'Cannot determine the previous Compose project' report
 printf 'name: previous-site\nengine a\nweb b\n' >current/compose.yaml
 for name in engine web; do echo "$name initial healthy $expected_project-$name:$legacy" >"running-$name"; done
 FAIL_BUILD=1 deploy 2 irc,web,frontend failure
-expect 'build lab irc web frontend'
+expect 'build irc web frontend'
 FAIL_SERVICE="frontend:$(release 2)" deploy 2 irc,web,frontend failure
-expect 'build lab irc web frontend' "up lab $(release 2)" 'stop web' "up irc $(release 2)" "up web $(release 2)" \
-  "up frontend $(release 2)" 'rm frontend' 'rm irc' 'rm lab' "up web $legacy"
-[[ ! -e running-frontend && ! -e running-irc && ! -e running-lab ]]
+expect 'build irc web frontend' 'stop web' "up irc $(release 2)" "up web $(release 2)" \
+  "up frontend $(release 2)" 'rm frontend' 'rm irc' "up web $legacy"
+[[ ! -e running-frontend && ! -e running-irc ]]
 
 # The three-service split already has a separately pinned frontend. Replacing
 # the engine too must never leave two processes registering on the same IRC.
@@ -98,11 +106,10 @@ printf 'frontend c\n' >>current/compose.yaml
 printf 'PRIOR_FRONTEND_RELEASE=%s\n' "$(release 11)" >>current/.release
 echo "frontend initial healthy $expected_project-frontend:$(release 11)" >running-frontend
 FAIL_SERVICE="irc:$(release 2)" deploy 2 engine,irc failure
-expect 'build lab engine irc web' "up lab $(release 2)" 'stop web' "up engine $(release 2)" "up irc $(release 2)" \
-  'rm irc' 'rm lab' "up engine $legacy" "up web $legacy"
+expect 'build engine irc web' 'stop web' "up engine $(release 2)" "up irc $(release 2)" \
+  'rm irc' "up engine $legacy" "up web $legacy"
 deploy 2 engine,irc
-expect 'build lab engine irc web' "up lab $(release 2)" 'stop web' "up engine $(release 2)" "up irc $(release 2)" "up web $(release 2)"
-grep -q "^GHOSTLIGHT_LAB_RELEASE=$(release 2)$" current/.release
+expect 'build engine irc web' 'stop web' "up engine $(release 2)" "up irc $(release 2)" "up web $(release 2)"
 grep -q "^COMPOSE_PROJECT_NAME=$expected_project$" current/.release
 grep -q "^GHOSTLIGHT_IRC_RELEASE=$(release 2)$" current/.release
 grep -q 'Verified frontend container and start time unchanged' report
@@ -114,7 +121,6 @@ expect 'build frontend' "up frontend $(release 3)" "up frontend $(release 11)"
 deploy 3 frontend
 expect 'build frontend' "up frontend $(release 3)"
 grep -q 'Verified web container and start time unchanged' report
-grep -q 'Verified lab container and start time unchanged' report
 grep -q 'Verified engine container and start time unchanged' report
 grep -q 'Verified irc container and start time unchanged' report
 deploy 4 none
@@ -123,7 +129,7 @@ grep -q "^GHOSTLIGHT_WEB_RELEASE=$(release 2)$" current/.release
 grep -q "^GHOSTLIGHT_FRONTEND_RELEASE=$(release 3)$" current/.release
 
 # A changed effective Compose setting must still update the affected service.
-printf 'lab l\nengine a\nirc i\nweb b\nfrontend d\n' >source/compose.yaml
+printf 'engine a\nirc i\nweb b\nfrontend d\n' >source/compose.yaml
 deploy 5 none
 expect 'build frontend' "up frontend $(release 5)"
 FAIL_SERVICE="web:$(release 6)" deploy 6 web failure
@@ -137,56 +143,62 @@ if grep -q 'IRC connections will reconnect' report; then exit 1; fi
 deploy 7 irc
 expect 'build irc' "up irc $(release 7)"
 grep -q 'IRC connections will reconnect' report
-deploy 8 lab,engine
-expect 'build lab engine' "up lab $(release 8)" "up engine $(release 8)"
+deploy 8 engine
+expect 'build engine' "up engine $(release 8)"
 grep -q 'IRC connections will reconnect' report
-FAIL_SERVICE="irc:$(release 9)" deploy 9 lab,engine,irc failure
-expect 'build lab engine irc' "up lab $(release 9)" 'stop irc' "up engine $(release 9)" "up irc $(release 9)" \
-  'stop irc' "up lab $(release 8)" "up engine $(release 8)" "up irc $(release 7)"
-deploy 9 lab,engine,irc
-expect 'build lab engine irc' "up lab $(release 9)" 'stop irc' "up engine $(release 9)" "up irc $(release 9)"
+FAIL_SERVICE="irc:$(release 9)" deploy 9 engine,irc failure
+expect 'build engine irc' 'stop irc' "up engine $(release 9)" "up irc $(release 9)" \
+  'stop irc' "up engine $(release 8)" "up irc $(release 7)"
+deploy 9 engine,irc
+expect 'build engine irc' 'stop irc' "up engine $(release 9)" "up irc $(release 9)"
 
-# Adopt the lab on an existing four-service deployment. Only the irc
-# definition changes (its new read-only lab socket mount). A failed lab
-# startup must leave all live IRC processes running on their previous pins.
-four=$(release 20)
-mkdir "releases/$four"
-grep -v '^lab ' current/compose.yaml >"releases/$four/compose.yaml"
-grep -v '^GHOSTLIGHT_LAB_RELEASE=' current/.release >"releases/$four/.release"
-ln -sfn "releases/$four" current
-rm -f running-lab
-printf 'lab l\nengine a\nirc mounted\nweb b\nfrontend d\n' >source/compose.yaml
-FAIL_SERVICE="lab:$(release 21)" deploy 21 none failure
-expect 'build lab irc' "up lab $(release 21)" 'rm lab'
-FAIL_SERVICE="irc:$(release 21)" deploy 21 none failure
-expect 'build lab irc' "up lab $(release 21)" "up irc $(release 21)" 'rm lab' "up irc $(release 9)"
+# Upgrade a stack whose IRC service mounted the old lab socket. A failed
+# final health check must leave the runner untouched. If removal fails,
+# rollback uses the original lab pin and the previous Compose definition.
+five=$(release 20)
+mkdir "releases/$five"
+printf 'lab l\nengine a\nirc mounted\nweb b\nfrontend d\n' >"releases/$five/compose.yaml"
+cp current/.release "releases/$five/.release"
+ln -sfn "releases/$five" current
+echo "GHOSTLIGHT_LAB_RELEASE=$(release 18)" >>current/.release
+echo "lab initial healthy $expected_project-lab:$(release 18)" >running-lab
+COMPOSE_REMOVE_ORPHANS=true FAIL_HEALTH="irc:$(release 21)" deploy 21 none failure
+expect 'build irc' "up irc $(release 21)" "up irc $(release 9)"
+[[ -f running-lab ]]
+FAIL_REMOVE=lab deploy 21 none failure
+expect 'build irc' "up irc $(release 21)" 'rm lab' "up irc $(release 9)" "up lab $(release 18)"
 deploy 21 none
-expect 'build lab irc' "up lab $(release 21)" "up irc $(release 21)"
-grep -q "^GHOSTLIGHT_LAB_RELEASE=$(release 21)$" current/.release
+expect 'build irc' "up irc $(release 21)" 'rm lab'
+[[ ! -e running-lab ]]
+if grep -q '^GHOSTLIGHT_LAB_RELEASE=' current/.release; then exit 1; fi
 grep -q 'Verified engine container and start time unchanged' report
 
-# Sandbox limits may change without disturbing any other service. Roll
-# back only the lab, then reuse its previous pin during unrelated updates.
-printf 'lab stricter\nengine a\nirc mounted\nweb b\nfrontend d\n' >source/compose.yaml
-FAIL_SERVICE="lab:$(release 22)" deploy 22 none failure
-expect 'build lab' "up lab $(release 22)" "up lab $(release 21)"
+# A stopped or already removed runner need not be healthy or restarted.
+cp current/.release "releases/$five/.release"
+cp current/compose.yaml "releases/$five/compose.yaml"
+ln -sfn "releases/$five" current
+echo 'lab l' >>current/compose.yaml
+touch stopped-lab
+FAIL_REMOVE=lab deploy 22 none failure
+expect 'rm lab'
 deploy 22 none
-expect 'build lab' "up lab $(release 22)"
+expect 'rm lab'
+[[ ! -e stopped-lab ]]
+ln -sfn "releases/$five" current
+deploy 23 none
+[[ ! -s actions ]]
 for service in engine irc web frontend; do
   grep -q "Verified $service container and start time unchanged" report
 done
 if grep -q 'IRC connections will reconnect' report; then exit 1; fi
-deploy 23 frontend
-expect 'build frontend' "up frontend $(release 23)"
-grep -q "^GHOSTLIGHT_LAB_RELEASE=$(release 22)$" current/.release
 
 # Fail closed if the new session service cannot be removed during migration.
 ln -sfn "releases/$legacy" current
-rm -f running-irc running-lab
+rm -f running-irc
 for name in engine web; do echo "$name initial healthy $expected_project-$name:$legacy" >"running-$name"; done
 echo "frontend initial healthy $expected_project-frontend:$(release 11)" >running-frontend
 FAIL_REMOVE=irc FAIL_SERVICE="irc:$(release 12)" deploy 12 irc,frontend failure
-expect 'build lab irc web frontend' "up lab $(release 12)" 'stop web' "up irc $(release 12)" 'rm irc'
+expect 'build irc web frontend' 'stop web' "up irc $(release 12)" 'rm irc'
 [[ ! -e running-web ]]
 grep -q 'Rollback incomplete' report
-echo 'Selective deployment, IRC migration, lab isolation, image pinning and rollback passed.'
+echo 'Selective deployment, IRC migration, lab retirement, image pinning and rollback passed.'

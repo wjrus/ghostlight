@@ -187,14 +187,14 @@
                 check for Compose v2 or newer.
               </li>
               <li>
-                Download the source and start the four services. The first build compiles EPIC5 and
+                Download the source and start the three services. The first build compiles EPIC5 and
                 may take a few minutes.
                 <pre><code>git clone https://github.com/wjrus/ghostlight.git
 cd ghostlight
 docker compose up --build --detach --wait</code></pre>
               </li>
               <li>
-                Once <code>docker compose ps</code> shows four healthy services, create the owner
+                Once <code>docker compose ps</code> shows three healthy services, create the owner
                 account. Enter the same password of at least 12 characters twice. The terminal hides
                 what you type.
                 <pre><code>docker compose exec web node server/owner.ts --create</code></pre>
@@ -393,24 +393,21 @@ docker compose up --build --detach --wait</code></pre>
             </p>
             <ol>
               <li>
-                Open <strong>EPIC5 scripts → Try an example</strong>. Find the alias named
-                <code>webhello</code>.
+                Open <strong>EPIC5 scripts → Try an example</strong>. Review the alias named
+                <code>webhello</code>. It uses <code>echo</code> to display a local greeting.
               </li>
               <li>
-                Choose <strong>Test draft</strong>, enter <code>/webhello</code> in
-                <strong>Optional test inputs</strong> and select <strong>Run in lab</strong>. Look
-                for the EPIC5 version in the output. This runs in an isolated <code>#lab</code> with
-                no external network access.
+                Select an online network if prompted. Choose <strong>Save &amp; load</strong> to run
+                the file in your live interpreter. Check the load report for errors.
               </li>
               <li>
-                Close the test. If you have several networks, select one that’s online. Choose
-                <strong>Save &amp; load</strong>. Check the load report. To bring the alias back at
-                startup, enable <strong>Autoload</strong> for this example and save.
-              </li>
-              <li>
-                Close the editor and type <code>/webhello</code> in chat to see the greeting
-                locally. Sign in on a second device and try it there. Both devices share the same
+                Close the editor and type <code>/webhello</code> in chat. Look for your EPIC5
+                version in the greeting. Try it on a second device. Both devices share the same
                 running interpreter.
+              </li>
+              <li>
+                To bring the alias back at startup, open the file again, enable
+                <strong>Autoload</strong> and save.
               </li>
             </ol>
             <p>

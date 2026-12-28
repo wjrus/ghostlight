@@ -163,7 +163,6 @@ function stageDial(ip: string, secure: boolean): Dial {
 }
 
 interface Options extends Pick<WebOptions, 'fetchPreview' | 'fetchPage'> {
-  memberLab?: string
   path?: string
   keyPath?: string
   stageDial?: typeof stageDial
@@ -292,7 +291,7 @@ export function createStage(
     identity = next
     if (renamed) for (const client of clients) client.stage.stageIdentityChanged()
   }
-  let memberLab: string | undefined
+  let scriptsEnabled = false
   const state = (client?: Client, hash = ''): Session => ({
     authenticated: !!client,
     needsSetup: false,
@@ -317,7 +316,7 @@ export function createStage(
           ? client?.shareId
           : undefined,
       features: client?.account ? settings.memberFeatures : undefined,
-      scripts: client?.account && memberLab ? true : undefined,
+      scripts: client?.account && scriptsEnabled ? true : undefined,
     },
   })
   function workspace(client: Client, name: string) {
@@ -423,7 +422,7 @@ export function createStage(
         identity: () => identity,
         previews,
         sharing,
-        memberLab,
+        scriptsEnabled,
         features: () => settings.memberFeatures,
         pushIdentity,
         ip,
@@ -472,7 +471,7 @@ export function createStage(
 
   // Forward only specific member operations, never network or host controls.
   const scriptReads = new Set(['script', 'script-versions'])
-  const scriptWrites = new Set(['script', 'delete-script', 'load', 'trial', 'restart'])
+  const scriptWrites = new Set(['script', 'delete-script', 'load', 'restart'])
   const reads = new Set([
     'state',
     'themes',
@@ -550,7 +549,7 @@ export function createStage(
   if (control && signal) signalIdentity(signal, identity)
   const ready = select(settings.enabled ? settings.daemon : undefined).then(async () => {
     await sharing?.prune()
-    if (options.memberLab && (await memberScripts(options.memberLab))) memberLab = options.memberLab
+    scriptsEnabled = await memberScripts()
     await resume()
     if (!shuttingDown && settings.enabled && settings.direct) {
       try {
@@ -807,7 +806,8 @@ export function createStage(
         )
         return client.web.handle(req, res, url)
       }
-      const script = memberLab && client.account && (post ? scriptWrites : scriptReads).has(path)
+      const script =
+        scriptsEnabled && client.account && (post ? scriptWrites : scriptReads).has(path)
       check(
         script || (post ? writes : reads).has(path),
         'Only the local IRC server is available.',
@@ -1003,7 +1003,6 @@ if (import.meta.main) {
     process.env.TRUSTED_PROXY,
     {
       path: '/data/stage.sqlite',
-      memberLab: '/run/lab/engine.sock',
       keyPath: '/keys/stage.key',
       signal: '/run/signal',
       runtime: '/run/stage',

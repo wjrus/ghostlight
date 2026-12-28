@@ -405,43 +405,41 @@ class Relay {
   }
 }
 
-export function startEngine(path: string, guests: boolean | 'member-lab' = false) {
+export function startEngine(path: string, guests = false) {
   const engines = new Map<string, Engine>()
   const sandbox =
-    !!guests &&
+    guests &&
     spawnSync(epic + '/bin/epic5', ['--check-member-sandbox'], {
       timeout: 3000,
       stdio: 'ignore',
     }).status === 0
-  const capability = sandbox ? (guests === true ? 'members' : 'member-lab') : ''
+  const capability = sandbox ? 'members' : ''
   if (guests && !sandbox)
     console.error('Member scripting unavailable. The EPIC5 sandbox check failed.')
   function acquire(frame: Event) {
+    // Never attach an older client's draft request to a live interpreter.
+    check(frame.isolated === undefined, 'Unsupported session type')
     let key = 'owner'
     if (guests) {
       check(
         typeof frame.guestId === 'string' &&
           /^[a-f0-9]{32}$/.test(frame.guestId) &&
           Array.isArray(frame.scripts) &&
-          (frame.member === true ? sandbox : !frame.scripts.length) &&
-          (guests === 'member-lab'
-            ? frame.member === true && frame.isolated === true
-            : !frame.isolated),
+          (frame.member === true ? sandbox : !frame.scripts.length),
         'Invalid guest session',
       )
       // A public workspace has exactly one route. Never attach a reconnect
-      // or trial to a previous interpreter, even while it is shutting down.
+      // to a previous interpreter, even while it is shutting down.
       key = randomUUID()
     } else {
       check(
         frame.guestId === undefined && !frame.member,
         'Guest requires the separate stage runner',
       )
-      if (frame.isolated === true) key = randomUUID()
     }
     let engine = engines.get(key)
     if (!engine) {
-      engine = new Engine(() => engines.delete(key), !!guests && frame.member !== true, sandbox)
+      engine = new Engine(() => engines.delete(key), guests && frame.member !== true, sandbox)
       engines.set(key, engine)
     }
     return engine
@@ -457,7 +455,7 @@ export function startEngine(path: string, guests: boolean | 'member-lab' = false
     }
   })
   // Leave room for reconnects, readiness probes and sandbox checks.
-  server.maxConnections = guests === 'member-lab' ? 4 : 24
+  server.maxConnections = 24
   server.listen(path)
 
   function shutdown() {
@@ -475,9 +473,8 @@ export function startEngine(path: string, guests: boolean | 'member-lab' = false
 }
 
 if (import.meta.main) {
+  const mode = process.argv[2]
+  check(mode === undefined || mode === '--guests', 'Unsupported runner mode')
   rmSync(socketPath, { force: true })
-  startEngine(
-    socketPath,
-    process.argv[2] === '--member-lab' ? 'member-lab' : process.argv[2] === '--guests',
-  )
+  startEngine(socketPath, mode === '--guests')
 }

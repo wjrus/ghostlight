@@ -110,7 +110,7 @@ export const sections: { name: string; stories: Story[] }[] = [
         questions: [
           [
             'Where should it run?',
-            'A laptop is fine for a first look. To stay online overnight, pick a computer that stays awake and connected. The standard Docker Compose setup starts four services for one owner. The browser, IRC connection, live EPIC5 interpreter and draft lab have separate jobs.',
+            'A laptop is fine for a first look. To stay online overnight, pick a computer that stays awake and connected. The standard Docker Compose setup runs three services for one owner. One serves the browser app, one keeps IRC connected and one runs EPIC5.',
           ],
           [
             'Who gets access?',
@@ -213,13 +213,13 @@ export const sections: { name: string; stories: Story[] }[] = [
           'An EPIC5 alias gives a name to something you type often. Try a greeting you can see without posting a message to a channel.',
         example: [
           ['Alias', 'alias webhello { echo Hello from $J! }'],
-          ['Test input', '/webhello'],
+          ['In chat', '/webhello'],
           ['Local output', 'Hello from EPIC5-3.0.3!'],
         ],
         questions: [
           [
-            'Can I try this without going live?',
-            'Yes. Open EPIC5 scripts and choose Try an example. Test draft runs your code in a separate interpreter with a pretend channel called #lab. Compare the display with the outgoing lines. The example uses echo, so nobody else receives the greeting.',
+            'How do I run the greeting?',
+            'Open EPIC5 scripts and choose Try an example. Review the code and select an online network if prompted. Choose Save & load and check the load report, then type /webhello in chat. The example uses echo, so only you see the greeting.',
           ],
           [
             'Why doesn’t saving change chat?',

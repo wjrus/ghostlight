@@ -384,21 +384,18 @@ onBeforeUnmount(() => {
         </button>
       </aside>
       <div class="workbench">
-        <div class="tool-row">
-          <div class="tools" role="group" aria-label="Script tools">
-            <button
-              v-for="(label, key) of tools"
-              :key="key"
-              class="quiet"
-              type="button"
-              :aria-pressed="tool === key"
-              :disabled="busy"
-              @click="tool = key"
-            >
-              {{ label }}
-            </button>
-          </div>
-          <slot name="sandbox" :draft="draft" :busy="busy" />
+        <div class="tools" role="group" aria-label="Script tools">
+          <button
+            v-for="(label, key) of tools"
+            :key="key"
+            class="quiet"
+            type="button"
+            :aria-pressed="tool === key"
+            :disabled="busy"
+            @click="tool = key"
+          >
+            {{ label }}
+          </button>
         </div>
         <div
           class="row"
@@ -627,12 +624,6 @@ onBeforeUnmount(() => {
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-}
-.tool-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
 }
 .tools {
   display: flex;

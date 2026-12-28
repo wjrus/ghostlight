@@ -9,7 +9,7 @@ are off by default. Browser-only communities can link too.
 Keep your existing Compose project name, environment, overlays and volumes.
 Add the files below to the **public** project, after `demo/compose.yaml` and
 `demo/managed.yaml` if used. Use the same files on future updates and when
-stopping the project. Keep the gateway, daemon, engine, draft lab and
+stopping the project. Keep the gateway, daemon, engine and
 shared browser client on the same revision as the owner installation.
 Replacing the owner’s IRC or engine service reconnects private networks.
 Restarting the public stack ends guest sessions and requires members to sign

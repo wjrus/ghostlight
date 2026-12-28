@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Installation](install.md) · [Unraid](unraid.md)
 
-Use one HTTPS address for your private workspace across devices. This setup runs four services for one owner. Leave [community hosting](../demo/README.md) and the `frontend` profile off.
+Use one HTTPS address for your private workspace across devices. This setup serves one owner. Leave [community hosting](../demo/README.md) and the `frontend` profile off.
 
 Point a local DNS name such as `chat.example.org` at your proxy. Use a certificate trusted by every device. **Restrict access to your LAN or VPN** at the firewall or proxy, including IPv6 and any public listeners. DNS alone cannot enforce this. Leave router port forwarding off.
 
@@ -83,7 +83,7 @@ Check your installed version and any custom locations.
 
 ## Verify access
 
-1. Check `docker compose ps` for four healthy services. From a second device, check the certificate, sign-in page, a **200** from `/healthz` and a **401** from `/api/state` while signed out. Health skips the host check. Confirm outside access is blocked.
+1. Check `docker compose ps` for three healthy services on `main` or four on Beta 10. From a second device, check the certificate, sign-in page, a **200** from `/healthz` and a **401** from `/api/state` while signed out. Health skips the host check. Confirm outside access is blocked.
 2. Sign in. Leave the tab open for 90 seconds and check that changes from a second browser appear without reloading. Register passkeys on the hostname you plan to keep.
 3. Search for a harmless test phrase and privately confirm it stayed out of proxy logs. Check that the proxy reports the correct client address. Try an image over 1 MiB, check the link’s hostname and expire it. A fresh request should return **404**. Anyone who can reach the host and has a valid link can open it.
 

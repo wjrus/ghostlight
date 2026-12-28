@@ -5,7 +5,6 @@ import { connect } from 'node:net'
 import type { BridgeOptions } from './bridge.ts'
 import { bodyOf, bodyLimit, json } from './json.ts'
 import { portableSettings, prepareSettings } from './portable.ts'
-import { trial } from './trial.ts'
 import { Networks } from './network.ts'
 import { SessionEvents } from './session-events.ts'
 import type { Store } from './store.ts'
@@ -194,13 +193,6 @@ export async function startSessions(store: Store, socketPath: string, options: B
     if (path === '/webirc-address' && options.hostingSocket) {
       networks.rememberAddress(body.address)
       return json(response, { ok: true })
-    }
-    if (path === '/api/trial') {
-      if (options.guestId)
-        check(options.member?.() && options.memberLab, 'Script testing unavailable.', 403)
-      const result = await trial(body, options.memberLab)
-      requireSession()
-      return json(response, result)
     }
     if (path === '/api/certificate') {
       const certificate = await networks.certificates.review(body)

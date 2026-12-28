@@ -19,7 +19,6 @@ export type ToRunner =
       type: 'start'
       guestId?: string // Opaque, assigned only by the stage gateway.
       member?: boolean // Authenticated hosted account in a confined interpreter.
-      isolated?: boolean // Disposable script trials only.
       nick: string
       username: string
       realname: string

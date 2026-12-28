@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-This guide covers the five-service managed deployment with nginx and Certbot on a Linux host. For a standard four-service installation use the [Compose guide](install.md). Both setups share the same [backup requirements](#data-and-credentials). Use an unprivileged deployment account with Docker access. Treat membership in the Docker group as privileged.
+This guide covers the four-service managed deployment with nginx and Certbot on a Linux host. For a standard three-service installation use the [Compose guide](install.md). Both setups share the same [backup requirements](#data-and-credentials). Use an unprivileged deployment account with Docker access. Treat membership in the Docker group as privileged.
 
 ## Provision
 
@@ -35,7 +35,7 @@ This guide covers the five-service managed deployment with nginx and Certbot on 
 
 ## Add community hosting
 
-`scripts/deploy` updates the five private services only. Build the [managed public project](../demo/README.md#start-a-server-from-your-settings) separately from the same source revision. It serves chat by default. The [project website](../site/README.md) requires a separate overlay.
+`scripts/deploy` updates the four private services only. Build the [managed public project](../demo/README.md#start-a-server-from-your-settings) separately from the same source revision. It serves chat by default. The [project website](../site/README.md) requires a separate overlay.
 
 1. Set `HOSTING=1` in `/srv/ghostlight/app.env`. On an existing deployment, use the [Compose function below](#health-and-rollback) and run `ghostlight_compose up --no-build --detach --wait --no-deps irc web frontend`. This reconnects the owner's IRC networks. The deploy script compares both releases using the same `app.env`, so editing that file alone may leave running containers unchanged.
 2. In the public project, set `HOSTING_VOLUME=ghostlight_hosting` (adjust for the actual owner project name) and `STAGE_PORT=8789`. The private frontend already occupies port 8788. For [one shared domain](../demo/README.md#one-domain-for-everyone), set the gateway's exact HTTPS `ORIGIN`, `OWNER_SIGN_IN=1` and [trusted proxy address](../demo/README.md#addresses-tls-and-proxy-setup).
@@ -51,7 +51,7 @@ This guide covers the five-service managed deployment with nginx and Certbot on 
 | Other `/owner/` paths | Return 404 | — |
 | `/api/` including member previews, `/shared/` and remaining paths | `gateway` on 8789 | Unchanged |
 
-Run `nginx -t` before reloading. Only `/api/session` should return a `stage` object. Check that `/owner/api/session` responds and both state endpoints return 401 while signed out. A shared domain's `/healthz` checks the gateway. Check the five private services separately.
+Run `nginx -t` before reloading. Only `/api/session` should return a `stage` object. Check that `/owner/api/session` responds and both state endpoints return 401 while signed out. A shared domain's `/healthz` checks the gateway. Check the four private services separately.
 
 Keep the same public project name and overlays across upgrades. Replacing the gateway ends public browser sessions and interrupts community IRC. Back up the [account and key volumes](../demo/README.md#storage-and-upgrades) and any [Friends volumes](../demo/friends.md#manage-friends-in-settings) separately from the owner backup.
 
@@ -71,7 +71,7 @@ The `irc` service links each network to the owner’s shared EPIC5 process in th
 
 The first connection starts EPIC5 and runs autoload once. Reconnecting one network keeps the process and temporary definitions alive if another network remains attached. Disconnecting the last one stops the process. A crash interrupts every network using that process. Check connection times and reconnect counts in **System health** after recovery.
 
-The `lab` service starts its own runner with external networking disabled. Only the isolated `ghostlight_lab` control volume is shared with `irc`, which mounts it read-only at `/run/lab`. Keep this volume separate from `ghostlight_control`. The socket needs no backup. Both runners use the same image build target with independent release pins. Verify the lab's health before updating the live engine. Its health check opens the local socket without starting an EPIC5 process.
+**Upgrading from a release with `lab` reconnects IRC.** The deploy script retires the old private `lab` container after the new services pass their health checks. Keep the previous release, its images and all volumes for rollback. [Update the public project](../demo/README.md#storage-and-upgrades) separately if you host a community.
 
 The `web` service handles sign-in, uploads and browser event streams. It forwards authenticated commands over a private Unix socket and never automatically retries a send. It has no EPIC5 control socket or IRC storage key. It owns a separate web push identity and a read-only search worker. A browser can reconnect to a replacement web service with its existing session. The `frontend` service serves assets and previews and checks browser sessions with `web` over the internal network. It has no persistent volumes. Local Compose runs the UI and API together unless you enable the `frontend` profile.
 
@@ -117,7 +117,7 @@ ghostlight_compose ps
 curl --fail --silent --show-error https://irc.example.org/healthz
 ```
 
-All five services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
+All four services should report healthy. The frontend checks browser session status with web. Web checks SQLite and the private IRC service, which also checks its database. The engine probe checks the runner socket. Confirm `/api/session` responds anonymously and `/api/state` returns 401 without a cookie. Check network connections separately. A healthy process alone does not prove IRC registration.
 
 For manual rollback, choose an existing compatible release under `releases/`. Verify that its pinned image tags are present and that it can read the current schema. Work from `/srv/ghostlight` with `previous` set to that relative release path. Keep the current volumes.
 
@@ -138,7 +138,7 @@ docker compose --env-file app.env --env-file "$previous/.release" \
 
 ## External previews
 
-The frontend fetches page metadata, images and video clips for the owner. The standard four-service installation uses `web` for these requests. The service needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
+The frontend fetches page metadata, images and video clips for the owner. The standard three-service installation uses `web` for these requests. The service needs DNS and outbound HTTP or HTTPS on the default ports. Each request and redirect connects to a checked public address. HTTPS certificate checks always apply here, regardless of IRC settings. External requests carry no browser cookies, authorization or referrer. Do not log request bodies, which can contain private URLs.
 
 Initial preview requests have a ten-second deadline. The service reads at most 256 KiB of decoded HTML, validates raster images up to 8 MiB and checks the MIME type and container signature of videos. Thumbnails require a separate request for the original page. Up to four initial downloads can run at once, with at most 48 new requests per minute. Each instance caches up to 128 results and 24 MiB of media in memory. If outbound requests are blocked, users can still follow the original links and view local uploads.
 
@@ -162,7 +162,7 @@ The examples use project `ghostlight`. Substitute the actual project prefix on u
 - Expiring plain-text pastes use `/data/pastes`, with a separate 16 MiB and 256 file quota. Public links use the existing `/uploads/` path. They require no new proxy routes. Preview pages under `/uploads/p/` and legacy `.txt` links use the same file and lifetime. Keep paste data private in any backups. Manual expiration unlinks the file immediately. Expired files are also pruned at startup, hourly and before publication.
 - Only `irc` mounts `ghostlight_keys`, which holds `/keys/storage.key`. Losing this key loses access to saved network profiles and scripts. Keep a protected backup separate from the database.
 - Chat history, nicknames, topics printed to chat, script filenames and search terms can contain private information. The message database is readable by a host administrator. Treat the entire database, the key and their backups as secrets.
-- `ghostlight_control` and `ghostlight_lab` carry the live and draft runner sockets to `irc`. `ghostlight_sessions` carries the IRC service socket to `web`. `ghostlight_hosting` carries the optional [community gateway](#add-community-hosting) socket. These socket volumes need no backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
+- `ghostlight_control` carries the EPIC5 runner socket to `irc`. `ghostlight_sessions` carries the IRC service socket to `web`. `ghostlight_hosting` carries the optional [community gateway](#add-community-hosting) socket. These socket volumes need no backup. The engine's temporary home vanishes when the container is replaced. No app data or persistent keys are mounted there.
 
 For a manual online backup, use the SQLite backup API to create a consistent copy, store it with restrictive permissions and copy the storage key to separate protected storage. Do not copy a live main database file by itself. Before the rename, use the guide included with your running version, such as [Beta 3](https://github.com/wjrus/ghostlight/blob/v0.1.0-beta.3/docs/operations.md#data-and-credentials). Once Ghostlight is running, define the function above in a Bash session on the host and run the following in a private location.
 

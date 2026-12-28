@@ -18,7 +18,7 @@ Use this path to skip building on a small server. You need Docker Compose 2.24.4
    GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.10
    ```
 
-3. Confirm that every image points to the expected registry and revision. Pull the images before starting. The four default services use three distinct images because `engine` and `lab` share a build.
+3. Confirm that every image points to the expected registry and revision. Pull the images before starting. The default installation pulls three distinct images.
 
    ```sh
    docker compose config --images
@@ -33,7 +33,7 @@ The override removes all builds. It keeps the base stack’s private sockets, wr
 
 | Service | Default GHCR repository |
 | --- | --- |
-| Live EPIC5 interpreter and isolated script lab | `ghcr.io/wjrus/ghostlight-engine` |
+| EPIC5 interpreter | `ghcr.io/wjrus/ghostlight-engine` |
 | IRC connections and storage | `ghcr.io/wjrus/ghostlight-irc` |
 | Browser, authentication and API | `ghcr.io/wjrus/ghostlight-web` |
 | Optional split frontend | `ghcr.io/wjrus/ghostlight-frontend` |

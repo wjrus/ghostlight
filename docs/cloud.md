@@ -8,7 +8,7 @@ Use your provider’s HTTPS hostname and certificate for the private owner works
 
 Choose an always-on Linux host with Docker Compose 2.24.4 or newer, support for [Compose overrides](https://docs.docker.com/reference/compose-file/merge/#reset-value) and an existing private proxy network. The platform must allow IRC traffic, including outbound TCP to your server’s port (usually 6697), DNS and outbound HTTPS. Serverless hosts and plans that sleep when the browser closes will disconnect IRC.
 
-Keep one copy of each service on the same machine. The containers share local Docker volumes for SQLite and Unix sockets. Their four memory limits total 1,472 MiB. Allow extra memory for the host and builds. Monitor free disk space, especially with permanent channel logs. If the platform cannot preserve volumes, sandbox restrictions or private networking, use the [single-server installation](install.md).
+Keep one copy of each service on the same machine. The containers share local Docker volumes for SQLite and Unix sockets. The three memory limits total 1,280 MiB. Allow extra memory for the host and builds. Monitor free disk space, especially with permanent channel logs. If the platform cannot preserve volumes, sandbox restrictions or private networking, use the [single-server installation](install.md).
 
 ## Create the app
 
@@ -22,7 +22,7 @@ Keep one copy of each service on the same machine. The containers share local Do
 
 3. Route all paths to **`http://ghostlight-owner:8080`** on that network. Existing routes to `http://web:8080` still work where the service name is unique. For a proxy serving multiple installations, [give each one a distinct alias](lan.md#multiple-installations). Preserve the original `Host` and overwrite `X-Real-IP` with the client address. Stream `/api/events` without buffering, allow 8 MiB uploads, and disable caching and access logs for private URLs. The override removes host port bindings. Only `web` joins the proxy network.
 4. Deploy with builds enabled. If you have a [published image tag](images.md), you can instead put `docs/compose.ghcr.yaml` between the base and cloud files, set `GHOSTLIGHT_IMAGE_TAG` and use the platform’s pull-only mode.
-5. Check that `web`, `irc`, `engine` and `lab` are healthy. Visit `/healthz` on the public hostname and expect `{"ok":true}`. A signed-out request to `/api/state` should return HTTP 401.
+5. Check that `web`, `irc` and `engine` are healthy. Visit `/healthz` on the public hostname and expect `{"ok":true}`. A signed-out request to `/api/state` should return HTTP 401.
 
 To check the merged configuration locally, export the same variables and run this from the repository root.
 

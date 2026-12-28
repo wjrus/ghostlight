@@ -12,7 +12,7 @@ Open your browser on the train and pick up the conversation you left on your des
 
 ## Keep the good parts of IRC
 
-- **Bring your scripts.** Edit EPIC5 scripts in the browser, try a draft in an isolated test channel and load it once to use your aliases across networks without reconnecting.
+- **Bring your scripts.** Edit EPIC5 scripts in the browser and load them once to use your aliases across networks without reconnecting.
 - **Catch up over coffee.** See mentions, highlights and direct messages across networks. [Search](docs/using.md#search-history) for Bob’s photo with `from:bob in:#radio has:image`.
 - **Make each channel work for you.** Collapse joins and quits, mute a noisy bot, or show photos and video while leaving link cards off. Paste a screenshot straight into the composer.
 - **Choose what stays.** Search your history, bookmark a line, or keep a sensitive chat live only. Opt individual channels into permanent logs and explore busiest hours and top speakers.
@@ -20,7 +20,7 @@ Open your browser on the train and pick up the conversation you left on your des
 
 | [Script editor](docs/using.md#develop-epic5-scripts) | [Channel statistics](docs/using.md#permanent-channel-logs-and-statistics) |
 | --- | --- |
-| [![The EPIC5 editor with an on-air radio alias and autoload enabled](docs/scripts.png)](docs/scripts.png) | [![Thirty days of channel activity and the top speakers](docs/statistics.png)](docs/statistics.png) |
+| [![The EPIC5 editor with Radio Club aliases](docs/scripts.png)](docs/scripts.png) | [![Thirty days of channel activity and the top speakers](docs/statistics.png)](docs/statistics.png) |
 
 ## Try a room with friends
 
@@ -68,9 +68,9 @@ The default installation serves your private client. Adding the optional public 
 
 Prefer a pinned release? Download [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) and follow the [single-file installation guide](docs/install.md#self-host-the-beta). If you already have an installation, [keep your existing Compose project and volumes](docs/install.md#upgrading-an-existing-installation). The screenshots use sample conversations.
 
-## Try an alias in `#lab`
+## Try your first alias
 
-[Try your first EPIC5 script](https://ghostlight.chat/guides.html#scripts) in an isolated interpreter, then load it in your private workspace or community account. See the [script reference](docs/scripts.md) for autoload, revisions and compatibility.
+[Write a greeting](https://ghostlight.chat/guides.html#scripts) that displays your EPIC5 version without posting to a channel. See the [script reference](docs/scripts.md) for autoload, revisions and compatibility.
 
 ## Built on EPIC5
 

@@ -1,12 +1,8 @@
 # Layer over compose.yaml. Pin the same published revision for every service.
-# lab and engine use the same image with separate sockets and sandboxes.
 services:
   engine:
     build: !reset null
-    image: &engine ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-engine:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}
-  lab:
-    build: !reset null
-    image: *engine
+    image: ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-engine:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}
   irc:
     build: !reset null
     image: ghcr.io/${GHOSTLIGHT_IMAGE_PREFIX:-wjrus/ghostlight}-irc:${GHOSTLIGHT_IMAGE_TAG:?Select a published Ghostlight image tag}

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { stripTypeScriptTypes } from 'node:module'
 
-const services = ['lab', 'engine', 'irc', 'web', 'frontend'] as const
+const services = ['engine', 'irc', 'web', 'frontend'] as const
 type Service = (typeof services)[number]
 
 // Compare the stages that build each runtime. The verify stage also copies
@@ -32,8 +32,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     const changed = (name: string) => old.get(name) !== next.get(name)
     if (changed('global')) return services
     return services.filter((service) => {
-      if (service === 'lab' || service === 'engine')
-        return changed('epic-build') || changed('engine')
+      if (service === 'engine') return changed('epic-build') || changed('engine')
       if (service === 'irc') return changed('irc')
       if (changed('server-deps') || changed('web')) return true
       return service === 'frontend' && (changed('client-build') || changed('frontend'))
@@ -59,10 +58,9 @@ export function affected(path: string, before = '', after = ''): readonly Servic
   if (path === 'contract.ts' || path === 'roster.ts') return ['web', 'frontend']
   if (path === 'compat.ts') return ['irc', 'web', 'frontend']
   if (path === 'irc-rules.ts' || path === 'server/validation.ts') return services
-  if (path === 'protocol.ts') return ['lab', 'engine', 'irc']
+  if (path === 'protocol.ts') return ['engine', 'irc']
   if (path === 'themes.ts' || path === 'signoffs.ts') return ['irc', 'frontend']
-  if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path))
-    return ['lab', 'engine']
+  if (/^engine\/(?:build\.sh|.*\.(?:c|h|patch))$|^runner\/.*\.ts$/.test(path)) return ['engine']
   if (path === 'site/brand.css') return ['frontend']
   if (/^client\/(?!test\/)(?!.*\.md$)|^previews\.ts$/.test(path)) return ['frontend']
   if (/^server\/(?:frontend[^/]*|previews|link-card|preview-fetch)\.ts$/.test(path))
@@ -77,7 +75,6 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     )
   )
     return ['irc']
-  if (path === 'server/trial.ts') return ['irc']
   if (/^server\/.*\.ts$/.test(path)) return ['web']
   // Compose service settings are compared on the target with its own env.
   return []

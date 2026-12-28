@@ -24,7 +24,7 @@ For an interactive instance use [Run locally](docs/install.md#run-locally) with 
 - The `irc` service starts `server/session-server.ts` on a private Unix socket and owns the network sessions in `server/network.ts`. `server/bridge.ts` connects the transport to the isolated runner over a separate Unix socket. `protocol.ts` defines their messages. `runner/` supervises the processes. Review upstream changes in the [official EPIC5 Git repository](https://git.epicsol.org/epic5.git/). The pinned archive and patch are described in [docs/engine.md](docs/engine.md).
 - `themes.ts` validates the shared theme library. Preserve the `?theme=safe` recovery path. Keep external previews behind the authenticated, bounded proxy in `server/`. IRC certificate exceptions apply to one IRC network only.
 - The optional [multi-user Stage demo](demo/README.md) uses its own Compose project, engine socket, per-user processes, account database, key volume and TLS-only IRC server (UnrealIRCd, InspIRCd or Ergo). Run `scripts/verify-stage` for guest, account or WEBIRC changes. Keep its private IRC destination and credentials out of the owner's connector.
-- Keep test drafts in the separate `lab` service. Its networkless runner has a dedicated control volume and never falls back to the live engine. Test both sockets in isolated Compose.
+- Script drafts stay in the editor until saved. Only an explicit load or startup autoload runs saved files. Keep the owner and community engines networkless and their control volumes separate. Member scripting requires the live runner’s sandbox check.
 - Keep custom aliases together in `epic/custom.epic`. [Live script loading](docs/scripts.md) covers how to compare saved edits, preserve autoload and load the file once in the selected network’s context. An individually staged engine needs its own load. Saving, committing and deploying source do not execute it in existing interpreters. Test sends only against synthetic IRC.
 - Preserve upstream notices for EPIC5 and The Lounge. See [client/src/lounge/README.md](client/src/lounge/README.md) before changing adapted code.
 
@@ -57,9 +57,9 @@ A source push and an application deployment are separate actions. Deploy only wi
 
 Follow [docs/operations.md](docs/operations.md) for the host layout, health checks, backups and rollback. Deploy from a clean checkout of the tested public commit with the previous release commit available locally. Inspect `node scripts/release-plan.ts <deployed-sha> HEAD` before running `scripts/deploy <ssh-alias>`. The deploy script archives HEAD and also checks effective Compose changes on the host.
 
-- Production `frontend` serves assets and previews. Client-only releases should keep `web`, `irc`, `lab` and `engine` running. Documentation, tests and sample script changes alone require no container replacement.
+- Production `frontend` serves assets and previews. Client-only releases should keep `web`, `irc` and `engine` running. Documentation, tests and sample script changes alone require no container replacement.
 - `irc` owns the IRC sockets and engine connections. Replacing either `irc` or `engine` interrupts IRC, even if the other container stays up. Call this out before rollout and verify reconnection afterward. Track runtime inputs in `scripts/release-plan.ts` and its tests when changing build boundaries.
-- Verify the active release, all five service health checks, public HTTPS, anonymous API rejection and the served browser build. For web or frontend changes confirm unchanged start times of unaffected services and live IRC connections. Keep the pinned images and volumes needed for rollback. Never remove deployment volumes.
+- Verify the active release, all four service health checks, public HTTPS, anonymous API rejection and the served browser build. For web or frontend changes confirm unchanged start times of unaffected services and live IRC connections. Keep the pinned images and volumes needed for rollback. Never remove deployment volumes.
 
 ## Packaging a public release
 

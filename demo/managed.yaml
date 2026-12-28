@@ -11,9 +11,6 @@ services:
   engine:
     restart: unless-stopped
 
-  lab:
-    restart: unless-stopped
-
   gateway:
     restart: unless-stopped
     environment:

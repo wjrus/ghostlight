@@ -418,13 +418,6 @@ export interface Message {
   muted?: boolean // Muted on delivery. History keeps this flag after unmuting.
 }
 
-export interface Trial {
-  lines: { kind: 'wire' | 'display'; text: string }[]
-  errors?: number
-  line?: number
-  stopped: 'complete' | 'closed' | 'limit' | 'timeout'
-}
-
 export interface ScriptInfo {
   name: string // [A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}, e.g. hello.epic
   autoload: boolean // loaded before connecting, on all networks

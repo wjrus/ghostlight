@@ -21,7 +21,6 @@ import type {
   WatchList,
   ScriptFile,
   ScriptInfo,
-  Trial,
   Session,
   SecurityInfo,
   State,
@@ -83,7 +82,6 @@ type Post = Record<
   rename: Network
   certificate: CertificateInfo
   themes: ThemeLibrary
-  trial: Trial
   script: ScriptInfo
 } & Record<
     | 'join'
