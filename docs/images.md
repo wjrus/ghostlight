@@ -2,7 +2,7 @@
 
 [Ghostlight](../README.md) · [Documentation](README.md) · [Installation](install.md)
 
-For a fresh private installation, the upcoming [install wizard](install.md#install-with-the-wizard) combines the pinned images and your settings in one Compose file. For a manual installation of [Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10), use the matching files below. Check the release notes for availability of the AMD64 and ARM64 images.
+For a fresh private installation, the upcoming [install wizard](install.md#install-with-the-wizard) combines the pinned images and your settings in one Compose file. For a manual installation of [Ghostlight 0.1.0 Beta 11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11), use the matching files below. Check the release notes for availability of the AMD64 and ARM64 images.
 
 **Beta 3 installs and rollbacks.** The `epicweb-*` images have been retired. Use the [standalone Compose file](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.3/docker-compose.yml) to build [Beta 3](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.3) from source. If you already have the Beta 3 source tree, remove `docs/compose.ghcr.yaml` from `COMPOSE_FILE`, [keep the same project and storage](install.md#upgrading-an-existing-installation) and run `docker compose up --build --detach --wait`. Replacing the IRC service or engine reconnects your networks.
 
@@ -10,12 +10,12 @@ For a fresh private installation, the upcoming [install wizard](install.md#insta
 
 Use this path to skip building on a small server. You need Docker Compose 2.24.4 or newer and a tag from a successful publication. Choose a version from the release notes or use `sha-` followed by the full 40-character Git commit ID. There is no default `latest` tag.
 
-1. For Beta 10, save [compose.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.10/compose.yaml) and [docs/compose.ghcr.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.10/docs/compose.ghcr.yaml), keeping the second file in `docs/`. For any other tag, get both files **from that exact revision**.
+1. For Beta 11, save [compose.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.11/compose.yaml) and [docs/compose.ghcr.yaml](https://raw.githubusercontent.com/wjrus/ghostlight/v0.1.0-beta.11/docs/compose.ghcr.yaml), keeping the second file in `docs/`. For any other tag, get both files **from that exact revision**.
 2. In a new installation, put the following two lines in `.env` alongside `compose.yaml`. For a different release, change the tag and both Compose files together. On Windows use `;` between file paths. For a fork set `GHOSTLIGHT_IMAGE_PREFIX=owner/repository` in lowercase, without the registry or service suffix.
 
    ```dotenv
    COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml
-   GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.10
+   GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.11
    ```
 
 3. Confirm that every image points to the expected registry and revision. Pull the images before starting. The default installation pulls three distinct images.
@@ -44,7 +44,9 @@ The fourth image runs only with the `frontend` profile. These images cover the p
 
 For a single unchanged wizard file, [check it for updates in the wizard](install.md#upgrade-a-wizard-installation). Its image tags are pinned directly in the YAML. The steps below apply to the manual two-file installation.
 
-[Pin the existing Compose project name](install.md#upgrading-an-existing-installation) and keep the Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention. Update both Compose files and `GHOSTLIGHT_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. A full stack replacement can reconnect all networks. Avoid automatic per-container updates that mix versions.
+[Pin the existing Compose project name](install.md#upgrading-an-existing-installation) and keep the Compose files, previous tag and [backups](install.md#back-up-and-restore). Read the [changelog](../CHANGELOG.md) before switching, especially for changes to data retention.
+
+**Before replacing the old files for Beta 11**, [retire the old `lab` container](install.md#upgrade-manually) in each project that has one. Keep all volumes. Update both Compose files and `GHOSTLIGHT_IMAGE_TAG` together. Repeat step 3 and confirm you can sign in. Expect IRC to reconnect. Avoid automatic per-container updates that mix versions.
 
 If a pull fails, keep the running stack and check the repository prefix, tag and [package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Public images support anonymous pulls. For private packages use Docker’s credential store. Keep tokens out of `.env`. If an update fails after startup, restore the matching files and previous tag, check data compatibility and repeat step 3. Never delete volumes to resolve a pull error.
 

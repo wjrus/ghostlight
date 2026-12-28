@@ -46,9 +46,9 @@ node --test test/site-browser.ts test/wizard-config.ts
 ## Update the wizard release
 
 `npm run site:build` builds the install wizard from [the Compose generator](wizard-compose.ts)
-and the [checked-in release snapshot](wizard-release.json). The snapshot pins
-Beta 10, including its fourth service for script testing. The wizard runs in
-the browser and takes no passwords or tokens.
+and the [checked-in release snapshot](wizard-release.json). The Beta 11 tag
+contains the Beta 10 snapshot. Refresh it on `main` after publishing and
+verifying Beta 11. The wizard runs in the browser and takes no passwords or tokens.
 
 After publishing a release and [verifying anonymous image pulls](../docs/images.md#publish-from-a-fork-or-the-upstream-repository),
 set `release` to the full 40-character public release commit SHA. Run this
@@ -69,7 +69,9 @@ recognize older files. Keep the current snapshot in place until the command succ
 Review the snapshot diff, update the version references in the installation guides,
 rebuild the site and run the [browser checks](#preview-and-test). Test a download
 in a fresh directory and check a file from the previous wizard release before
-committing the verified snapshot. Updating the public website is a separate
+committing the verified snapshot. For the Beta 11 refresh, verify that a Beta 10
+file keeps the same storage and proxy settings and that the instructions retire
+only the old `lab` container. Updating the public website is a separate
 step. Once it’s live, link the guides directly to `https://ghostlight.chat/install.html`
 and `/install.html#upgrade` and remove the preview wording.
 

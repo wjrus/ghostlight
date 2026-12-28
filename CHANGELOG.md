@@ -2,27 +2,39 @@
 
 [All releases](https://github.com/wjrus/ghostlight/releases) · [Commit history](https://github.com/wjrus/ghostlight/commits/main/) · [Self-hosting guide](docs/install.md)
 
-## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.10...main)
+## [Unreleased](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.11...main)
+
+## [0.1.0-beta.11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11) — 2026-12-28
+
+Beta 11 adds a browser wizard for installing and upgrading a private Ghostlight workspace. It simplifies the EPIC5 editor, removes the extra script testing container from both stacks and shows live channel modes on desktop.
+
+[Download docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.11/docker-compose.yml) · [Print all 12 explainers](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.11/ghostlight-explainers.pdf) · [Compare with Beta 10](https://github.com/wjrus/ghostlight/compare/v0.1.0-beta.10...v0.1.0-beta.11)
+
+### Upgrading from Beta 10
+
+- [Back up the database, uploads, pastes and both keys](docs/install.md#back-up-and-restore). Keep the same Compose project, storage paths and volumes. [Upgrade in place](docs/install.md#upgrading-an-existing-installation) and skip owner setup. For [manual image installs](docs/images.md), use `GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.11` with the matching Compose files.
+- **Before replacing the Compose files**, run `docker compose rm --stop --force lab` with the old files and project name. In a stack manager, update the existing stack and remove only the retired `lab` container if it remains. Keep all volumes for rollback. The [managed owner deployment](docs/operations.md#updates-without-interrupting-irc) removes the old container automatically.
+- **Plan for IRC to reconnect.** Community hosts should [back up and upgrade the public stack](demo/README.md#storage-and-upgrades) in the same maintenance window, removing its own `lab` container with the old public Compose files. Replacing the gateway ends guest sessions and signs members out. Reload open tabs after the upgrade.
 
 ### Added
 
-- The [website installation wizard](docs/install.md#install-with-the-wizard) creates a single `compose.yaml` with prebuilt images for a new private installation. [Upgrade](docs/install.md#upgrade-a-wizard-installation) checks an unchanged wizard file in your browser and offers an updated file and instructions when a newer release is available. Nothing is uploaded or applied to your host.
-- EPIC5 scripts can read the engine’s `$GHOSTLIGHT_VERSION` and, when available, `$GHOSTLIGHT_COMMIT`. [Load the updated sample script](docs/scripts.md) to share both builds with `/sv` in a channel or private chat. Upgrading the engine reconnects IRC. Later script edits can load without reconnecting.
-- The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. Mode arguments, including channel keys, stay out of the header. Upgrading the IRC service reconnects networks. Replacing the community gateway ends guest sessions and signs members out.
+- The [website installation wizard](docs/install.md#install-with-the-wizard) creates a single `compose.yaml` with prebuilt images and instructions for your host, storage and access choices. [Upgrade](docs/install.md#upgrade-a-wizard-installation) checks an unchanged wizard file in your browser and offers an updated download when a newer release is available. Nothing is uploaded or applied to your host. [`7833def`](https://github.com/wjrus/ghostlight/commit/7833def1ae5e956c3ccba0ea111fc66d3e2f3401) [`4c95993`](https://github.com/wjrus/ghostlight/commit/4c95993f76cf04e0b91bdec47218ee905580da5c)
+- EPIC5 scripts can read the engine’s `$GHOSTLIGHT_VERSION` and, when available, `$GHOSTLIGHT_COMMIT` before autoload. [Load the updated sample script](docs/scripts.md) to share the EPIC5 and Ghostlight versions with `/sv` in a channel or private chat. [`d0af784`](https://github.com/wjrus/ghostlight/commit/d0af784a45adb4719d664b714a5fa97586ed8cb7) [`ac6b440`](https://github.com/wjrus/ghostlight/commit/ac6b44041e58dbaf30b4269c8248cd1d3f6c45d7)
+- The desktop channel header shows live IRC modes such as `+nt` beside the connection dot. It hides modes in sensitive chats and omits arguments such as channel keys. [`22e5ba0`](https://github.com/wjrus/ghostlight/commit/22e5ba06c71a13cdac5bf1d3a588814e3e05fd6d)
 
 ### Changed
 
-- The script editor shows one **Load report** for all networks and channels. Scripts still load once in the shared EPIC5 process.
-- The [Nginx Proxy Manager guide](docs/lan.md) now covers remote access through a gateway that forwards HTTPS to NPM. A new optional [Compose override](docs/compose.lan.yaml) lets a proxy on another LAN machine reach Ghostlight. The default web port stays on loopback.
+- The script editor shows one **Load report** for all networks and channels. Scripts still load once in the shared EPIC5 process. The editor identifies the connection used for immediate commands. The console keeps its own network selector. [`c8410c9`](https://github.com/wjrus/ghostlight/commit/c8410c944912d15e6bd436f5764af048cd440e94)
+- The [Nginx Proxy Manager guide](docs/lan.md) now covers remote access through a gateway that forwards HTTPS to NPM. A new optional [Compose override](docs/compose.lan.yaml) lets a proxy on another LAN machine reach Ghostlight. The default web port stays on loopback. [`d9a2e11`](https://github.com/wjrus/ghostlight/commit/d9a2e11494fa2b8cbc66d78f27487bcf089fc6e3)
 
 ### Fixed
 
-- Pasting an image puts its link at the cursor or replaces the selected text when you send. The position survives switching chats and reloading the tab.
-- The MOTD editor and preview keep ASCII art aligned and show each line as entered. Turn on **Wrap lines** to read long paragraphs without changing the saved message.
+- Pasting an image puts its link at the cursor or replaces the selected text when you send. The position survives switching chats and reloading the tab. [`eedcaf7`](https://github.com/wjrus/ghostlight/commit/eedcaf7bda1c47b9270eba8f6640e7ef9d183ca5)
+- The MOTD editor and preview keep ASCII art aligned and show each line as entered. Turn on **Wrap lines** to read long paragraphs without changing the saved message. [`6d7fa14`](https://github.com/wjrus/ghostlight/commit/6d7fa149d7e8b52270a40646ce6420ddfc3e158d)
 
 ### Removed
 
-- **Test draft** and the `lab` container are gone from both owner and community installations. Saving, loading and autoload still work. For [self-hosted](docs/install.md#upgrading-an-existing-installation) and [community](demo/README.md#storage-and-upgrades) upgrades, remove the old container with the previous Compose files and keep the volumes. The managed owner deploy handles this automatically. Expect IRC to reconnect. Replacing the community gateway ends guest sessions and signs members out.
+- **Test draft**, its `/api/trial` endpoint and the `lab` container are gone from both owner and community installations. You can still save and load scripts without reconnecting and enable autoload at startup. Community scripting requires the live engine to pass its [sandbox check](docs/engine.md#stage-guests-and-accounts). [`108709d`](https://github.com/wjrus/ghostlight/commit/108709dc9379dff29cd3611bf99cd8bb1b0a7194)
 
 ## [0.1.0-beta.10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) — 2026-12-25
 

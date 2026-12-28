@@ -30,10 +30,10 @@ mountpoint -q "$pool" &&
 Continue only if that succeeded. Put a checkout or extracted source archive containing this guide in `$GHOSTLIGHT_APPDATA/source`. With Git installed, run the following.
 
 ```sh
-git clone --branch v0.1.0-beta.10 https://github.com/wjrus/ghostlight.git "$GHOSTLIGHT_APPDATA/source"
+git clone --branch v0.1.0-beta.11 https://github.com/wjrus/ghostlight.git "$GHOSTLIGHT_APPDATA/source"
 ```
 
-The command above checks out the [Beta 10 release](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10). For a new installation, choose either the local build or the [prebuilt images](#install-with-prebuilt-images).
+The command above checks out the [Beta 11 release](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11). For a new installation, choose either the local build or the [prebuilt images](#install-with-prebuilt-images).
 
 ### Build on Unraid
 
@@ -52,7 +52,7 @@ To skip compilation, start from the same fresh checkout and run these commands i
 
 ```sh
 cd "$GHOSTLIGHT_APPDATA/source" &&
-  (umask 077; set -C; printf 'GHOSTLIGHT_APPDATA=%s\nGHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.10\nCOMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml\n' "$GHOSTLIGHT_APPDATA" > .env) &&
+  (umask 077; set -C; printf 'GHOSTLIGHT_APPDATA=%s\nGHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.11\nCOMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.unraid.yaml\n' "$GHOSTLIGHT_APPDATA" > .env) &&
   docker compose config --images &&
   docker compose pull &&
   docker compose up --no-build --detach --wait
@@ -60,7 +60,7 @@ cd "$GHOSTLIGHT_APPDATA/source" &&
 
 ### Finish setup
 
-Check `docker compose ps` for three healthy services on `main` or four on Beta 10. In a private, unrecorded terminal, create your owner password once.
+Check `docker compose ps` for three healthy services (`web`, `irc` and `engine`). In a private, unrecorded terminal, create your owner password once.
 
 ```sh
 docker compose exec web node server/owner.ts --create
@@ -83,6 +83,8 @@ For public HTTPS without port forwarding, follow the [Cloudflare Tunnel guide](c
 Keep the pool mounted. Back up the three storage directories with a [consistent SQLite snapshot](operations.md), protect the two keys separately and monitor free pool space. Never apply recursive ownership changes to the share.
 
 The Unraid override covers the private owner installation. If you also host a community, back up its [public project volumes](../demo/README.md#storage-and-upgrades) separately. They live outside these three directories.
+
+For a [wizard installation](install.md#upgrade-a-wizard-installation), follow the instructions for your saved file. For a manual upgrade to Beta 11, [retire the old `lab` container](install.md#upgrade-manually) in each project that has one before switching versions. Keep the volumes for rollback.
 
 For a source update, [pin the original Compose project name](install.md#upgrading-an-existing-installation) and update the same checkout. For a pinned release, fetch tags with `git fetch --tags origin` and switch to the new tag with `git switch --detach <tag>` after reviewing the release notes. When upgrading to Ghostlight, set `GHOSTLIGHT_APPDATA` in `.env` to the existing appdata path. Keep the directories and their contents in place. Check the mounts with `docker compose config` before running `docker compose up --build --detach --wait`. Replacing `irc` or `engine` reconnects IRC.
 

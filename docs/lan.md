@@ -89,7 +89,7 @@ docker compose ps
 docker compose exec web node server/owner.ts --create
 ```
 
-Expect three healthy services on `main` or four on Beta 10. Create the owner only once. If using the LAN binding, confirm that NPM can reach `http://192.168.1.20:8787/healthz` and another LAN device cannot.
+Expect three healthy services on Beta 11 (`web`, `irc` and `engine`). A wizard file pinned to Beta 10 also runs `lab`. Create the owner only once. If using the LAN binding, confirm that NPM can reach `http://192.168.1.20:8787/healthz` and another LAN device cannot.
 
 ## Configure Nginx Proxy Manager
 

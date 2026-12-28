@@ -12,7 +12,7 @@ Cloudflare terminates browser TLS and can read requests and responses, including
 
 Use an always-on Docker host with Compose 2.24.4 or newer and a domain on Cloudflare. Allow outbound access to Cloudflare on port 7844 as well as the [usual connections](install.md#what-you-need). Choose a **named, remotely managed tunnel**. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations) lack the server-sent events Ghostlight uses for live chat.
 
-For a fresh manual install, check out [Ghostlight Beta 10](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.10) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
+For a fresh manual install, check out [Ghostlight Beta 11](https://github.com/wjrus/ghostlight/tree/v0.1.0-beta.11) and work from the repository root. This release includes the tunnel files and [matching images](images.md).
 
 If you already have an installation, [keep its Compose project and storage](install.md#upgrading-an-existing-installation), back it up and skip owner creation. Keep the same HTTPS hostname when possible. Changing it can require signing in again, registering passkeys and enabling push on each device.
 
@@ -52,7 +52,7 @@ Put these settings in `.env` beside `compose.yaml`. Replace the hostname and use
 ```dotenv
 ORIGIN=https://irc.example.org
 GHOSTLIGHT_TUNNEL_TOKEN_FILE=/home/alice/.ghostlight-tunnel/token
-GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.10
+GHOSTLIGHT_IMAGE_TAG=v0.1.0-beta.11
 COMPOSE_FILE=compose.yaml:docs/compose.ghcr.yaml:docs/compose.cloudflare.yaml
 ```
 
@@ -67,7 +67,7 @@ docker compose up --no-build --detach --wait
 docker compose ps
 ```
 
-To build from source, omit the GHCR file and image tag, skip the pull and replace `--no-build` with `--build`. Expect five healthy services on `main` or six on Beta 10, with no published ports. The connector should now show as healthy in Cloudflare.
+To build from source, omit the GHCR file and image tag, skip the pull and replace `--no-build` with `--build`. Expect five healthy services (`web`, `irc`, `engine`, `gateway` and `cloudflared`) with no published ports. The connector should now show as healthy in Cloudflare.
 
 ## Route the hostname
 

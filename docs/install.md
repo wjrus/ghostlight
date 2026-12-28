@@ -7,14 +7,14 @@ For a new private workspace, [use the install wizard](#install-with-the-wizard) 
 ## What you need
 
 - A machine running [Docker with the Compose plugin](https://docs.docker.com/compose/install/). Check with `docker compose version`. Use a current Compose v2 or newer. The optional overrides require 2.24.4 or newer.
-- Local persistent storage, Internet access to pull or build images and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers on `main`, whose memory limits total 1,280 MiB.
+- Local persistent storage, Internet access to pull or build images and permission to connect to your IRC servers. On a VPS, check the provider’s IRC policy and outbound ports first. Allow room for the OS and builds in addition to the three default containers, whose memory limits total 1,280 MiB.
 - A browser and a private interactive terminal or stack manager console. EPIC5, Node and SQLite run in the containers.
 
 For remote access to your home server, start with the [Nginx Proxy Manager guide](lan.md) before bringing up the stack. For an existing install, [upgrade in place](#upgrading-an-existing-installation). Other options include [Unraid](unraid.md), [managed Compose](cloud.md) and [prebuilt images](images.md).
 
 ## Install with the wizard
 
-The upcoming **Install Ghostlight** wizard on the [website](https://ghostlight.chat/) generates one `compose.yaml` in your browser for a **new private installation**. [Preview it locally](../site/README.md#preview-and-test) or [install the images manually](images.md#install-from-a-published-tag). The wizard currently pins [Beta 10](#self-host-the-beta), which includes a fourth service for script testing.
+The upcoming **Install Ghostlight** wizard on the [website](https://ghostlight.chat/) generates one `compose.yaml` in your browser for a **new private installation**. The [local preview](../site/README.md#preview-and-test) in the Beta 11 source still pins [Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10), which includes a fourth service for script testing. To install Beta 11 now, use the [prebuilt images](images.md#install-from-a-published-tag) or the [standalone download](#self-host-the-beta).
 
 1. Choose your host. Keep the default Docker volumes or choose a local folder, including [Unraid appdata](unraid.md#before-you-start). Use a new project name if you already have a Ghostlight installation.
 2. Choose how you’ll connect. Use local access on the Docker machine or [SSH](#connect-over-ssh) from another computer. For HTTPS, choose a reverse proxy or [Cloudflare Tunnel](cloudflare.md). [Nginx Proxy Manager](lan.md#choose-the-upstream) can reach Ghostlight over a restricted LAN port or a private Docker network. Keep passwords and tokens out of the wizard. Cloudflare needs a [separate token file](cloudflare.md#save-the-connector-token) on the Docker host.
@@ -83,9 +83,9 @@ Sign in at your HTTPS address. Register passkeys and enable notifications at the
 
 ## Self-host the beta
 
-[Ghostlight 0.1.0 Beta 10](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.10) includes a standalone Compose file that builds from the exact release commit. Beta 10 still runs a fourth service for script testing, bringing its memory limits to 1,472 MiB. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
+[Ghostlight 0.1.0 Beta 11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11), released December 28, 2026, includes a standalone Compose file that builds the three services from the exact release commit. To skip the build, use the [matching GHCR images](images.md). For an existing install, [keep your project name and storage](#upgrading-an-existing-installation).
 
-Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.10/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS.
+Save [docker-compose.yml](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.11/docker-compose.yml) and [SHA256SUMS](https://github.com/wjrus/ghostlight/releases/download/v0.1.0-beta.11/SHA256SUMS) in an empty directory. Review the file. Verify with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS.
 
 For a fresh local installation, run `docker compose up --build --detach --wait` in that directory. Run `docker compose exec web node server/owner.ts --create` in a private terminal and [sign in](#run-locally). For [Nginx Proxy Manager](lan.md#choose-the-upstream) or an [upgrade](#upgrading-an-existing-installation), follow the steps for that installation before starting any containers.
 
@@ -117,7 +117,7 @@ Open the file locally, choose a password and delete the file. The link contains 
 
 Use **Upgrade** in the [wizard preview](../site/README.md#preview-and-test) only if you run one unchanged wizard file. Choose your current `compose.yaml` or paste its YAML, then select **Check for updates**. Keep passwords, tokens and `.env` files out of the form. The check runs in your browser without uploading the file or contacting Docker.
 
-**Up to date** means your file matches the wizard’s current release (Beta 10). No file changes are needed. The wizard cannot see which images are running. Use the [manual instructions](#upgrade-manually) for edited, unknown or newer files, extra Compose overrides or manual installs.
+**Up to date** means your file matches the release shown in the wizard. The wizard cannot see which images are running. If the preview still shows Beta 10, wait for the wizard update or [upgrade manually](#upgrade-manually). Use the manual instructions for edited, unknown or newer files, extra Compose overrides or manual installs.
 
 For a recognized older file, the wizard offers a new download with pinned images. Choose how you manage Ghostlight to see the steps for your terminal or stack manager.
 
@@ -130,16 +130,18 @@ For a recognized older file, the wizard offers a new download with pinned images
 
 ### Upgrade manually
 
-**Upgrading from Beta 9 to Beta 10 reconnects IRC.** If you host a community, update both projects in the same maintenance window. Guests lose their sessions and members need to sign in again. Review older history and exported backups for sensitive messages recorded under alternate spellings of nicknames or channels. The update leaves those copies untouched.
+**Upgrading from Beta 10 to Beta 11 reconnects IRC.** If you host a community, update both projects in the same maintenance window. Guests lose their sessions and members need to sign in again.
+
+Coming from Beta 9 or earlier? Review older history and exported backups for sensitive messages recorded under alternate spellings of nicknames or channels. The update leaves those copies untouched.
 
 1. Read the [changelog](../CHANGELOG.md), finish any unsent messages and [back up the database, uploads and keys](#back-up-and-restore). Save the current Compose files and private `.env` for rollback.
 2. **Before updating**, find your running project in `docker compose ls`. Set `COMPOSE_PROJECT_NAME` in `.env` to that exact name, or keep supplying it with `-p` on every Compose command. Run `docker compose ps` and confirm you see the existing services.
-   - **Moving from a release with `lab` to one without it?** Use the old Compose files and project name to run `docker compose rm --stop --force lab` before updating. This removes only the retired container. Keep all volumes for rollback. The upgrade replaces the engine and IRC service, so expect a reconnect. If you host a community, [retire its old container](../demo/README.md#storage-and-upgrades) separately.
+   - **Beta 11 removes the script testing service.** If your old Compose project includes `lab`, run `docker compose rm --stop --force lab` with the old files and project name before updating. If you host a community, [retire its old container](../demo/README.md#storage-and-upgrades) separately before replacing any shared checkout. Keep both projects’ volumes and previous images for rollback.
 3. Update your installation while keeping the existing storage paths, proxy settings, `ORIGIN` and `WEB_PORT`. When moving to Ghostlight, rename any app-specific variables to `GHOSTLIGHT_APPDATA`, `GHOSTLIGHT_PROXY_NETWORK`, `GHOSTLIGHT_IMAGE_TAG` and `GHOSTLIGHT_IMAGE_PREFIX` as applicable.
    - **Source on `main`** — Run `git pull --ff-only` in the same checkout.
-   - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.10` for Beta 10.
+   - **Pinned source** — Run `git fetch --tags origin` and `git switch --detach v0.1.0-beta.11` for Beta 11.
    - **Standalone download** — [Verify the new download](#self-host-the-beta) and replace the Compose file. Update any [proxy override](lan.md#choose-the-upstream) to match.
-   - **Customized wizard file** — Compare your file with the target release, preserve your edits and update all image pins together. Check compatibility before downgrading. Skip owner creation.
+   - **Customized wizard file** — Compare your file with the target release, preserve your edits and update all image pins together. For Beta 11, remove the `lab` service, the `lab:/run/lab:ro` mount and the `lab` volume declaration from the YAML. Keep the volume on disk. Skip owner creation.
    - **[Prebuilt images](images.md#upgrade-or-roll-back)** — Update the Compose files and `GHOSTLIGHT_IMAGE_TAG` together.
 4. Check `docker compose config` privately. Verify the project name, volumes and bind mounts still point to the same data and keys. Leave the database and its journal files in place. Ghostlight opens the existing database under its original filename.
 5. The first Ghostlight upgrade replaces the IRC service and engine, so **expect each network to reconnect**. For prebuilt images, including wizard files, run `docker compose pull && docker compose up --no-build --detach --wait` or update the existing stack in your manager. For source or standalone upgrades from Beta 2 or newer, run `docker compose up --build --detach --wait`. **Only when upgrading from Beta 1**, use these commands to stop its old web process before the new IRC service starts.
@@ -155,6 +157,8 @@ For a recognized older file, the wizard offers a new download with pinned images
 For changes confined to the web app and browser in a three-service installation, `docker compose up --build --no-deps --detach --wait web` keeps IRC connected. Follow [managed upgrades](operations.md#updates-without-interrupting-irc) for the split frontend.
 
 If you host a community, [back up and update the public project](../demo/README.md#storage-and-upgrades) separately. Keep its Compose overlays. The public gateway and browser need compatible versions. Replacing the gateway ends guest sessions and signs out member browsers.
+
+To roll back to Beta 10, first check that the older version can read your data. Restore the previous Compose files, settings and images for each affected project. Start the complete previous stack under its original project name. Compose recreates `lab` from the old definition. Check the service health and IRC connections again.
 
 ## Back up and restore
 

@@ -12,7 +12,7 @@
 | `/sv` | Shares the EPIC5 and Ghostlight versions in the selected joined channel or private chat. |
 | `/webinfo` | Shows the EPIC5 version and current nickname locally in the active chat. |
 
-For example, `/sv` sends `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/0.1.0-beta.10 [0123456789ab]`. EPIC5 supplies its version (`$J`), release date (`$V`) and commit number (`$info(I)`). The sample shortens the Ghostlight commit to 12 characters and omits it when unavailable.
+For example, `/sv` sends `ircII EPIC5-3.0.3 (20250227) [2157] Ghostlight/0.1.0-beta.11 [0123456789ab]`. EPIC5 supplies its version (`$J`), release date (`$V`) and commit number (`$info(I)`). The sample shortens the Ghostlight commit to 12 characters and omits it when unavailable.
 
 In the network console or a channel you have left, `/sv` and `/shrug` show a local reminder. Neither falls back to a previous channel. In private chats, `/shrug` also stays local.
 
