@@ -4,7 +4,11 @@ import assert from 'node:assert/strict'
 import type { Page, Request } from 'playwright-core'
 import { openSettingsSection } from './settings.ts'
 
-export async function exercisePresence(page: Page, capture: (name: string) => Promise<void>) {
+export async function exercisePresence(
+  page: Page,
+  capture: (name: string) => Promise<void>,
+  password: string,
+) {
   const viewport = page.viewportSize()!
   const command = (tab: Page, name: string) => tab.getByRole('button', { name, exact: true })
   const requests: string[] = []
@@ -22,6 +26,9 @@ export async function exercisePresence(page: Page, capture: (name: string) => Pr
   automation.on('request', check)
   const probe = await automation.newPage()
   probe.setDefaultTimeout(7500)
+  const other = await browser.browser()!.newPage()
+  other.setDefaultTimeout(7500)
+  other.on('request', check)
   try {
     await page.bringToFront()
     await page
@@ -63,41 +70,64 @@ export async function exercisePresence(page: Page, capture: (name: string) => Pr
     await probe.getByText('Nickname and away settings', { exact: true }).click()
     const names = probe.getByLabel('Preferred nicknames', { exact: true })
     await names.fill('StudioAlice, Alice')
-    await probe.getByLabel('Automatically recover a preferred nickname').check()
+    const recovery = 'Automatically recover a preferred nickname'
+    await probe.getByLabel(recovery).check()
     await probe.getByLabel('Automatic away', { exact: false }).selectOption('5')
+    const saved = probe.waitForResponse('**/api/nicknames')
     await command(probe, 'Save presence').click()
+    assert.ok((await saved).ok())
+    await command(probe, 'Use StudioAlice').waitFor()
+    await probe.getByText(/StudioAlice · Radio Room/).waitFor()
+    assert.ok(!(await probe.evaluate(() => JSON.stringify(localStorage))).includes('StudioAlice'))
     await probe.locator('.presence').scrollIntoViewIfNeeded()
     await probe.screenshot({ path: 'test-results/presence.png' })
-    await probe.clock.fastForward(21000)
-    await probe.getByText(/StudioAlice · Radio Room/).waitFor()
     await probe.clock.fastForward(310000)
     await probe.locator('.presence').getByText('Away', { exact: true }).waitFor()
     await probe.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'A' })))
     await probe.clock.fastForward(20000)
-    assert.deepEqual(requests, ['//whois bob', '//nick StudioAlice', '//away Away from keyboard'])
+    assert.deepEqual(requests, ['//whois bob', '//away Away from keyboard'])
     await names.click()
     await probe.locator('.presence').getByText('Present', { exact: true }).waitFor()
-    await command(probe, 'Close dialog').click()
-    const composer = probe.getByLabel('Compose as StudioAlice', { exact: true })
+
+    // Sign in separately after the away check. Activity on another signed-in
+    // device should veto an automatic away, even with a simulated idle clock.
+    await other.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+    await other.goto(page.url())
+    await other.getByLabel('Password', { exact: true }).fill(password)
+    await command(other, 'Sign in').click()
+    await other.getByTitle('#radio', { exact: true }).click()
+    await openSettingsSection(other, 'Chat & presence')
+    await other.getByText('Nickname and away settings', { exact: true }).click()
+    const otherNames = other.getByLabel('Preferred nicknames', { exact: true })
+    assert.equal(await otherNames.inputValue(), 'StudioAlice, Alice')
+    assert.ok(await other.getByLabel(recovery).isChecked())
+    assert.ok(await other.getByLabel(recovery).isEnabled())
+    assert.equal(await other.getByLabel('Automatic away').inputValue(), '0')
+    await command(other, 'Close dialog').click()
+    const composer = other.getByLabel('Compose as StudioAlice', { exact: true })
     await composer.fill('/nick Alice')
     await composer.press('Enter')
-    await probe.getByLabel('Compose as Alice', { exact: true }).waitFor()
-    await openSettingsSection(probe, 'Chat & presence')
-    await probe.getByText('Nickname and away settings', { exact: true }).click()
-    assert.ok(!(await probe.getByLabel('Automatically recover a preferred nickname').isChecked()))
-    await names.fill('')
+    await probe.getByText('Alice · Radio Room', { exact: true }).waitFor()
+    assert.ok(!(await probe.getByLabel(recovery).isChecked()))
+    await openSettingsSection(other, 'Chat & presence')
+    await other.getByText('Nickname and away settings', { exact: true }).click()
+    await otherNames.fill('')
+    await command(other, 'Save presence').click()
+    await command(probe, 'Use StudioAlice').waitFor({ state: 'detached' })
+    assert.equal(await names.inputValue(), '')
+    assert.equal(await probe.getByLabel('Automatic away').inputValue(), '5')
     await probe.getByLabel('Automatic away', { exact: false }).selectOption('0')
     await command(probe, 'Save presence').click()
     await probe.clock.fastForward(310000)
     assert.deepEqual(requests, [
       '//whois bob',
-      '//nick StudioAlice',
       '//away Away from keyboard',
       '//away',
       '/nick Alice',
     ])
   } finally {
     browser.off('request', check)
+    await other.close()
     await automation.close()
     await page.setViewportSize(viewport)
     await page.bringToFront()

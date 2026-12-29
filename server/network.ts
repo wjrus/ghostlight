@@ -14,6 +14,7 @@ import { localDial } from './local-irc.ts'
 import { Bridge, type BridgeOptions } from './bridge.ts'
 import { Certificates, type SavedNetwork } from './certificates.ts'
 import { IrcState, parseIrcLine, plainText, type EpicDisplay } from './irc.ts'
+import { nicknamePreferences, NicknameRecovery } from './nicknames.ts'
 import { PendingHistory } from './pending-history.ts'
 import type { Store } from './store.ts'
 import {
@@ -70,6 +71,8 @@ export class NetworkSession {
   readonly #options: BridgeOptions
   readonly #updates: Updates
   readonly #irc: IrcState
+  readonly #recovery: NicknameRecovery
+  #loginCollision = false
   readonly #history: PendingHistory
   readonly #accepted = new Map<string, { digest: string; expires: number }>()
   #config: SavedNetwork
@@ -106,6 +109,7 @@ export class NetworkSession {
     this.id = id
     this.#config = config
     this.#irc = new IrcState(config.nick)
+    this.#recovery = new NicknameRecovery(this.#irc, (nick) => this.#bridge?.recoverNick(nick))
     this.#store = store
     this.#updates = updates
     this.#options = options
@@ -193,6 +197,26 @@ export class NetworkSession {
     return this.snapshot()
   }
 
+  nicknames(body: Record<string, unknown>) {
+    check(!this.#options.guestId, 'Unavailable on this server.', 403)
+    const next = nicknamePreferences(body.nicknames)
+    const previous = body.previous === undefined ? undefined : nicknamePreferences(body.previous)
+    const saved = this.#config.nicknames
+    check(
+      body.previousConnectionRevision === this.#connectionRevision &&
+        previous?.recover === saved?.recover &&
+        sameList(previous?.nicks ?? [], saved?.nicks ?? []),
+      'Nickname preferences changed elsewhere. Reopen settings.',
+      409,
+    )
+    if (next.recover !== saved?.recover || !sameList(next.nicks, saved.nicks)) {
+      this.#save({ ...this.#config, nicknames: next })
+      if (this.#status === 'online') this.#recover(0)
+      this.#updates.changed()
+    }
+    return this.snapshot()
+  }
+
   configure(body: Record<string, unknown>, certificates: Certificates) {
     const previous = this.#config
     check(
@@ -238,6 +262,17 @@ export class NetworkSession {
       )
       config.nick = previous.nick
     }
+    // A profile edit must neither overwrite newer preferences nor send a
+    // private list to a different destination. Editing the login nick wins.
+    if (
+      config.host === previous.host &&
+      config.port === previous.port &&
+      config.tls === previous.tls
+    )
+      config.nicknames =
+        config.nick === previous.nick
+          ? previous.nicknames
+          : { nicks: previous.nicknames?.nicks ?? [], recover: false }
     if (sameConnection(previous, config)) {
       const changed = !sameList(previous.channels, config.channels)
       if (!changed && previous.name === config.name) return
@@ -312,15 +347,19 @@ export class NetworkSession {
     this.#error = ''
     this.#status = 'connecting'
     this.#attemptStarted = performance.now()
+    const { nicknames } = this.#config
     const bridge = new Bridge(
-      this.#config,
+      !this.#options.guestId && nicknames?.recover
+        ? { ...this.#config, nick: nicknames.nicks[0] }
+        : this.#config,
       {
         memberLine: (line) => this.#memberLine(line),
         scripts: () =>
           this.#options.guestId && !this.#options.member?.() ? [] : this.#store.allScripts(),
         incoming: (line) => this.#incoming(line),
-        outgoing: (line) => {
-          const change = this.#irc.sent(line)
+        outgoing: (line, recovery) => {
+          const change = this.#irc.sent(line, recovery)
+          if (change.manualNick) this.#manualNick()
           if (change.changed) this.#updates.changed()
           return Boolean(change.self && change.quit)
         },
@@ -356,10 +395,37 @@ export class NetworkSession {
     this.#updates.changed()
   }
 
+  #manualNick() {
+    this.#loginCollision = false
+    this.#recovery.stop()
+    const { nicknames } = this.#config
+    // An explicit empty list also prevents an older browser from enabling
+    // a stale recovery preference after a manual nick change.
+    if (!this.#options.guestId && (!nicknames || nicknames.recover)) {
+      this.#observed({
+        ...this.#config,
+        nicknames: { nicks: nicknames?.nicks ?? [], recover: false },
+      })
+      this.#updates.changed()
+    }
+  }
+
+  #recover(delay: number) {
+    if (this.#options.guestId) return
+    const { nicknames, nick } = this.#config
+    const names = nicknames?.recover ? nicknames.nicks : this.#loginCollision ? [nick] : []
+    this.#recovery.start(names, delay)
+  }
+
   #incoming(line: string): boolean {
     const change = this.#irc.receive(line)
+    if (change.collision && this.#irc.fold(change.collision) === this.#irc.fold(this.#config.nick))
+      this.#loginCollision = true
+    if (change.self && change.renamed) this.#loginCollision = false
+    this.#recovery.observe(change)
     if (change.welcome) {
       this.#status = 'online'
+      this.#recover(15_000)
       if (!this.#connectedAt) {
         this.#connectedAt = Date.now()
         this.#registrations++
@@ -399,6 +465,24 @@ export class NetworkSession {
         )
           this.#applyChannel(target, wanted)
         else this.#membership(target, joined)
+      }
+    }
+    // EPIC5 sends our own nick change to the console. Keep it visible in
+    // joined channels too, outside the collapsible activity for other users.
+    if (change.self && change.renamed) {
+      const { from, to } = change.renamed
+      for (const { target } of this.#irc.channels.values()) {
+        this.#record(
+          {
+            target,
+            kind: 'event',
+            nick: '',
+            self: true,
+            highlight: false,
+            text: `*** Your nickname changed from ${from} to ${to}.`,
+          },
+          true,
+        )
       }
     }
     // A DM is addressed to a nickname, which could be reused by another
@@ -532,6 +616,8 @@ export class NetworkSession {
 
   #reset() {
     this.#status = 'offline'
+    this.#recovery.stop()
+    this.#loginCollision = false
     this.#bridge = undefined
     this.#epic = undefined
     this.#irc.reset(this.#config.nick)

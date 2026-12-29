@@ -103,11 +103,15 @@ When you join a channel, EPIC5’s standard join notice, initial server modes on
 
 Type `/quit` followed by a space to browse signoffs. Selecting one fills the draft so you can edit it before sending. Use `/quit` on its own for a random farewell, or type your own message after the command. Ghostlight sends one IRC quit reason when you disconnect. A saved session stays online when you simply close a tab or sign out. An EPIC5 alias or custom quit message takes precedence on your own networks.
 
-Use `/nick NewNick` while connected to change your nickname. Once the server accepts it, Ghostlight saves the new nickname for that network and uses it on reconnect. Rejected changes and temporary nicknames used during login leave your saved nickname alone.
+Use `/nick NewNick` while connected. Once IRC confirms the change, each joined channel shows your old and new nicknames. Direct messages show your current nickname in the header. Ghostlight saves a confirmed manual change for the next connection to that network. A rejected request or temporary login nickname leaves your saved nickname alone.
 
-In **Settings → Chat & presence**, open **Nickname and away settings** for the current network. Choose up to five nicknames. Recovery makes one pass per connection, with at least a minute between attempts.
+On your own networks, if your login nickname is still taken after a restart, Ghostlight will try to reclaim it even with every browser closed. It watches for the other connection to quit or change nicknames. If the server doesn't report the departure, Ghostlight retries periodically, starting after 15 seconds and spacing attempts up to five minutes apart.
 
-Automatic away depends on a running tab and confirmation from your own entry in a joined channel. Tabs share a local activity time. Activity reported from another signed-in device delays automatic away. Use one browser for automation. A manual `/nick` or `/away` suspends that feature in this browser. If a connection or device changes, check your actual status before resuming. Turning off automation leaves any existing away status in place.
+To choose alternatives, select a chat on that network and open **Settings → Chat & presence → Nickname and away settings**. List up to five names in preference order and enable **Automatically recover a preferred nickname**. Ghostlight tries the first name at login and keeps trying higher choices if you get a fallback. A manual `/nick`, a **Use** button or an edit to your login nickname turns off list recovery for that network. Changing the server address, port or TLS setting clears the list.
+
+The list syncs across devices. After upgrading, open the browser with your previous list first. Ghostlight imports it once for the matching network if the server has no saved choice.
+
+Automatic away depends on a running tab and confirmation from your own entry in a joined channel. Tabs share a local activity time. Activity reported from another signed-in device delays automatic away. Use one browser for automatic away. A manual `/away` suspends that feature in this browser. If a connection or device changes, check your actual status before resuming. Turning off automation leaves any existing away status in place.
 
 ### Ident username
 

@@ -12,6 +12,30 @@ async function decoded(image: Locator) {
   })
 }
 
+async function checkInlineAlignment(page: Page, row: Locator) {
+  const desktop = page.viewportSize()!
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const aligned = async () => {
+    const nick = await row.locator('.author').boundingBox()
+    const frame = await row.locator('.inline-image').boundingBox()
+    assert.ok(nick && frame && Math.abs(nick.x - frame.x) < 1, 'Preview starts under the nickname')
+    assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  }
+
+  await button('Themes').click()
+  await button('Phosphor').click()
+  await page.locator('.workspace[data-layout="inline"][data-time="true"]').waitFor()
+  await aligned()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await aligned()
+  await page.setViewportSize(desktop)
+  await button('Layout').click()
+  await page.getByLabel('Show timestamps', { exact: true }).uncheck()
+  await row.locator('time').waitFor({ state: 'hidden' })
+  await aligned()
+  await button('Cancel').click()
+}
+
 async function checkImageRetry(page: Page, row: Locator) {
   const endpoint = new URL('/api/preview', page.url()).href
   const url = await row.locator('.formatted a').getAttribute('href')
@@ -216,6 +240,7 @@ export async function exerciseImages(
       await blocked.locator('.inline-image').waitFor({ state: 'detached' })
       assert.equal(await blocked.locator('.body img, .body button').count(), 0)
       await capture('inline-images')
+      await checkInlineAlignment(page, remote)
       await checkImageRetry(page, remote)
 
       const external = page.getByRole('checkbox', { name: 'Preview external images and videos' })

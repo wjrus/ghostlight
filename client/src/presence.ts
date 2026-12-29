@@ -1,18 +1,12 @@
-import { validNick, type Network } from '../../contract.ts'
+import { validNick, type Network, type NicknamePreferences } from '../../contract.ts'
 import { fold } from './chat.ts'
 
 export const delays = [0, 5, 10, 15, 30, 60]
-export interface Choices {
-  nicks: string[]
-  recover: boolean
-  minutes: number
-}
-export const defaults: Choices = { nicks: [], recover: false, minutes: 0 }
+export const defaults: NicknamePreferences = { nicks: [], recover: false }
 export function nickList(raw: string) {
   return raw.split(/[\s,]+/).filter(Boolean)
 }
-export function issue(options: Choices) {
-  const { nicks, recover, minutes } = options
+export function issue({ nicks, recover }: NicknamePreferences) {
   if (
     !Array.isArray(nicks) ||
     nicks.length > 5 ||
@@ -22,8 +16,36 @@ export function issue(options: Choices) {
   if (new Set(nicks.map(fold)).size !== nicks.length) return 'Remove duplicate nicknames.'
   if (typeof recover !== 'boolean' || (recover && !nicks.length))
     return 'Add a preferred nickname first.'
-  if (!delays.includes(minutes)) return 'Choose an idle delay.'
   return ''
+}
+
+export const server = (network: Network) => [network.host, network.port, network.tls].join(':')
+
+// Older browsers stored both features together. Never offer an old list to
+// another server or replace an explicit choice (even an empty list).
+export function browserPresence(network: Network, raw: string | null, hosted: boolean) {
+  let minutes = 0
+  let status = begin(network)
+  let stale = false
+  let legacy: NicknamePreferences | undefined
+  let migrated = false
+  if (raw) {
+    try {
+      const item = JSON.parse(raw)
+      if (item?.server === server(network) && delays.includes(item.minutes)) {
+        minutes = item.minutes
+        status = storedProgress(network, item.status)
+        stale = item.status?.connection > Number(network.connectedAt ?? 0)
+        if (!hosted && !issue(item) && item.nicks.length) {
+          if (network.nicknames) migrated = true
+          else legacy = { nicks: item.nicks, recover: item.recover }
+        }
+      }
+    } catch {
+      // A damaged entry shouldn't prevent other networks from loading.
+    }
+  }
+  return { raw, minutes, status, stale, legacy, migrated }
 }
 
 export function localAway(network: Network) {
@@ -39,112 +61,74 @@ export function localAway(network: Network) {
 type AwayStep = 'requested' | 'away' | 'returned' | 'paused'
 export interface Progress {
   connection: number
-  nick: string
-  attempts: number
-  nextAttempt: number
   lastIdle: number
   changed: number
   away?: AwayStep
-  nickError?: boolean
 }
 export function begin(network: Network): Progress {
-  return {
-    connection: network.connectedAt ?? 0,
-    nick: network.currentNick,
-    attempts: 0,
-    nextAttempt: 0,
-    lastIdle: 0,
-    changed: 0,
-  }
+  return { connection: network.connectedAt ?? 0, lastIdle: 0, changed: 0 }
 }
 
-export interface Action {
-  kind: 'nick' | 'away'
-  text: string
-}
 const minute = 60000
 
-// Changing a nickname or clearing away requires the server's confirmation.
-// Attempts are persisted before submission. A retry after an uncertain
-// result could run a command twice or override a manual decision.
+// Clearing away requires the server's confirmation. Persist the attempt
+// before submission so another tab cannot override a manual decision.
 export function advance(
   network: Network,
-  options: Choices,
+  minutes: number,
   state: Progress,
   lastActive: number,
   now: number,
-): Action | undefined {
+): string | undefined {
   const connection = network.connectedAt
   if (
     !connection ||
     network.status !== 'online' ||
     connection !== state.connection ||
-    issue(options)
+    !minutes ||
+    !delays.includes(minutes) ||
+    state.away === 'paused'
   )
     return
-  if (options.minutes && state.away !== 'paused') {
-    const observed = localAway(network)
-    if ((state.away === 'requested' || state.away === 'returned') && now - state.changed > minute)
-      state.away = 'paused'
-    if (state.away === 'requested' && observed === true) {
-      state.away = 'away'
-      state.changed = now
-    }
-    if (state.away === 'returned' && observed === false) state.away = undefined
-    // Other tabs may have the persisted state before the roster event.
-    if (state.away === 'away' && observed === false && now - state.changed > minute)
-      state.away = 'paused'
-    if (observed === true && state.away === 'away' && lastActive > state.lastIdle) {
-      state.away = 'returned'
-      state.changed = now
-      return { kind: 'away', text: '//away' }
-    }
-    if (
-      !state.away &&
-      observed === false &&
-      lastActive > state.lastIdle &&
-      now - Math.max(lastActive, connection) >= options.minutes * minute
-    ) {
-      state.away = 'requested'
-      state.lastIdle = lastActive
-      state.changed = now
-      return { kind: 'away', text: '//away Away from keyboard' }
-    }
+  const observed = localAway(network)
+  if ((state.away === 'requested' || state.away === 'returned') && now - state.changed > minute)
+    state.away = 'paused'
+  if (state.away === 'requested' && observed === true) {
+    state.away = 'away'
+    state.changed = now
   }
-  const { nicks } = options
-  if (!options.recover || state.nickError || state.attempts >= nicks.length) return
-  // One pass per connection. A successful request or an unrelated NICK
-  // stops recovery. Never displace an already higher-ranked selection.
-  const current = fold(network.currentNick)
+  if (state.away === 'returned' && observed === false) state.away = undefined
+  // Other tabs may have the persisted state before the roster event.
+  if (state.away === 'away' && observed === false && now - state.changed > minute)
+    state.away = 'paused'
+  if (observed === true && state.away === 'away' && lastActive > state.lastIdle) {
+    state.away = 'returned'
+    state.changed = now
+    return '//away'
+  }
   if (
-    current !== fold(state.nick) ||
-    nicks.slice(0, state.attempts + 1).some((name) => fold(name) === current)
+    !state.away &&
+    observed === false &&
+    lastActive > state.lastIdle &&
+    now - Math.max(lastActive, connection) >= minutes * minute
   ) {
-    state.attempts = nicks.length
-    return
+    state.away = 'requested'
+    state.lastIdle = lastActive
+    state.changed = now
+    return '//away Away from keyboard'
   }
-  if (now < Math.max(state.nextAttempt, connection + 15000)) return
-  const name = nicks[state.attempts]
-  if (!name || !validNick(name)) return
-  state.attempts++
-  state.nextAttempt = now + minute
-  return { kind: 'nick', text: '//nick ' + name }
+  return
 }
 
 export function storedProgress(network: Network, raw: unknown): Progress {
   if (raw && typeof raw === 'object') {
-    const item = raw as Progress
+    const { connection, away, lastIdle, changed } = raw as Progress
     if (
-      item.connection === network.connectedAt &&
-      typeof item.nick === 'string' &&
-      validNick(item.nick) &&
-      (item.away === undefined ||
-        ['requested', 'away', 'returned', 'paused'].includes(item.away)) &&
-      [item.attempts, item.nextAttempt, item.lastIdle, item.changed].every(
-        (n) => Number.isSafeInteger(n) && n >= 0,
-      )
+      connection === network.connectedAt &&
+      (away === undefined || ['requested', 'away', 'returned', 'paused'].includes(away)) &&
+      [lastIdle, changed].every((n) => Number.isSafeInteger(n) && n >= 0)
     )
-      return item
+      return { connection, lastIdle, changed, away }
   }
   return begin(network)
 }

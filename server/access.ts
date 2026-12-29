@@ -63,6 +63,7 @@ const actions = new Map<string, AccessEvent>([
   ['/api/network', 'Network saved'],
   ['/api/local', 'Network saved'],
   ['/api/rename', 'Network saved'],
+  ['/api/nicknames', 'Network saved'],
   ['/api/remove', 'Network removed'],
   ['/api/restart', 'Network restarted'],
   ['/api/privacy', 'History and privacy changed'],

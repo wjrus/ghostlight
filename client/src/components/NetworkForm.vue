@@ -439,6 +439,10 @@ async function change(action: 'remove' | 'connect' | 'disconnect' | 'restart') {
           placeholder="Your IRC nickname"
         />
         <small v-if="issue?.field === 'nick'" v-bind="issueAttrs">{{ issue.message }}</small>
+        <small v-if="network?.nicknames?.recover">
+          Ghostlight tries {{ network.nicknames.nicks[0] }} first. Changing this field turns off the
+          preferred list in Chat &amp; presence.
+        </small>
       </div>
       <div v-if="!localProfile || !network" class="field">
         <label class="label" :for="fieldId + '-channels'"

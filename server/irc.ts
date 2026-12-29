@@ -12,6 +12,10 @@ export interface IrcChange {
   kicked?: string
   renamed?: { from: string; to: string }
   confirmedNick?: string
+  manualNick?: boolean
+  recovered?: boolean
+  collision?: string
+  invalidNick?: string
   quit?: string
   self?: boolean
 }
@@ -198,7 +202,7 @@ export class IrcState {
   nick: string
   readonly channels = new Map<string, Channel>()
   private registered = false
-  private readonly pendingNicks: { nick: string; expires: number }[] = []
+  private readonly pendingNicks: { nick: string; expires: number; recovery: boolean }[] = []
   private mapping: CaseMap = 'rfc1459'
   private options = { ...defaults }
   private readonly advertised = new Map<string, string>()
@@ -382,7 +386,7 @@ export class IrcState {
     return changed
   }
 
-  sent(line: string): IrcChange {
+  sent(line: string, recovery = false): IrcChange {
     const irc = parseIrcLine(line)
     if (irc?.command === 'QUIT') return { changed: false, quit: this.nick, self: true }
     if (irc?.command === 'NICK' && validNick(irc.params[0] ?? '')) {
@@ -394,9 +398,14 @@ export class IrcState {
         return { changed: true, self: true }
       }
       if (this.pendingNicks.length >= 16) this.pendingNicks.shift()
-      this.pendingNicks.push({ nick, expires: Date.now() + 30_000 })
+      this.pendingNicks.push({ nick, expires: Date.now() + 30_000, recovery })
+      if (!recovery) return { changed: false, manualNick: true }
     }
     return { changed: false }
+  }
+
+  get nickPending() {
+    return this.pendingNicks.some((request) => request.expires > Date.now())
   }
 
   private finishNick(nick?: string) {
@@ -404,12 +413,10 @@ export class IrcState {
     while (this.pendingNicks.length && this.pendingNicks[0].expires <= now)
       this.pendingNicks.shift()
     // Some refusals identify only the command, not the attempted nickname.
-    if (!nick) return Boolean(this.pendingNicks.shift())
+    if (!nick) return this.pendingNicks.shift()
     const key = this.fold(nick)
     const index = this.pendingNicks.findIndex((request) => this.fold(request.nick) === key)
-    if (index < 0) return false
-    this.pendingNicks.splice(index, 1)
-    return true
+    if (index >= 0) return this.pendingNicks.splice(index, 1)[0]
   }
 
   receive(line: string): IrcChange {
@@ -434,16 +441,27 @@ export class IrcState {
         return this.depart(p[0], command === 'KICK' ? p[1] : actor, command === 'KICK')
       case 'NICK': {
         const change = this.renameOrQuit(actor, p[0] ?? '', self)
-        if (change.self && change.renamed && this.finishNick(change.renamed.to))
-          change.confirmedNick = change.renamed.to
+        if (change.self && change.renamed) {
+          const request = this.finishNick(change.renamed.to)
+          if (request?.recovery) change.recovered = true
+          else if (request) change.confirmedNick = change.renamed.to
+        }
         return change
       }
       case 'QUIT':
         return this.renameOrQuit(actor, undefined, self)
-      case '432':
       case '433':
       case '436':
       case '437':
+        if (!this.registered && this.fold(p[1] ?? '') === this.fold(this.nick))
+          return { changed: false, collision: this.nick }
+        this.finishNick(p[1])
+        break
+      case '432': {
+        const request = this.finishNick(p[1])
+        if (request?.recovery) return { changed: false, invalidNick: request.nick }
+        break
+      }
       case '438':
       case '439':
       case '453':

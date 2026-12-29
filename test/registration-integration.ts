@@ -98,3 +98,105 @@ test(
     assert.ok(!irc.received.includes('NICK Alice2'))
   },
 )
+
+test(
+  'a timed-out login releases the saved nick without a browser or another registration',
+  { timeout: 15000 },
+  async (t) => {
+    const irc = await syntheticIRC()
+    t.after(irc.stop)
+    const app = await fixture({ dial: irc.dial })
+    t.after(app.stop)
+    const cookie = await app.login()
+    const add = await app.http('network', { ...network, nick: 'Taken', autoConnect: true }, cookie)
+    assert.equal(add.status, 200)
+    const { id: networkId } = add.json as Network
+    const state = async () =>
+      ((await app.http('state', undefined, cookie)).json as State).networks[0]
+    const say = async (text: string) => {
+      assert.equal(
+        (await app.http('input', { networkId, target: '#fixture', text }, cookie)).status,
+        200,
+      )
+    }
+    await t.waitFor(() => assert.ok(irc.received.includes('JOIN #fixture')))
+    const initial = await state()
+    assert.equal(initial.currentNick, 'Taken_')
+    assert.equal(initial.nick, 'Taken')
+    await say('/alias showname {me connected as $N}')
+    irc.send(':Taken!alice@example.org JOIN :#fixture')
+    await t.waitFor(async () =>
+      assert.ok(
+        (await state()).chats.some((chat) =>
+          chat.members.some((member) => member.nick === 'Taken'),
+        ),
+      ),
+    )
+    irc.releaseNick()
+    await t.waitFor(async () => assert.equal((await state()).currentNick, 'Taken'))
+    assert.equal((await state()).connectedAt, initial.connectedAt)
+    assert.equal(app.store.networks()[0].config.nick, 'Taken')
+    assert.deepEqual(
+      irc.received.filter((line) => line.startsWith('NICK ')),
+      ['NICK Taken', 'NICK Taken_', 'NICK Taken'],
+    )
+    await say('/showname')
+    await t.waitFor(() =>
+      assert.ok(irc.received.includes('PRIVMSG #fixture :\x01ACTION connected as Taken\x01')),
+    )
+    assert.equal(irc.received.filter((line) => line.startsWith('USER ')).length, 1)
+  },
+)
+
+test(
+  'preferred nicknames survive reconnects and a manual nick takes precedence across devices',
+  { timeout: 15000 },
+  async (t) => {
+    const irc = await syntheticIRC()
+    t.after(irc.stop)
+    const app = await fixture({ dial: irc.dial })
+    t.after(app.stop)
+    const cookie = await app.login()
+    const other = (await app.http('login', { password: app.password })).cookie
+    const row = (await app.http('network', { ...network, autoConnect: true }, cookie))
+      .json as Network
+    const networkId = row.id
+    const state = async () =>
+      ((await app.http('state', undefined, cookie)).json as State).networks[0]
+    const nicks = ['Studio', 'Alice']
+    await t.waitFor(() => assert.ok(irc.received.includes('JOIN #fixture')))
+    const before = await state()
+    const save = await app.http(
+      'nicknames',
+      {
+        networkId,
+        previousConnectionRevision: row.connectionRevision,
+        nicknames: { nicks, recover: true },
+      },
+      cookie,
+    )
+    assert.equal(save.status, 200)
+    await t.waitFor(async () => assert.equal((await state()).currentNick, 'Studio'))
+    assert.equal((await state()).connectedAt, before.connectedAt)
+    const reconnect = irc.received.length
+    assert.equal(
+      (await app.http('restart', { networkId, connectedAt: before.connectedAt }, cookie)).status,
+      200,
+    )
+    await t.waitFor(() => assert.ok(irc.received.slice(reconnect).includes('JOIN #fixture')))
+    assert.deepEqual(
+      irc.received.slice(reconnect).filter((line) => line.startsWith('NICK ')),
+      ['NICK Studio'],
+    )
+    const input = { networkId, target: '*', connectedAt: (await state()).connectedAt }
+    assert.equal(
+      (await app.http('input', { ...input, text: '//nick Legacy', automatic: 0 }, other)).status,
+      409,
+    )
+    assert.equal((await app.http('input', { ...input, text: '/nick Chosen' }, other)).status, 200)
+    await t.waitFor(async () => assert.equal((await state()).currentNick, 'Chosen'))
+    assert.equal((await state()).nick, 'Chosen')
+    assert.deepEqual(app.store.networks()[0].config.nicknames, { nicks, recover: false })
+    assert.ok(!irc.received.includes('NICK Legacy'))
+  },
+)

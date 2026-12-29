@@ -100,7 +100,10 @@ const subtitle = computed(() => {
   const network = props.network
   if (isServer.value && network.id === 'stage') return 'Local IRC · ' + network.status
   if (isServer.value) return network.host + ':' + network.port + ' · ' + network.status
-  return network.name + ' · ' + (channel.value ? 'No topic set' : 'Direct message')
+  if (channel.value) return network.name + ' · No topic set'
+  return online.value
+    ? 'DM as ' + nick.value + ' · ' + network.name
+    : network.name + ' · Direct message'
 })
 
 async function action(path: 'connect' | 'join' | 'part' | 'close') {
@@ -236,7 +239,11 @@ function clearScreen() {
           >
             {{ plainText(chat.topic) }}
           </button>
-          <p v-else class="subtitle truncate">
+          <p
+            v-else
+            class="subtitle truncate"
+            :aria-live="chat.kind === 'query' ? 'polite' : undefined"
+          >
             <Lock v-if="isServer && network.tls && !unverified" />{{ subtitle }}
           </p>
         </div>

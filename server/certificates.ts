@@ -1,10 +1,11 @@
 import { once } from 'node:events'
 import { connect } from 'node:tls'
-import type { CertificateInfo, NetworkInput } from '../contract.ts'
+import type { CertificateInfo, NetworkInput, NicknamePreferences } from '../contract.ts'
 import { onPublicAddress } from './transport.ts'
 import { check, HttpError, networkInput, serverAddress, string } from './validation.ts'
 
 export interface SavedNetwork extends NetworkInput {
+  nicknames?: NicknamePreferences
   // Stored only in the sealed network profile. Never accepted from the browser.
   pinnedCertificate?: string
   webircAddress?: string

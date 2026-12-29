@@ -360,8 +360,14 @@ export interface ConnectionPeriod {
   measuredAt?: number
 }
 
+export interface NicknamePreferences {
+  nicks: string[]
+  recover: boolean
+}
+
 export interface Network extends Omit<NetworkInput, 'serverPassword' | 'saslPassword'> {
   id: string
+  nicknames?: NicknamePreferences
   history?: HistoryPolicy
   historyPaused?: boolean
   individualEngine?: boolean
@@ -645,8 +651,10 @@ export interface History {
 // POST /api/connect {networkId}, /api/disconnect {networkId} -> {ok:true}
 //   Also enable or disable autoConnect. /api/remove {networkId} deletes history.
 // GET /api/input-status?networkId=...&sendId=... -> {accepted:boolean}, not an IRC delivery receipt.
-// Generated actions bind to connectedAt. For automated presence only, automatic is
-// the idle delay in minutes or zero for nickname recovery. Manual input omits it.
+// POST /api/nicknames {networkId, previousConnectionRevision, previous?:NicknamePreferences,
+//   nicknames:NicknamePreferences} -> Network. Applies without reconnecting.
+// Generated actions bind to connectedAt. Automatic away includes its idle delay
+// in minutes. Manual input omits it. The IRC service handles nickname recovery.
 // POST /api/input {networkId,target,text,sendId?:string,connectedAt?:number,automatic?:number} -> {ok:true} one line, plain or /command.
 // POST /api/join and /api/part {networkId,target} -> {ok:true} channel actions.
 // POST /api/query {networkId,target} -> {ok:true} opens a DM

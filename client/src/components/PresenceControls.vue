@@ -10,8 +10,20 @@ import Nickname from '../stage/Nickname.vue'
 
 const props = defineProps<{ network: Network }>()
 const hosted = useStage()
-const { options, status, storageError, supported, save, direct } = usePresenceControls()
-const saved = computed(() => options.value[props.network.id] ?? defaults)
+const {
+  awayMinutes,
+  status,
+  legacy,
+  importErrors,
+  storageError,
+  supported,
+  saveNicknames,
+  saveAway,
+  direct,
+} = usePresenceControls()
+const saved = computed(() => props.network.nicknames ?? legacy.value[props.network.id] ?? defaults)
+const savedMinutes = computed(() => awayMinutes.value[props.network.id] ?? 0)
+const importError = computed(() => importErrors.value[props.network.id])
 const current = computed(() => status.value[props.network.id])
 const observed = computed(() => localAway(props.network))
 const names = ref('')
@@ -23,26 +35,54 @@ const busy = ref(false)
 const input = computed(() => ({
   nicks: nickList(names.value),
   recover: recover.value,
-  minutes: minutes.value,
 }))
 const problem = computed(() => issue(input.value))
-const changed = computed(() => JSON.stringify(input.value) !== JSON.stringify(saved.value))
-const canRetry = computed(() => current.value?.nickError || current.value?.away === 'paused')
+const namesChanged = computed(
+  () =>
+    input.value.recover !== saved.value.recover ||
+    input.value.nicks.join(',') !== saved.value.nicks.join(','),
+)
+const changed = computed(() => namesChanged.value || minutes.value !== savedMinutes.value)
+const canRetry = computed(() => !!importError.value || current.value?.away === 'paused')
 watch(
-  () => [props.network.id, JSON.stringify(saved.value)].join('/'),
+  () => [props.network.id, props.network.connectionRevision, JSON.stringify(saved.value)].join('/'),
   () => {
     names.value = saved.value.nicks.join(', ')
     recover.value = saved.value.recover
-    minutes.value = saved.value.minutes
     notice.value = error.value = ''
   },
   { immediate: true, flush: 'sync' },
 )
+watch(
+  () => [props.network.id, savedMinutes.value].join('/'),
+  () => {
+    minutes.value = savedMinutes.value
+  },
+  { immediate: true, flush: 'sync' },
+)
 
-function apply() {
-  if (problem.value) return
-  error.value = ''
-  if (save(props.network, input.value)) notice.value = 'Preferences saved for this browser.'
+async function apply() {
+  if (busy.value || problem.value) return
+  busy.value = true
+  notice.value = error.value = ''
+  const network = props.network
+  const idle = minutes.value
+  const updateAway = idle !== savedMinutes.value || current.value?.away === 'paused'
+  try {
+    if (!hosted.value && (namesChanged.value || importError.value)) {
+      error.value = await saveNicknames(network, input.value)
+      if (error.value) return
+    }
+    if (
+      network.id !== props.network.id ||
+      network.connectionRevision !== props.network.connectionRevision
+    )
+      return
+    if (updateAway && !saveAway(props.network, idle)) return
+    notice.value = 'Preferences saved.'
+  } finally {
+    busy.value = false
+  }
 }
 async function action(text: string) {
   if (busy.value || props.network.status !== 'online') return
@@ -82,8 +122,8 @@ async function action(text: string) {
           />
         </label>
         <p class="small">
-          List up to five in preference order. Nicknames and settings stay in this browser.
-          Ghostlight saves a confirmed nickname change on the network.
+          List up to five in preference order. This list syncs across devices for
+          {{ network.name }}. Rejected changes leave your saved login nickname alone.
         </p>
         <div v-if="saved.nicks.length" class="nicks">
           <button
@@ -103,12 +143,17 @@ async function action(text: string) {
           </button>
         </div>
         <label class="check"
-          ><input type="checkbox" v-model="recover" :disabled="!supported || busy" /> Automatically
-          recover a preferred nickname</label
+          ><input type="checkbox" v-model="recover" :disabled="busy" /> Automatically recover a
+          preferred nickname</label
         >
         <p v-if="recover" class="small">
-          Try each higher priority nickname once per connection, one minute apart. A nickname change
-          stops further attempts. A typed /nick turns recovery off.
+          Ghostlight connects with your first choice and retries higher choices even with all tabs
+          closed. Using /nick, choosing a nickname above or editing your login nickname turns off
+          list recovery for this network.
+        </p>
+        <p v-else class="small">
+          If your login nickname is taken when connecting, Ghostlight keeps trying to reclaim it
+          even with all tabs closed.
         </p>
       </template>
       <label class="field"
@@ -123,22 +168,22 @@ async function action(text: string) {
         Send “Away from keyboard” after inactivity and clear that status on your return. Open tabs
         share a local activity timestamp. Requires a running tab and your nickname in a joined
         channel. Activity reported by other signed-in devices delays automatic away. A manual /away
-        takes priority. Use automatic presence on one browser per network.
+        takes priority. Set automatic away in one browser per network.
       </p>
-      <p v-if="saved.minutes && !minutes" class="small">
+      <p v-if="savedMinutes && !minutes" class="small">
         Turning this off leaves your IRC away status unchanged.
       </p>
       <p v-if="!supported" class="small">
-        This browser cannot coordinate automatic actions across tabs.
+        This browser cannot coordinate automatic away across tabs.
       </p>
-      <p v-if="current?.nickError" role="alert" class="alert">
-        Nickname delivery was uncertain. Check EPIC5 before resuming.
+      <p v-if="importError" role="alert" class="alert">
+        Couldn’t sync nicknames from this browser. {{ importError }}
       </p>
       <p v-if="current?.away === 'paused'" role="alert" class="alert">
         Away status could not be confirmed. Check EPIC5 before resuming.
       </p>
       <p v-if="storageError || error || problem" role="alert" class="alert">
-        {{ storageError || error || problem }}
+        {{ error || problem || storageError }}
       </p>
       <p v-else-if="notice && !changed" role="status" class="small">{{ notice }}</p>
       <div class="actions">

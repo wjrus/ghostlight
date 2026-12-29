@@ -89,6 +89,8 @@ export async function startSessions(store: Store, socketPath: string, options: B
     switch (path) {
       case '/api/rename':
         return session.rename(body)
+      case '/api/nicknames':
+        return session.nicknames(body)
       case '/api/input': {
         const target = targetName(body.target)
         check(

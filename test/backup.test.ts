@@ -97,6 +97,7 @@ test('two installations exchange only selected data, replacing keys and enforcin
     serverPassword: privateValue,
     saslPassword: privateValue,
     saslUsername: 'SyntheticBot',
+    nicknames: { nicks: ['Studio', 'Alice'], recover: true },
     autoConnect: true,
     skipCertificateVerification: true,
   })
@@ -210,6 +211,7 @@ test('two installations exchange only selected data, replacing keys and enforcin
   assert.ok(discardedBeforeAdoption)
   const restored = target.store.networks()[0]!.config
   assert.equal(restored.autoConnect, false)
+  assert.deepEqual(restored.nicknames, { nicks: ['Studio', 'Alice'], recover: true })
   assert.equal(restored.skipCertificateVerification, false)
   assert.ok(!restored.serverPassword && !restored.saslPassword)
   assert.equal(target.store.script('test.epic').autoload, false)

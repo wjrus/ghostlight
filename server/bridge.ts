@@ -43,7 +43,7 @@ interface Events {
   memberLine?: (line: string) => string | undefined
   scripts: () => ScriptFile[]
   incoming: (line: string) => boolean
-  outgoing: (line: string) => boolean
+  outgoing: (line: string, recovery?: boolean) => boolean
   display: (event: EpicDisplay) => void
   runtime?: (value: EpicRuntime) => void
   latency?: (ms: number) => void
@@ -338,10 +338,21 @@ export class Bridge {
   // Both /nick and Stage signup change the live nickname without interpreting input
   // as script source or disconnecting the guest's existing chats.
   claimNick(nick: string) {
-    check(this.#options.guestId && this.#registered && validNick(nick), 'Invalid nickname.')
+    check(this.#options.guestId, 'Not a hosted session.')
+    this.#sendNick(nick, false)
+  }
+
+  // Saved names are literal data. Never run them through aliases or input hooks.
+  recoverNick(nick: string) {
+    check(!this.#options.guestId, 'Nickname recovery is unavailable.')
+    this.#sendNick(nick, true)
+  }
+
+  #sendNick(nick: string, recovery: boolean) {
+    check(this.#registered && validNick(nick), 'Invalid nickname.')
     try {
       this.#sendIRC('NICK ' + nick)
-      this.#events.outgoing('NICK ' + nick)
+      this.#events.outgoing('NICK ' + nick, recovery)
     } catch {
       this.#fail('The IRC connection stalled.')
     }

@@ -6,7 +6,14 @@
 
 ### Changed
 
+- Preferred nicknames sync across devices for each network. Open the browser with your previous list first to import it. Updating the IRC service reconnects your networks once.
+- Inline chat previews line up with nicknames when timestamps are visible.
 - The [install wizard](https://ghostlight.chat/install.html) now uses the verified Beta 11 images. Open a saved Beta 10 wizard file in [Upgrade](https://ghostlight.chat/install.html#upgrade) to keep your settings and storage. Remove the old `lab` container when prompted and expect IRC to reconnect.
+
+### Fixed
+
+- Ghostlight keeps trying to reclaim a busy login nickname after reconnecting, even with all tabs closed. A manual nickname change takes priority.
+- Confirmed nickname changes appear in your joined channels. Direct message headers show your current nickname.
 
 ## [0.1.0-beta.11](https://github.com/wjrus/ghostlight/releases/tag/v0.1.0-beta.11) — 2026-12-28
 

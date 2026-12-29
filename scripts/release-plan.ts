@@ -70,7 +70,7 @@ export function affected(path: string, before = '', after = ''): readonly Servic
     return ['irc', 'web', 'frontend']
   if (path === 'server/database.ts' || path === 'server/seal.ts') return ['irc', 'web']
   if (
-    /^server\/(?:local-irc|ident-window|session-main|session-server|session-events|portable|epic-runtime|history-policy|pending-history|network|bridge|certificates|store|preferences)\.ts$/.test(
+    /^server\/(?:local-irc|ident-window|session-main|session-server|session-events|portable|epic-runtime|history-policy|pending-history|network|nicknames|bridge|certificates|store|preferences)\.ts$/.test(
       path,
     )
   )

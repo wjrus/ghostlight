@@ -78,6 +78,7 @@ type Post = Record<
   push: { enabled: boolean }
   preferences: AccountPreferences
   network: Network
+  nicknames: Network
   local: Network
   rename: Network
   certificate: CertificateInfo

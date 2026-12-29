@@ -177,14 +177,13 @@ export function createWeb(database: Database, options: Options) {
   function checkPresence(session: string, body: Record<string, unknown>) {
     const { networkId, connectedAt, text, automatic } = body
     if (typeof networkId !== 'string' || typeof text !== 'string') return
-    const kind = /^\/{1,2}(away|nick)(?:\s|$)/i.exec(text)?.[1]?.toLowerCase()
-    if (!kind && automatic === undefined) return
+    // A pre-upgrade browser must not race the persistent recovery timer.
+    check(automatic !== 0, 'Reload Ghostlight to use server nickname recovery.', 409)
     const previous = presence.get(networkId)
     if (automatic === undefined) {
-      // Manual commands always win, even with an older client.
-      if (previous) {
+      if (previous && /^\/{1,2}away(?:\s|$)/i.test(text)) {
         previous.session = session
-        if (kind === 'away') previous.away = false
+        previous.away = false
       }
       return
     }
@@ -196,26 +195,22 @@ export function createWeb(database: Database, options: Options) {
         (/^[0-9a-f-]{36}$/.test(networkId) || networkId === 'stage'),
       'Invalid automatic action.',
     )
-    const nick = automatic === 0 && /^\/\/nick \S+$/.test(text)
     const back = text === '//away'
     check(
-      nick ||
-        ([5, 10, 15, 30, 60].includes(automatic) && (back || text === '//away Away from keyboard')),
+      [5, 10, 15, 30, 60].includes(automatic) && (back || text === '//away Away from keyboard'),
       'Invalid automatic action.',
     )
     const owner = previous?.connectedAt === connectedAt ? previous : undefined
     check(!owner || owner.session === session, 'Another device is controlling presence.', 409)
-    if (!nick) {
-      check(back === !!owner?.away, 'Review the current away status before changing it.', 409)
-      if (!back) {
-        const now = Date.now()
-        const active = database.sql.get`SELECT 1 FROM devices d JOIN sessions s ON d.session=s.hash
+    check(back === !!owner?.away, 'Review the current away status before changing it.', 409)
+    if (!back) {
+      const now = Date.now()
+      const active = database.sql.get`SELECT 1 FROM devices d JOIN sessions s ON d.session=s.hash
           WHERE d.session!=${session} AND s.expires>${now} AND d.active>${now - automatic * 60000}`
-        check(!active, 'Another device was active recently.', 423)
-      }
+      check(!active, 'Another device was active recently.', 423)
     }
     if (presence.size >= 128 && !previous) presence.delete(presence.keys().next().value!)
-    presence.set(networkId, { session, connectedAt, away: nick ? !!owner?.away : !back })
+    presence.set(networkId, { session, connectedAt, away: !back })
   }
 
   async function forward(

@@ -48,6 +48,7 @@ export async function syntheticIRC(trust = true) {
   const clients = new Set<TLSSocket>()
   const received: string[] = []
   let linesReceived = 0
+  let taken = true
   let holdNick: ((accept: () => void) => void) | undefined
   let unknownModeChannel: string | undefined
   const identity = certificates()
@@ -95,7 +96,7 @@ export async function syntheticIRC(trust = true) {
       if (command === 'CAP' && target === 'END') pending = false
       if (command === 'USER') user = target
       if (command === 'NICK') {
-        if (target === 'Taken') {
+        if (target === 'Taken' && taken) {
           send(`:irc.example.org 433 ${registered ? nick : '*'} Taken :Nickname is already in use`)
           return
         }
@@ -167,6 +168,10 @@ export async function syntheticIRC(trust = true) {
     dial,
     inspectCertificate,
     lineCount: () => linesReceived,
+    releaseNick() {
+      taken = false
+      send(':Taken!alice@example.org QUIT :Ping timeout')
+    },
     unknownModeOnce: (channel: string) => {
       unknownModeChannel = channel
     },

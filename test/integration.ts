@@ -442,9 +442,20 @@ test(
     const accept = await pending
     assert.ok(irc.received.includes('NICK Alicia'))
     await checkNick(network.nick)
+    const changes = () =>
+      app.store
+        .history(networkId, '#fixture', Number.MAX_SAFE_INTEGER, '')
+        .messages.filter((message) => message.kind === 'event' && message.self)
+    assert.deepEqual(changes(), [])
     accept()
     await until(() => inChannel('Alicia'), 'nickname confirmation')
     await checkNick('Alicia')
+    assert.deepEqual(
+      changes().map((message) => message.text),
+      ['*** Your nickname changed from Alice to Alicia.'],
+    )
+    assert.equal(app.store.counts(networkId, '#fixture').unread, 0)
+    assert.equal(app.store.counts(networkId, '#fixture').mentions, 0)
     const stale = { ...network, id: networkId, previousNick: network.nick, autoConnect: true }
     const conflict = await app.http('network', { ...stale, nick: 'Carol' }, cookie)
     assert.equal(conflict.status, 409)

@@ -88,6 +88,7 @@ test('native, supervisor and shared runtime inputs select the affected services'
     'server/session-events.ts',
     'server/local-irc.ts',
     'server/network.ts',
+    'server/nicknames.ts',
     'server/bridge.ts',
     'server/ident-window.ts',
     'server/pending-history.ts',

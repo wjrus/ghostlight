@@ -169,8 +169,17 @@
 }
 [data-layout='inline'] .messages time,
 [data-layout='inline'] .messages .author {
+  --inline-gap: 0.65em;
   width: auto;
-  margin-right: 0.65em;
+  margin-right: var(--inline-gap);
+}
+[data-layout='inline'][data-time='true'] .messages .line time {
+  display: inline-block;
+  min-width: calc(var(--time-width) - var(--inline-gap));
+  text-align: start;
+}
+[data-layout='inline'][data-time='true'] .messages .preview-list {
+  margin-inline-start: var(--time-width);
 }
 
 @media (max-width: 740px) {

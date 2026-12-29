@@ -2,11 +2,12 @@
 // ask to validate and seal settings for this installation. It never handles
 // the storage key, saved IRC passwords, pins or certificate exceptions.
 import type { Store } from './store.ts'
+import { nicknamePreferences } from './nicknames.ts'
 import { check, networkInput, object, scriptInput, string, targetName } from './validation.ts'
 
 function profile(data: Record<string, unknown>) {
-  const { name, host, port, tls, nick, username, realname, channels } = data
-  return { name, host, port, tls, nick, username, realname, channels }
+  const { name, host, port, tls, nick, nicknames, username, realname, channels } = data
+  return { name, host, port, tls, nick, nicknames, username, realname, channels }
 }
 
 export function portableSettings(store: Store) {
@@ -31,7 +32,11 @@ function configure(staging: Store, source: Record<string, unknown>) {
       'Invalid network ID.',
     )
     ids.add(id)
-    staging.saveNetwork(id, networkInput({ ...profile(row), autoConnect: false, saslUsername: '' }))
+    const config = networkInput({ ...profile(row), autoConnect: false, saslUsername: '' })
+    staging.saveNetwork(id, {
+      ...config,
+      nicknames: row.nicknames === undefined ? undefined : nicknamePreferences(row.nicknames),
+    })
   }
   for (const script of scripts) {
     const { name, content } = object(script)
