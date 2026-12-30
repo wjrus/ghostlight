@@ -47,8 +47,7 @@ import {
   type ReadingOrigin,
 } from '../reading.ts'
 import { expiredPreview } from '../usePreview.ts'
-import { useSwipe } from '../useMobile.ts'
-import type { MobileFilter } from '../mobile.ts'
+import { useMenuSwipe } from '../useMobile.ts'
 import { useReading } from '../useReading.ts'
 import { pendingSends } from '../pendingSends.ts'
 import Formatted from './Formatted.vue'
@@ -66,6 +65,7 @@ const props = defineProps<{
   ownNick?: string
   revision: number
   readable: boolean
+  swipeMenu?: boolean
   otherAlertChats?: number
   preferences: Preferences
   bookmarks?: ReadonlySet<number>
@@ -73,7 +73,8 @@ const props = defineProps<{
 }>()
 const search = defineModel<boolean>('search', { required: true })
 const emit = defineEmits<{
-  moveMobile: [direction: 1 | -1, filter: MobileFilter]
+  menu: []
+  nextAlert: []
   channel: [name: string]
   member: [name: string]
   history: [texts: string[]]
@@ -117,9 +118,9 @@ const canMove = computed(
     !browse.value &&
     !props.chat.history?.sensitive,
 )
-const swipe = useSwipe(
-  () => canMove.value,
-  (direction, unreadOnly) => emit('moveMobile', direction, unreadOnly ? 'unread' : 'all'),
+const swipe = useMenuSwipe(
+  () => !!props.swipeMenu && canMove.value,
+  () => emit('menu'),
 )
 const nextAlert = computed(() => canMove.value && !!props.otherAlertChats)
 const highlight = ref<number>()
@@ -950,7 +951,7 @@ defineExpose({ append, newest, previewSend, clearScreen, jump, firstUnread, live
         v-if="nextAlert"
         type="button"
         class="next-alert jump button"
-        @click="emit('moveMobile', 1, 'alerts')"
+        @click="emit('nextAlert')"
         :aria-label="'Next chat with alerts · ' + otherAlertChats + ' remaining'"
       >
         <Bell /><span>{{ otherAlertChats && otherAlertChats > 99 ? '99+' : otherAlertChats }}</span>

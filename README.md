@@ -16,7 +16,7 @@ Open your browser on the train and pick up the conversation you left on your des
 - **Catch up over coffee.** See mentions, highlights and direct messages across networks. [Search](docs/using.md#search-history) for Bob’s photo with `from:bob in:#radio has:image`.
 - **Make each channel work for you.** Collapse joins and quits, mute a noisy bot, or show photos and video while leaving link cards off. Paste a screenshot straight into the composer.
 - **Choose what stays.** Search your history, bookmark a line, or keep a sensitive chat live only. Opt individual channels into permanent logs and explore busiest hours and top speakers.
-- **Settle in.** Customize colors, fonts and spacing, put two chats side by side, or swipe between channels on your phone.
+- **Settle in.** Customize colors, fonts and spacing, put two chats side by side, or swipe right to open the sidebar on your phone.
 
 | [Script editor](docs/using.md#develop-epic5-scripts) | [Channel statistics](docs/using.md#permanent-channel-logs-and-statistics) |
 | --- | --- |

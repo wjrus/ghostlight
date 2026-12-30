@@ -1,23 +1,21 @@
 import { ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
-import { keyboardBounds, swipeDirection, unreadIcon } from './mobile.ts'
+import { isMenuSwipe, keyboardBounds, unreadIcon } from './mobile.ts'
 
 const key = 'ghostlight-swipe'
-type SwipeMode = 'off' | 'all' | 'unread'
-function savedMode(): SwipeMode {
+function swipeEnabled() {
   try {
-    const mode = localStorage.getItem(key)
-    if (mode === 'all' || mode === 'unread') return mode
+    // Keep an explicit opt-out. Both former chat-switching modes now open the menu.
+    return localStorage.getItem(key) !== 'off'
   } catch {
-    // This browser may block local storage.
+    return true
   }
-  return 'off'
 }
-export const swipeMode = ref<SwipeMode>(savedMode())
-watch(swipeMode, (mode) => {
+export const swipeToOpen = ref(swipeEnabled())
+watch(swipeToOpen, (enabled) => {
   try {
-    localStorage.setItem(key, mode)
+    localStorage.setItem(key, enabled ? 'menu' : 'off')
   } catch {
-    // This tab can still use the selected mode.
+    // This tab can still use the selected setting.
   }
 })
 
@@ -43,15 +41,12 @@ function interactive(target: EventTarget | null, log: HTMLElement) {
   return false
 }
 
-export function useSwipe(
-  enabled: () => boolean,
-  move: (direction: 1 | -1, unreadOnly: boolean) => void,
-) {
+export function useMenuSwipe(enabled: () => boolean, open: () => void) {
   let gesture:
     { x: number; y: number; id: number; time: number; top: number; width: number } | undefined
   function blocked() {
     return (
-      swipeMode.value === 'off' ||
+      !swipeToOpen.value ||
       !enabled() ||
       window.innerWidth > 800 ||
       document.hidden ||
@@ -112,15 +107,17 @@ export function useSwipe(
       blocked()
     )
       return
-    const direction = swipeDirection(
-      touch.clientX - start.x,
-      touch.clientY - start.y,
-      event.timeStamp - start.time,
-      start.width,
+    if (
+      isMenuSwipe(
+        touch.clientX - start.x,
+        touch.clientY - start.y,
+        event.timeStamp - start.time,
+        start.width,
+      )
     )
-    if (direction) move(direction, swipeMode.value === 'unread')
+      open()
   }
-  watch([enabled, swipeMode], cancel)
+  watch([enabled, swipeToOpen], cancel)
   return { start, track, end, cancel }
 }
 

@@ -38,7 +38,7 @@ import Transcript from './Transcript.vue'
 import { get, post, errorText } from '../api.ts'
 import { canUse, canUseScripts, useStage } from '../useStage.ts'
 import Account from '../stage/Account.vue'
-import { mobileDestination, type MobileFilter } from '../mobile.ts'
+import { nextAlertChat } from '../mobile.ts'
 import { alertCounts } from '../inbox.ts'
 import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
@@ -474,7 +474,7 @@ const otherAlertChats = computed(() => {
   return byChat.size - (active.value && byChat.has(chatKey(active.value)) ? 1 : 0)
 })
 useUnreadIcon(() => alerts.value.total)
-function moveMobile(direction: 1 | -1, filter: MobileFilter) {
+function openNextAlert() {
   if (
     !narrow.value ||
     !connected.value ||
@@ -486,17 +486,10 @@ function moveMobile(direction: 1 | -1, filter: MobileFilter) {
     document.querySelector('dialog[open]')
   )
     return
-  const next = mobileDestination(
-    networks.value,
-    rooms.value,
-    active.value,
-    direction,
-    filter,
-    alerts.value.byChat,
-  )
+  const next = nextAlertChat(networks.value, rooms.value, active.value, alerts.value.byChat)
   if (!next) return
   navigate(next)
-  if (filter !== 'all') void nextTick(() => view.value?.firstUnread())
+  void nextTick(() => view.value?.firstUnread())
 }
 const title = computed(() => {
   const count = alerts.value.total
@@ -605,8 +598,8 @@ function close() {
   preview.value = undefined
   drawer.value = undefined
   panel.value = undefined
-  // Native dialogs return focus to the opener. Drawers unmount their contents
-  // when opening a dialog, so keep the original trigger across that transition.
+  // A dialog opened from a drawer hides its opener. Keep the original trigger
+  // across that transition so focus returns to the chat.
   const trigger = drawerTrigger
   drawerTrigger = undefined
   void nextTick(() => {
@@ -877,8 +870,10 @@ function mention(nick: string) {
       aria-label="Close panel"
       @click="close"
     ></button>
+    <!-- Keep the network list and its scroll position between drawer visits. -->
     <div
-      v-if="!focused && (!narrow || drawer === 'nav')"
+      v-if="!focused"
+      v-show="!narrow || drawer === 'nav'"
       id="pane-sidebar"
       ref="nav"
       class="nav"
@@ -1011,7 +1006,7 @@ function mention(nick: string) {
         :muted="chat.kind === 'query' && nickMuted(mutedNicks[network.id], chat.target)"
         :narrow="narrow"
         :other-alert-chats="narrow && !sending && !pending ? otherAlertChats : 0"
-        @move-mobile="moveMobile"
+        @next-alert="openNextAlert"
         :focus-mode="focused"
         @exit-focus="toggleFocus"
         :members-open="membersOpen"

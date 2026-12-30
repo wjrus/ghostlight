@@ -55,6 +55,28 @@ async function openOptions(t: TestContext) {
   return { page, store: fixture.store, switchChat }
 }
 
+test('the mobile networks menu keeps its scroll position after selecting a channel', async (t) => {
+  const channels = Array.from({ length: 40 }, (_, i) => '#room-' + i)
+  const fixture = await browserFixture(t, (store) => {
+    store.saveNetwork('n', { ...network, channels: ['#fixture', ...channels] })
+  })
+  const page = await openChat(fixture)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const open = button(page, 'Open networks')
+  const list = page.locator('.network-list')
+  const channel = list.locator('button[title^="#room-28"]')
+  await open.click()
+  await channel.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const top = await list.evaluate((el) => el.scrollTop)
+  assert.ok(top > 0)
+  await channel.click()
+  await page.getByRole('log', { name: '#room-28' }).waitFor()
+  await list.waitFor({ state: 'hidden' })
+  await open.click()
+  assert.equal(await channel.getAttribute('aria-current'), 'page')
+  assert.equal(await list.evaluate((el) => el.scrollTop), top)
+})
+
 async function reviewDeletion(page: Page) {
   await button(page, 'History & privacy').click()
   await button(page, 'Review deletion').click()

@@ -34,6 +34,8 @@ export async function exerciseLayouts(
   try {
     const side = divider('Sidebar width')
     const members = divider('Member list width')
+    // Wait for the mobile drawer to become a desktop pane before measuring it.
+    await side.waitFor()
     const original = await width('sidebar')
     const start = (await side.boundingBox())!
     await page.mouse.move(start.x + 4, start.y + 120)

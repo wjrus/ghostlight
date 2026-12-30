@@ -38,14 +38,14 @@ export async function exerciseMobile(
       assert.equal(row.left, rows[0]!.left)
     }
   }
-  async function setMode(mode: string) {
+  async function setSwipe(enabled: boolean) {
     await button('Open networks').click()
     await openSettingsSection(page, 'Chat & presence')
-    await page.getByLabel('Swipe between chats').selectOption(mode)
+    await page.getByRole('checkbox', { name: 'Swipe right to open networks' }).setChecked(enabled)
     await button('Close dialog').click()
     await page.getByRole('log').focus()
   }
-  async function swipe(x = 285, distance = -176, dy = 0) {
+  async function swipe(x = 104, distance = 180, dy = 0) {
     await page.locator('[role="log"][aria-busy="false"]').waitFor()
     const y = await page.getByRole('log').evaluate((node, x) => {
       const rect = node.getBoundingClientRect()
@@ -160,20 +160,29 @@ export async function exerciseMobile(
     await composer.clear()
     await page.setViewportSize({ width: 390, height: 844 })
     await radio.focus()
+    await swipe(285, -176)
+    assert.ok((await sidebar.isHidden()) && (await radio.isVisible()), 'left keeps the same chat')
     await swipe()
-    assert.ok(await radio.isVisible(), 'off by default')
-    await setMode('all')
+    await sidebar.waitFor()
+    assert.ok(await button('Close networks').evaluate((el) => document.activeElement === el))
+    assert.equal(await sidebar.locator('.room[aria-current=page]').getAttribute('title'), '#radio')
+    await page.keyboard.press('Escape')
+    assert.ok(await radio.evaluate((el) => document.activeElement === el))
+    await setSwipe(false)
+    await swipe()
+    assert.ok(await sidebar.isHidden(), 'honor this browser’s opt-out')
+    await setSwipe(true)
     await swipe(24, 150)
-    assert.ok(await radio.isVisible(), 'browser edge reserved')
+    assert.ok(await sidebar.isHidden(), 'browser edge reserved')
     await radio.locator('.messages').evaluate((node) => {
       node.style.minWidth = '600px'
     })
     assert.ok(await radio.evaluate((node) => node.scrollWidth > node.clientWidth))
     await swipe()
-    assert.ok(await radio.isVisible(), 'horizontal scrolling stays in the log')
+    assert.ok(await sidebar.isHidden(), 'horizontal scrolling stays in the log')
     await radio.locator('.messages').evaluate((node) => node.style.removeProperty('min-width'))
-    await swipe(285, -176, 100)
-    assert.ok(await radio.isVisible(), 'diagonal scrolling stays in the log')
+    await swipe(104, 180, 100)
+    assert.ok(await sidebar.isHidden(), 'diagonal scrolling stays in the log')
     await composer.fill('Unsent mobile draft')
     await keyboard(true)
     await page.waitForFunction(
@@ -184,7 +193,7 @@ export async function exerciseMobile(
     assert.ok((await radio.boundingBox())!.height >= 160, 'Leave space for chat while typing')
     await capture('typing-mobile')
     await swipe()
-    assert.ok(await radio.isVisible(), 'typing guards navigation')
+    assert.ok(await sidebar.isHidden(), 'typing guards navigation')
     await keyboard(false)
     await radio.focus()
     await page.waitForFunction(
@@ -192,7 +201,7 @@ export async function exerciseMobile(
     )
     await radio.evaluate((node) => window.getSelection()?.selectAllChildren(node))
     await swipe()
-    assert.ok(await radio.isVisible(), 'selection guards navigation')
+    assert.ok(await sidebar.isHidden(), 'selection guards navigation')
     await page.evaluate(() => window.getSelection()?.removeAllRanges())
     await radio.focus()
     const next = button('Next chat with alerts · 1 remaining')
@@ -223,21 +232,15 @@ export async function exerciseMobile(
     await page.waitForFunction(() => document.title.startsWith('#coffee'))
     assert.equal(await next.count(), 0)
     await coffee.focus()
-    await swipe(104, 180)
+    await swipe()
+    await sidebar.getByTitle('#radio', { exact: true }).click()
     await radio.waitFor()
     assert.equal(await composer.inputValue(), 'Unsent mobile draft')
-    await composer.clear()
     await radio.focus()
-    await setMode('unread')
     await swipe()
-    assert.ok(await radio.isVisible(), 'skip chats without unread messages')
-    await setMode('all')
-    await swipe()
-    await coffee.waitFor()
-    await coffee.focus()
-    await swipe(104, 180)
-    await radio.waitFor()
-    await setMode('off')
+    await button('Close networks').click()
+    assert.equal(await composer.inputValue(), 'Unsent mobile draft')
+    await composer.clear()
   } finally {
     // Each keyboard simulation restores the viewport in the page. Avoid
     // evaluating another script during cleanup that could mask a failure.

@@ -271,7 +271,11 @@ Save up to 16 named layouts in this browser. Each keeps the selected chat, optio
 
 ### Phone navigation
 
-On phones, tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts. Enable **Settings → Chat & presence → Swipe between chats** to move through all chats or only unread chats, including ordinary channel activity. Swipe left for the next chat or right for the previous one. Start on message text away from interactive elements and screen edges. These gestures skip sensitive chats.
+Tap **Open networks** or swipe right across messages to open the sidebar. Start away from links, buttons and screen edges. Your current chat stays open until you choose another one. When you reopen the sidebar after selecting a channel, the list is where you left it.
+
+The gesture is on by default unless you previously turned swiping off. Change it for this browser under **Settings → Chat & presence → Swipe right to open networks**. Swiping is disabled in sensitive chats and **Focus mode**.
+
+Tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts.
 
 ## Make a theme
 

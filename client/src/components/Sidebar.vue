@@ -124,6 +124,7 @@ watch(
 watch(
   () => props.active,
   () => {
+    if (props.mobile) return
     list.value?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' })
   },
   { flush: 'post' },

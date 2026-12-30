@@ -1,22 +1,24 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keyboardBounds, mobileDestination, swipeDirection, unreadIcon } from '../src/mobile.ts'
+import { isMenuSwipe, keyboardBounds, nextAlertChat, unreadIcon } from '../src/mobile.ts'
 
-test('mobile swipe is deliberate, horizontal and scaled to the screen', () => {
-  assert.equal(swipeDirection(-130, 10, 300, 390), 1)
-  assert.equal(swipeDirection(130, 0, 210, 390), -1)
+test('only deliberate rightward swipes scaled to the screen open the menu', () => {
+  assert.ok(isMenuSwipe(130, 10, 300, 390))
+  assert.ok(isMenuSwipe(180, -36, 600, 760))
   for (const [dx, dy, time, width] of [
-    [-10, 0, 50, 320],
-    [-80, 0, 150, 390],
-    [-140, 40, 300, 390],
+    [-130, 10, 300, 390],
+    [10, 0, 50, 320],
+    [80, 0, 150, 390],
+    [140, 40, 300, 390],
+    [92, -35, 300, 390],
     [140, 0, 650, 390],
-    [-120, 0, 200, 760],
+    [120, 0, 200, 760],
     [0, 100, 150, 390],
   ])
-    assert.equal(swipeDirection(dx, dy, time, width), undefined)
+    assert.equal(isMenuSwipe(dx, dy, time, width), false)
 })
 
-test('mobile traversal follows sidebar order and skips sensitive or unavailable chats', () => {
+test('the mobile bell follows sidebar order and skips sensitive or unavailable chats', () => {
   const networkId = 'one'
   const address = (target) => ({ networkId, target })
   const channel = (target, unread = 0, sensitive = false) => ({
@@ -38,35 +40,28 @@ test('mobile traversal follows sidebar order and skips sensitive or unavailable 
     },
     { id: 'two', chats: [channel('#plants', 4)] },
   ]
-  const alerts = new Map([['two/#plants', 2]])
-  const next = (target, direction = 1, filter = 'all') =>
-    mobileDestination(networks, {}, address(target), direction, filter, alerts)
-  assert.deepEqual(next('#radio'), address('#empty'))
-  assert.deepEqual(next('#RADIO', 1, 'unread'), address('#garden'))
-  assert.deepEqual(next('#RADIO', 1, 'alerts'), { networkId: 'two', target: '#plants' })
-  assert.deepEqual(next('#garden', -1, 'unread'), address('#radio'))
+  const alerts = new Map([
+    ['one/#radio', 1],
+    ['one/#private', 1],
+    ['two/#plants', 2],
+  ])
+  const next = (target) => nextAlertChat(networks, {}, address(target), alerts)
+  assert.deepEqual(next('#RADIO'), { networkId: 'two', target: '#plants' })
   assert.deepEqual(next('#garden'), { networkId: 'two', target: '#plants' })
-  assert.deepEqual(next('#radio', -1, 'unread'), { networkId: 'two', target: '#plants' })
+  assert.deepEqual(next('*'), address('#radio'))
+  alerts.set('one/#garden', 1)
+  assert.deepEqual(next('#radio'), address('#garden'))
   assert.deepEqual(
-    mobileDestination(
-      networks,
-      { 'one/#garden': { pinned: true } },
-      address('*'),
-      1,
-      'all',
-      alerts,
-    ),
+    nextAlertChat(networks, { 'one/#garden': { pinned: true } }, address('*'), alerts),
     address('#garden'),
   )
   assert.equal(next('#private'), undefined)
   assert.equal(next('#hidden'), undefined)
   assert.equal(
-    mobileDestination(
+    nextAlertChat(
       [{ id: networkId, chats: [channel('#radio', 3)] }],
       {},
       address('#radio'),
-      1,
-      'unread',
       alerts,
     ),
     undefined,

@@ -58,12 +58,12 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
       await page.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     )
     await selectSettingsSection(page, 'Chat & presence')
-    for (const name of ['Swipe between chats', 'Send delay']) {
+    for (const name of ['Swipe right to open networks', 'Send delay']) {
       const label = (await settings.getByText(name, { exact: true }).boundingBox())!
-      const select = (await setting(name).boundingBox())!
+      const control = (await settings.getByLabel(name, { exact: true }).boundingBox())!
       assert.ok(
-        label.width > 0 && label.x + label.width < select.x,
-        name + ' needs space before its selector',
+        label.width > 0 && label.x + label.width < control.x,
+        name + ' needs space before its control',
       )
     }
     assert.ok(

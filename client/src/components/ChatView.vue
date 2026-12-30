@@ -26,7 +26,6 @@ import { canUse, useStage } from '../useStage.ts'
 import { containsSecret } from '../message-plan.ts'
 import { plainText } from '../chat.ts'
 import type { Draft } from '../composer.ts'
-import type { MobileFilter } from '../mobile.ts'
 import type { Preferences } from '../preferences.ts'
 import ConnectionDetails from './ConnectionDetails.vue'
 import Composer from './Composer.vue'
@@ -56,7 +55,7 @@ const props = defineProps<{
   send: (value: string) => Promise<void>
 }>()
 const emit = defineEmits<{
-  moveMobile: [direction: 1 | -1, filter: MobileFilter]
+  nextAlert: []
   room: []
   erase: [message: Message]
   bookmark: [message: Message]
@@ -435,7 +434,9 @@ function clearScreen() {
       @remind="emit('remind', $event)"
       v-model:search="search"
       :other-alert-chats="otherAlertChats"
-      @move-mobile="(direction, filter) => emit('moveMobile', direction, filter)"
+      :swipe-menu="narrow && !focusMode"
+      @menu="emit('menu')"
+      @next-alert="emit('nextAlert')"
       :chat="chat"
       :network-id="network.id"
       :network-name="network.name"

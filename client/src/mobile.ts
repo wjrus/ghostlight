@@ -2,16 +2,11 @@ import type { Network, RoomOptions } from '../../contract.ts'
 import { chatAt, chatKey, type Address } from './chat.ts'
 import { adjacentChat } from './navigation.ts'
 
-export type MobileFilter = 'all' | 'unread' | 'alerts'
-
-// The API omits hidden rooms. Re-read the latest snapshot before switching,
-// including when a policy update arrives during a gesture.
-export function mobileDestination(
+// Re-read the current sidebar order and alert badges when the bell is tapped.
+export function nextAlertChat(
   networks: Network[],
   rooms: Record<string, RoomOptions>,
   active: Address | undefined,
-  direction: 1 | -1,
-  filter: MobileFilter,
   alerts: ReadonlyMap<string, number>,
 ) {
   const network = active && networks.find((net) => net.id === active.networkId)
@@ -22,24 +17,22 @@ export function mobileDestination(
     chats: network.chats.filter((item) => {
       if (item.history?.sensitive) return false
       // Keep the active chat as the starting point even if it has no badge.
-      if (filter !== 'alerts' || item === chat) return true
+      if (item === chat) return true
       return alerts.has(chatKey({ networkId: network.id, target: item.target }))
     }),
   }))
-  const next = adjacentChat(visible, rooms, active, direction, filter !== 'all')
+  const next = adjacentChat(visible, rooms, active, 1, true)
   return next && chatKey(next) !== chatKey(active) ? next : undefined
 }
 
-export function swipeDirection(dx: number, dy: number, duration: number, width: number) {
-  if (
-    duration < 0 ||
-    duration > 600 ||
-    Math.abs(dx) < Math.max(68, width * 0.23) ||
-    Math.abs(dy) > 36 ||
-    Math.abs(dx) < Math.abs(dy) * 3
+export function isMenuSwipe(dx: number, dy: number, duration: number, width: number) {
+  return (
+    duration >= 0 &&
+    duration <= 600 &&
+    dx >= Math.max(68, width * 0.23) &&
+    Math.abs(dy) <= 36 &&
+    dx >= Math.abs(dy) * 3
   )
-    return
-  return dx < 0 ? (1 as const) : (-1 as const)
 }
 
 export function keyboardBounds(

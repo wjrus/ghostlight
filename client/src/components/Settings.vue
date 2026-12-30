@@ -13,7 +13,7 @@ export type SettingsPage = keyof typeof pages
 
 <script setup lang="ts">
 import ShortcutSettings from './ShortcutSettings.vue'
-import { swipeMode } from '../useMobile.ts'
+import { swipeToOpen } from '../useMobile.ts'
 import { sendDelay } from '../useDelivery.ts'
 import PresenceControls from './PresenceControls.vue'
 import PushSettings from './PushSettings.vue'
@@ -283,18 +283,11 @@ async function submit(logout: boolean) {
       <template #chat>
         <h3 class="eyebrow">This browser</h3>
         <div class="field">
-          <label class="row">
-            <span class="grow">Swipe between chats</span>
-            <select v-model="swipeMode" aria-label="Swipe between chats">
-              <option value="off">Off</option>
-              <option value="all">All chats</option>
-              <option value="unread">Unread only</option>
-            </select>
+          <label class="option">
+            <span>Swipe right to open networks</span>
+            <input v-model="swipeToOpen" type="checkbox" />
           </label>
-          <p class="small">
-            On phones, swipe left for the next chat or right for the previous one. Skips sensitive
-            chats.
-          </p>
+          <p class="small">On phones, start on a message away from links and screen edges.</p>
         </div>
         <div class="field">
           <label class="row">
