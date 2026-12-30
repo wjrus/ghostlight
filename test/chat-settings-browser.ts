@@ -55,6 +55,39 @@ async function openOptions(t: TestContext) {
   return { page, store: fixture.store, switchChat }
 }
 
+test('the mobile networks menu slides both ways and respects reduced motion', async (t) => {
+  const fixture = await browserFixture(t, (store) => store.saveNetwork('n', network))
+  const page = await openChat(fixture)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const pane = page.locator('#pane-sidebar')
+  await pane.waitFor({ state: 'hidden' })
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion })
+    for (const opening of [true, false]) {
+      const trigger = button(page, opening ? 'Open networks' : 'Close networks')
+      const motionType = await trigger.evaluate(async (el: HTMLButtonElement) => {
+        const menu = document.querySelector<HTMLElement>('#pane-sidebar')!
+        el.click()
+        await Promise.resolve()
+        const motion = menu
+          .getAnimations()
+          .find((item) => item instanceof CSSTransition && item.transitionProperty === 'transform')
+        if (!motion) return 'instant'
+        motion.pause()
+        motion.currentTime = Number(motion.effect!.getComputedTiming().duration) / 2
+        const box = menu.getBoundingClientRect()
+        const visible = getComputedStyle(menu).visibility === 'visible'
+        motion.play()
+        await motion.finished
+        return box.left < 0 && box.right > 0 && visible ? 'slide' : 'missing intermediate frame'
+      })
+      assert.equal(motionType, reducedMotion === 'no-preference' ? 'slide' : 'instant')
+      await pane.waitFor({ state: opening ? 'visible' : 'hidden' })
+      assert.equal(await pane.evaluate((el: HTMLElement) => el.inert), !opening)
+    }
+  }
+})
+
 test('the mobile networks menu keeps its scroll position after selecting a channel', async (t) => {
   const channels = Array.from({ length: 40 }, (_, i) => '#room-' + i)
   const fixture = await browserFixture(t, (store) => {
@@ -66,6 +99,10 @@ test('the mobile networks menu keeps its scroll position after selecting a chann
   const list = page.locator('.network-list')
   const channel = list.locator('button[title^="#room-28"]')
   await open.click()
+  // Wait until the target row is fully on screen before scrolling to it.
+  await page.locator('#pane-sidebar').evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((motion) => motion.finished))
+  })
   await channel.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const top = await list.evaluate((el) => el.scrollTop)
   assert.ok(top > 0)

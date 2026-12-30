@@ -58,7 +58,7 @@ export async function exerciseShortcuts(page: Page, capture: (name: string) => P
       await page.locator('.modal-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     )
     await selectSettingsSection(page, 'Chat & presence')
-    for (const name of ['Swipe right to open networks', 'Send delay']) {
+    for (const name of ['Swipe to open and close networks', 'Send delay']) {
       const label = (await settings.getByText(name, { exact: true }).boundingBox())!
       const control = (await settings.getByLabel(name, { exact: true }).boundingBox())!
       assert.ok(

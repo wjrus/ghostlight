@@ -2,21 +2,24 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isMenuSwipe, keyboardBounds, nextAlertChat, unreadIcon } from '../src/mobile.ts'
 
-test('only deliberate rightward swipes scaled to the screen open the menu', () => {
-  assert.ok(isMenuSwipe(130, 10, 300, 390))
-  assert.ok(isMenuSwipe(180, -36, 600, 760))
-  for (const [dx, dy, time, width] of [
-    [-130, 10, 300, 390],
-    [10, 0, 50, 320],
-    [80, 0, 150, 390],
-    [140, 40, 300, 390],
-    [92, -35, 300, 390],
-    [140, 0, 650, 390],
-    [120, 0, 200, 760],
-    [0, 100, 150, 390],
-  ])
-    assert.equal(isMenuSwipe(dx, dy, time, width), false)
-})
+for (const action of ['open', 'close']) {
+  test('only deliberate swipes in the correct direction ' + action + ' the menu', () => {
+    const sign = action === 'open' ? 1 : -1
+    assert.ok(isMenuSwipe(action, sign * 130, 10, 300, 390))
+    assert.ok(isMenuSwipe(action, sign * 180, -36, 600, 760))
+    for (const [distance, dy, time, width] of [
+      [-130, 10, 300, 390],
+      [10, 0, 50, 320],
+      [80, 0, 150, 390],
+      [140, 40, 300, 390],
+      [92, -35, 300, 390],
+      [140, 0, 650, 390],
+      [120, 0, 200, 760],
+      [0, 100, 150, 390],
+    ])
+      assert.equal(isMenuSwipe(action, sign * distance, dy, time, width), false)
+  })
+}
 
 test('the mobile bell follows sidebar order and skips sensitive or unavailable chats', () => {
   const networkId = 'one'

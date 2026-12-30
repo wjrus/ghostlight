@@ -119,6 +119,7 @@ const canMove = computed(
     !props.chat.history?.sensitive,
 )
 const swipe = useMenuSwipe(
+  'open',
   () => !!props.swipeMenu && canMove.value,
   () => emit('menu'),
 )

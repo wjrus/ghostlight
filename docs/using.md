@@ -271,9 +271,9 @@ Save up to 16 named layouts in this browser. Each keeps the selected chat, optio
 
 ### Phone navigation
 
-Tap **Open networks** or swipe right across messages to open the sidebar. Start away from links, buttons and screen edges. Your current chat stays open until you choose another one. When you reopen the sidebar after selecting a channel, the list is where you left it.
+Tap **Open networks** or swipe right across messages to open the sidebar. Start away from links, buttons and screen edges. Swipe left across the network list or tap **Close networks** to return to your chat. The list keeps its scroll position even after you choose another channel.
 
-The gesture is on by default unless you previously turned swiping off. Change it for this browser under **Settings → Chat & presence → Swipe right to open networks**. Swiping is disabled in sensitive chats and **Focus mode**.
+Swiping is on by default unless you previously turned it off. Change it for this browser under **Settings → Chat & presence → Swipe to open and close networks**. You can’t swipe to open the sidebar in sensitive chats or **Focus mode**. The sidebar slides in and out unless your device requests reduced motion.
 
 Tap the bell shortcut to visit the next chat with pending alerts. Its count shows how many other chats have alerts.
 

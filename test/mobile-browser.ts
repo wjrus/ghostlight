@@ -13,6 +13,7 @@ export async function exerciseMobile(
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const radio = page.getByRole('log', { name: '#radio' })
   const coffee = page.getByRole('log', { name: '#coffee' })
+  const sidebar = page.locator('#pane-sidebar')
   const composer = page.getByLabel('Compose as Alice')
   const touch = await page.context().newCDPSession(page)
   async function checkPrefixes(nickSize: number) {
@@ -41,9 +42,24 @@ export async function exerciseMobile(
   async function setSwipe(enabled: boolean) {
     await button('Open networks').click()
     await openSettingsSection(page, 'Chat & presence')
-    await page.getByRole('checkbox', { name: 'Swipe right to open networks' }).setChecked(enabled)
+    await page
+      .getByRole('checkbox', { name: 'Swipe to open and close networks' })
+      .setChecked(enabled)
     await button('Close dialog').click()
+    await sidebar.waitFor({ state: 'hidden' })
     await page.getByRole('log').focus()
+  }
+  async function waitForMenu() {
+    await button('Close networks').waitFor()
+    await sidebar.evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map((motion) => motion.finished))
+    })
+  }
+  async function swipeOnChannel() {
+    await waitForMenu()
+    const row = await sidebar.getByTitle('#coffee', { exact: true }).boundingBox()
+    assert.ok(row)
+    await gesture(row.x + row.width - 30, row.y + row.height / 2, -150, 0)
   }
   async function swipe(x = 104, distance = 180, dy = 0) {
     await page.locator('[role="log"][aria-busy="false"]').waitFor()
@@ -67,6 +83,9 @@ export async function exerciseMobile(
       }
       throw Error('No open touch target')
     }, x)
+    await gesture(x, y, distance, dy)
+  }
+  async function gesture(x: number, y: number, distance: number, dy: number) {
     function point(fraction: number) {
       return [{ x: x + distance * fraction, y: y + dy * fraction, id: 1 }]
     }
@@ -111,7 +130,7 @@ export async function exerciseMobile(
       await heading.locator('h1 .truncate').evaluate((el) => el.scrollWidth <= el.clientWidth),
     )
     await button('Open networks').click()
-    const sidebar = page.locator('.sidebar')
+    await waitForMenu()
     assert.ok(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth))
     const watch = (await sidebar.locator('.watch-sidebar .lucide').first().boundingBox())!
     const room = (await sidebar.locator('.room .lucide').first().boundingBox())!
@@ -163,14 +182,21 @@ export async function exerciseMobile(
     await swipe(285, -176)
     assert.ok((await sidebar.isHidden()) && (await radio.isVisible()), 'left keeps the same chat')
     await swipe()
-    await sidebar.waitFor()
+    await waitForMenu()
     assert.ok(await button('Close networks').evaluate((el) => document.activeElement === el))
     assert.equal(await sidebar.locator('.room[aria-current=page]').getAttribute('title'), '#radio')
-    await page.keyboard.press('Escape')
+    await swipeOnChannel()
+    await sidebar.waitFor({ state: 'hidden' })
+    assert.ok(await radio.isVisible(), 'swiping over a channel must not select it')
     assert.ok(await radio.evaluate((el) => document.activeElement === el))
     await setSwipe(false)
     await swipe()
     assert.ok(await sidebar.isHidden(), 'honor this browser’s opt-out')
+    await openNetworks.click()
+    await swipeOnChannel()
+    assert.ok(await button('Close networks').isVisible(), 'opt-out also disables swipe to close')
+    await button('Close networks').click()
+    await sidebar.waitFor({ state: 'hidden' })
     await setSwipe(true)
     await swipe(24, 150)
     assert.ok(await sidebar.isHidden(), 'browser edge reserved')
@@ -233,12 +259,15 @@ export async function exerciseMobile(
     assert.equal(await next.count(), 0)
     await coffee.focus()
     await swipe()
+    await waitForMenu()
     await sidebar.getByTitle('#radio', { exact: true }).click()
     await radio.waitFor()
+    await sidebar.waitFor({ state: 'hidden' })
     assert.equal(await composer.inputValue(), 'Unsent mobile draft')
     await radio.focus()
     await swipe()
-    await button('Close networks').click()
+    await swipeOnChannel()
+    await sidebar.waitFor({ state: 'hidden' })
     assert.equal(await composer.inputValue(), 'Unsent mobile draft')
     await composer.clear()
   } finally {

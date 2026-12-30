@@ -1,5 +1,5 @@
 import { ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
-import { isMenuSwipe, keyboardBounds, unreadIcon } from './mobile.ts'
+import { isMenuSwipe, keyboardBounds, unreadIcon, type MenuSwipe } from './mobile.ts'
 
 const key = 'ghostlight-swipe'
 function swipeEnabled() {
@@ -10,8 +10,8 @@ function swipeEnabled() {
     return true
   }
 }
-export const swipeToOpen = ref(swipeEnabled())
-watch(swipeToOpen, (enabled) => {
+export const menuSwipes = ref(swipeEnabled())
+watch(menuSwipes, (enabled) => {
   try {
     localStorage.setItem(key, enabled ? 'menu' : 'off')
   } catch {
@@ -21,12 +21,13 @@ watch(swipeToOpen, (enabled) => {
 
 const fields =
   'textarea, input, select, [contenteditable]:not([contenteditable=false]), [role=textbox]'
-function interactive(target: EventTarget | null, log: HTMLElement) {
+function interactive(target: Element, surface: HTMLElement, action: MenuSwipe) {
+  // Channel and network rows are buttons, but they also occupy most of the drawer.
   if (
-    !(target instanceof Element) ||
+    (action === 'open' && target.closest('button, [role=button]')) ||
     target.closest(
       fields +
-        ', a, button, summary, video, audio, img, canvas, [role=button], [role=separator], [draggable=true]',
+        ', a, summary, video, audio, img, canvas, .network-grip, [role=separator], [draggable=true]',
     )
   )
     return true
@@ -36,17 +37,26 @@ function interactive(target: EventTarget | null, log: HTMLElement) {
       /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)
     )
       return true
-    if (node === log) break
+    if (node === surface) break
   }
   return false
 }
 
-export function useMenuSwipe(enabled: () => boolean, open: () => void) {
+export function useMenuSwipe(action: MenuSwipe, enabled: () => boolean, commit: () => void) {
   let gesture:
-    { x: number; y: number; id: number; time: number; top: number; width: number } | undefined
+    | {
+        x: number
+        y: number
+        id: number
+        time: number
+        top: number
+        width: number
+        scroll: Element
+      }
+    | undefined
   function blocked() {
     return (
-      !swipeToOpen.value ||
+      !menuSwipes.value ||
       !enabled() ||
       window.innerWidth > 800 ||
       document.hidden ||
@@ -61,26 +71,34 @@ export function useMenuSwipe(enabled: () => boolean, open: () => void) {
   }
   function start(event: TouchEvent) {
     cancel()
-    const log = event.currentTarget
+    const surface = event.currentTarget
+    const target = event.target
     const touch = event.touches[0]
     if (
       !touch ||
       event.touches.length !== 1 ||
       event.defaultPrevented ||
-      !(log instanceof HTMLElement) ||
+      !(surface instanceof HTMLElement) ||
+      !(target instanceof Element) ||
       blocked()
     )
       return
     const width = window.innerWidth
     const edge = Math.max(36, width * 0.1)
-    if (touch.clientX < edge || touch.clientX > width - edge || interactive(event.target, log))
+    if (
+      touch.clientX < edge ||
+      touch.clientX > width - edge ||
+      interactive(target, surface, action)
+    )
       return
+    const scroll = target.closest('.network-list') ?? surface
     gesture = {
       x: touch.clientX,
       y: touch.clientY,
       id: touch.identifier,
       time: event.timeStamp,
-      top: log.scrollTop,
+      scroll,
+      top: scroll.scrollTop,
       width,
     }
   }
@@ -102,22 +120,25 @@ export function useMenuSwipe(enabled: () => boolean, open: () => void) {
       event.touches.length ||
       touch?.identifier !== start.id ||
       window.innerWidth !== start.width ||
-      !(event.currentTarget instanceof HTMLElement) ||
-      Math.abs(start.top - event.currentTarget.scrollTop) > 2 ||
+      Math.abs(start.top - start.scroll.scrollTop) > 2 ||
       blocked()
     )
       return
     if (
       isMenuSwipe(
+        action,
         touch.clientX - start.x,
         touch.clientY - start.y,
         event.timeStamp - start.time,
         start.width,
       )
-    )
-      open()
+    ) {
+      // Don't let the browser turn a swipe over a channel into a tap.
+      if (action === 'close' && event.cancelable) event.preventDefault()
+      commit()
+    }
   }
-  watch([enabled, swipeToOpen], cancel)
+  watch([enabled, menuSwipes], cancel)
   return { start, track, end, cancel }
 }
 

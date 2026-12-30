@@ -25,13 +25,22 @@ export function nextAlertChat(
   return next && chatKey(next) !== chatKey(active) ? next : undefined
 }
 
-export function isMenuSwipe(dx: number, dy: number, duration: number, width: number) {
+export type MenuSwipe = 'open' | 'close'
+
+export function isMenuSwipe(
+  action: MenuSwipe,
+  dx: number,
+  dy: number,
+  duration: number,
+  width: number,
+) {
+  const distance = action === 'open' ? dx : -dx
   return (
     duration >= 0 &&
     duration <= 600 &&
-    dx >= Math.max(68, width * 0.23) &&
+    distance >= Math.max(68, width * 0.23) &&
     Math.abs(dy) <= 36 &&
-    dx >= Math.abs(dy) * 3
+    distance >= Math.abs(dy) * 3
   )
 }
 

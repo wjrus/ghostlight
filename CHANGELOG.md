@@ -8,7 +8,7 @@
 
 - Preferred nicknames sync across devices for each network. Open the browser with your previous list first to import it. Updating the IRC service reconnects your networks once.
 - Inline chat previews line up with nicknames when timestamps are visible.
-- On phones, swipe right to open the networks sidebar. Swipes no longer switch chats. The gesture is on by default unless you turned swiping off. The sidebar remembers your scroll position after you choose a channel.
+- On phones, swipe right across messages to open the networks sidebar or left across the list to close it. The sidebar keeps your place and slides in and out unless you use reduced motion. Swipes no longer switch chats and stay off if you disabled them.
 - The [install wizard](https://ghostlight.chat/install.html) now uses the verified Beta 11 images. Open a saved Beta 10 wizard file in [Upgrade](https://ghostlight.chat/install.html#upgrade) to keep your settings and storage. Remove the old `lab` container when prompted and expect IRC to reconnect.
 
 ### Fixed

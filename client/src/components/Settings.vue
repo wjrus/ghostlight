@@ -13,7 +13,7 @@ export type SettingsPage = keyof typeof pages
 
 <script setup lang="ts">
 import ShortcutSettings from './ShortcutSettings.vue'
-import { swipeToOpen } from '../useMobile.ts'
+import { menuSwipes } from '../useMobile.ts'
 import { sendDelay } from '../useDelivery.ts'
 import PresenceControls from './PresenceControls.vue'
 import PushSettings from './PushSettings.vue'
@@ -284,10 +284,12 @@ async function submit(logout: boolean) {
         <h3 class="eyebrow">This browser</h3>
         <div class="field">
           <label class="option">
-            <span>Swipe right to open networks</span>
-            <input v-model="swipeToOpen" type="checkbox" />
+            <span>Swipe to open and close networks</span>
+            <input v-model="menuSwipes" type="checkbox" />
           </label>
-          <p class="small">On phones, start on a message away from links and screen edges.</p>
+          <p class="small">
+            On phones, swipe right across messages to open the menu or left on the menu to close it.
+          </p>
         </div>
         <div class="field">
           <label class="row">

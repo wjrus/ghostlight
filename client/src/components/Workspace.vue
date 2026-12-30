@@ -40,7 +40,7 @@ import { canUse, canUseScripts, useStage } from '../useStage.ts'
 import Account from '../stage/Account.vue'
 import { nextAlertChat } from '../mobile.ts'
 import { alertCounts } from '../inbox.ts'
-import { useMobileViewport, useUnreadIcon } from '../useMobile.ts'
+import { useMenuSwipe, useMobileViewport, useUnreadIcon } from '../useMobile.ts'
 import { chatAt, chatKey, type Address } from '../chat.ts'
 import { useChats } from '../chats.ts'
 import { provideConfirm } from '../useConfirm.ts'
@@ -106,6 +106,7 @@ const memberProblem = ref('')
 const desktop = window.matchMedia('(min-width: 801px)')
 const wide = window.matchMedia('(min-width: 1051px)')
 const narrow = ref(!desktop.matches)
+const dismissMenu = useMenuSwipe('close', () => narrow.value && drawer.value === 'nav', close)
 const overlayMembers = ref(!wide.matches)
 const nav = ref<HTMLElement>()
 const members = ref<HTMLElement>()
@@ -723,7 +724,7 @@ function showDrawer(value: 'nav' | 'members') {
   drawer.value = value
   void nextTick(() => {
     const region = drawer.value === 'nav' ? nav.value : members.value
-    region?.querySelector<HTMLElement>('button, input')?.focus()
+    region?.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true })
   })
 }
 
@@ -853,6 +854,10 @@ function mention(nick: string) {
     :data-own="applied.layout.ownColor"
     :data-irc="applied.layout.ircColors"
     :class="{ focused, split, expanded: membersOpen && !overlayMembers && !split }"
+    @touchstart.passive="dismissMenu.start"
+    @touchmove.passive="dismissMenu.track"
+    @touchend="dismissMenu.end"
+    @touchcancel.passive="dismissMenu.cancel"
   >
     <div v-if="!drawer" class="skip">
       <button v-if="!narrow && !focused" type="button" class="button" @click="focusHeading">
@@ -863,9 +868,10 @@ function mention(nick: string) {
       </button>
     </div>
     <button
-      v-if="drawer"
+      v-if="narrow || drawer"
       type="button"
       class="scrim"
+      :inert="!drawer"
       tabindex="-1"
       aria-label="Close panel"
       @click="close"
@@ -873,11 +879,10 @@ function mention(nick: string) {
     <!-- Keep the network list and its scroll position between drawer visits. -->
     <div
       v-if="!focused"
-      v-show="!narrow || drawer === 'nav'"
       id="pane-sidebar"
       ref="nav"
       class="nav"
-      :inert="drawer === 'members'"
+      :inert="narrow ? drawer !== 'nav' : drawer === 'members'"
     >
       <Sidebar
         :mobile="narrow"
@@ -1732,6 +1737,29 @@ function mention(nick: string) {
     z-index: 2;
     left: env(safe-area-inset-left);
     width: min(300px, 84vw);
+  }
+  .nav[inert] {
+    transform: translateX(calc(-100% - env(safe-area-inset-left)));
+    visibility: hidden;
+  }
+  .scrim[inert] {
+    opacity: 0;
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nav,
+    .scrim {
+      --slide: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition:
+        transform var(--slide),
+        opacity var(--slide),
+        visibility 0s;
+    }
+    /* Disable interaction immediately, but keep painting until the slide ends. */
+    .nav[inert],
+    .scrim[inert] {
+      transition-delay: 0s, 0s, 220ms;
+    }
   }
   .setup {
     padding: 16px;
